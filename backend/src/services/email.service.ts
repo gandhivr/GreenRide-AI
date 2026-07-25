@@ -1,0 +1,194 @@
+import nodemailer from 'nodemailer';
+import { env } from '../config/env.js';
+import { logger } from '../config/logger.js';
+
+export class EmailService {
+  private static getTransporter() {
+    if (!env.SMTP_USER || !env.SMTP_PASS) {
+      return null;
+    }
+
+    return nodemailer.createTransport({
+      host: env.SMTP_HOST,
+      port: Number(env.SMTP_PORT),
+      secure: Number(env.SMTP_PORT) === 465,
+      auth: {
+        user: env.SMTP_USER,
+        pass: env.SMTP_PASS,
+      },
+    });
+  }
+
+  /**
+   * Send 6-digit OTP via Email
+   */
+  static async sendOtpEmail(toEmail: string, otp: string): Promise<boolean> {
+    const transporter = this.getTransporter();
+
+    if (!transporter) {
+      logger.info(`[EMAIL SIMULATION] To: ${toEmail} | OTP Code: ${otp}`);
+      logger.info(`💡 Tip: Add SMTP_USER and SMTP_PASS to backend/.env to send real emails to inboxes!`);
+      return false;
+    }
+
+    const htmlContent = `
+      <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 500px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 16px; overflow: hidden; background-color: #ffffff;">
+        <div style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 24px; text-align: center; color: white;">
+          <h1 style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">GreenRide AI</h1>
+          <p style="margin: 4px 0 0 0; font-size: 14px; opacity: 0.9;">Campus Eco-Friendly Rides</p>
+        </div>
+        <div style="padding: 32px 24px; text-align: center;">
+          <h2 style="margin-top: 0; color: #111827; font-size: 20px;">Verify Your Email Address</h2>
+          <p style="color: #4b5563; font-size: 14px; line-height: 1.5;">Thank you for registering with GreenRide AI. Please use the 6-digit verification code below to complete your registration:</p>
+          
+          <div style="margin: 28px 0; background-color: #f0fdf4; border: 2px dashed #10b981; border-radius: 12px; padding: 18px;">
+            <span style="font-size: 32px; font-weight: 800; letter-spacing: 8px; color: #047857; font-family: monospace;">${otp}</span>
+          </div>
+
+          <p style="color: #6b7280; font-size: 12px; margin-bottom: 0;">This code expires in <strong>10 minutes</strong>. If you did not request this code, please ignore this email.</p>
+        </div>
+        <div style="background-color: #f9fafb; padding: 16px; text-align: center; border-top: 1px solid #f3f4f6; color: #9ca3af; font-size: 12px;">
+          &copy; ${new Date().getFullYear()} GreenRide AI. All rights reserved.
+        </div>
+      </div>
+    `;
+
+    try {
+      await transporter.sendMail({
+        from: env.SMTP_FROM,
+        to: toEmail,
+        subject: `[GreenRide AI] Your 6-Digit OTP Verification Code: ${otp}`,
+        html: htmlContent,
+      });
+
+      logger.info(`📧 Real OTP Email successfully sent to ${toEmail}`);
+      return true;
+    } catch (error) {
+      logger.error(`❌ Failed to send OTP email to ${toEmail}: ${(error as Error).message}`);
+      return false;
+    }
+  }
+
+  /**
+   * Send Student Verification Approval Email
+   */
+  static async sendApprovalEmail(
+    toEmail: string,
+    studentName: string,
+    universityName: string = 'LJ University'
+  ): Promise<boolean> {
+    const transporter = this.getTransporter();
+
+    const htmlContent = `
+      <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 550px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 16px; overflow: hidden; background-color: #ffffff;">
+        <div style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 28px; text-align: center; color: white;">
+          <h1 style="margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.5px;">GreenRide AI</h1>
+          <p style="margin: 6px 0 0 0; font-size: 15px; opacity: 0.95;">Campus Student Verification Successful 🎉</p>
+        </div>
+        <div style="padding: 32px 24px; text-align: center;">
+          <div style="width: 56px; height: 56px; background-color: #dcfce7; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; margin: 0 auto 20px auto; color: #16a34a; font-size: 28px; font-weight: bold;">
+            ✓
+          </div>
+          <h2 style="margin-top: 0; color: #111827; font-size: 22px; font-weight: 700;">Account Approved!</h2>
+          <p style="color: #374151; font-size: 15px; line-height: 1.6; margin-bottom: 24px;">
+            Hello <strong>${studentName}</strong>,<br/>
+            Great news! Your student ID card and registration details have been <strong>verified and approved</strong> by the <strong>${universityName}</strong> campus administrator.
+          </p>
+
+          <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 20px; text-align: left; margin-bottom: 28px;">
+            <h4 style="margin: 0 0 8px 0; color: #166534; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700;">Unlocked Campus Access:</h4>
+            <ul style="margin: 0; padding-left: 20px; color: #15803d; font-size: 14px; line-height: 1.8;">
+              <li>Book Eco-Friendly EV Campus Rides</li>
+              <li>Earn Green Badges & Carbon Score Points</li>
+              <li>Real-time Shuttle Tracking & Community Rides</li>
+            </ul>
+          </div>
+
+          <a href="http://localhost:8080/student/dashboard" style="display: inline-block; background-color: #10b981; color: white; padding: 14px 32px; border-radius: 10px; font-weight: 700; text-decoration: none; font-size: 15px;">
+            Access Student Dashboard →
+          </a>
+        </div>
+        <div style="background-color: #f9fafb; padding: 16px; text-align: center; border-top: 1px solid #f3f4f6; color: #9ca3af; font-size: 12px;">
+          &copy; ${new Date().getFullYear()} GreenRide AI • ${universityName} Campus Mobility
+        </div>
+      </div>
+    `;
+
+    if (!transporter) {
+      logger.info(`[APPROVAL EMAIL SIMULATION] To: ${toEmail} | Student: ${studentName} | Status: Approved 🎉`);
+      logger.info(`💡 Note: User ${studentName} (${toEmail}) is now fully verified to access the web application!`);
+      return false;
+    }
+
+    try {
+      await transporter.sendMail({
+        from: env.SMTP_FROM,
+        to: toEmail,
+        subject: `[GreenRide AI] Verification Approved! Welcome to GreenRide, ${studentName} 🎉`,
+        html: htmlContent,
+      });
+
+      logger.info(`📧 Real Approval Email successfully sent to ${toEmail}`);
+      return true;
+    } catch (error) {
+      logger.error(`❌ Failed to send approval email to ${toEmail}: ${(error as Error).message}`);
+      return false;
+    }
+  }
+
+  /**
+   * Send Student Verification Rejection Email
+   */
+  static async sendRejectionEmail(
+    toEmail: string,
+    studentName: string,
+    reason: string = 'ID document could not be verified'
+  ): Promise<boolean> {
+    const transporter = this.getTransporter();
+
+    const htmlContent = `
+      <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 550px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 16px; overflow: hidden; background-color: #ffffff;">
+        <div style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); padding: 24px; text-align: center; color: white;">
+          <h1 style="margin: 0; font-size: 24px; font-weight: 800;">GreenRide AI</h1>
+          <p style="margin: 4px 0 0 0; font-size: 14px; opacity: 0.9;">Student Verification Status Update</p>
+        </div>
+        <div style="padding: 32px 24px; text-align: center;">
+          <h2 style="margin-top: 0; color: #111827; font-size: 20px;">Verification Action Required</h2>
+          <p style="color: #4b5563; font-size: 14px; line-height: 1.5;">
+            Hello <strong>${studentName}</strong>,<br/>
+            Your student ID card verification request was reviewed by the campus administrator. Unfortunately, it could not be approved at this time.
+          </p>
+
+          <div style="margin: 20px 0; background-color: #fef2f2; border: 1px solid #fca5a5; border-radius: 12px; padding: 16px; text-align: left;">
+            <strong style="color: #991b1b; font-size: 13px;">Reason for Rejection:</strong>
+            <p style="margin: 4px 0 0 0; color: #b91c1c; font-size: 14px;">${reason}</p>
+          </div>
+
+          <a href="http://localhost:8080/student/id-upload" style="display: inline-block; background-color: #ef4444; color: white; padding: 12px 28px; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 14px;">
+            Re-upload Student ID →
+          </a>
+        </div>
+      </div>
+    `;
+
+    if (!transporter) {
+      logger.info(`[REJECTION EMAIL SIMULATION] To: ${toEmail} | Student: ${studentName} | Reason: ${reason}`);
+      return false;
+    }
+
+    try {
+      await transporter.sendMail({
+        from: env.SMTP_FROM,
+        to: toEmail,
+        subject: `[GreenRide AI] Update on Your Student Verification Status`,
+        html: htmlContent,
+      });
+
+      logger.info(`📧 Rejection Email sent to ${toEmail}`);
+      return true;
+    } catch (error) {
+      logger.error(`❌ Failed to send rejection email to ${toEmail}: ${(error as Error).message}`);
+      return false;
+    }
+  }
+}

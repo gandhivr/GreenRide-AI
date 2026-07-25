@@ -1,0 +1,56 @@
+import express, { Application, Request, Response } from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import path from 'path';
+import { env } from './config/env.js';
+import { sendResponse } from './utils/response.util.js';
+import { errorHandler } from './middleware/error.middleware.js';
+import { authRoutes } from './routes/auth.routes.js';
+import studentMasterRoutes from './routes/studentMaster.routes.js';
+import verificationRoutes from './routes/verification.routes.js';
+
+const app: Application = express();
+
+// Security Middlewares
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      if (!origin || /^http:\/\/localhost:\d+$/.test(origin) || origin === env.CLIENT_URL) {
+        callback(null, true);
+      } else {
+        callback(new Error('Not allowed by CORS'));
+      }
+    },
+    credentials: true,
+  })
+);
+
+// Standard Body Parsers & Cookie Parser
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
+
+// Static uploads directory for local file fallback
+app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+
+// Base Health Route
+app.get('/health', (_req: Request, res: Response) => {
+  sendResponse(res, 200, 'GreenRide AI Backend is healthy', { status: 'ok' });
+});
+
+// API Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/student-master', studentMasterRoutes);
+app.use('/api/verification', verificationRoutes);
+
+// Global Error Handler
+app.use(errorHandler);
+
+export default app;

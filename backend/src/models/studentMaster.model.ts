@@ -1,0 +1,48 @@
+import mongoose, { Schema, Document } from 'mongoose';
+
+export interface IStudentMaster extends Document {
+  enrollmentNumber: string;
+  studentName: string;
+  universityName: string;
+  mobileNumber?: string;
+  sourceFile?: string;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const studentMasterSchema: Schema<IStudentMaster> = new Schema(
+  {
+    enrollmentNumber: {
+      type: String,
+      required: [true, 'Enrollment number is required'],
+      unique: true,
+      uppercase: true,
+      trim: true,
+      index: true,
+    },
+    studentName: {
+      type: String,
+      required: [true, 'Student name is required'],
+      trim: true,
+    },
+    universityName: {
+      type: String,
+      required: [true, 'University name is required'],
+      trim: true,
+    },
+    mobileNumber: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    sourceFile: {
+      type: String,
+      default: 'Manual Import',
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+export const StudentMaster = mongoose.model<IStudentMaster>('StudentMaster', studentMasterSchema);

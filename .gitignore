@@ -1,0 +1,31 @@
+# Node & Build artifacts
+node_modules/
+.output/
+.vinxi/
+.nitro/
+.wrangler/
+dist/
+build/
+*.log
+.DS_Store
+
+# Temporary Uploads & Brain Files
+uploads/*
+!uploads/.gitkeep
+temp/
+tmp/
+*.tmp
+brain/
+
+# Environment Variables
+.env
+.env.local
+.env.production
+.env.development
+
+# IDE & Workspace
+.vscode/
+.idea/
+.workspace/
+*.swp
+*.swo

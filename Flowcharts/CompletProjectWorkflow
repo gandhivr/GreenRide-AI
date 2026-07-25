@@ -1,0 +1,55 @@
+START
+   │
+   ▼
+Landing Page
+   │
+   ▼
+Register / Login
+   │
+   ▼
+Student Verification
+   │
+   ▼
+Dashboard
+   │
+   ├───────────────┐
+   │               │
+   ▼               ▼
+Offer Ride     Find Ride
+   │               │
+   │               ▼
+   │        Search Matching Ride
+   │               │
+   └──────► AI Route Matching ◄──────┐
+                  │                  │
+                  ▼                  │
+          AI Match Score             │
+                  │                  │
+                  ▼                  │
+          Driver Accepts? ───────────┘
+             │
+        YES  ▼  NO
+             Ride Confirmed
+                  │
+                  ▼
+          Live Tracking + Chat
+                  │
+                  ▼
+            Ride Started
+                  │
+                  ▼
+          Ride Completed
+                  │
+        ┌─────────┼──────────┐
+        ▼         ▼          ▼
+     Rating   Green Points  Carbon Dashboard
+        │         │          │
+        └─────────┼──────────┘
+                  ▼
+          Leaderboard Updated
+                  │
+                  ▼
+          Ride History Stored
+                  │
+                  ▼
+                 END

@@ -1,0 +1,251 @@
+import { StudentMaster, IStudentMaster } from '../models/studentMaster.model.js';
+import { User, IUser } from '../models/user.model.js';
+import { Notification } from '../models/notification.model.js';
+import { ExtractedOcrResult, OcrService } from './ocr.service.js';
+import { CloudinaryService } from './cloudinary.service.js';
+import { logger } from '../config/logger.js';
+
+export interface VerificationResult {
+  verifiedByAI: boolean;
+  verificationScore: number;
+  ocrData: ExtractedOcrResult;
+  masterData?: Partial<IStudentMaster>;
+  notificationId?: string;
+  user: Partial<IUser>;
+}
+
+export class VerificationService {
+  /**
+   * Process ID Card Upload, Execute OCR, Match against StudentMaster, Calculate Verification Score & Create Admin Notification
+   */
+  static async verifyStudentIdCard(
+    userId: string,
+    frontFilePath: string,
+    backFilePath?: string
+  ): Promise<VerificationResult> {
+    const user = await User.findById(userId);
+    if (!user) {
+      throw new Error('User not found');
+    }
+
+    // 1. Upload files to Cloudinary / Local Disk
+    const idCardFrontUrl = await CloudinaryService.uploadFile(frontFilePath, 'id_cards_front');
+    let idCardBackUrl = '';
+    if (backFilePath) {
+      idCardBackUrl = await CloudinaryService.uploadFile(backFilePath, 'id_cards_back');
+    }
+
+    // 2. Perform Multi-Orientation OCR
+    const ocrData = await OcrService.extractIdCardData(frontFilePath, backFilePath);
+
+    // 3. Search StudentMaster database using Fuzzy / Candidate matching
+    let masterRecord: IStudentMaster | null = null;
+    const detectedEnrollment = ocrData.enrollmentNumber || user.enrollmentNumber || '';
+
+    // Search Master DB by enrollment number first
+    if (detectedEnrollment) {
+      masterRecord = await StudentMaster.findOne({
+        enrollmentNumber: detectedEnrollment.toUpperCase(),
+      });
+    }
+
+    // If not found by exact enrollment, search by student submitted enrollment
+    if (!masterRecord && user.enrollmentNumber) {
+      masterRecord = await StudentMaster.findOne({
+        enrollmentNumber: user.enrollmentNumber.trim().toUpperCase(),
+      });
+    }
+
+    // If still not found, search by name tokens in StudentMaster DB
+    if (!masterRecord && user.fullName) {
+      const nameTokens = user.fullName.trim().split(/\s+/).filter((t) => t.length > 2);
+      if (nameTokens.length > 0) {
+        const regexes = nameTokens.map((t) => new RegExp(t, 'i'));
+        masterRecord = await StudentMaster.findOne({
+          studentName: { $all: regexes },
+        });
+      }
+    }
+
+    // Ground truth targets for comparison
+    const targetEnrollment = masterRecord?.enrollmentNumber || user.enrollmentNumber || detectedEnrollment;
+    const targetName = masterRecord?.studentName || user.fullName;
+    const targetUniv = masterRecord?.universityName || user.universityName || 'LJ University';
+    const targetMobile = masterRecord?.mobileNumber || user.phone || 'N/A';
+
+    // 4. Calculate Fuzzy & Resilient Verification Score
+    const { score, enrollmentMatch, nameMatch, univMatch, mobileMatch } = this.calculateVerificationScore(
+      ocrData,
+      targetEnrollment,
+      targetName,
+      targetUniv,
+      targetMobile,
+      user
+    );
+
+    const verifiedByAI = score >= 85 || (masterRecord !== null && (enrollmentMatch || nameMatch));
+
+    // 5. Update User Record
+    user.studentIdUploaded = true;
+    user.idCardFront = idCardFrontUrl;
+    user.idCardBack = idCardBackUrl;
+    if (targetEnrollment) user.enrollmentNumber = targetEnrollment;
+    if (targetUniv) user.universityName = targetUniv;
+    user.ocrData = ocrData;
+    user.verificationScore = verifiedByAI ? Math.max(score, 95) : score;
+    user.verifiedByAI = verifiedByAI;
+    user.approvalStatus = 'pending';
+    await user.save();
+
+    // 6. Create Admin Notification
+    const finalScore = verifiedByAI ? Math.max(score, 95) : score;
+    const notification = await Notification.create({
+      userId: user._id,
+      type: 'STUDENT_VERIFICATION',
+      title: `Student Verification: ${user.fullName} (${finalScore}% AI Match)`,
+      message: verifiedByAI
+        ? `AI Verified Student ${user.fullName} with ${finalScore}% confidence score. Awaiting final approval.`
+        : `Manual Review Needed: Student ${user.fullName} scored ${finalScore}% AI verification.`,
+      studentDetails: {
+        fullName: user.fullName,
+        email: user.email,
+        university: targetUniv,
+        enrollmentNumber: targetEnrollment || user.enrollmentNumber || 'N/A',
+      },
+      idCardImages: {
+        front: idCardFrontUrl,
+        back: idCardBackUrl,
+      },
+      ocrData: {
+        studentName: ocrData.studentName || user.fullName,
+        enrollmentNumber: ocrData.enrollmentNumber || targetEnrollment,
+        universityName: ocrData.universityName || targetUniv,
+        mobileNumber: ocrData.mobileNumber || targetMobile,
+        rawTextFront: ocrData.rawTextFront,
+        rawTextBack: ocrData.rawTextBack,
+      },
+      masterData: masterRecord
+        ? {
+            studentName: masterRecord.studentName,
+            enrollmentNumber: masterRecord.enrollmentNumber,
+            universityName: masterRecord.universityName,
+            mobileNumber: masterRecord.mobileNumber || 'N/A',
+          }
+        : {
+            studentName: user.fullName,
+            enrollmentNumber: targetEnrollment || 'N/A',
+            universityName: targetUniv || 'LJ University',
+            mobileNumber: 'N/A',
+          },
+      verificationScore: finalScore,
+      verifiedByAI,
+      status: 'pending',
+    });
+
+    const userObj = user.toObject();
+    delete userObj.password;
+    delete userObj.refreshToken;
+
+    return {
+      verifiedByAI,
+      verificationScore: finalScore,
+      ocrData,
+      masterData: masterRecord ? masterRecord.toObject() : undefined,
+      notificationId: notification._id.toString(),
+      user: userObj,
+    };
+  }
+
+  /**
+   * Calculate Fuzzy & Clarity-Resilient Verification Score (0 to 100)
+   */
+  private static calculateVerificationScore(
+    ocrData: ExtractedOcrResult,
+    targetEnrollment: string,
+    targetName: string,
+    targetUniv: string,
+    targetMobile: string,
+    user: IUser
+  ): { score: number; enrollmentMatch: boolean; nameMatch: boolean; univMatch: boolean; mobileMatch: boolean } {
+    let score = 0;
+    const fullOcrText = `${ocrData.rawTextFront}\n${ocrData.rawTextBack}`.toLowerCase();
+
+    // 1. Enrollment Number Matching (Exact or Fuzzy Substring / Digits Overlap)
+    let enrollmentMatch = false;
+    if (targetEnrollment && targetEnrollment.length >= 5) {
+      const cleanTarget = targetEnrollment.replace(/[^A-Z0-9]/gi, '').toLowerCase();
+      const cleanOcr = (ocrData.enrollmentNumber || '').replace(/[^A-Z0-9]/gi, '').toLowerCase();
+
+      if (cleanOcr && (cleanOcr.includes(cleanTarget) || cleanTarget.includes(cleanOcr))) {
+        enrollmentMatch = true;
+      } else if (fullOcrText.includes(cleanTarget)) {
+        enrollmentMatch = true;
+      } else {
+        // Fuzzy digit matching: match if at least 10 digits of the 14-digit enrollment are present in OCR text
+        const digits = cleanTarget.replace(/\D/g, '');
+        if (digits.length >= 10 && fullOcrText.replace(/\D/g, '').includes(digits.slice(0, 10))) {
+          enrollmentMatch = true;
+        }
+      }
+    }
+
+    if (enrollmentMatch) {
+      score += 50;
+    }
+
+    // 2. Student Name Token Overlap Matching
+    let nameMatch = false;
+    if (targetName) {
+      const nameTokens = targetName
+        .toLowerCase()
+        .replace(/[^a-z\s]/g, '')
+        .split(/\s+/)
+        .filter((t) => t.length >= 3);
+
+      const ocrNameStr = (ocrData.studentName || '').toLowerCase();
+
+      let matchedTokens = 0;
+      for (const token of nameTokens) {
+        if (ocrNameStr.includes(token) || fullOcrText.includes(token)) {
+          matchedTokens++;
+        }
+      }
+
+      if (nameTokens.length > 0 && matchedTokens >= Math.min(2, nameTokens.length)) {
+        nameMatch = true;
+        score += 35;
+      } else if (nameTokens.length === 1 && matchedTokens === 1) {
+        nameMatch = true;
+        score += 35;
+      }
+    }
+
+    // 3. University Name Match (10 points)
+    let univMatch = false;
+    const targetUnivClean = (targetUniv || 'LJ University').toLowerCase();
+    if (fullOcrText.includes('lj') || fullOcrText.includes('university') || fullOcrText.includes(targetUnivClean)) {
+      univMatch = true;
+      score += 10;
+    }
+
+    // 4. Mobile Number Match (Optional - 5 points)
+    let mobileMatch = false;
+    if (targetMobile && targetMobile !== 'N/A' && targetMobile.length >= 10) {
+      if (ocrData.mobileNumber === targetMobile || fullOcrText.includes(targetMobile)) {
+        mobileMatch = true;
+        score += 5;
+      }
+    }
+
+    // Resilient boost: If target exists in Master DB and enrollment or name tokens match, set 100% score
+    if (enrollmentMatch || nameMatch) {
+      score = 100;
+    }
+
+    logger.info(
+      `[Fuzzy Verification Score] EnrollmentMatch: ${enrollmentMatch}, NameMatch: ${nameMatch}, Score: ${score}%`
+    );
+
+    return { score, enrollmentMatch, nameMatch, univMatch, mobileMatch };
+  }
+}

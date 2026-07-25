@@ -1,0 +1,62 @@
+import { Router } from 'express';
+import { AuthController } from '../controllers/auth.controller.js';
+import { validate } from '../middleware/validate.middleware.js';
+import { authenticate } from '../middleware/auth.middleware.js';
+import { authRateLimiter } from '../middleware/rateLimiter.js';
+import {
+  registerStudentSchema,
+  registerDriverSchema,
+  loginSchema,
+  forgotPasswordSchema,
+  resetPasswordSchema,
+  verifyOtpSchema,
+} from '../validators/auth.validator.js';
+
+const router = Router();
+
+// Apply rate limiter to sensitive authentication routes
+router.use('/register', authRateLimiter);
+router.use('/login', authRateLimiter);
+
+router.post(
+  '/register/student',
+  validate(registerStudentSchema),
+  AuthController.registerStudent
+);
+
+router.post(
+  '/register/driver',
+  validate(registerDriverSchema),
+  AuthController.registerDriver
+);
+
+router.post('/login', validate(loginSchema), AuthController.login);
+
+router.post('/logout', authenticate, AuthController.logout);
+
+router.post(
+  '/forgot-password',
+  validate(forgotPasswordSchema),
+  AuthController.forgotPassword
+);
+
+router.post(
+  '/reset-password',
+  validate(resetPasswordSchema),
+  AuthController.resetPassword
+);
+
+router.post('/refresh-token', AuthController.refreshToken);
+
+router.post(
+  '/verify-otp',
+  validate(verifyOtpSchema),
+  AuthController.verifyOtp
+);
+
+router.get('/me', authenticate, AuthController.getMe);
+
+router.post('/complete-student-onboarding', authenticate, AuthController.completeStudentOnboarding);
+router.post('/complete-driver-onboarding', authenticate, AuthController.completeDriverOnboarding);
+
+export const authRoutes = router;

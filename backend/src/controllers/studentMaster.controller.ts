@@ -1,0 +1,72 @@
+import 'multer';
+import { Request, Response } from 'express';
+import { StudentMaster } from '../models/studentMaster.model.js';
+import { CsvImportService } from '../services/csvImport.service.js';
+import { PdfImportService } from '../services/pdfImport.service.js';
+import { catchAsync } from '../utils/catchAsync.util.js';
+import { sendResponse } from '../utils/response.util.js';
+import { ApiError } from '../utils/ApiError.util.js';
+
+export class StudentMasterController {
+  /**
+   * POST /api/student-master/import
+   * Upload Attendance Sheet (PDF or CSV)
+   */
+  static importAttendanceSheet = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    if (!req.file) {
+      throw new ApiError(400, 'Please upload a PDF or CSV attendance sheet file');
+    }
+
+    const filePath = req.file.path;
+    const fileName = req.file.originalname;
+    const ext = fileName.split('.').pop()?.toLowerCase();
+
+    let summary;
+    if (ext === 'csv') {
+      summary = await CsvImportService.importCsv(filePath, fileName);
+    } else if (ext === 'pdf') {
+      summary = await PdfImportService.importPdf(filePath, fileName);
+    } else {
+      throw new ApiError(400, 'Unsupported file format. Please upload a PDF or CSV file.');
+    }
+
+    sendResponse(res, 200, 'Attendance sheet imported successfully', {
+      fileName,
+      summary,
+    });
+  });
+
+  /**
+   * GET /api/student-master
+   * List all master student records with search/pagination
+   */
+  static listStudents = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const { search, limit = '100', page = '1' } = req.query;
+    const query: any = {};
+
+    if (search) {
+      query.$or = [
+        { enrollmentNumber: new RegExp(search as string, 'i') },
+        { studentName: new RegExp(search as string, 'i') },
+        { universityName: new RegExp(search as string, 'i') },
+      ];
+    }
+
+    const l = parseInt(limit as string, 10);
+    const p = parseInt(page as string, 10);
+
+    const students = await StudentMaster.find(query)
+      .limit(l)
+      .skip((p - 1) * l)
+      .sort({ createdAt: -1 });
+
+    const total = await StudentMaster.countDocuments(query);
+
+    sendResponse(res, 200, 'Master student records fetched successfully', {
+      students,
+      total,
+      page: p,
+      pages: Math.ceil(total / l),
+    });
+  });
+}

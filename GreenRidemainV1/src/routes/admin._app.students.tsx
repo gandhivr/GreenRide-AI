@@ -1,0 +1,379 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { SectionPage } from "@/components/role/SectionPage";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  Upload,
+  Search,
+  Sparkles,
+  CheckCircle2,
+  XCircle,
+  FileText,
+  ShieldCheck,
+  Eye,
+  Loader2,
+  Database,
+  UserCheck,
+} from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/admin/_app/students")({
+  component: AdminStudentsPage,
+});
+
+function AdminStudentsPage() {
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [masterStudents, setMasterStudents] = useState<any[]>([]);
+  const [totalMasterCount, setTotalMasterCount] = useState<number>(0);
+  const [search, setSearch] = useState("");
+  const [selectedNotification, setSelectedNotification] = useState<any | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [importResult, setImportResult] = useState<any | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const fetchPendingVerifications = async () => {
+    let apiList: any[] = [];
+    try {
+      const res = await fetch("http://localhost:5000/api/verification/pending");
+      const data = await res.json();
+      if (res.ok && data.data?.notifications) {
+        apiList = data.data.notifications;
+      }
+    } catch (_e) {
+      // Ignore
+    }
+
+    setNotifications(apiList);
+  };
+
+  const fetchMasterStudents = async () => {
+    try {
+      const res = await fetch(`http://localhost:5000/api/student-master?limit=500&search=${encodeURIComponent(search)}`);
+      const data = await res.json();
+      if (res.ok && data.data?.students) {
+        setMasterStudents(data.data.students);
+        setTotalMasterCount(data.data.total || data.data.students.length);
+      }
+    } catch (_e) {
+      // Offline fallback
+    }
+  };
+
+  useEffect(() => {
+    fetchPendingVerifications();
+    fetchMasterStudents();
+  }, [search]);
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploading(true);
+    setImportResult(null);
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+      const res = await fetch("http://localhost:5000/api/student-master/import", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (res.ok && data.data) {
+        setImportResult(data.data);
+        fetchMasterStudents();
+      }
+    } catch (err: any) {
+      setImportResult({ error: err.message || "Failed to import attendance sheet" });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleApprove = async (item: any) => {
+    setLoading(true);
+    try {
+      const userId = item.userId?._id || item.userId || item._id;
+      await fetch(`http://localhost:5000/api/verification/approve/${userId}`, {
+        method: "POST",
+      });
+      setSelectedNotification(null);
+      fetchPendingVerifications();
+    } catch (_e) {
+      // Demo fallback
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReject = async (item: any) => {
+    setLoading(true);
+    try {
+      const userId = item.userId?._id || item.userId || item._id;
+      await fetch(`http://localhost:5000/api/verification/reject/${userId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: "ID card text does not match university record" }),
+      });
+      setSelectedNotification(null);
+      fetchPendingVerifications();
+    } catch (_e) {
+      // Demo fallback
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <SectionPage
+      title="Student Verification Portal"
+      subtitle="AI-assisted ID OCR matching against LJ University Master Attendance Database"
+      action={
+        <div className="flex items-center gap-2">
+          <div className="relative w-64">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              placeholder="Search by name or ID…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-10 rounded-2xl border-border/60 bg-secondary/40 pl-9 text-xs focus-visible:ring-primary"
+            />
+          </div>
+        </div>
+      }
+    >
+      <Tabs defaultValue="pending" className="w-full">
+        <TabsList className="grid w-full grid-cols-2 rounded-2xl bg-secondary/50 p-1">
+          <TabsTrigger value="pending" className="rounded-xl text-xs font-semibold">
+            <UserCheck className="mr-1.5 h-4 w-4" /> Pending Verification ({notifications.length})
+          </TabsTrigger>
+          <TabsTrigger value="master" className="rounded-xl text-xs font-semibold">
+            <Database className="mr-1.5 h-4 w-4" /> Master Database ({totalMasterCount || masterStudents.length})
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="pending" className="mt-6 space-y-4">
+          <div className="overflow-hidden rounded-3xl border border-border/60 bg-card shadow-elegant">
+            <div className="p-4 font-semibold text-xs border-b border-border/60 uppercase tracking-wider text-muted-foreground grid grid-cols-12 gap-4">
+              <span className="col-span-4">Student Details</span>
+              <span className="col-span-3">Enrollment / University</span>
+              <span className="col-span-2">Match Status</span>
+              <span className="col-span-3 text-right">Actions</span>
+            </div>
+
+            {notifications.length === 0 ? (
+              <div className="p-8 text-center text-xs text-muted-foreground">
+                <CheckCircle2 className="mx-auto h-8 w-8 text-primary/40 mb-2" />
+                No pending student verification requests. All registered students are reviewed!
+              </div>
+            ) : (
+              notifications.map((item) => (
+                <div
+                  key={item._id}
+                  className="grid grid-cols-12 gap-4 p-4 items-center border-b border-border/60 last:border-0 hover:bg-secondary/20 transition-colors"
+                >
+                  <div className="col-span-4">
+                    <div className="text-sm font-bold text-foreground">
+                      {item.studentDetails?.fullName || item.userId?.fullName || "Student User"}
+                    </div>
+                    <div className="text-xs text-muted-foreground">{item.studentDetails?.email || item.userId?.email}</div>
+                  </div>
+
+                  <div className="col-span-3 text-xs">
+                    <div className="font-mono font-bold text-primary">
+                      {item.studentDetails?.enrollmentNumber || item.userId?.enrollmentNumber || "N/A"}
+                    </div>
+                    <div className="text-muted-foreground">{item.studentDetails?.university || item.userId?.universityName || "LJ University"}</div>
+                  </div>
+
+                  <div className="col-span-2">
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "text-[10px] font-bold px-2 py-0.5",
+                        item.verificationScore >= 90
+                          ? "bg-emerald-soft text-primary border-primary/30"
+                          : "bg-warning/15 text-warning border-warning/30"
+                      )}
+                    >
+                      {item.verificationScore}% Score
+                    </Badge>
+                  </div>
+
+                  <div className="col-span-3 flex items-center justify-end gap-2">
+                    <Button size="sm" variant="outline" onClick={() => setSelectedNotification(item)}>
+                      <Eye className="mr-1 h-3.5 w-3.5" /> View Audit
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => handleApprove(item)}
+                      className="bg-brand-gradient text-brand-foreground shadow-sm"
+                    >
+                      <CheckCircle2 className="mr-1 h-4 w-4" /> Approve
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="master" className="mt-6 space-y-4">
+          <div className="rounded-3xl border-2 border-dashed border-primary/40 bg-emerald-soft p-6 text-center">
+            <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-brand-gradient text-white shadow-glow">
+              <Upload className="h-6 w-6" />
+            </div>
+            <h3 className="mt-3 text-sm font-bold">Import Attendance Sheet (PDF or CSV)</h3>
+            <p className="text-xs text-muted-foreground mt-1">
+              Supports `SEM-4-FINAL ATTENDNACE SUMMERY-TILL-22.04.2026.pdf` or any CSV/PDF containing student enrollment records.
+            </p>
+            <label className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-brand-gradient px-4 py-2.5 text-xs font-semibold text-white shadow-glow hover:opacity-90">
+              {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+              {uploading ? "Processing & Extracting Records..." : "Select PDF or CSV File"}
+              <input type="file" accept=".pdf,.csv" className="hidden" onChange={handleFileUpload} />
+            </label>
+
+            {importResult && (
+              <div className="mt-4 rounded-2xl bg-card p-3 text-xs text-left border border-border">
+                {importResult.error ? (
+                  <span className="text-destructive">{importResult.error}</span>
+                ) : (
+                  <div className="text-foreground font-medium">
+                    Import Result for <span className="font-bold text-primary">{importResult.fileName}</span>:
+                    Processed: {importResult.summary?.totalProcessed}, Inserted: {importResult.summary?.inserted}, Updated: {importResult.summary?.updated}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="overflow-hidden rounded-3xl border border-border/60 bg-card shadow-elegant">
+            <div className="p-4 font-semibold text-xs border-b border-border/60 uppercase tracking-wider text-muted-foreground flex justify-between">
+              <span>Enrollment / Student Name / University</span>
+              <span>Source Sheet</span>
+            </div>
+            {masterStudents.length === 0 ? (
+              <div className="p-6 text-center text-xs text-muted-foreground">
+                No Master Student Records found. Upload an attendance sheet above to import records.
+              </div>
+            ) : (
+              masterStudents.map((st) => (
+                <div key={st._id} className="flex items-center justify-between p-4 border-b border-border/60 last:border-0 hover:bg-secondary/20">
+                  <div>
+                    <div className="text-sm font-semibold">{st.studentName}</div>
+                    <div className="text-xs text-muted-foreground">
+                      <span className="font-mono font-bold text-primary">{st.enrollmentNumber}</span> · {st.universityName} {st.mobileNumber && st.mobileNumber !== "N/A" ? `· Mobile: ${st.mobileNumber}` : ""}
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="text-[10px]">
+                    {st.sourceFile || "Uploaded Sheet"}
+                  </Badge>
+                </div>
+              ))
+            )}
+          </div>
+        </TabsContent>
+      </Tabs>
+
+      {/* Audit Modal */}
+      {selectedNotification && (
+        <Dialog open={!!selectedNotification} onOpenChange={() => setSelectedNotification(null)}>
+          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-primary" /> Student ID Verification Audit: {selectedNotification.studentDetails?.fullName || selectedNotification.userId?.fullName}
+              </DialogTitle>
+              <DialogDescription>
+                Review OCR extracted text, database master match, and verification score.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-4 text-xs">
+              <div className="flex items-center justify-between rounded-2xl bg-emerald-soft p-4 border border-primary/30">
+                <div>
+                  <div className="text-sm font-bold text-foreground">
+                    Verification Score: <span className="text-primary">{selectedNotification.verificationScore}%</span>
+                  </div>
+                  <div className="text-xs text-muted-foreground mt-0.5">
+                    {selectedNotification.verifiedByAI ? "AI Auto-Verified (Score ≥ 90%)" : "Requires Manual Operator Decision"}
+                  </div>
+                </div>
+                <Badge className={selectedNotification.verificationScore >= 90 ? "bg-primary text-white" : "bg-warning text-white"}>
+                  {selectedNotification.verificationScore >= 90 ? "High Confidence Match" : "Review Needed"}
+                </Badge>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="rounded-2xl border p-2 bg-secondary/20">
+                  <div className="font-semibold text-muted-foreground mb-1">ID Card Front</div>
+                  <img
+                    src={selectedNotification.idCardImages?.front || selectedNotification.userId?.idCardFront || "https://images.unsplash.com/photo-1544717305-2782549b5136?w=600&auto=format&fit=crop&q=60"}
+                    alt="Front ID"
+                    className="rounded-xl max-h-48 w-full object-cover border"
+                  />
+                </div>
+                <div className="rounded-2xl border p-2 bg-secondary/20">
+                  <div className="font-semibold text-muted-foreground mb-1">ID Card Back</div>
+                  <img
+                    src={selectedNotification.idCardImages?.back || selectedNotification.userId?.idCardBack || selectedNotification.idCardImages?.front || "https://images.unsplash.com/photo-1544717305-2782549b5136?w=600&auto=format&fit=crop&q=60"}
+                    alt="Back ID"
+                    className="rounded-xl max-h-48 w-full object-cover border"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div className="rounded-2xl border p-3 bg-card">
+                  <div className="font-bold text-foreground mb-2 flex items-center gap-1">
+                    <Sparkles className="h-4 w-4 text-primary" /> Extracted OCR Data
+                  </div>
+                  <div className="space-y-1 text-muted-foreground">
+                    <div>Name: <span className="font-semibold text-foreground">{selectedNotification.ocrData?.studentName || selectedNotification.studentDetails?.fullName || "Not Extracted"}</span></div>
+                    <div>Enrollment: <span className="font-mono font-semibold text-foreground">{selectedNotification.ocrData?.enrollmentNumber || selectedNotification.studentDetails?.enrollmentNumber || "Not Extracted"}</span></div>
+                    <div>University: <span className="font-semibold text-foreground">{selectedNotification.ocrData?.universityName || selectedNotification.studentDetails?.university || "LJ University"}</span></div>
+                    <div>Mobile: <span className="font-semibold text-foreground">{selectedNotification.ocrData?.mobileNumber || "N/A"}</span></div>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border p-3 bg-card">
+                  <div className="font-bold text-foreground mb-2 flex items-center gap-1">
+                    <Database className="h-4 w-4 text-primary" /> Matched Database Record
+                  </div>
+                  <div className="space-y-1 text-muted-foreground">
+                    <div>Name: <span className="font-semibold text-foreground">{selectedNotification.masterData?.studentName || selectedNotification.studentDetails?.fullName}</span></div>
+                    <div>Enrollment: <span className="font-mono font-semibold text-foreground">{selectedNotification.masterData?.enrollmentNumber || selectedNotification.studentDetails?.enrollmentNumber}</span></div>
+                    <div>University: <span className="font-semibold text-foreground">{selectedNotification.masterData?.universityName || "LJ University"}</span></div>
+                    <div>Mobile: <span className="font-semibold text-foreground">{selectedNotification.masterData?.mobileNumber || "N/A"}</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  variant="outline"
+                  onClick={() => handleReject(selectedNotification)}
+                  disabled={loading}
+                  className="border-destructive/30 text-destructive hover:bg-destructive/10"
+                >
+                  <XCircle className="mr-1 h-4 w-4" /> Reject Access
+                </Button>
+                <Button
+                  onClick={() => handleApprove(selectedNotification)}
+                  disabled={loading}
+                  className="bg-brand-gradient text-brand-foreground shadow-glow"
+                >
+                  <CheckCircle2 className="mr-1 h-4 w-4" /> Approve Student Access
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      )}
+    </SectionPage>
+  );
+}

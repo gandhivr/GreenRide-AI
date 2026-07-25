@@ -1,0 +1,39 @@
+                                   START
+                                     │
+                                     ▼
+                          Open GreenRide AI Website
+                                     │
+                                     ▼
+                            Login / Register
+                                     │
+                                     ▼
+                      Student Verification Process
+                                     │
+          ┌──────────────────────────┴──────────────────────────┐
+          │                                                     │
+          ▼                                                     ▼
+   Email OTP Verified?                                     Student ID Uploaded?
+          │                                                     │
+          ▼                                                     ▼
+         YES                                                   YES
+          │                                                     │
+          └──────────────────────────┬──────────────────────────┘
+                                     │
+                                     ▼
+                         Admin Verification Required
+                                     │
+                          Is Student Approved?
+                           ┌─────────┴─────────┐
+                           │                   │
+                          YES                 NO
+                           │                   │
+                           ▼                   ▼
+                    Login Successful      Verification Pending
+                           │
+                           ▼
+                      User Dashboard
+                           │
+         ┌─────────────────┼─────────────────┐
+         │                 │                 │
+         ▼                 ▼                 ▼
+    Offer Ride        Find Ride        View Dashboard

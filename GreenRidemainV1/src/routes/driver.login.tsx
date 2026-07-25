@@ -1,0 +1,118 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { StepShell } from "@/components/auth/StepShell";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Mail, Lock, ArrowRight, AlertCircle, Loader2 } from "lucide-react";
+
+const STEPS = ["Sign in", "Vehicle", "License", "Await approval", "Dashboard"];
+
+export const Route = createFileRoute("/driver/login")({
+  component: DriverLoginPage,
+});
+
+function DriverLoginPage() {
+  const navigate = useNavigate();
+  const [email, setEmail] = useState("aditi@iit.ac.in");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+
+    try {
+      const res = await fetch("http://localhost:5000/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "Invalid email or password");
+      }
+
+      const user = data.data?.user;
+      const accessToken = data.data?.accessToken;
+
+      if (accessToken) {
+        localStorage.setItem("accessToken", accessToken);
+        localStorage.setItem("userRole", user?.role || "Driver");
+        localStorage.setItem("userEmail", user?.email || email);
+        if (user) {
+          localStorage.setItem("user", JSON.stringify(user));
+        }
+      }
+
+      // Smart Navigation based on User Onboarding Status
+      if (user?.onboardingCompleted || user?.approvalStatus === "approved") {
+        navigate({ to: "/driver/dashboard" });
+      } else if (!user?.isVerified) {
+        navigate({ to: "/driver/otp" });
+      } else if (!user?.vehicleUploaded) {
+        navigate({ to: "/driver/vehicle" });
+      } else {
+        navigate({ to: "/driver/pending" });
+      }
+    } catch (err: any) {
+      setError(err.message || "Sign in failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <StepShell
+      role="Driver"
+      steps={STEPS}
+      currentStep={0}
+      title="Driver sign in"
+      subtitle="Access your ride offerings, requests, and earnings."
+      footer={<>New driver? <Link to="/driver/register" className="font-semibold text-primary hover:underline">Create an account</Link></>}
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {error && (
+          <div className="flex items-center gap-2 rounded-xl bg-destructive/10 p-3 text-xs text-destructive">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+        <div>
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground">College email</Label>
+          <div className="relative mt-1.5">
+            <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input 
+              className="pl-9 rounded-2xl" 
+              placeholder="aditi@iit.ac.in"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required 
+            />
+          </div>
+        </div>
+        <div>
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground">Password</Label>
+          <div className="relative mt-1.5">
+            <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input 
+              className="pl-9 rounded-2xl" 
+              type="password" 
+              placeholder="••••••••" 
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </div>
+        </div>
+        <Button type="submit" disabled={loading} className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow">
+          {loading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
+          Sign in <ArrowRight className="ml-1 h-4 w-4" />
+        </Button>
+      </form>
+    </StepShell>
+  );
+}

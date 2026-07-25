@@ -1,0 +1,19 @@
+Passenger Selects Ride
+          │
+          ▼
+Send Ride Request
+          │
+          ▼
+Request Sent To Matching Drivers
+          │
+          ▼
+Driver Accepts?
+     ┌────┴────┐
+     │         │
+    YES        NO
+     │         │
+     ▼         ▼
+Ride Confirmed   Send Request To Next Matching Driver
+     │
+     ▼
+Notify Passenger
