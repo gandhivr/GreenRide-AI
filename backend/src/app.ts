@@ -9,6 +9,7 @@ import { errorHandler } from './middleware/error.middleware.js';
 import { authRoutes } from './routes/auth.routes.js';
 import studentMasterRoutes from './routes/studentMaster.routes.js';
 import verificationRoutes from './routes/verification.routes.js';
+import rideRoutes from './routes/ride.routes.js';
 
 const app: Application = express();
 
@@ -49,6 +50,7 @@ app.get('/health', (_req: Request, res: Response) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/student-master', studentMasterRoutes);
 app.use('/api/verification', verificationRoutes);
+app.use('/api/rides', rideRoutes);
 
 // Global Error Handler
 app.use(errorHandler);

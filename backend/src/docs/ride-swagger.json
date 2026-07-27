@@ -1,0 +1,137 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "GreenRide AI - Phase 3A Ride Management API",
+    "version": "1.0.0",
+    "description": "Complete Swagger Documentation for Phase 3A Ride Management endpoints."
+  },
+  "paths": {
+    "/api/rides": {
+      "post": {
+        "summary": "Create a new Ride Offer (Driver Only)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["vehicleId", "source", "destination", "departureTime", "availableSeats"],
+                "properties": {
+                  "vehicleId": { "type": "string", "example": "65b1c2d3e4f5a6b7c8d9e0f1" },
+                  "source": {
+                    "type": "object",
+                    "properties": {
+                      "address": { "type": "string", "example": "LJ University Main Gate, SG Highway, Ahmedabad" },
+                      "location": {
+                        "type": "object",
+                        "properties": {
+                          "type": { "type": "string", "example": "Point" },
+                          "coordinates": { "type": "array", "items": { "type": "number" }, "example": [72.5012, 23.0034] }
+                        }
+                      }
+                    }
+                  },
+                  "destination": {
+                    "type": "object",
+                    "properties": {
+                      "address": { "type": "string", "example": "ISCON Cross Roads, Satellite, Ahmedabad" },
+                      "location": {
+                        "type": "object",
+                        "properties": {
+                          "type": { "type": "string", "example": "Point" },
+                          "coordinates": { "type": "array", "items": { "type": "number" }, "example": [72.5112, 23.0256] }
+                        }
+                      }
+                    }
+                  },
+                  "departureTime": { "type": "string", "format": "date-time", "example": "2026-07-28T09:00:00.000Z" },
+                  "availableSeats": { "type": "integer", "example": 3 },
+                  "pricePerSeat": { "type": "number", "example": 40 },
+                  "rideVisibility": { "type": "string", "enum": ["public", "campus_only", "community_only", "women_only"], "example": "public" },
+                  "allowWomenOnly": { "type": "boolean", "example": false },
+                  "allowLuggage": { "type": "boolean", "example": true },
+                  "helmetAvailable": { "type": "boolean", "example": true },
+                  "musicPreference": { "type": "string", "enum": ["any", "no_music", "pop", "rock", "classical", "indie"], "example": "pop" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Ride offer created successfully" },
+          "400": { "description": "Validation or vehicle ownership failure" },
+          "403": { "description": "Unauthorized. Driver role required" }
+        }
+      },
+      "get": {
+        "summary": "Search & Filter Available Rides (Public / Students)",
+        "parameters": [
+          { "name": "source", "in": "query", "schema": { "type": "string" }, "description": "Case-insensitive partial address match" },
+          { "name": "destination", "in": "query", "schema": { "type": "string" }, "description": "Case-insensitive partial address match" },
+          { "name": "departureDate", "in": "query", "schema": { "type": "string" }, "description": "YYYY-MM-DD" },
+          { "name": "availableSeats", "in": "query", "schema": { "type": "integer" } },
+          { "name": "sortBy", "in": "query", "schema": { "type": "string", "enum": ["departureTime", "createdAt", "availableSeats", "driverRating"] } },
+          { "name": "sortOrder", "in": "query", "schema": { "type": "string", "enum": ["asc", "desc"] } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": {
+          "200": { "description": "List of matching rides returned successfully" }
+        }
+      }
+    },
+    "/api/rides/my": {
+      "get": {
+        "summary": "Get Rides Hosted by Logged-in Driver",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "My rides fetched successfully" }
+        }
+      }
+    },
+    "/api/rides/{id}": {
+      "get": {
+        "summary": "Get Ride Details by ID",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Ride details returned" },
+          "404": { "description": "Ride not found" }
+        }
+      },
+      "patch": {
+        "summary": "Update Ride Details (Owner Driver Only)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Ride updated" },
+          "403": { "description": "Unauthorized owner check" }
+        }
+      },
+      "delete": {
+        "summary": "Soft Delete Ride (Owner Driver Only)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Ride soft-deleted" }
+        }
+      }
+    },
+    "/api/rides/{id}/start": {
+      "patch": {
+        "summary": "Start Ride (upcoming -> active) (Owner Driver Only)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Ride started" }
+        }
+      }
+    },
+    "/api/rides/{id}/complete": {
+      "patch": {
+        "summary": "Complete Ride (active -> completed) (Owner Driver Only)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Ride completed" }
+        }
+      }
+    }
+  }
+}

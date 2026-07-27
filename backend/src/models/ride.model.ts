@@ -4,10 +4,13 @@ import mongoose, { Schema, Document } from 'mongoose';
  * RideStatus Enum
  */
 export enum RideStatus {
+  UPCOMING = 'upcoming',
   SCHEDULED = 'scheduled',
+  ACTIVE = 'active',
   ONGOING = 'ongoing',
   COMPLETED = 'completed',
   CANCELLED = 'cancelled',
+  EXPIRED = 'expired',
 }
 
 /**
@@ -61,7 +64,7 @@ export interface IIntermediateStop {
  * IRide Interface
  * Core ride offer model linked to DriverProfile and Vehicle.
  */
-export interface IRide extends Document {
+export interface IRide extends Omit<Document, 'model'> {
   driverProfileId: mongoose.Types.ObjectId;
   driverId: mongoose.Types.ObjectId;
   vehicleId: mongoose.Types.ObjectId;
@@ -75,6 +78,8 @@ export interface IRide extends Document {
   arrivalTime?: Date;
   estimatedArrival?: Date;
   availableSeats: number;
+  bookedSeats: number;
+  remainingSeats?: number; // Virtual field
   pricePerSeat: number;
   recurringRide: boolean;
   recurringDays: string[];
@@ -88,6 +93,8 @@ export interface IRide extends Document {
   musicPreference: MusicPreference;
   estimatedDistance: number; // in km
   estimatedDuration: number; // in minutes
+  isDeleted: boolean;
+  deletedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -182,6 +189,11 @@ const rideSchema: Schema<IRide> = new Schema(
     availableSeats: {
       type: Number,
       required: [true, 'Available seats is required'],
+      min: 1,
+    },
+    bookedSeats: {
+      type: Number,
+      default: 0,
       min: 0,
     },
     pricePerSeat: {
@@ -200,7 +212,7 @@ const rideSchema: Schema<IRide> = new Schema(
     rideStatus: {
       type: String,
       enum: Object.values(RideStatus),
-      default: RideStatus.SCHEDULED,
+      default: RideStatus.UPCOMING,
       index: true,
     },
     rideType: {
@@ -244,11 +256,26 @@ const rideSchema: Schema<IRide> = new Schema(
       type: Number,
       default: 0,
     },
+    isDeleted: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    deletedAt: {
+      type: Date,
+    },
   },
   {
     timestamps: true,
+    toJSON: { virtuals: true },
+    toObject: { virtuals: true },
   }
 );
+
+// Virtual field for remainingSeats = availableSeats - bookedSeats
+rideSchema.virtual('remainingSeats').get(function (this: IRide) {
+  return Math.max(0, (this.availableSeats || 0) - (this.bookedSeats || 0));
+});
 
 // Indexes for 2D Sphere GeoJSON location queries
 rideSchema.index({ 'source.location': '2dsphere' });
@@ -256,8 +283,8 @@ rideSchema.index({ 'destination.location': '2dsphere' });
 rideSchema.index({ 'currentLocation.location': '2dsphere' });
 
 // Compound indexes for fast ride discovery
-rideSchema.index({ driverId: 1, departureTime: -1 });
-rideSchema.index({ rideStatus: 1, departureTime: 1 });
-rideSchema.index({ rideVisibility: 1, rideStatus: 1, departureTime: 1 });
+rideSchema.index({ driverId: 1, isDeleted: 1, departureTime: -1 });
+rideSchema.index({ rideStatus: 1, isDeleted: 1, departureTime: 1 });
+rideSchema.index({ rideVisibility: 1, rideStatus: 1, isDeleted: 1, departureTime: 1 });
 
 export const Ride = mongoose.model<IRide>('Ride', rideSchema);

@@ -10,6 +10,7 @@
     "start": "node dist/server.js",
     "seed:students": "tsx populate-all-267-lj-students.ts",
     "test:phase2": "tsx src/scripts/test-phase2-database.ts",
+    "test:phase3a": "tsx src/scripts/test-phase3a-rides.ts",
     "lint": "tsc --noEmit"
   },
   "keywords": [],
@@ -17,7 +18,7 @@
   "license": "ISC",
   "dependencies": {
     "@types/nodemailer": "^8.0.1",
-    "bcrypt": "^5.1.1",
+    "bcrypt": "^6.0.0",
     "cloudinary": "^2.10.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
@@ -48,5 +49,10 @@
     "ts-node": "^10.9.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3"
+  },
+  "overrides": {
+    "tar": "^7.5.3",
+    "brace-expansion": "^2.0.1",
+    "minimatch": "^10.0.3"
   }
 }

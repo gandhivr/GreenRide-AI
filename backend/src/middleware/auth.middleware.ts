@@ -1,8 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
 import { ApiError } from '../utils/ApiError.util.js';
 import { verifyAccessToken } from '../utils/jwt.util.js';
-import { User, UserRole } from '../models/user.model.js';
+import { User, UserRole, IUser } from '../models/user.model.js';
 import { catchAsync } from '../utils/catchAsync.util.js';
+
+export interface AuthenticatedRequest extends Request {
+  user?: IUser;
+}
 
 export const authenticate = catchAsync(
   async (req: Request, _res: Response, next: NextFunction): Promise<void> => {

@@ -33,7 +33,7 @@ export enum VehicleVerificationStatus {
  * IVehicle Interface
  * Vehicle entity linked directly to DriverProfile.
  */
-export interface IVehicle extends Document {
+export interface IVehicle extends Omit<Document, 'model'> {
   driverProfileId: mongoose.Types.ObjectId;
   userId: mongoose.Types.ObjectId;
   vehicleType: VehicleType;

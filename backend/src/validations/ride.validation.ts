@@ -1,0 +1,130 @@
+import { z } from 'zod';
+import { RideVisibility, RideType, MusicPreference } from '../models/ride.model.js';
+
+const geoPointSchema = z.object({
+  type: z.literal('Point').default('Point'),
+  coordinates: z
+    .tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])
+    .describe('[longitude, latitude]'),
+});
+
+const locationSchema = z.object({
+  address: z.string().min(3, 'Address must be at least 3 characters'),
+  location: geoPointSchema,
+});
+
+const intermediateStopSchema = z.object({
+  name: z.string().min(2, 'Stop name must be at least 2 characters'),
+  location: geoPointSchema,
+  stopOrder: z.number().int().min(1),
+});
+
+/**
+ * Zod Schema for Creating a Ride
+ */
+export const createRideSchema = z.object({
+  body: z
+    .object({
+      vehicleId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid Vehicle ID format'),
+      source: locationSchema,
+      destination: locationSchema,
+      intermediateStops: z.array(intermediateStopSchema).optional(),
+      departureTime: z.string().datetime({ message: 'Invalid departure ISO date string' }).refine(
+        (val) => new Date(val) > new Date(),
+        { message: 'Departure time must be in the future' }
+      ),
+      arrivalTime: z.string().datetime({ message: 'Invalid arrival ISO date string' }).optional(),
+      availableSeats: z.number().int().min(1, 'At least 1 seat required').max(8, 'Maximum 8 seats allowed'),
+      pricePerSeat: z.number().min(0, 'Price cannot be negative').optional(),
+      rideVisibility: z.nativeEnum(RideVisibility).optional(),
+      rideType: z.nativeEnum(RideType).optional(),
+      recurringRide: z.boolean().optional(),
+      recurringDays: z.array(z.string()).optional(),
+      allowWomenOnly: z.boolean().optional(),
+      allowLuggage: z.boolean().optional(),
+      helmetAvailable: z.boolean().optional(),
+      musicPreference: z.nativeEnum(MusicPreference).optional(),
+      maxDetourDistance: z.number().min(0).optional(),
+      estimatedDistance: z.number().min(0).optional(),
+      estimatedDuration: z.number().min(0).optional(),
+    })
+    .refine(
+      (data) => {
+        if (data.arrivalTime) {
+          return new Date(data.arrivalTime) > new Date(data.departureTime);
+        }
+        return true;
+      },
+      {
+        message: 'Arrival time must be after departure time',
+        path: ['arrivalTime'],
+      }
+    ),
+});
+
+/**
+ * Zod Schema for Updating a Ride
+ */
+export const updateRideSchema = z.object({
+  body: z
+    .object({
+      vehicleId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid Vehicle ID format').optional(),
+      source: locationSchema.optional(),
+      destination: locationSchema.optional(),
+      intermediateStops: z.array(intermediateStopSchema).optional(),
+      departureTime: z
+        .string()
+        .datetime()
+        .refine((val) => new Date(val) > new Date(), { message: 'Departure time must be in the future' })
+        .optional(),
+      arrivalTime: z.string().datetime().optional(),
+      availableSeats: z.number().int().min(1).max(8).optional(),
+      pricePerSeat: z.number().min(0).optional(),
+      rideVisibility: z.nativeEnum(RideVisibility).optional(),
+      rideType: z.nativeEnum(RideType).optional(),
+      recurringRide: z.boolean().optional(),
+      recurringDays: z.array(z.string()).optional(),
+      allowWomenOnly: z.boolean().optional(),
+      allowLuggage: z.boolean().optional(),
+      helmetAvailable: z.boolean().optional(),
+      musicPreference: z.nativeEnum(MusicPreference).optional(),
+      maxDetourDistance: z.number().min(0).optional(),
+    })
+    .refine(
+      (data) => {
+        if (data.departureTime && data.arrivalTime) {
+          return new Date(data.arrivalTime) > new Date(data.departureTime);
+        }
+        return true;
+      },
+      {
+        message: 'Arrival time must be after departure time',
+        path: ['arrivalTime'],
+      }
+    ),
+});
+
+/**
+ * Zod Schema for Searching Rides
+ */
+export const searchRideSchema = z.object({
+  query: z.object({
+    source: z.string().optional(),
+    destination: z.string().optional(),
+    departureDate: z.string().optional(),
+    availableSeats: z.string().optional(),
+    rideVisibility: z.nativeEnum(RideVisibility).optional(),
+    rideType: z.nativeEnum(RideType).optional(),
+    driverRating: z.string().optional(),
+    vehicleType: z.string().optional(),
+    allowWomenOnly: z.string().optional(),
+    sortBy: z.enum(['departureTime', 'createdAt', 'availableSeats', 'driverRating']).optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    page: z.string().optional(),
+    limit: z.string().optional(),
+  }),
+});
+
+export type CreateRideInput = z.infer<typeof createRideSchema>['body'];
+export type UpdateRideInput = z.infer<typeof updateRideSchema>['body'];
+export type SearchRideQuery = z.infer<typeof searchRideSchema>['query'];
