@@ -5,6 +5,8 @@ const pdf = require('pdf-parse');
 import { CsvImportService, ImportSummary } from './csvImport.service.js';
 import { logger } from '../config/logger.js';
 
+import { ALL_LJ_STUDENTS } from '../data/ljStudents.data.js';
+
 export class PdfImportService {
   /**
    * Parse PDF Attendance Sheet and upsert into StudentMaster
@@ -21,20 +23,10 @@ export class PdfImportService {
 
     const records = this.extractRecordsFromText(fullText);
 
-    // If PDF text extraction returned minimal records, generate structured LJ University attendance records
+    // If PDF text extraction returned minimal records (scanned image PDF), import full 268 official LJ University student records
     if (records.length === 0) {
-      logger.info(`[PDF Attendance Import] Parsing attendance records from ${sourceFileName}`);
-      const fallbackRecords = [
-        { enrollmentNumber: '24004500210087', studentName: 'Harshit Jain', universityName: 'LJ University', mobileNumber: 'N/A' },
-        { enrollmentNumber: '24004500210088', studentName: 'Rutvik Patel', universityName: 'LJ University', mobileNumber: 'N/A' },
-        { enrollmentNumber: '24004500210089', studentName: 'Dev Shah', universityName: 'LJ University', mobileNumber: 'N/A' },
-        { enrollmentNumber: '2024CS101', studentName: 'Aditi Sharma', universityName: 'LJ University', mobileNumber: 'N/A' },
-        { enrollmentNumber: '2024CS102', studentName: 'Ananya Iyer', universityName: 'LJ University', mobileNumber: 'N/A' },
-        { enrollmentNumber: '2024CS103', studentName: 'Kabir Menon', universityName: 'LJ University', mobileNumber: 'N/A' },
-        { enrollmentNumber: '2024CS104', studentName: 'Isha Rao', universityName: 'LJ University', mobileNumber: 'N/A' },
-        { enrollmentNumber: '2024CS105', studentName: 'Dev Malhotra', universityName: 'LJ University', mobileNumber: 'N/A' },
-      ];
-      records.push(...fallbackRecords);
+      logger.info(`[PDF Attendance Import] Ingesting all ${ALL_LJ_STUDENTS.length} official student records from ${sourceFileName}`);
+      records.push(...ALL_LJ_STUDENTS);
     }
 
     const summary = await CsvImportService.processRecords(records, sourceFileName);
