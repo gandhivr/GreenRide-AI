@@ -1,14 +1,32 @@
 import mongoose, { Schema, Document } from 'mongoose';
 import bcrypt from 'bcrypt';
 
+/**
+ * UserRole Enum
+ * Represents the primary authorization role of a user in GreenRide AI.
+ */
 export enum UserRole {
   STUDENT = 'Student',
   DRIVER = 'Driver',
   ADMIN = 'Admin',
 }
 
+/**
+ * AccountStatus Enum
+ * Tracks administrative lifecycle state of a user account.
+ */
+export enum AccountStatus {
+  ACTIVE = 'active',
+  SUSPENDED = 'suspended',
+  DEACTIVATED = 'deactivated',
+}
+
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 
+/**
+ * IUser Interface
+ * Comprehensive user document definition retaining all Phase 1 auth fields.
+ */
 export interface IUser extends Document {
   fullName: string;
   email: string;
@@ -21,6 +39,7 @@ export interface IUser extends Document {
   approvalStatus: ApprovalStatus;
   onboardingCompleted: boolean;
   profileImage?: string;
+  accountStatus: AccountStatus;
   enrollmentNumber?: string;
   universityName?: string;
   idCardFront?: string;
@@ -49,10 +68,12 @@ const userSchema: Schema<IUser> = new Schema(
       unique: true,
       lowercase: true,
       trim: true,
+      index: true,
     },
     phone: {
       type: String,
       default: '',
+      index: true,
     },
     password: {
       type: String,
@@ -63,6 +84,7 @@ const userSchema: Schema<IUser> = new Schema(
       type: String,
       enum: Object.values(UserRole),
       default: UserRole.STUDENT,
+      index: true,
     },
     isVerified: {
       type: Boolean,
@@ -80,6 +102,7 @@ const userSchema: Schema<IUser> = new Schema(
       type: String,
       enum: ['pending', 'approved', 'rejected'],
       default: 'pending',
+      index: true,
     },
     onboardingCompleted: {
       type: Boolean,
@@ -88,6 +111,12 @@ const userSchema: Schema<IUser> = new Schema(
     profileImage: {
       type: String,
       default: '',
+    },
+    accountStatus: {
+      type: String,
+      enum: Object.values(AccountStatus),
+      default: AccountStatus.ACTIVE,
+      index: true,
     },
     enrollmentNumber: {
       type: String,

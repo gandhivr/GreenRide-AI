@@ -9,6 +9,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "seed:students": "tsx populate-all-267-lj-students.ts",
+    "test:phase2": "tsx src/scripts/test-phase2-database.ts",
     "lint": "tsc --noEmit"
   },
   "keywords": [],

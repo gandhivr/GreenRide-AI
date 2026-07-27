@@ -1,21 +1,42 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
+/**
+ * NotificationPriority Enum
+ */
+export enum NotificationPriority {
+  LOW = 'low',
+  MEDIUM = 'medium',
+  HIGH = 'high',
+  URGENT = 'urgent',
+}
+
+/**
+ * INotification Interface
+ * Backwards compatible with Phase 1 verification notifications while supporting Phase 2 general & ride alerts.
+ */
 export interface INotification extends Document {
   userId: mongoose.Types.ObjectId;
-  type: 'STUDENT_VERIFICATION' | 'DRIVER_VERIFICATION' | 'SYSTEM';
+  type: string;
+  notificationType?: string;
   title: string;
   message: string;
-  studentDetails: {
+  description?: string;
+  priority: NotificationPriority;
+  isRead: boolean;
+  actionUrl?: string;
+  metadata?: Record<string, any>;
+  // Phase 1 Verification Fields
+  studentDetails?: {
     fullName: string;
     email: string;
     university: string;
     enrollmentNumber?: string;
   };
-  idCardImages: {
+  idCardImages?: {
     front: string;
     back: string;
   };
-  ocrData: {
+  ocrData?: {
     studentName?: string;
     enrollmentNumber?: string;
     universityName?: string;
@@ -29,9 +50,9 @@ export interface INotification extends Document {
     universityName?: string;
     mobileNumber?: string;
   };
-  verificationScore: number;
-  verifiedByAI: boolean;
-  status: 'pending' | 'approved' | 'rejected';
+  verificationScore?: number;
+  verifiedByAI?: boolean;
+  status?: 'pending' | 'approved' | 'rejected';
   rejectionReason?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -47,17 +68,47 @@ const notificationSchema: Schema<INotification> = new Schema(
     },
     type: {
       type: String,
-      enum: ['STUDENT_VERIFICATION', 'DRIVER_VERIFICATION', 'SYSTEM'],
-      default: 'STUDENT_VERIFICATION',
+      default: 'SYSTEM',
+      index: true,
+    },
+    notificationType: {
+      type: String,
+      default: 'SYSTEM',
     },
     title: {
       type: String,
       required: true,
+      trim: true,
     },
     message: {
       type: String,
       required: true,
+      trim: true,
     },
+    description: {
+      type: String,
+      default: '',
+    },
+    priority: {
+      type: String,
+      enum: Object.values(NotificationPriority),
+      default: NotificationPriority.MEDIUM,
+      index: true,
+    },
+    isRead: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    actionUrl: {
+      type: String,
+      default: '',
+    },
+    metadata: {
+      type: Schema.Types.Mixed,
+      default: {},
+    },
+    // Phase 1 verification sub-schemas preserved
     studentDetails: {
       fullName: { type: String, default: '' },
       email: { type: String, default: '' },
@@ -104,5 +155,7 @@ const notificationSchema: Schema<INotification> = new Schema(
     timestamps: true,
   }
 );
+
+notificationSchema.index({ userId: 1, isRead: 1, createdAt: -1 });
 
 export const Notification = mongoose.model<INotification>('Notification', notificationSchema);
