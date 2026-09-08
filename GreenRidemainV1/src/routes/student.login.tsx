@@ -10,7 +10,7 @@ import { Mail, Lock, ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { SocialAuth } from "@/components/student/SocialAuth";
 import { StatusFeedback, type FeedbackKind } from "@/components/student/StatusFeedback";
 
-const STEPS = ["Sign in", "OTP verification", "Student ID", "Await approval", "Dashboard"];
+const STEPS = ["Sign in", "OTP verification", "Dashboard"];
 
 export const Route = createFileRoute("/student/login")({
   component: StudentLogin,
@@ -58,15 +58,10 @@ function StudentLogin() {
       setMsg("Signed in successfully!");
 
       setTimeout(() => {
-        // Smart Navigation based on User Onboarding Status
-        if (user?.onboardingCompleted || user?.approvalStatus === "approved") {
-          navigate({ to: "/student/dashboard" });
-        } else if (!user?.isVerified) {
+        if (!user?.isVerified) {
           navigate({ to: "/student/otp" });
-        } else if (!user?.studentIdUploaded) {
-          navigate({ to: "/student/id-upload" });
         } else {
-          navigate({ to: "/student/pending" });
+          navigate({ to: "/student/dashboard" });
         }
       }, 600);
     } catch (err: any) {

@@ -18,13 +18,13 @@ export class VerificationController {
       throw new ApiError(401, 'User is not authenticated');
     }
 
-    const { fullName, enrollmentNumber } = req.body;
+    const { enrollmentNumber } = req.body;
 
-    // Update user submitted name and enrollment number if provided
-    if (fullName || enrollmentNumber) {
+    // The authenticated account name is immutable here because Phase 2B binds it
+    // to StudentMaster. OCR confirmation may retain a submitted enrollment only.
+    if (enrollmentNumber) {
       const u = await User.findById(req.user._id);
       if (u) {
-        if (fullName && fullName.trim().length > 0) u.fullName = fullName.trim();
         if (enrollmentNumber && enrollmentNumber.trim().length > 0) u.enrollmentNumber = enrollmentNumber.trim();
         await u.save();
       }
@@ -57,61 +57,12 @@ export class VerificationController {
     const notifications = await Notification.find({
       type: 'STUDENT_VERIFICATION',
       status: 'pending',
+      verifiedByAI: false,
     })
       .populate('userId', 'fullName email role isVerified studentIdUploaded approvalStatus verificationScore verifiedByAI idCardFront idCardBack enrollmentNumber universityName phone')
       .sort({ createdAt: -1 });
 
-    // 2. Fetch pending student users directly from User collection
-    const pendingUsers = await User.find({
-      role: 'Student',
-      approvalStatus: 'pending',
-    }).sort({ createdAt: -1 });
-
-    // 3. Merge: convert any pending user that doesn't have a notification into notification format
-    const notifiedUserIds = new Set(
-      notifications.map((n) => (n.userId?._id ? n.userId._id.toString() : n.userId?.toString())).filter(Boolean)
-    );
-
     const mergedList: any[] = notifications.map((n) => n.toObject());
-
-    for (const u of pendingUsers) {
-      if (!notifiedUserIds.has(u._id.toString())) {
-        mergedList.push({
-          _id: `user_pending_${u._id}`,
-          userId: u,
-          type: 'STUDENT_VERIFICATION',
-          title: `Student Verification: ${u.fullName}`,
-          message: `Student registered and awaiting approval.`,
-          studentDetails: {
-            fullName: u.fullName,
-            email: u.email,
-            university: u.universityName || 'LJ University',
-            enrollmentNumber: u.enrollmentNumber || 'N/A',
-          },
-          idCardImages: {
-            front: u.idCardFront || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=600&auto=format&fit=crop&q=60',
-            back: u.idCardBack || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=600&auto=format&fit=crop&q=60',
-          },
-          ocrData: u.ocrData || {
-            studentName: u.fullName,
-            enrollmentNumber: u.enrollmentNumber || 'N/A',
-            universityName: u.universityName || 'LJ University',
-            mobileNumber: u.phone || 'N/A',
-          },
-          masterData: {
-            studentName: u.fullName,
-            enrollmentNumber: u.enrollmentNumber || 'N/A',
-            universityName: u.universityName || 'LJ University',
-            mobileNumber: 'N/A',
-          },
-          verificationScore: u.verificationScore || 0,
-          verifiedByAI: u.verifiedByAI || false,
-          status: 'pending',
-          createdAt: u.createdAt,
-          updatedAt: u.updatedAt,
-        });
-      }
-    }
 
     sendResponse(res, 200, 'Pending student verification requests fetched successfully', {
       notifications: mergedList,
@@ -120,7 +71,7 @@ export class VerificationController {
 
   /**
    * POST /api/verification/approve/:userId
-   * Admin approves a student -> approvalStatus = 'approved', onboardingCompleted = true, sends Approval Email
+   * Admin accepts an optional student-ID review without changing account access.
    */
   static approveStudent = catchAsync(async (req: Request, res: Response): Promise<void> => {
     let idStr = String(req.params.userId || '');
@@ -140,11 +91,6 @@ export class VerificationController {
       throw new ApiError(404, 'Student user not found');
     }
 
-    user.isVerified = true;
-    user.approvalStatus = 'approved';
-    user.onboardingCompleted = true;
-    await user.save();
-
     // Mark notifications as approved
     await Notification.updateMany(
       { $or: [{ userId: user._id }, { _id: idStr }] },
@@ -158,14 +104,14 @@ export class VerificationController {
     delete userObj.password;
     delete userObj.refreshToken;
 
-    sendResponse(res, 200, `Student ${user.fullName} has been approved successfully & notification email sent!`, {
+    sendResponse(res, 200, `Student ID for ${user.fullName} has been accepted and notification email sent`, {
       user: userObj,
     });
   });
 
   /**
    * POST /api/verification/reject/:userId
-   * Admin rejects a student -> approvalStatus = 'rejected', sends Rejection Email
+   * Admin rejects an optional student-ID review without blocking passenger access.
    */
   static rejectStudent = catchAsync(async (req: Request, res: Response): Promise<void> => {
     let idStr = String(req.params.userId || '');
@@ -187,9 +133,6 @@ export class VerificationController {
       throw new ApiError(404, 'Student user not found');
     }
 
-    user.approvalStatus = 'rejected';
-    await user.save();
-
     // Mark notifications as rejected
     await Notification.updateMany(
       { $or: [{ userId: user._id }, { _id: idStr }] },
@@ -203,7 +146,7 @@ export class VerificationController {
     delete userObj.password;
     delete userObj.refreshToken;
 
-    sendResponse(res, 200, `Student ${user.fullName} has been rejected & notification email sent`, {
+    sendResponse(res, 200, `Student ID for ${user.fullName} has been rejected and notification email sent`, {
       user: userObj,
       reason,
     });

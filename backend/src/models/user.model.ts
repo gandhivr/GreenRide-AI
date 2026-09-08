@@ -18,6 +18,8 @@ export enum UserRole {
 export enum AccountStatus {
   ACTIVE = 'active',
   SUSPENDED = 'suspended',
+  BLOCKED = 'blocked',
+  // Retained for backwards compatibility with existing records.
   DEACTIVATED = 'deactivated',
 }
 

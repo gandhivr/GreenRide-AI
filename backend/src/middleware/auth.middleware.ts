@@ -3,6 +3,7 @@ import { ApiError } from '../utils/ApiError.util.js';
 import { verifyAccessToken } from '../utils/jwt.util.js';
 import { User, UserRole, IUser } from '../models/user.model.js';
 import { catchAsync } from '../utils/catchAsync.util.js';
+import { isAccountActive } from '../services/accessPolicy.service.js';
 
 export interface AuthenticatedRequest extends Request {
   user?: IUser;
@@ -31,6 +32,14 @@ export const authenticate = catchAsync(
 
       if (!user) {
         return next(new ApiError(401, 'User belonging to this token no longer exists'));
+      }
+
+      if (!user.isVerified) {
+        return next(new ApiError(403, 'Email verification is required before accessing GreenRide'));
+      }
+
+      if (!isAccountActive(user)) {
+        return next(new ApiError(403, `Account access is ${user.accountStatus}`));
       }
 
       req.user = user;

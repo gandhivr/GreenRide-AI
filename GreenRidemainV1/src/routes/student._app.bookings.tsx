@@ -68,7 +68,7 @@ function Bookings() {
                       </div>
                     </div>
                     <div className="mt-4 flex flex-wrap gap-2">
-                      <Link to={`/student/ride/${b.id}`}>
+                      <Link to="/student/ride/$id" params={{ id: b.id }}>
                         <Button size="sm" className="bg-brand-gradient text-brand-foreground">Track live <ArrowRight className="ml-1 h-3.5 w-3.5" /></Button>
                       </Link>
                       <Button size="sm" variant="outline"><MessageSquare className="mr-1 h-3.5 w-3.5" /> Message</Button>

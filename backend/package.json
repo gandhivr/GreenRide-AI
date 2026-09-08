@@ -11,6 +11,8 @@
     "seed:students": "tsx populate-all-267-lj-students.ts",
     "test:phase2": "tsx src/scripts/test-phase2-database.ts",
     "test:phase3a": "tsx src/scripts/test-phase3a-rides.ts",
+    "test:account-driver-separation": "tsx src/scripts/test-account-driver-separation.ts",
+    "migrate:active-passengers": "tsx src/scripts/migrate-active-passengers.ts",
     "lint": "tsc --noEmit"
   },
   "keywords": [],

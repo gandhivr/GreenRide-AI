@@ -43,6 +43,12 @@ export interface IVehicle extends Omit<Document, 'model'> {
   registrationNumber: string;
   seatCapacity: number;
   fuelType: FuelType;
+  ownerName?: string;
+  registrationDate?: Date;
+  rcDocumentFront?: string;
+  rcDocumentBack?: string;
+  rcVerificationStatus: VehicleVerificationStatus;
+  ocrData?: Record<string, any>;
   vehiclePhoto?: string;
   insuranceDocument?: string;
   insuranceExpiry?: Date;
@@ -104,6 +110,31 @@ const vehicleSchema: Schema<IVehicle> = new Schema(
       enum: Object.values(FuelType),
       required: [true, 'Fuel type is required'],
     },
+    ownerName: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    registrationDate: {
+      type: Date,
+    },
+    rcDocumentFront: {
+      type: String,
+      default: '',
+    },
+    rcDocumentBack: {
+      type: String,
+      default: '',
+    },
+    rcVerificationStatus: {
+      type: String,
+      enum: Object.values(VehicleVerificationStatus),
+      default: VehicleVerificationStatus.PENDING,
+    },
+    ocrData: {
+      type: Schema.Types.Mixed,
+      default: {},
+    },
     vehiclePhoto: {
       type: String,
       default: '',
@@ -128,3 +159,4 @@ const vehicleSchema: Schema<IVehicle> = new Schema(
 );
 
 export const Vehicle = mongoose.model<IVehicle>('Vehicle', vehicleSchema);
+

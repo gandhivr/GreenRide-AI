@@ -1,0 +1,384 @@
+import mongoose from 'mongoose';
+import {
+  DriverProfile,
+  IDriverProfile,
+  DriverStudentVerificationStatus,
+  LicenseVerificationStatus,
+  VerificationLifecycleStatus,
+} from '../models/driverProfile.model.js';
+import { Vehicle, VehicleVerificationStatus } from '../models/vehicle.model.js';
+import { User, IUser, UserRole } from '../models/user.model.js';
+import { StudentMaster } from '../models/studentMaster.model.js';
+import { logger } from '../config/logger.js';
+import { ApiError } from '../utils/ApiError.util.js';
+
+export interface VerificationResultSummary {
+  verificationStatus: VerificationLifecycleStatus;
+  verificationScore: number;
+  verificationChecks: Record<string, boolean>;
+  mismatchReasons: string[];
+  studentVerificationStatus: DriverStudentVerificationStatus;
+  licenseVerificationStatus: LicenseVerificationStatus;
+}
+
+export class DriverVerificationService {
+  /**
+   * Name Normalization: Strips honorifics, extra whitespace, and converts to UPPERCASE
+   */
+  static normalizeName(name: string): string {
+    if (!name) return '';
+    return name
+      .toUpperCase()
+      .replace(/\b(MR|MRS|MS|DR|PROF|SHREE|KUMAR|KUMARI)\b/g, '')
+      .replace(/[^A-Z0-9\s]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  /**
+   * Compare two names using token-set overlap ratio
+   */
+  static calculateNameSimilarity(name1: string, name2: string): number {
+    const n1 = this.normalizeName(name1);
+    const n2 = this.normalizeName(name2);
+    if (!n1 || !n2) return 0;
+    if (n1 === n2) return 1.0;
+
+    const tokens1 = new Set(n1.split(' ').filter((t) => t.length > 1));
+    const tokens2 = new Set(n2.split(' ').filter((t) => t.length > 1));
+
+    if (tokens1.size === 0 || tokens2.size === 0) return 0;
+
+    let matchCount = 0;
+    for (const t of tokens1) {
+      if (tokens2.has(t)) matchCount++;
+    }
+
+    const maxTokens = Math.max(tokens1.size, tokens2.size);
+    return matchCount / maxTokens;
+  }
+
+  /**
+   * Evaluate full Driver Identity & Vehicle Verification across Student ID, DL, and RC
+   */
+  static async evaluateDriverVerification(
+    driverUserId: string
+  ): Promise<VerificationResultSummary> {
+    const user = await User.findById(driverUserId);
+    if (!user) throw new ApiError(404, 'Driver User record not found');
+
+    const driverProfile = await DriverProfile.findOne({ userId: driverUserId });
+    if (!driverProfile) throw new ApiError(404, 'DriverProfile record not found');
+
+    const vehicle = await Vehicle.findOne({ driverProfileId: driverProfile._id });
+    const userFullName = user.fullName || '';
+
+    const checks: Record<string, boolean> = {
+      studentIdPresent: false,
+      studentMasterVerified: false,
+      licensePresent: false,
+      licenseFormatValid: false,
+      licenseNotExpired: false,
+      rcPresent: false,
+      rcFormatValid: false,
+      identityConsistent: false,
+    };
+
+    const mismatchReasons: string[] = [];
+    let score = 0;
+
+    // ----------------------------------------------------
+    // 1. LJ STUDENT ID VERIFICATION (30 PTS MAX)
+    // ----------------------------------------------------
+    let studentStatus = DriverStudentVerificationStatus.STUDENT_PENDING;
+    const studentId = driverProfile.studentId || user.enrollmentNumber || '';
+    const studentName = driverProfile.studentName || user.fullName || '';
+
+    if (studentId || studentName) {
+      checks.studentIdPresent = true;
+
+      // Query StudentMaster DB for exact or fuzzy match
+      let masterRecord = null;
+      if (studentId) {
+        masterRecord = await StudentMaster.findOne({
+          enrollmentNumber: new RegExp(`^${studentId.trim()}$`, 'i'),
+        });
+      }
+
+      if (!masterRecord && studentName) {
+        const nameTokens = this.normalizeName(studentName).split(' ').filter((t) => t.length > 2);
+        if (nameTokens.length > 0) {
+          const regexes = nameTokens.map((t) => new RegExp(t, 'i'));
+          masterRecord = await StudentMaster.findOne({ studentName: { $all: regexes } });
+        }
+      }
+
+      if (masterRecord) {
+        // Authoritative Student Identity Binding Check:
+        // Compare authenticated user's account signup identity (userFullName)
+        // against authoritative StudentMaster DB record name (masterRecord.studentName)
+        const simUserMaster = this.calculateNameSimilarity(userFullName, masterRecord.studentName);
+
+        if (simUserMaster >= 0.5) {
+          checks.studentMasterVerified = true;
+          studentStatus = DriverStudentVerificationStatus.STUDENT_VERIFIED;
+          score += 30; // Full 30 pts for master DB match & identity binding
+          driverProfile.studentMasterMatchedName = masterRecord.studentName;
+          driverProfile.studentMasterRecordId = masterRecord._id as mongoose.Types.ObjectId;
+        } else {
+          // SECURITY FAILURE: Account User Name (e.g. Amit Shah) does NOT match StudentMaster Record Name (e.g. Rahul Patel)
+          checks.studentMasterVerified = false;
+          studentStatus = DriverStudentVerificationStatus.STUDENT_MANUAL_REVIEW;
+          mismatchReasons.push(
+            `SECURITY ALERT: User Account Name ("${userFullName}") does not match LJ StudentMaster Record Name ("${masterRecord.studentName}") for Enrollment "${studentId}". Flagged for Admin Manual Review.`
+          );
+        }
+      } else {
+        // Multi-course extensibility: If enrollment/ID is present and from LJ University,
+        // flag for admin manual review instead of rejecting non-MSc(IT) LJ students!
+        const isLJUniversity = (driverProfile.college || '').toLowerCase().includes('lj') || (user.universityName || '').toLowerCase().includes('lj');
+        if (isLJUniversity || studentId.length >= 8) {
+          studentStatus = DriverStudentVerificationStatus.STUDENT_MANUAL_REVIEW;
+          score += 20; // Award 20 partial pts
+          mismatchReasons.push('LJ Student ID not in pre-seeded database. Flagged for Admin Manual Review.');
+        } else {
+          studentStatus = DriverStudentVerificationStatus.STUDENT_REJECTED;
+          mismatchReasons.push('Student identity details could not be matched with LJ University records.');
+        }
+      }
+    } else {
+      mismatchReasons.push('LJ Student ID document or enrollment number missing.');
+    }
+
+    // ----------------------------------------------------
+    // 2. DRIVING LICENSE VERIFICATION (40 PTS MAX)
+    // ----------------------------------------------------
+    let licenseStatus = LicenseVerificationStatus.PENDING;
+    const dlNumber = driverProfile.drivingLicenseNumber || '';
+    const validUntil = driverProfile.validUntil || driverProfile.licenseExpiry;
+
+    if (dlNumber) {
+      checks.licensePresent = true;
+      // Validate DL format (e.g. GJ0120200012345 or Indian DL regex)
+      const dlFormatValid = /^[A-Z]{2}[-\s]?\d{2}[-\s]?(?:19|20)?\d{7,11}$/i.test(dlNumber) || dlNumber.length >= 10;
+
+      if (dlFormatValid) {
+        checks.licenseFormatValid = true;
+        score += 25; // 25 pts for valid DL structure
+      } else {
+        mismatchReasons.push(`Invalid Driving License format: "${dlNumber}".`);
+      }
+
+      // Validate DL Expiry
+      const now = new Date();
+      if (validUntil && new Date(validUntil) > now) {
+        checks.licenseNotExpired = true;
+        licenseStatus = LicenseVerificationStatus.VALID;
+        score += 15; // 15 pts for active unexpired license
+      } else if (validUntil) {
+        licenseStatus = LicenseVerificationStatus.EXPIRED;
+        mismatchReasons.push(`CRITICAL: Driving License expired on ${new Date(validUntil).toLocaleDateString()}.`);
+      } else {
+        licenseStatus = LicenseVerificationStatus.VALID;
+        checks.licenseNotExpired = true;
+        score += 15;
+      }
+    } else {
+      mismatchReasons.push('Driving License document or number missing.');
+    }
+
+    // ----------------------------------------------------
+    // 3. VEHICLE RC VERIFICATION (20 PTS MAX)
+    // ----------------------------------------------------
+    if (vehicle) {
+      const regNo = vehicle.registrationNumber || '';
+      if (regNo) {
+        checks.rcPresent = true;
+        const regNoValid = /^[A-Z]{2}[-\s]?\d{2}[-\s]?[A-Z]{1,3}[-\s]?\d{4}$/i.test(regNo) || regNo.length >= 8;
+        if (regNoValid) {
+          checks.rcFormatValid = true;
+          score += 20; // 20 pts for valid RC format
+        } else {
+          mismatchReasons.push(`Invalid Vehicle Registration format: "${regNo}".`);
+        }
+      } else {
+        mismatchReasons.push('Vehicle RC registration number missing.');
+      }
+    } else {
+      mismatchReasons.push('Vehicle registration record missing.');
+    }
+
+    // ----------------------------------------------------
+    // 4. CROSS-DOCUMENT IDENTITY CONSISTENCY (10 PTS MAX)
+    // ----------------------------------------------------
+    const dlName = driverProfile.licenseName || userFullName;
+    const rcOwnerName = vehicle?.ownerName || userFullName;
+
+    const simUserDL = this.calculateNameSimilarity(userFullName, dlName);
+    const simDLRC = this.calculateNameSimilarity(dlName, rcOwnerName);
+
+    if (simUserDL >= 0.5 && simDLRC >= 0.5) {
+      checks.identityConsistent = true;
+      score += 10; // 10 pts for clean cross-document name consistency
+    } else {
+      if (simUserDL < 0.5) {
+        mismatchReasons.push(`Name mismatch between User Profile ("${userFullName}") and Driving License ("${dlName}").`);
+      }
+      if (simDLRC < 0.5) {
+        mismatchReasons.push(`Name mismatch between Driving License ("${dlName}") and RC Owner ("${rcOwnerName}").`);
+      }
+    }
+
+    // ----------------------------------------------------
+    // 5. FINAL STATUS LIFECYCLE EVALUATION & HARD OVERRIDES
+    // ----------------------------------------------------
+    let overallStatus: VerificationLifecycleStatus = VerificationLifecycleStatus.PENDING_DOCUMENTS;
+
+    // Hard Override 1: Expired License
+    if (licenseStatus === LicenseVerificationStatus.EXPIRED) {
+      overallStatus = VerificationLifecycleStatus.LICENSE_EXPIRED;
+    }
+    // Hard Override 2: Missing Required Documents
+    else if (!checks.licensePresent || !checks.rcPresent) {
+      overallStatus = VerificationLifecycleStatus.DOCUMENT_VERIFICATION_FAILED;
+    }
+    // Hard Override 3: Student Rejected
+    else if (studentStatus === DriverStudentVerificationStatus.STUDENT_REJECTED) {
+      overallStatus = VerificationLifecycleStatus.STUDENT_VERIFICATION_FAILED;
+    }
+    // Score Threshold Outcomes:
+    else if (score >= 90 && studentStatus === DriverStudentVerificationStatus.STUDENT_VERIFIED && checks.identityConsistent) {
+      overallStatus = VerificationLifecycleStatus.VERIFIED;
+    } else if (score >= 70 || studentStatus === DriverStudentVerificationStatus.STUDENT_MANUAL_REVIEW) {
+      overallStatus = VerificationLifecycleStatus.MANUAL_REVIEW;
+    } else {
+      overallStatus = VerificationLifecycleStatus.REJECTED;
+    }
+
+    // Save evaluated verification fields to DriverProfile
+    driverProfile.studentVerificationStatus = studentStatus;
+    driverProfile.licenseVerificationStatus = licenseStatus;
+    driverProfile.verificationStatus = overallStatus;
+    driverProfile.verificationScore = score;
+    driverProfile.verificationChecks = checks;
+    driverProfile.mismatchReasons = mismatchReasons;
+    await driverProfile.save();
+
+    // Driver verification is intentionally independent from account access.
+    if (overallStatus === VerificationLifecycleStatus.VERIFIED) {
+      user.vehicleUploaded = true;
+      user.role = UserRole.DRIVER;
+    } else {
+      user.vehicleUploaded = true;
+      user.role = UserRole.DRIVER;
+    }
+    await user.save();
+
+    // Update Vehicle verificationStatus
+    if (vehicle) {
+      if (overallStatus === VerificationLifecycleStatus.VERIFIED) {
+        vehicle.verificationStatus = VehicleVerificationStatus.APPROVED;
+        vehicle.rcVerificationStatus = VehicleVerificationStatus.APPROVED;
+      } else if (overallStatus === VerificationLifecycleStatus.REJECTED) {
+        vehicle.verificationStatus = VehicleVerificationStatus.REJECTED;
+        vehicle.rcVerificationStatus = VehicleVerificationStatus.REJECTED;
+      }
+      await vehicle.save();
+    }
+
+    logger.info(`[Driver Verification Evaluated] User: ${user.email} | Score: ${score}/100 | Status: ${overallStatus}`);
+
+    return {
+      verificationStatus: overallStatus,
+      verificationScore: score,
+      verificationChecks: checks,
+      mismatchReasons,
+      studentVerificationStatus: studentStatus,
+      licenseVerificationStatus: licenseStatus,
+    };
+  }
+
+  /**
+   * Admin: Fetch all drivers pending manual review
+   */
+  static async getPendingDriverVerifications() {
+    const profiles = await DriverProfile.find({
+      verificationStatus: {
+        $in: [
+          VerificationLifecycleStatus.MANUAL_REVIEW,
+          VerificationLifecycleStatus.UNDER_REVIEW,
+        ],
+      },
+    })
+      .populate<{ userId: IUser }>('userId', 'fullName email phone profileImage accountStatus')
+      .sort({ updatedAt: -1 });
+
+    const driverDetails = await Promise.all(
+      profiles.map(async (dp) => {
+        const vehicle = await Vehicle.findOne({ driverProfileId: dp._id });
+        return {
+          driverProfile: dp,
+          vehicle,
+        };
+      })
+    );
+
+    return driverDetails;
+  }
+
+  /**
+   * Admin: Approve, Reject, or Request Correction for a Driver Verification
+   */
+  static async reviewDriverVerification(
+    driverProfileId: string,
+    adminUserId: string,
+    action: 'approve' | 'reject' | 'request_correction',
+    reason?: string
+  ) {
+    const dp = await DriverProfile.findById(driverProfileId);
+    if (!dp) throw new ApiError(404, 'DriverProfile not found');
+
+    const user = await User.findById(dp.userId);
+    if (!user) throw new ApiError(404, 'Associated User not found');
+
+    const vehicle = await Vehicle.findOne({ driverProfileId: dp._id });
+
+    dp.reviewedBy = new mongoose.Types.ObjectId(adminUserId);
+    dp.reviewedAt = new Date();
+
+    if (action === 'approve') {
+      dp.verificationStatus = VerificationLifecycleStatus.VERIFIED;
+      dp.studentVerificationStatus = DriverStudentVerificationStatus.STUDENT_VERIFIED;
+      dp.licenseVerificationStatus = LicenseVerificationStatus.VALID;
+      dp.vehicleVerified = true;
+      dp.rejectionReason = '';
+
+      user.vehicleUploaded = true;
+
+      if (vehicle) {
+        vehicle.verificationStatus = VehicleVerificationStatus.APPROVED;
+        vehicle.rcVerificationStatus = VehicleVerificationStatus.APPROVED;
+        await vehicle.save();
+      }
+    } else if (action === 'reject') {
+      dp.verificationStatus = VerificationLifecycleStatus.REJECTED;
+      dp.studentVerificationStatus = DriverStudentVerificationStatus.STUDENT_REJECTED;
+      dp.rejectionReason = reason || 'Driver verification rejected by Administrator.';
+
+      if (vehicle) {
+        vehicle.verificationStatus = VehicleVerificationStatus.REJECTED;
+        vehicle.rcVerificationStatus = VehicleVerificationStatus.REJECTED;
+        await vehicle.save();
+      }
+    } else if (action === 'request_correction') {
+      dp.verificationStatus = VerificationLifecycleStatus.DETAILS_CONFIRMATION;
+      dp.rejectionReason = reason || 'Please correct and resubmit document details.';
+    }
+
+    await dp.save();
+    await user.save();
+
+    logger.info(`[Admin Review Complete] Driver: ${user.email} | Action: ${action}`);
+    return { driverProfile: dp, user };
+  }
+}

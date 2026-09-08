@@ -110,7 +110,7 @@ function StudentDashboard() {
             <div><Navigation className="mx-auto h-4 w-4 text-primary" /><div className="mt-1 font-bold">3.4 km</div><div className="text-muted-foreground">Distance</div></div>
             <div><Leaf className="mx-auto h-4 w-4 text-primary" /><div className="mt-1 font-bold">1.2 kg</div><div className="text-muted-foreground">CO₂ saved</div></div>
           </div>
-          <Link to={`/student/ride/${RIDES[0].id}`}>
+          <Link to="/student/ride/$id" params={{ id: RIDES[0].id }}>
             <Button className="mt-5 w-full bg-brand-gradient text-brand-foreground">Track live</Button>
           </Link>
         </div>
@@ -129,7 +129,7 @@ function StudentDashboard() {
         </div>
         <div className="mt-5 grid gap-3 md:grid-cols-3">
           {RIDES.slice(0, 3).map((r) => (
-            <Link key={r.id} to={`/student/ride/${r.id}`} className="group relative overflow-hidden rounded-2xl border border-border/60 bg-secondary/30 p-4 transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:bg-emerald-soft/40">
+            <Link key={r.id} to="/student/ride/$id" params={{ id: r.id }} className="group relative overflow-hidden rounded-2xl border border-border/60 bg-secondary/30 p-4 transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:bg-emerald-soft/40">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <div className="grid h-9 w-9 place-items-center rounded-full bg-brand-gradient text-xs font-bold text-white">{r.avatar}</div>

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { RideController } from '../controllers/ride.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
+import { requireVerifiedDriver } from '../middleware/driverAccess.middleware.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { UserRole } from '../models/user.model.js';
 import { createRideSchema, updateRideSchema, searchRideSchema } from '../validations/ride.validation.js';
@@ -16,6 +17,7 @@ router.post(
   '/',
   authenticate,
   authorizeRoles(UserRole.DRIVER),
+  requireVerifiedDriver,
   validate(createRideSchema),
   RideController.createRide
 );
@@ -30,7 +32,7 @@ router.get('/', validate(searchRideSchema), RideController.getAllRides);
  * @route GET /api/rides/my
  * @desc Get rides created by logged-in driver (Driver only)
  */
-router.get('/my', authenticate, authorizeRoles(UserRole.DRIVER), RideController.getMyRides);
+router.get('/my', authenticate, authorizeRoles(UserRole.DRIVER), requireVerifiedDriver, RideController.getMyRides);
 
 /**
  * @route GET /api/rides/:id
@@ -46,6 +48,7 @@ router.patch(
   '/:id',
   authenticate,
   authorizeRoles(UserRole.DRIVER),
+  requireVerifiedDriver,
   validate(updateRideSchema),
   RideController.updateRide
 );
@@ -54,18 +57,18 @@ router.patch(
  * @route DELETE /api/rides/:id
  * @desc Soft delete a ride (Owner Driver only)
  */
-router.delete('/:id', authenticate, authorizeRoles(UserRole.DRIVER), RideController.deleteRide);
+router.delete('/:id', authenticate, authorizeRoles(UserRole.DRIVER), requireVerifiedDriver, RideController.deleteRide);
 
 /**
  * @route PATCH /api/rides/:id/start
  * @desc Start a ride (upcoming -> active) (Owner Driver only)
  */
-router.patch('/:id/start', authenticate, authorizeRoles(UserRole.DRIVER), RideController.startRide);
+router.patch('/:id/start', authenticate, authorizeRoles(UserRole.DRIVER), requireVerifiedDriver, RideController.startRide);
 
 /**
  * @route PATCH /api/rides/:id/complete
  * @desc Complete a ride (active -> completed) (Owner Driver only)
  */
-router.patch('/:id/complete', authenticate, authorizeRoles(UserRole.DRIVER), RideController.completeRide);
+router.patch('/:id/complete', authenticate, authorizeRoles(UserRole.DRIVER), requireVerifiedDriver, RideController.completeRide);
 
 export default router;

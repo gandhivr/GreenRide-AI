@@ -57,6 +57,5 @@ router.post(
 router.get('/me', authenticate, AuthController.getMe);
 
 router.post('/complete-student-onboarding', authenticate, AuthController.completeStudentOnboarding);
-router.post('/complete-driver-onboarding', authenticate, AuthController.completeDriverOnboarding);
 
 export const authRoutes = router;

@@ -94,7 +94,6 @@ export class VerificationService {
     user.ocrData = ocrData;
     user.verificationScore = verifiedByAI ? Math.max(score, 95) : score;
     user.verifiedByAI = verifiedByAI;
-    user.approvalStatus = 'pending';
     await user.save();
 
     // 6. Create Admin Notification
@@ -104,8 +103,8 @@ export class VerificationService {
       type: 'STUDENT_VERIFICATION',
       title: `Student Verification: ${user.fullName} (${finalScore}% AI Match)`,
       message: verifiedByAI
-        ? `AI Verified Student ${user.fullName} with ${finalScore}% confidence score. Awaiting final approval.`
-        : `Manual Review Needed: Student ${user.fullName} scored ${finalScore}% AI verification.`,
+        ? `AI verified optional student ID for ${user.fullName} with ${finalScore}% confidence.`
+        : `Manual review needed for optional student ID: ${user.fullName} scored ${finalScore}%.`,
       studentDetails: {
         fullName: user.fullName,
         email: user.email,
@@ -139,7 +138,7 @@ export class VerificationService {
           },
       verificationScore: finalScore,
       verifiedByAI,
-      status: 'pending',
+      status: verifiedByAI ? 'approved' : 'pending',
     });
 
     const userObj = user.toObject();

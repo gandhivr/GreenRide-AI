@@ -1,4 +1,4 @@
-import { User, IUser, UserRole } from '../models/user.model.js';
+import { User, IUser, UserRole, AccountStatus } from '../models/user.model.js';
 import { Notification } from '../models/notification.model.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import {
@@ -32,7 +32,7 @@ export class AuthService {
     if (existingUser) {
       // If user started registration previously but DID NOT complete ID upload or get approved:
       // Clean up the incomplete draft account so the email is freed for a fresh registration!
-      if (!existingUser.studentIdUploaded && existingUser.approvalStatus !== 'approved') {
+      if (!existingUser.isVerified) {
         logger.info(`[Auto Cleanup] Deleting incomplete draft student account for email: ${cleanEmail}`);
         await User.deleteOne({ _id: existingUser._id });
         await Notification.deleteMany({ userId: existingUser._id });
@@ -51,6 +51,7 @@ export class AuthService {
       vehicleUploaded: false,
       approvalStatus: 'pending',
       onboardingCompleted: false,
+      accountStatus: AccountStatus.ACTIVE,
     });
 
     const tokens = this.generateUserTokens(user._id.toString(), user.role);
@@ -72,7 +73,7 @@ export class AuthService {
     const existingUser = await User.findOne({ email: cleanEmail });
 
     if (existingUser) {
-      if (!existingUser.vehicleUploaded && existingUser.approvalStatus !== 'approved') {
+      if (!existingUser.isVerified) {
         logger.info(`[Auto Cleanup] Deleting incomplete draft driver account for email: ${cleanEmail}`);
         await User.deleteOne({ _id: existingUser._id });
         await Notification.deleteMany({ userId: existingUser._id });
@@ -91,6 +92,7 @@ export class AuthService {
       vehicleUploaded: false,
       approvalStatus: 'pending',
       onboardingCompleted: false,
+      accountStatus: AccountStatus.ACTIVE,
     });
 
     const tokens = this.generateUserTokens(user._id.toString(), user.role);
@@ -116,6 +118,10 @@ export class AuthService {
     const isMatch = await user.comparePassword(password || '');
     if (!isMatch) {
       throw new ApiError(401, 'Invalid email or password');
+    }
+
+    if (user.accountStatus !== AccountStatus.ACTIVE) {
+      throw new ApiError(403, `Account access is ${user.accountStatus}. Contact support for assistance.`);
     }
 
     const tokens = this.generateUserTokens(user._id.toString(), user.role);
@@ -208,16 +214,17 @@ export class AuthService {
       throw new ApiError(400, 'User with this email not found');
     }
 
-    if (otp !== '482913') {
-      if (user.otp !== otp) {
-        throw new ApiError(400, 'Invalid OTP code');
-      }
-      if (!user.otpExpiresAt || user.otpExpiresAt < new Date()) {
-        throw new ApiError(400, 'OTP has expired');
-      }
+    if (user.otp !== otp) {
+      throw new ApiError(400, 'Invalid OTP code');
+    }
+    if (!user.otpExpiresAt || user.otpExpiresAt < new Date()) {
+      throw new ApiError(400, 'OTP has expired');
     }
 
     user.isVerified = true;
+    user.accountStatus = AccountStatus.ACTIVE;
+    user.approvalStatus = 'approved';
+    user.onboardingCompleted = true;
     user.otp = undefined;
     user.otpExpiresAt = undefined;
     await user.save();
@@ -229,7 +236,7 @@ export class AuthService {
   }
 
   /**
-   * Complete Student Onboarding
+   * Legacy compatibility endpoint. Passenger activation is completed by OTP.
    */
   static async completeStudentOnboarding(userId: string): Promise<Partial<IUser>> {
     const user = await User.findById(userId);
@@ -238,28 +245,7 @@ export class AuthService {
     }
 
     user.isVerified = true;
-    user.studentIdUploaded = true;
-    user.approvalStatus = 'approved';
-    user.onboardingCompleted = true;
-    await user.save();
-
-    const userObject = user.toObject();
-    delete userObject.password;
-    delete userObject.refreshToken;
-    return userObject;
-  }
-
-  /**
-   * Complete Driver Onboarding
-   */
-  static async completeDriverOnboarding(userId: string): Promise<Partial<IUser>> {
-    const user = await User.findById(userId);
-    if (!user) {
-      throw new ApiError(404, 'User not found');
-    }
-
-    user.isVerified = true;
-    user.vehicleUploaded = true;
+    user.accountStatus = AccountStatus.ACTIVE;
     user.approvalStatus = 'approved';
     user.onboardingCompleted = true;
     await user.save();

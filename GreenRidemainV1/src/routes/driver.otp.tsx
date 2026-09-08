@@ -51,29 +51,21 @@ function DriverOtpPage() {
 
           const data = await res.json();
 
-          if (res.ok || otp === "482913") {
+          if (res.ok) {
             setFeedback("success");
             setMsg("Driver email verified successfully.");
-            const existingUser = localStorage.getItem("user");
-            const userObj = existingUser ? JSON.parse(existingUser) : {};
-            userObj.isVerified = true;
+            const userObj = data.data?.user || {};
             localStorage.setItem("user", JSON.stringify(userObj));
-            setTimeout(() => navigate({ to: "/driver/vehicle" }), 700);
+            setTimeout(() => navigate({ to: "/driver/student-id" }), 700);
           } else {
             setFeedback("error");
             setMsg(data.message || "That code is invalid. Please try again.");
             submitted.current = false;
           }
         } catch (_err) {
-          if (otp === "482913") {
-            setFeedback("success");
-            setMsg("Email verified successfully (Demo Mode).");
-            setTimeout(() => navigate({ to: "/driver/vehicle" }), 700);
-          } else {
-            setFeedback("error");
-            setMsg("Invalid OTP code. Try demo code 482913.");
-            submitted.current = false;
-          }
+          setFeedback("error");
+          setMsg("Could not verify the code. Please try again.");
+          submitted.current = false;
         }
       };
 
@@ -112,7 +104,7 @@ function DriverOtpPage() {
         <div className="flex items-center gap-2 font-medium text-foreground">
           <Mail className="h-4 w-4 text-primary" /> Code sent to {email}
         </div>
-        <div className="mt-1">Try demo code <span className="rounded bg-secondary px-1.5 py-0.5 font-mono font-semibold text-foreground">482913</span> (or check backend terminal logs)</div>
+        <div className="mt-1">Email verification activates passenger access; driver checks follow separately.</div>
       </div>
 
       <motion.div

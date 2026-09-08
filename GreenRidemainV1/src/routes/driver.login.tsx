@@ -48,15 +48,17 @@ function DriverLoginPage() {
         }
       }
 
-      // Smart Navigation based on User Onboarding Status
-      if (user?.onboardingCompleted || user?.approvalStatus === "approved") {
-        navigate({ to: "/driver/dashboard" });
-      } else if (!user?.isVerified) {
+      if (!user?.isVerified) {
         navigate({ to: "/driver/otp" });
-      } else if (!user?.vehicleUploaded) {
-        navigate({ to: "/driver/vehicle" });
       } else {
-        navigate({ to: "/driver/pending" });
+        const statusRes = await fetch("http://localhost:5000/api/driver/verification/status", {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        const statusData = await statusRes.json();
+        const driverStatus = statusData.data?.verificationStatus;
+        if (driverStatus === "VERIFIED") navigate({ to: "/driver/dashboard" });
+        else if (!user?.studentIdUploaded && driverStatus === "PENDING_DOCUMENTS") navigate({ to: "/driver/student-id" });
+        else navigate({ to: "/driver/pending" });
       }
     } catch (err: any) {
       setError(err.message || "Sign in failed. Please try again.");

@@ -40,6 +40,8 @@ import { Route as DriverLoginRouteImport } from './routes/driver.login'
 import { Route as DriverOtpRouteImport } from './routes/driver.otp'
 import { Route as DriverPendingRouteImport } from './routes/driver.pending'
 import { Route as DriverRegisterRouteImport } from './routes/driver.register'
+import { Route as DriverReviewRouteImport } from './routes/driver.review'
+import { Route as DriverStudentIdRouteImport } from './routes/driver.student-id'
 import { Route as DriverVehicleRouteImport } from './routes/driver.vehicle'
 import { Route as StudentIndexRouteImport } from './routes/student.index'
 import { Route as StudentAppRouteImport } from './routes/student._app'
@@ -243,6 +245,16 @@ const DriverPendingRoute = DriverPendingRouteImport.update({
 const DriverRegisterRoute = DriverRegisterRouteImport.update({
   id: '/register',
   path: '/register',
+  getParentRoute: () => DriverRoute,
+} as any)
+const DriverReviewRoute = DriverReviewRouteImport.update({
+  id: '/review',
+  path: '/review',
+  getParentRoute: () => DriverRoute,
+} as any)
+const DriverStudentIdRoute = DriverStudentIdRouteImport.update({
+  id: '/student-id',
+  path: '/student-id',
   getParentRoute: () => DriverRoute,
 } as any)
 const DriverVehicleRoute = DriverVehicleRouteImport.update({
@@ -527,6 +539,8 @@ export interface FileRoutesByFullPath {
   '/driver/otp': typeof DriverOtpRoute
   '/driver/pending': typeof DriverPendingRoute
   '/driver/register': typeof DriverRegisterRoute
+  '/driver/review': typeof DriverReviewRoute
+  '/driver/student-id': typeof DriverStudentIdRoute
   '/driver/vehicle': typeof DriverVehicleRoute
   '/student/forgot': typeof StudentForgotRoute
   '/student/id-upload': typeof StudentIdUploadRoute
@@ -606,6 +620,8 @@ export interface FileRoutesByTo {
   '/driver/otp': typeof DriverOtpRoute
   '/driver/pending': typeof DriverPendingRoute
   '/driver/register': typeof DriverRegisterRoute
+  '/driver/review': typeof DriverReviewRoute
+  '/driver/student-id': typeof DriverStudentIdRoute
   '/driver/vehicle': typeof DriverVehicleRoute
   '/student': typeof StudentIndexRoute
   '/student/forgot': typeof StudentForgotRoute
@@ -688,6 +704,8 @@ export interface FileRoutesById {
   '/driver/otp': typeof DriverOtpRoute
   '/driver/pending': typeof DriverPendingRoute
   '/driver/register': typeof DriverRegisterRoute
+  '/driver/review': typeof DriverReviewRoute
+  '/driver/student-id': typeof DriverStudentIdRoute
   '/driver/vehicle': typeof DriverVehicleRoute
   '/student/_app': typeof StudentAppRouteWithChildren
   '/student/forgot': typeof StudentForgotRoute
@@ -772,6 +790,8 @@ export interface FileRouteTypes {
     | '/driver/otp'
     | '/driver/pending'
     | '/driver/register'
+    | '/driver/review'
+    | '/driver/student-id'
     | '/driver/vehicle'
     | '/student/forgot'
     | '/student/id-upload'
@@ -851,6 +871,8 @@ export interface FileRouteTypes {
     | '/driver/otp'
     | '/driver/pending'
     | '/driver/register'
+    | '/driver/review'
+    | '/driver/student-id'
     | '/driver/vehicle'
     | '/student'
     | '/student/forgot'
@@ -932,6 +954,8 @@ export interface FileRouteTypes {
     | '/driver/otp'
     | '/driver/pending'
     | '/driver/register'
+    | '/driver/review'
+    | '/driver/student-id'
     | '/driver/vehicle'
     | '/student/_app'
     | '/student/forgot'
@@ -1216,6 +1240,20 @@ declare module '@tanstack/react-router' {
       path: '/register'
       fullPath: '/driver/register'
       preLoaderRoute: typeof DriverRegisterRouteImport
+      parentRoute: typeof DriverRoute
+    }
+    '/driver/review': {
+      id: '/driver/review'
+      path: '/review'
+      fullPath: '/driver/review'
+      preLoaderRoute: typeof DriverReviewRouteImport
+      parentRoute: typeof DriverRoute
+    }
+    '/driver/student-id': {
+      id: '/driver/student-id'
+      path: '/student-id'
+      fullPath: '/driver/student-id'
+      preLoaderRoute: typeof DriverStudentIdRouteImport
       parentRoute: typeof DriverRoute
     }
     '/driver/vehicle': {
@@ -1703,6 +1741,8 @@ interface DriverRouteChildren {
   DriverOtpRoute: typeof DriverOtpRoute
   DriverPendingRoute: typeof DriverPendingRoute
   DriverRegisterRoute: typeof DriverRegisterRoute
+  DriverReviewRoute: typeof DriverReviewRoute
+  DriverStudentIdRoute: typeof DriverStudentIdRoute
   DriverVehicleRoute: typeof DriverVehicleRoute
   DriverIndexRoute: typeof DriverIndexRoute
 }
@@ -1714,6 +1754,8 @@ const DriverRouteChildren: DriverRouteChildren = {
   DriverOtpRoute: DriverOtpRoute,
   DriverPendingRoute: DriverPendingRoute,
   DriverRegisterRoute: DriverRegisterRoute,
+  DriverReviewRoute: DriverReviewRoute,
+  DriverStudentIdRoute: DriverStudentIdRoute,
   DriverVehicleRoute: DriverVehicleRoute,
   DriverIndexRoute: DriverIndexRoute,
 }

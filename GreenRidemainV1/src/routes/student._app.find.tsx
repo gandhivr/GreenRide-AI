@@ -172,10 +172,10 @@ function FindRide() {
                 <div className="text-xl font-black">₹{r.price}</div>
               </div>
               <div className="flex gap-2">
-                <Link to={`/student/ride/${r.id}`}>
+                <Link to="/student/ride/$id" params={{ id: r.id }}>
                   <Button variant="outline" className="rounded-2xl">View details</Button>
                 </Link>
-                <Link to={`/student/ride/${r.id}`}>
+                <Link to="/student/ride/$id" params={{ id: r.id }}>
                   <Button className="rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow">Book ride <ArrowRight className="ml-1 h-4 w-4" /></Button>
                 </Link>
               </div>

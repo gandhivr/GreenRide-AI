@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { VerificationController } from '../controllers/verification.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { upload } from '../middleware/upload.middleware.js';
+import { authorizeRoles } from '../middleware/role.middleware.js';
+import { UserRole } from '../models/user.model.js';
 
 const router = Router();
 
@@ -17,8 +19,8 @@ router.post(
   VerificationController.uploadIdCard
 );
 
-router.get('/pending', VerificationController.getPendingVerifications);
-router.post('/approve/:userId', VerificationController.approveStudent);
-router.post('/reject/:userId', VerificationController.rejectStudent);
+router.get('/pending', authenticate, authorizeRoles(UserRole.ADMIN), VerificationController.getPendingVerifications);
+router.post('/approve/:userId', authenticate, authorizeRoles(UserRole.ADMIN), VerificationController.approveStudent);
+router.post('/reject/:userId', authenticate, authorizeRoles(UserRole.ADMIN), VerificationController.rejectStudent);
 
 export default router;

@@ -10,7 +10,7 @@ import { Mail, User, GraduationCap, ArrowRight, Lock, Eye, EyeOff, Phone } from 
 import { SocialAuth } from "@/components/student/SocialAuth";
 import { cn } from "@/lib/utils";
 
-const STEPS = ["Create account", "OTP verification", "Student ID", "Await approval", "Dashboard"];
+const STEPS = ["Create account", "OTP verification", "Dashboard"];
 
 export const Route = createFileRoute("/student/register")({
   component: RegisterStudent,
@@ -106,7 +106,7 @@ function RegisterStudent() {
       steps={STEPS}
       currentStep={0}
       title="Create your student account"
-      subtitle="Only verified students can join GreenRide. This takes under a minute."
+      subtitle="Verify your email to activate passenger access. This takes under a minute."
       footer={<>Already registered? <Link to="/student/login" className="font-semibold text-primary hover:underline">Sign in</Link></>}
     >
       <form className="space-y-4" onSubmit={handleSubmit}>

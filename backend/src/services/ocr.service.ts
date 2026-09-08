@@ -11,6 +11,28 @@ export interface ExtractedOcrResult {
   rawTextBack: string;
 }
 
+export interface ExtractedLicenseOcrResult {
+  licenseName: string;
+  licenseNumber: string;
+  validFrom?: Date;
+  validUntil?: Date;
+  vehicleClass: string;
+  rawTextFront: string;
+  rawTextBack: string;
+}
+
+export interface ExtractedRCOcrResult {
+  ownerName: string;
+  registrationNumber: string;
+  vehicleModel: string;
+  vehicleType: string;
+  fuelType: string;
+  registrationDate?: Date;
+  rawTextFront: string;
+  rawTextBack: string;
+}
+
+
 interface CandidateResult {
   text: string;
   enrollment: string;
@@ -58,7 +80,7 @@ export class OcrService {
     const finalUniv = this.parseUniversityName(fullText);
     const finalMobile = this.parseMobileNumber(fullText);
 
-    logger.info(`[OCR Extraction Result] Name: "${finalName}", Enrollment: "${finalEnrollment}", Univ: "${finalUniv}"`);
+    logger.info(`[OCR Extraction Result] Name: "${finalName}", Enrollment: "${this.maskNumber(finalEnrollment)}", Univ: "${finalUniv}"`);
 
     return {
       studentName: finalName,
@@ -244,4 +266,193 @@ export class OcrService {
     const match = text.match(/(?:\+91[\-\s]?)?[6-9]\d{9}\b/);
     return match ? match[0].replace(/\D/g, '') : '';
   }
+
+  /**
+   * Process Driving License Front and Back image files with Multi-Orientation OCR
+   */
+  static async extractLicenseData(
+    frontImagePath: string | Buffer,
+    backImagePath?: string | Buffer
+  ): Promise<ExtractedLicenseOcrResult> {
+    let worker;
+    let rawTextFront = '';
+    let rawTextBack = '';
+
+    try {
+      worker = await createWorker('eng');
+      const bestFront = await this.scanMultiOrientation(worker, frontImagePath);
+      rawTextFront = bestFront.text;
+
+      if (backImagePath) {
+        const bestBack = await this.scanMultiOrientation(worker, backImagePath);
+        rawTextBack = bestBack.text;
+      }
+      await worker.terminate();
+    } catch (err: any) {
+      logger.error(`[DL OCR Error]: ${err.message}`);
+      if (worker) await worker.terminate().catch(() => {});
+    }
+
+    const fullText = `${rawTextFront}\n${rawTextBack}`;
+
+    const licenseNumber = this.parseLicenseNumber(fullText);
+    const licenseName = this.parseStudentName(fullText); // Reuses name parser
+    const { validFrom, validUntil } = this.parseLicenseDates(fullText);
+    const vehicleClass = this.parseVehicleClass(fullText);
+
+    logger.info(`[DL OCR Result] Name: "${licenseName}", Number: "${this.maskNumber(licenseNumber)}", Valid Until: "${validUntil?.toISOString() || 'N/A'}", Class: "${vehicleClass}"`);
+
+    return {
+      licenseName,
+      licenseNumber,
+      validFrom,
+      validUntil,
+      vehicleClass,
+      rawTextFront,
+      rawTextBack,
+    };
+  }
+
+  /**
+   * Process Vehicle Registration Certificate (RC) Front and Back images with Multi-Orientation OCR
+   */
+  static async extractRCData(
+    frontImagePath: string | Buffer,
+    backImagePath?: string | Buffer
+  ): Promise<ExtractedRCOcrResult> {
+    let worker;
+    let rawTextFront = '';
+    let rawTextBack = '';
+
+    try {
+      worker = await createWorker('eng');
+      const bestFront = await this.scanMultiOrientation(worker, frontImagePath);
+      rawTextFront = bestFront.text;
+
+      if (backImagePath) {
+        const bestBack = await this.scanMultiOrientation(worker, backImagePath);
+        rawTextBack = bestBack.text;
+      }
+      await worker.terminate();
+    } catch (err: any) {
+      logger.error(`[RC OCR Error]: ${err.message}`);
+      if (worker) await worker.terminate().catch(() => {});
+    }
+
+    const fullText = `${rawTextFront}\n${rawTextBack}`;
+
+    const registrationNumber = this.parseVehicleRegNumber(fullText);
+    const ownerName = this.parseStudentName(fullText);
+    const vehicleModel = this.parseVehicleModel(fullText);
+    const fuelType = this.parseFuelType(fullText);
+    const vehicleType = this.parseVehicleTypeFromText(fullText);
+
+    logger.info(`[RC OCR Result] Owner: "${ownerName}", RegNo: "${this.maskNumber(registrationNumber)}", Model: "${vehicleModel}", Fuel: "${fuelType}"`);
+
+    return {
+      ownerName,
+      registrationNumber,
+      vehicleModel,
+      vehicleType,
+      fuelType,
+      rawTextFront,
+      rawTextBack,
+    };
+  }
+
+  /**
+   * Parse Indian Driving License Numbers (e.g., GJ0120200012345, GJ-01-2020-0012345, DL-0420110012345)
+   */
+  private static parseLicenseNumber(text: string): string {
+    const dlMatch = text.match(/\b([A-Z]{2}[-\s]?\d{2}[-\s]?(?:19|20)\d{11}|\b[A-Z]{2}\d{13}\b|[A-Z]{2}[-\s]?\d{2}[-\s]?\d{11})\b/i);
+    if (dlMatch) {
+      return dlMatch[1].replace(/[\s\-]/g, '').toUpperCase();
+    }
+    const genericMatch = text.match(/\b([A-Z]{2}\d{2}[A-Z0-9]{7,13})\b/i);
+    return genericMatch ? genericMatch[1].toUpperCase() : '';
+  }
+
+  /**
+   * Parse Validity & Issue Dates from Driving License
+   */
+  private static parseLicenseDates(text: string): { validFrom?: Date; validUntil?: Date } {
+    const dateRegex = /\b(\d{2})[\/\-\.](\d{2})[\/\-\.](\d{4})\b/g;
+    const matches = Array.from(text.matchAll(dateRegex));
+    let validFrom: Date | undefined;
+    let validUntil: Date | undefined;
+
+    if (matches.length >= 1) {
+      const d1 = new Date(`${matches[0][3]}-${matches[0][2]}-${matches[0][1]}`);
+      if (!isNaN(d1.getTime())) validFrom = d1;
+    }
+    if (matches.length >= 2) {
+      const d2 = new Date(`${matches[1][3]}-${matches[1][2]}-${matches[1][1]}`);
+      if (!isNaN(d2.getTime())) validUntil = d2;
+    }
+
+    return { validFrom, validUntil };
+  }
+
+  /**
+   * Parse Vehicle Class Category from DL (LMV, MCWG, MCWOG, TRANS)
+   */
+  private static parseVehicleClass(text: string): string {
+    const upper = text.toUpperCase();
+    if (upper.includes('LMV') || upper.includes('CAR')) return 'LMV';
+    if (upper.includes('MCWG') || upper.includes('MOTORCYCLE')) return 'MCWG';
+    if (upper.includes('MCWOG') || upper.includes('SCOOTER')) return 'MCWOG';
+    if (upper.includes('TRANS')) return 'TRANS';
+    return 'LMV';
+  }
+
+  /**
+   * Parse Vehicle Registration Number (e.g. GJ01AB1234, GJ-01-AB-1234, MH12DE5678)
+   */
+  private static parseVehicleRegNumber(text: string): string {
+    const match = text.match(/\b([A-Z]{2}[-\s]?\d{2}[-\s]?[A-Z]{1,3}[-\s]?\d{4})\b/i);
+    return match ? match[1].replace(/[\s\-]/g, '').toUpperCase() : '';
+  }
+
+  /**
+   * Parse Vehicle Model (e.g. Nexon EV, Activa, Swift, Ather 450X)
+   */
+  private static parseVehicleModel(text: string): string {
+    const models = ['Nexon EV', 'Activa', 'Jupiter', 'Ather 450X', 'Ola S1', 'Tigor EV', 'Swift', 'i20', 'Pulsar', 'Splendor'];
+    for (const m of models) {
+      if (text.toLowerCase().includes(m.toLowerCase())) return m;
+    }
+    return '';
+  }
+
+  /**
+   * Parse Fuel Type (Electric, Petrol, Diesel, CNG)
+   */
+  private static parseFuelType(text: string): string {
+    const upper = text.toUpperCase();
+    if (upper.includes('ELEC') || upper.includes('EV') || upper.includes('BATTERY')) return 'electric';
+    if (upper.includes('CNG')) return 'cng';
+    if (upper.includes('DIESEL')) return 'diesel';
+    if (upper.includes('PETROL')) return 'petrol';
+    return 'petrol';
+  }
+
+  /**
+   * Parse Vehicle Type from RC Text
+   */
+  private static parseVehicleTypeFromText(text: string): string {
+    const upper = text.toUpperCase();
+    if (upper.includes('EV_CAR') || (upper.includes('ELECTRIC') && upper.includes('CAR'))) return 'ev_car';
+    if (upper.includes('EV_SCOOTER') || (upper.includes('ELECTRIC') && upper.includes('SCOOTER'))) return 'ev_scooter';
+    if (upper.includes('MOTORCYCLE') || upper.includes('TWO WHEELER') || upper.includes('SCOOTER')) return 'two_wheeler';
+    return 'four_wheeler';
+  }
+
+  /**
+   * Mask sensitive string for privacy logging
+   */
+  private static maskNumber(val: string): string {
+    if (!val || val.length <= 4) return '****';
+    return `${val.slice(0, 4)}****${val.slice(-2)}`;
+  }
 }
+

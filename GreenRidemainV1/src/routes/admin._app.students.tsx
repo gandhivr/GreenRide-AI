@@ -38,7 +38,10 @@ function AdminStudentsPage() {
   const fetchPendingVerifications = async () => {
     let apiList: any[] = [];
     try {
-      const res = await fetch("http://localhost:5000/api/verification/pending");
+      const token = localStorage.getItem("accessToken");
+      const res = await fetch("http://localhost:5000/api/verification/pending", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       const data = await res.json();
       if (res.ok && data.data?.notifications) {
         apiList = data.data.notifications;
@@ -101,6 +104,7 @@ function AdminStudentsPage() {
       const userId = item.userId?._id || item.userId || item._id;
       await fetch(`http://localhost:5000/api/verification/approve/${userId}`, {
         method: "POST",
+        headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
       });
       setSelectedNotification(null);
       fetchPendingVerifications();
@@ -117,7 +121,10 @@ function AdminStudentsPage() {
       const userId = item.userId?._id || item.userId || item._id;
       await fetch(`http://localhost:5000/api/verification/reject/${userId}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${localStorage.getItem("accessToken")}`,
+        },
         body: JSON.stringify({ reason: "ID card text does not match university record" }),
       });
       setSelectedNotification(null);
@@ -150,7 +157,7 @@ function AdminStudentsPage() {
       <Tabs defaultValue="pending" className="w-full">
         <TabsList className="grid w-full grid-cols-2 rounded-2xl bg-secondary/50 p-1">
           <TabsTrigger value="pending" className="rounded-xl text-xs font-semibold">
-            <UserCheck className="mr-1.5 h-4 w-4" /> Pending Verification ({notifications.length})
+            <UserCheck className="mr-1.5 h-4 w-4" /> Manual Review ({notifications.length})
           </TabsTrigger>
           <TabsTrigger value="master" className="rounded-xl text-xs font-semibold">
             <Database className="mr-1.5 h-4 w-4" /> Master Database ({totalMasterCount || masterStudents.length})
@@ -169,7 +176,7 @@ function AdminStudentsPage() {
             {notifications.length === 0 ? (
               <div className="p-8 text-center text-xs text-muted-foreground">
                 <CheckCircle2 className="mx-auto h-8 w-8 text-primary/40 mb-2" />
-                No pending student verification requests. All registered students are reviewed!
+                No student ID submissions require manual review. Normal registrations activate after OTP.
               </div>
             ) : (
               notifications.map((item) => (
@@ -214,7 +221,7 @@ function AdminStudentsPage() {
                       onClick={() => handleApprove(item)}
                       className="bg-brand-gradient text-brand-foreground shadow-sm"
                     >
-                      <CheckCircle2 className="mr-1 h-4 w-4" /> Approve
+                      <CheckCircle2 className="mr-1 h-4 w-4" /> Accept ID
                     </Button>
                   </div>
                 </div>
@@ -360,14 +367,14 @@ function AdminStudentsPage() {
                   disabled={loading}
                   className="border-destructive/30 text-destructive hover:bg-destructive/10"
                 >
-                  <XCircle className="mr-1 h-4 w-4" /> Reject Access
+                  <XCircle className="mr-1 h-4 w-4" /> Reject ID
                 </Button>
                 <Button
                   onClick={() => handleApprove(selectedNotification)}
                   disabled={loading}
                   className="bg-brand-gradient text-brand-foreground shadow-glow"
                 >
-                  <CheckCircle2 className="mr-1 h-4 w-4" /> Approve Student Access
+                  <CheckCircle2 className="mr-1 h-4 w-4" /> Accept Student ID
                 </Button>
               </div>
             </div>

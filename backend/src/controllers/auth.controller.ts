@@ -146,14 +146,4 @@ export class AuthController {
     sendResponse(res, 200, 'Student onboarding completed successfully', { user });
   });
 
-  /**
-   * POST /api/auth/complete-driver-onboarding
-   */
-  static completeDriverOnboarding = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    if (!req.user) {
-      throw new ApiError(401, 'User is not authenticated');
-    }
-    const user = await AuthService.completeDriverOnboarding(req.user._id.toString());
-    sendResponse(res, 200, 'Driver onboarding completed successfully', { user });
-  });
 }
