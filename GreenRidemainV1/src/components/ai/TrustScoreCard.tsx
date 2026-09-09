@@ -56,7 +56,7 @@ export function TrustScoreCard({ score = 96 }: { score?: number }) {
         </div>
         <motion.div
           animate={{ rotate: open ? 180 : 0 }}
-          className="absolute right-0 top-0 sm:relative shrink-0 rounded-full border border-border/80 bg-card/90 p-2.5 shadow-sm hover:border-primary/40 transition-colors"
+          className="shrink-0 rounded-full border border-border/80 bg-card/90 p-2.5 shadow-sm hover:border-primary/40 transition-colors self-start sm:self-center"
         >
           <ChevronDown className="h-4 w-4 text-muted-foreground" />
         </motion.div>
@@ -89,10 +89,10 @@ export function TrustScoreCard({ score = 96 }: { score?: number }) {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-xs font-bold text-foreground">{m.label}</span>
+                          <span className="text-xs font-bold text-foreground">{m.label}</span>
                           <span className="text-sm font-black text-primary">{m.value}</span>
                         </div>
-                        <p className="mt-0.5 truncate text-[11px] font-medium text-muted-foreground">{m.detail}</p>
+                        <p className="mt-1 text-[11px] font-medium leading-tight text-muted-foreground">{m.detail}</p>
                       </div>
                     </div>
                     <div className="mt-3.5">
