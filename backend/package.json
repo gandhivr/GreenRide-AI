@@ -15,6 +15,7 @@
     "test:onboarding": "tsx src/scripts/test-smart-onboarding-suite.ts",
     "migrate:active-passengers": "tsx src/scripts/migrate-active-passengers.ts",
     "clear:users": "tsx clear-registered-users.ts",
+    "graph:3d": "python src/scripts/generate-3d-graph.py",
     "lint": "tsc --noEmit"
   },
   "keywords": [],

@@ -30,5 +30,6 @@ brain/
 *.swp
 *.swo
 
-# Graphify Local Cache
+# Graphify Local Cache & Backups
 graphify-out/cache/
+graphify-out/20*
