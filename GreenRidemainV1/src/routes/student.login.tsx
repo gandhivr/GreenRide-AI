@@ -18,7 +18,7 @@ export const Route = createFileRoute("/student/login")({
 
 function StudentLogin() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState("vrajgandhi06@gmail.com");
+  const [email, setEmail] = useState(() => localStorage.getItem("userEmail") || "");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
   const [show, setShow] = useState(false);
@@ -34,7 +34,7 @@ function StudentLogin() {
       const res = await fetch("http://localhost:5000/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: email.trim(), password }),
       });
 
       const data = await res.json();
@@ -48,7 +48,7 @@ function StudentLogin() {
       if (accessToken) {
         localStorage.setItem("accessToken", accessToken);
         localStorage.setItem("userRole", user?.role || "Student");
-        localStorage.setItem("userEmail", user?.email || email);
+        localStorage.setItem("userEmail", user?.email || email.trim());
         if (user) {
           localStorage.setItem("user", JSON.stringify(user));
         }
@@ -59,6 +59,7 @@ function StudentLogin() {
 
       setTimeout(() => {
         if (!user?.isVerified) {
+          localStorage.setItem("student_email", user?.email || email.trim());
           navigate({ to: "/student/otp" });
         } else {
           navigate({ to: "/student/dashboard" });
@@ -77,7 +78,7 @@ function StudentLogin() {
       currentStep={0}
       title="Welcome back, student"
       subtitle="Sign in with your verified college email to continue."
-      footer={<>New to GreenRide? <Link to="/student/register" className="font-semibold text-primary hover:underline">Create an account</Link></>}
+      footer={<>New to GreenRide? <Link to="/register" className="font-semibold text-primary hover:underline">Create an account</Link></>}
     >
       <form className="space-y-4" onSubmit={submit}>
         <StatusFeedback kind={feedback} title={msg} />

@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
   Leaf, Trophy, ShieldCheck, Car, Clock, Navigation, ArrowRight, Sparkles, MapPin, Wind, Star, Users, Zap,
@@ -21,11 +22,50 @@ export const Route = createFileRoute("/student/_app/dashboard")({
 });
 
 function StudentDashboard() {
+  const [userName, setUserName] = useState("Student");
+
+  useEffect(() => {
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const u = JSON.parse(userStr);
+        if (u.fullName) setUserName(u.fullName.split(" ")[0]);
+      }
+    } catch (_e) {}
+  }, []);
+
   return (
     <motion.div variants={stagger(0.08)} initial="hidden" animate="show" className="space-y-8">
       {/* Smart AI recommendation greeting */}
       <motion.div variants={fadeUp}>
-        <SmartRecommendation name="Ananya" usualTime="8:20 AM" matches={3} bestMatch={98} />
+        <SmartRecommendation name={userName} usualTime="8:20 AM" matches={3} bestMatch={98} />
+      </motion.div>
+
+      {/* Become a Driver Upgrade Banner for Active Passengers */}
+      <motion.div
+        variants={fadeUp}
+        className="relative overflow-hidden rounded-3xl border border-primary/30 bg-gradient-to-r from-emerald-500/10 via-primary/5 to-info/10 p-6 shadow-elegant"
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5 max-w-xl">
+            <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-emerald-soft px-3 py-0.5 text-xs font-semibold text-primary">
+              <Sparkles className="h-3.5 w-3.5" /> Campus Driver Program
+            </div>
+            <h3 className="text-xl font-bold tracking-tight text-foreground">
+              Drive on Campus & Earn Green Points
+            </h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              Have a 2-wheeler or car? Upgrade your passenger account to offer rides, earn rewards, and reduce campus traffic.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <Link to="/driver/student-id">
+              <Button className="rounded-2xl bg-brand-gradient text-brand-foreground font-semibold shadow-glow">
+                <Car className="mr-2 h-4 w-4" /> Become a Driver <ArrowRight className="ml-1.5 h-4 w-4" />
+              </Button>
+            </Link>
+          </div>
+        </div>
       </motion.div>
 
       {/* Trust Score expandable */}

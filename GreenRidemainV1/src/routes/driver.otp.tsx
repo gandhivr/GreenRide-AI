@@ -19,11 +19,13 @@ function DriverOtpPage() {
   const [seconds, setSeconds] = useState(30);
   const [feedback, setFeedback] = useState<FeedbackKind>(null);
   const [msg, setMsg] = useState("");
-  const [email, setEmail] = useState("aditi@iit.ac.in");
+  const [email, setEmail] = useState(() => {
+    return localStorage.getItem("driver_email") || localStorage.getItem("student_email") || localStorage.getItem("userEmail") || "";
+  });
   const submitted = useRef(false);
 
   useEffect(() => {
-    const savedEmail = localStorage.getItem("driver_email") || localStorage.getItem("userEmail");
+    const savedEmail = localStorage.getItem("driver_email") || localStorage.getItem("student_email") || localStorage.getItem("userEmail");
     if (savedEmail) {
       setEmail(savedEmail);
     }
@@ -55,6 +57,12 @@ function DriverOtpPage() {
             setFeedback("success");
             setMsg("Driver email verified successfully.");
             const userObj = data.data?.user || {};
+            const accessToken = data.data?.accessToken;
+            if (accessToken) {
+              localStorage.setItem("accessToken", accessToken);
+            }
+            localStorage.setItem("userRole", userObj.role || "Driver");
+            localStorage.setItem("userEmail", userObj.email || email);
             localStorage.setItem("user", JSON.stringify(userObj));
             setTimeout(() => navigate({ to: "/driver/student-id" }), 700);
           } else {
@@ -87,7 +95,7 @@ function DriverOtpPage() {
             disabled={seconds > 0}
             onClick={async () => {
               setSeconds(30);
-              await fetch("http://localhost:5000/api/auth/forgot-password", {
+              await fetch("http://localhost:5000/api/auth/resend-otp", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email }),

@@ -154,8 +154,26 @@ function DriverPendingPage() {
           ))}
         </div>
 
+        {/* Active Passenger Access Reassurance */}
+        <div className="rounded-2xl border border-primary/30 bg-emerald-soft/60 p-4 text-xs">
+          <div className="flex items-center gap-2 font-semibold text-foreground text-sm">
+            <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+            <span>Passenger Access is 100% ACTIVE</span>
+          </div>
+          <p className="mt-1 text-muted-foreground leading-relaxed">
+            While driver verification is under review, your normal GreenRide passenger privileges remain active. You can search, book, and share campus rides anytime!
+          </p>
+          <div className="mt-3">
+            <Link to="/student/dashboard">
+              <Button size="sm" variant="outline" className="border-primary/40 text-primary hover:bg-primary/10">
+                Book a Ride as Passenger →
+              </Button>
+            </Link>
+          </div>
+        </div>
+
         <Link to="/driver/dashboard" className="block">
-          <Button className="mt-4 w-full bg-brand-gradient text-brand-foreground shadow-glow">
+          <Button className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow">
             Go to Driver Dashboard <ArrowRight className="ml-1 h-4 w-4" />
           </Button>
         </Link>

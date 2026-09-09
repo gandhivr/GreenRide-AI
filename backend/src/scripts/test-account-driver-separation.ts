@@ -50,9 +50,10 @@ async function run() {
     });
 
     const verified = await AuthService.verifyOtp(email, '123456');
-    assert.equal(verified.isVerified, true);
-    assert.equal(verified.accountStatus, AccountStatus.ACTIVE);
-    assert.equal(verified.approvalStatus, 'approved');
+    const verifiedUser = (verified as any).user || verified;
+    assert.equal(verifiedUser.isVerified, true);
+    assert.equal(verifiedUser.accountStatus, AccountStatus.ACTIVE);
+    assert.equal(verifiedUser.approvalStatus, 'approved');
 
     const login = await AuthService.login(email, 'secure-password');
     assert.equal(login.user.accountStatus, AccountStatus.ACTIVE);

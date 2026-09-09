@@ -4,10 +4,10 @@ import { motion } from "framer-motion";
 import { StepShell } from "@/components/auth/StepShell";
 import { Button } from "@/components/ui/button";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { ArrowRight, Mail, Loader2 } from "lucide-react";
+import { ArrowRight, Mail, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { StatusFeedback, type FeedbackKind } from "@/components/student/StatusFeedback";
 
-const STEPS = ["Create account", "OTP verification", "Dashboard"];
+const STEPS = ["Create account", "Verify Email OTP", "Dashboard Ready"];
 
 export const Route = createFileRoute("/student/otp")({
   component: OtpPage,
@@ -19,11 +19,14 @@ function OtpPage() {
   const [seconds, setSeconds] = useState(30);
   const [feedback, setFeedback] = useState<FeedbackKind>(null);
   const [msg, setMsg] = useState("");
-  const [email, setEmail] = useState("ananya@iit.ac.in");
+  const [resendStatus, setResendStatus] = useState("");
+  const [email, setEmail] = useState(() => {
+    return localStorage.getItem("student_email") || localStorage.getItem("userEmail") || "";
+  });
   const submitted = useRef(false);
 
   useEffect(() => {
-    const savedEmail = localStorage.getItem("student_email");
+    const savedEmail = localStorage.getItem("student_email") || localStorage.getItem("userEmail");
     if (savedEmail) {
       setEmail(savedEmail);
     }
@@ -35,43 +38,81 @@ function OtpPage() {
     return () => clearTimeout(t);
   }, [seconds]);
 
+  async function handleResend() {
+    if (seconds > 0) return;
+    setSeconds(30);
+    setResendStatus("Sending fresh verification code…");
+
+    try {
+      const res = await fetch("http://localhost:5000/api/auth/resend-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setResendStatus("A new 6-digit verification code has been sent to your email.");
+      } else {
+        setResendStatus(data.message || "Failed to resend code. Please try again.");
+      }
+    } catch (_e) {
+      setResendStatus("Could not connect to server. Please try again.");
+    }
+  }
+
+  async function verifyCode(codeToVerify: string) {
+    if (!codeToVerify || codeToVerify.length !== 6) return;
+    submitted.current = true;
+    setFeedback("loading");
+    setMsg("Verifying 6-digit confirmation code…");
+
+    try {
+      const res = await fetch("http://localhost:5000/api/auth/verify-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, otp: codeToVerify }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        setFeedback("success");
+        setMsg("Email verified successfully! Your passenger account is now ACTIVE.");
+
+        const userObj = data.data?.user || {};
+        const accessToken = data.data?.accessToken;
+
+        if (accessToken) {
+          localStorage.setItem("accessToken", accessToken);
+        }
+        localStorage.setItem("userRole", userObj.role || "Student");
+        localStorage.setItem("userEmail", userObj.email || email);
+        localStorage.setItem("user", JSON.stringify(userObj));
+
+        setTimeout(() => {
+          if (userObj.role === "Driver") {
+            navigate({ to: "/driver/dashboard" });
+          } else {
+            navigate({ to: "/student/dashboard" });
+          }
+        }, 700);
+      } else {
+        setFeedback("error");
+        setMsg(data.message || "The OTP you entered is incorrect. Please try again.");
+        submitted.current = false;
+      }
+    } catch (_err) {
+      setFeedback("error");
+      setMsg("Could not verify code. Please check your connection and try again.");
+      submitted.current = false;
+    }
+  }
+
   useEffect(() => {
     if (otp.length === 6 && !submitted.current) {
-      submitted.current = true;
-      setFeedback("loading");
-      setMsg("Verifying your code…");
-
-      const verifyCode = async () => {
-        try {
-          const res = await fetch("http://localhost:5000/api/auth/verify-otp", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, otp }),
-          });
-
-          const data = await res.json();
-
-          if (res.ok) {
-            setFeedback("success");
-            setMsg("Email verified successfully.");
-            const userObj = data.data?.user || {};
-            localStorage.setItem("user", JSON.stringify(userObj));
-            setTimeout(() => navigate({ to: "/student/dashboard" }), 700);
-          } else {
-            setFeedback("error");
-            setMsg(data.message || "That code is invalid. Please try again.");
-            submitted.current = false;
-          }
-        } catch (_err) {
-          setFeedback("error");
-          setMsg("Could not verify the code. Please try again.");
-          submitted.current = false;
-        }
-      };
-
-      verifyCode();
+      verifyCode(otp);
     }
-  }, [otp, email, navigate]);
+  }, [otp]);
 
   return (
     <StepShell
@@ -79,32 +120,33 @@ function OtpPage() {
       steps={STEPS}
       currentStep={1}
       title="Verify your email"
-      subtitle={`We sent a 6-digit code to ${email}. It expires in 10 minutes.`}
+      subtitle={`We sent a 6-digit verification code to ${email || "your email"}. It expires in 10 minutes.`}
       footer={
-        <>
-          Didn't get the code?{" "}
-          <button
-            disabled={seconds > 0}
-            onClick={async () => {
-              setSeconds(30);
-              await fetch("http://localhost:5000/api/auth/forgot-password", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email }),
-              });
-            }}
-            className="font-semibold text-primary disabled:text-muted-foreground disabled:no-underline hover:underline"
-          >
-            {seconds > 0 ? `Resend in ${seconds}s` : "Resend code"}
-          </button>
-        </>
+        <div className="space-y-2">
+          {resendStatus && (
+            <div className="text-xs text-primary font-medium">{resendStatus}</div>
+          )}
+          <div>
+            Didn't receive the email?{" "}
+            <button
+              type="button"
+              disabled={seconds > 0}
+              onClick={handleResend}
+              className="font-semibold text-primary disabled:text-muted-foreground disabled:no-underline hover:underline cursor-pointer"
+            >
+              {seconds > 0 ? `Resend code in ${seconds}s` : "Resend code"}
+            </button>
+          </div>
+        </div>
       }
     >
-      <div className="rounded-2xl border border-border/60 bg-secondary/40 p-3 text-xs text-muted-foreground">
-        <div className="flex items-center gap-2 font-medium text-foreground">
-          <Mail className="h-4 w-4 text-primary" /> Code sent to {email}
+      <div className="rounded-2xl border border-border/60 bg-secondary/40 p-4 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 font-semibold text-foreground text-sm">
+          <Mail className="h-4 w-4 text-primary" /> Confirmation Code Sent
         </div>
-        <div className="mt-1">Enter the code from your verification email.</div>
+        <div className="mt-1">
+          Check your inbox at <span className="font-mono font-medium text-foreground">{email}</span> and enter the 6-digit code below.
+        </div>
       </div>
 
       <motion.div
@@ -112,10 +154,14 @@ function OtpPage() {
         animate={{ opacity: 1, y: 0 }}
         className="mt-6 flex justify-center"
       >
-        <InputOTP maxLength={6} value={otp} onChange={setOtp}>
-          <InputOTPGroup>
+        <InputOTP maxLength={6} value={otp} onChange={setOtp} autoFocus>
+          <InputOTPGroup className="gap-2 sm:gap-3">
             {[0, 1, 2, 3, 4, 5].map((i) => (
-              <InputOTPSlot key={i} index={i} className="h-14 w-12 text-2xl font-bold" />
+              <InputOTPSlot
+                key={i}
+                index={i}
+                className="h-13 w-11 sm:h-14 sm:w-12 text-2xl font-bold rounded-2xl border border-border/80 shadow-sm"
+              />
             ))}
           </InputOTPGroup>
         </InputOTP>
@@ -127,17 +173,25 @@ function OtpPage() {
 
       <Button
         disabled={otp.length !== 6 || feedback === "loading"}
-        onClick={() => {
-          setOtp((v) => (v.length === 6 ? v : v));
-        }}
-        className="mt-6 h-11 w-full rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow"
+        onClick={() => verifyCode(otp)}
+        className="mt-6 h-12 w-full rounded-2xl bg-brand-gradient text-brand-foreground font-semibold shadow-glow"
       >
-        {feedback === "loading" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
-        Verify & continue <ArrowRight className="ml-1 h-4 w-4" />
+        {feedback === "loading" ? (
+          <>
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Verifying…
+          </>
+        ) : (
+          <>
+            Verify & Activate Account <ArrowRight className="ml-2 h-4 w-4" />
+          </>
+        )}
       </Button>
 
       <div className="mt-4 text-center text-xs text-muted-foreground">
-        Wrong email? <Link to="/student/register" className="text-primary hover:underline">Update it</Link>
+        Entered the wrong email?{" "}
+        <Link to="/register" className="font-semibold text-primary hover:underline">
+          Update registration details
+        </Link>
       </div>
     </StepShell>
   );

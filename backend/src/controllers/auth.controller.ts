@@ -8,38 +8,29 @@ export class AuthController {
   /**
    * POST /api/auth/register/student
    */
+  /**
+   * POST /api/auth/register/student
+   * Registers student and sends OTP code via email. Does not issue access tokens before verification.
+   */
   static registerStudent = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    const { user, tokens } = await AuthService.registerStudent(req.body);
-    
-    res.cookie('refreshToken', tokens.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    const { user } = await AuthService.registerStudent(req.body);
 
-    sendResponse(res, 201, 'Student registered successfully', {
+    sendResponse(res, 201, 'Account registered successfully. Verification code sent to email.', {
       user,
-      accessToken: tokens.accessToken,
+      isVerified: false,
     });
   });
 
   /**
    * POST /api/auth/register/driver
+   * Registers driver candidate and sends OTP code via email. Does not issue access tokens before verification.
    */
   static registerDriver = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    const { user, tokens } = await AuthService.registerDriver(req.body);
+    const { user } = await AuthService.registerDriver(req.body);
 
-    res.cookie('refreshToken', tokens.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-
-    sendResponse(res, 201, 'Driver registered successfully', {
+    sendResponse(res, 201, 'Driver registered successfully. Verification code sent to email.', {
       user,
-      accessToken: tokens.accessToken,
+      isVerified: false,
     });
   });
 
@@ -105,7 +96,16 @@ export class AuthController {
   static forgotPassword = catchAsync(async (req: Request, res: Response): Promise<void> => {
     const { email } = req.body;
     const result = await AuthService.forgotPassword(email);
-    sendResponse(res, 200, result.message, { otp: result.otp });
+    sendResponse(res, 200, result.message);
+  });
+
+  /**
+   * POST /api/auth/resend-otp
+   */
+  static resendOtp = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    const { email } = req.body;
+    const result = await AuthService.resendOtp(email);
+    sendResponse(res, 200, result.message);
   });
 
   /**
@@ -119,11 +119,23 @@ export class AuthController {
 
   /**
    * POST /api/auth/verify-otp
+   * Activates account and issues authenticated session cookies and access token
    */
   static verifyOtp = catchAsync(async (req: Request, res: Response): Promise<void> => {
     const { email, otp } = req.body;
-    const user = await AuthService.verifyOtp(email, otp);
-    sendResponse(res, 200, 'OTP verified successfully', { user });
+    const { user, tokens } = await AuthService.verifyOtp(email, otp);
+
+    res.cookie('refreshToken', tokens.refreshToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    sendResponse(res, 200, 'OTP verified successfully. Account is now active.', {
+      user,
+      accessToken: tokens.accessToken,
+    });
   });
 
   /**

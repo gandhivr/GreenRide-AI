@@ -10,6 +10,7 @@ import {
   forgotPasswordSchema,
   resetPasswordSchema,
   verifyOtpSchema,
+  resendOtpSchema,
 } from '../validators/auth.validator.js';
 
 const router = Router();
@@ -38,6 +39,12 @@ router.post(
   '/forgot-password',
   validate(forgotPasswordSchema),
   AuthController.forgotPassword
+);
+
+router.post(
+  '/resend-otp',
+  validate(resendOtpSchema),
+  AuthController.resendOtp
 );
 
 router.post(

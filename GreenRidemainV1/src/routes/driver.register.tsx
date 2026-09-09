@@ -14,11 +14,11 @@ export const Route = createFileRoute("/driver/register")({
 
 function DriverRegisterPage() {
   const navigate = useNavigate();
-  const [firstName, setFirstName] = useState("Aditi");
-  const [lastName, setLastName] = useState("Sharma");
-  const [email, setEmail] = useState("aditi@iit.ac.in");
-  const [password, setPassword] = useState("DriverPassword123!");
-  const [college, setCollege] = useState("MIT Manipal");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [college, setCollege] = useState("LJ University");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -28,7 +28,7 @@ function DriverRegisterPage() {
     setErrorMsg("");
 
     try {
-      // 1. Register driver in Backend
+      // 1. Register driver in Backend (automatically dispatches OTP to email)
       const res = await fetch("http://localhost:5000/api/auth/register/driver", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -47,22 +47,9 @@ function DriverRegisterPage() {
         return;
       }
 
-      // 2. Trigger OTP Generation in Backend
-      await fetch("http://localhost:5000/api/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
-      });
-
-      localStorage.setItem("driver_email", email.trim());
-      localStorage.setItem("userEmail", email.trim());
+      localStorage.setItem("driver_email", email.trim().toLowerCase());
+      localStorage.setItem("userEmail", email.trim().toLowerCase());
       localStorage.setItem("userRole", "Driver");
-      if (data.data?.accessToken) {
-        localStorage.setItem("accessToken", data.data.accessToken);
-      }
-      if (data.data?.user) {
-        localStorage.setItem("user", JSON.stringify(data.data.user));
-      }
 
       navigate({ to: "/driver/otp" });
     } catch (err: any) {

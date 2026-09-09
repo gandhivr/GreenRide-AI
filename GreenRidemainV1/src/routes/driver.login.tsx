@@ -14,7 +14,7 @@ export const Route = createFileRoute("/driver/login")({
 
 function DriverLoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState("aditi@iit.ac.in");
+  const [email, setEmail] = useState(() => localStorage.getItem("userEmail") || "");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");

@@ -23,26 +23,29 @@ interface AuthTokens {
 
 export class AuthService {
   /**
-   * Register Student - Automatically cleans up incomplete draft accounts if registration was abandoned or errored
+   * Register Student - Automatically cleans up incomplete draft accounts if registration was abandoned
+   * Strictly delivers OTP via email service without issuing access tokens before verification
    */
-  static async registerStudent(dto: RegisterDto): Promise<{ user: Partial<IUser>; tokens: AuthTokens }> {
+  static async registerStudent(dto: RegisterDto): Promise<{ user: Partial<IUser> }> {
     const cleanEmail = dto.email.trim().toLowerCase();
     const existingUser = await User.findOne({ email: cleanEmail });
 
     if (existingUser) {
-      // If user started registration previously but DID NOT complete ID upload or get approved:
-      // Clean up the incomplete draft account so the email is freed for a fresh registration!
       if (!existingUser.isVerified) {
         logger.info(`[Auto Cleanup] Deleting incomplete draft student account for email: ${cleanEmail}`);
         await User.deleteOne({ _id: existingUser._id });
         await Notification.deleteMany({ userId: existingUser._id });
       } else {
-        throw new ApiError(400, 'User with this email already exists and has completed registration. Please log in.');
+        throw new ApiError(400, 'An account already exists with this email. Please sign in instead.');
       }
     }
 
+    // Generate 6-digit verification OTP (10 min expiry)
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
     const user = await User.create({
-      fullName: dto.fullName,
+      fullName: dto.fullName.trim(),
       email: cleanEmail,
       password: dto.password,
       role: UserRole.STUDENT,
@@ -52,23 +55,27 @@ export class AuthService {
       approvalStatus: 'pending',
       onboardingCompleted: false,
       accountStatus: AccountStatus.ACTIVE,
+      otp,
+      otpExpiresAt,
     });
 
-    const tokens = this.generateUserTokens(user._id.toString(), user.role);
-    user.refreshToken = tokens.refreshToken;
-    await user.save();
+    // Deliver OTP strictly via email service (never exposed in API responses)
+    await EmailService.sendOtpEmail(cleanEmail, otp);
 
     const userObject = user.toObject();
     delete userObject.password;
     delete userObject.refreshToken;
+    delete userObject.otp;
+    delete userObject.otpExpiresAt;
 
-    return { user: userObject, tokens };
+    return { user: userObject };
   }
 
   /**
    * Register Driver - Automatically cleans up incomplete draft driver accounts
+   * Strictly delivers OTP via email service without issuing access tokens before verification
    */
-  static async registerDriver(dto: RegisterDto): Promise<{ user: Partial<IUser>; tokens: AuthTokens }> {
+  static async registerDriver(dto: RegisterDto): Promise<{ user: Partial<IUser> }> {
     const cleanEmail = dto.email.trim().toLowerCase();
     const existingUser = await User.findOne({ email: cleanEmail });
 
@@ -78,12 +85,16 @@ export class AuthService {
         await User.deleteOne({ _id: existingUser._id });
         await Notification.deleteMany({ userId: existingUser._id });
       } else {
-        throw new ApiError(400, 'User with this email already exists and has completed registration. Please log in.');
+        throw new ApiError(400, 'An account already exists with this email. Please sign in to upgrade to a Driver.');
       }
     }
 
+    // Generate 6-digit verification OTP (10 min expiry)
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
     const user = await User.create({
-      fullName: dto.fullName,
+      fullName: dto.fullName.trim(),
       email: cleanEmail,
       password: dto.password,
       role: UserRole.DRIVER,
@@ -93,17 +104,20 @@ export class AuthService {
       approvalStatus: 'pending',
       onboardingCompleted: false,
       accountStatus: AccountStatus.ACTIVE,
+      otp,
+      otpExpiresAt,
     });
 
-    const tokens = this.generateUserTokens(user._id.toString(), user.role);
-    user.refreshToken = tokens.refreshToken;
-    await user.save();
+    // Deliver OTP strictly via email service (never exposed in API responses)
+    await EmailService.sendOtpEmail(cleanEmail, otp);
 
     const userObject = user.toObject();
     delete userObject.password;
     delete userObject.refreshToken;
+    delete userObject.otp;
+    delete userObject.otpExpiresAt;
 
-    return { user: userObject, tokens };
+    return { user: userObject };
   }
 
   /**
@@ -183,7 +197,36 @@ export class AuthService {
     logger.info(`[FORGOT PASSWORD OTP] Email: ${email} | OTP: ${otp}`);
     await EmailService.sendOtpEmail(email, otp);
 
-    return { message: 'OTP sent successfully', otp };
+    return { message: 'OTP sent successfully' };
+  }
+
+  /**
+   * Resend Verification OTP
+   * Strictly delivers OTP via email service without exposing code in API response
+   */
+  static async resendOtp(email: string): Promise<{ message: string }> {
+    const cleanEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: cleanEmail }).select('+otp +otpExpiresAt');
+
+    if (!user) {
+      return { message: 'If an account exists with this email, a verification code has been sent.' };
+    }
+
+    if (user.isVerified) {
+      throw new ApiError(400, 'This account is already verified. Please sign in.');
+    }
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    user.otp = otp;
+    user.otpExpiresAt = otpExpiresAt;
+    await user.save();
+
+    logger.info(`[RESEND OTP] Email: ${cleanEmail} | OTP: ${otp}`);
+    await EmailService.sendOtpEmail(cleanEmail, otp);
+
+    return { message: 'Verification code resent successfully' };
   }
 
   /**
@@ -206,19 +249,19 @@ export class AuthService {
   }
 
   /**
-   * Verify OTP
+   * Verify OTP - Activates Account and Issues Authenticated Tokens
    */
-  static async verifyOtp(email: string, otp: string): Promise<Partial<IUser>> {
+  static async verifyOtp(email: string, otp: string): Promise<{ user: Partial<IUser>; tokens: AuthTokens }> {
     const user = await User.findOne({ email: email.toLowerCase() }).select('+otp +otpExpiresAt');
     if (!user) {
       throw new ApiError(400, 'User with this email not found');
     }
 
     if (user.otp !== otp) {
-      throw new ApiError(400, 'Invalid OTP code');
+      throw new ApiError(400, 'The OTP you entered is incorrect. Please try again.');
     }
     if (!user.otpExpiresAt || user.otpExpiresAt < new Date()) {
-      throw new ApiError(400, 'OTP has expired');
+      throw new ApiError(400, 'This OTP has expired. Request a new OTP.');
     }
 
     user.isVerified = true;
@@ -227,12 +270,16 @@ export class AuthService {
     user.onboardingCompleted = true;
     user.otp = undefined;
     user.otpExpiresAt = undefined;
+
+    // Issue tokens only after successful verification
+    const tokens = this.generateUserTokens(user._id.toString(), user.role);
+    user.refreshToken = tokens.refreshToken;
     await user.save();
 
     const userObject = user.toObject();
     delete userObject.password;
     delete userObject.refreshToken;
-    return userObject;
+    return { user: userObject, tokens };
   }
 
   /**

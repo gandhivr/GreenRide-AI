@@ -43,3 +43,9 @@ export const verifyOtpSchema = z.object({
     otp: z.string().length(6, 'OTP must be 6 digits'),
   }),
 });
+
+export const resendOtpSchema = z.object({
+  body: z.object({
+    email: z.string().email('Invalid email address'),
+  }),
+});

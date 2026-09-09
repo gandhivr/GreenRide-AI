@@ -34,14 +34,14 @@ function passwordStrength(pw: string): { score: number; label: string; color: st
 
 function RegisterStudent() {
   const navigate = useNavigate();
-  const [firstName, setFirstName] = useState("Harshit");
-  const [lastName, setLastName] = useState("Jain");
-  const [email, setEmail] = useState("anantveda26@gmail.com");
-  const [phone, setPhone] = useState("9173142547");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
   const [college, setCollege] = useState("LJ University");
-  const [pw, setPw] = useState("Password123!");
+  const [pw, setPw] = useState("");
   const [show, setShow] = useState(false);
-  const [agree, setAgree] = useState(true);
+  const [agree, setAgree] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const strength = useMemo(() => passwordStrength(pw), [pw]);
@@ -52,7 +52,7 @@ function RegisterStudent() {
     setErrorMsg("");
 
     try {
-      // 1. Register student in Phase 1 Backend
+      // 1. Register student in Backend (automatically dispatches OTP to email)
       const res = await fetch("http://localhost:5000/api/auth/register/student", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -71,26 +71,12 @@ function RegisterStudent() {
         return;
       }
 
-      // 2. Trigger OTP Generation in Backend
-      await fetch("http://localhost:5000/api/auth/forgot-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
-      });
-
-      localStorage.setItem("student_email", email.trim());
-      localStorage.setItem("userEmail", email.trim());
+      localStorage.setItem("student_email", email.trim().toLowerCase());
+      localStorage.setItem("userEmail", email.trim().toLowerCase());
       localStorage.setItem("userRole", "Student");
       localStorage.setItem("pending_student_name", `${firstName} ${lastName}`.trim());
-      localStorage.setItem("pending_student_email", email.trim());
+      localStorage.setItem("pending_student_email", email.trim().toLowerCase());
       localStorage.setItem("pending_student_college", college || "LJ University");
-
-      if (data.data?.accessToken) {
-        localStorage.setItem("accessToken", data.data.accessToken);
-      }
-      if (data.data?.user) {
-        localStorage.setItem("user", JSON.stringify(data.data.user));
-      }
 
       navigate({ to: "/student/otp" });
     } catch (err: any) {

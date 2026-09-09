@@ -12,6 +12,7 @@
     "test:phase2": "tsx src/scripts/test-phase2-database.ts",
     "test:phase3a": "tsx src/scripts/test-phase3a-rides.ts",
     "test:account-driver-separation": "tsx src/scripts/test-account-driver-separation.ts",
+    "test:onboarding": "tsx src/scripts/test-smart-onboarding-suite.ts",
     "migrate:active-passengers": "tsx src/scripts/migrate-active-passengers.ts",
     "clear:users": "tsx clear-registered-users.ts",
     "lint": "tsc --noEmit"
