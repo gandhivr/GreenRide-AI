@@ -18,6 +18,8 @@ const router = Router();
 // Apply rate limiter to sensitive authentication routes
 router.use('/register', authRateLimiter);
 router.use('/login', authRateLimiter);
+router.use('/resend-otp', authRateLimiter);
+router.use('/verify-otp', authRateLimiter);
 
 router.post(
   '/register/student',

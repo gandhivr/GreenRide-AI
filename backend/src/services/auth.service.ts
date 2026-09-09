@@ -43,6 +43,12 @@ export class AuthService {
     // Generate 6-digit verification OTP (10 min expiry)
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    const otpLastSentAt = new Date();
+
+    const sent = await EmailService.sendOtpEmail(cleanEmail, otp);
+    if (!sent) {
+      throw new ApiError(500, "We couldn't send your verification code right now. Please try again.");
+    }
 
     const user = await User.create({
       fullName: dto.fullName.trim(),
@@ -57,10 +63,9 @@ export class AuthService {
       accountStatus: AccountStatus.ACTIVE,
       otp,
       otpExpiresAt,
+      otpLastSentAt,
+      otpAttempts: 0,
     });
-
-    // Deliver OTP strictly via email service (never exposed in API responses)
-    await EmailService.sendOtpEmail(cleanEmail, otp);
 
     const userObject = user.toObject();
     delete userObject.password;
@@ -92,6 +97,12 @@ export class AuthService {
     // Generate 6-digit verification OTP (10 min expiry)
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    const otpLastSentAt = new Date();
+
+    const sent = await EmailService.sendOtpEmail(cleanEmail, otp);
+    if (!sent) {
+      throw new ApiError(500, "We couldn't send your verification code right now. Please try again.");
+    }
 
     const user = await User.create({
       fullName: dto.fullName.trim(),
@@ -106,10 +117,9 @@ export class AuthService {
       accountStatus: AccountStatus.ACTIVE,
       otp,
       otpExpiresAt,
+      otpLastSentAt,
+      otpAttempts: 0,
     });
-
-    // Deliver OTP strictly via email service (never exposed in API responses)
-    await EmailService.sendOtpEmail(cleanEmail, otp);
 
     const userObject = user.toObject();
     delete userObject.password;
@@ -181,22 +191,34 @@ export class AuthService {
   /**
    * Forgot Password - Generate 6 digit OTP
    */
-  static async forgotPassword(email: string): Promise<{ message: string; otp?: string }> {
-    const user = await User.findOne({ email: email.toLowerCase() });
+  static async forgotPassword(email: string): Promise<{ message: string }> {
+    const cleanEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: cleanEmail }).select('+otpLastSentAt');
     if (!user) {
       return { message: 'If the email exists, an OTP has been sent' };
+    }
+
+    const now = new Date();
+    if (user.otpLastSentAt && now.getTime() - user.otpLastSentAt.getTime() < 60_000) {
+      throw new ApiError(429, 'Please wait before requesting another verification code.');
     }
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
+    const sent = await EmailService.sendOtpEmail(cleanEmail, otp);
+    if (!sent) {
+      throw new ApiError(500, "We couldn't send your verification code right now. Please try again.");
+    }
+
     user.otp = otp;
     user.otpExpiresAt = otpExpiresAt;
+    user.otpLastSentAt = now;
+    user.otpAttempts = 0;
+    user.otpLockoutUntil = undefined;
     await user.save();
 
-    logger.info(`[FORGOT PASSWORD OTP] Email: ${email} | OTP: ${otp}`);
-    await EmailService.sendOtpEmail(email, otp);
-
+    logger.info(`[FORGOT PASSWORD OTP] Reset code generated for ${cleanEmail}`);
     return { message: 'OTP sent successfully' };
   }
 
@@ -206,7 +228,7 @@ export class AuthService {
    */
   static async resendOtp(email: string): Promise<{ message: string }> {
     const cleanEmail = email.trim().toLowerCase();
-    const user = await User.findOne({ email: cleanEmail }).select('+otp +otpExpiresAt');
+    const user = await User.findOne({ email: cleanEmail }).select('+otp +otpExpiresAt +otpLastSentAt +otpAttempts +otpLockoutUntil');
 
     if (!user) {
       return { message: 'If an account exists with this email, a verification code has been sent.' };
@@ -216,16 +238,28 @@ export class AuthService {
       throw new ApiError(400, 'This account is already verified. Please sign in.');
     }
 
+    // Backend Rate Limiting Cooldown: 60 Seconds
+    const now = new Date();
+    if (user.otpLastSentAt && now.getTime() - user.otpLastSentAt.getTime() < 60_000) {
+      throw new ApiError(429, 'Please wait before requesting another verification code.');
+    }
+
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
+    const sent = await EmailService.sendOtpEmail(cleanEmail, otp);
+    if (!sent) {
+      throw new ApiError(500, "We couldn't send your verification code right now. Please try again.");
+    }
+
     user.otp = otp;
     user.otpExpiresAt = otpExpiresAt;
+    user.otpLastSentAt = now;
+    user.otpAttempts = 0;
+    user.otpLockoutUntil = undefined;
     await user.save();
 
-    logger.info(`[RESEND OTP] Email: ${cleanEmail} | OTP: ${otp}`);
-    await EmailService.sendOtpEmail(cleanEmail, otp);
-
+    logger.info(`[RESEND OTP] New verification code generated for ${cleanEmail}`);
     return { message: 'Verification code resent successfully' };
   }
 
@@ -252,16 +286,34 @@ export class AuthService {
    * Verify OTP - Activates Account and Issues Authenticated Tokens
    */
   static async verifyOtp(email: string, otp: string): Promise<{ user: Partial<IUser>; tokens: AuthTokens }> {
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+otp +otpExpiresAt');
+    const cleanEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: cleanEmail }).select('+otp +otpExpiresAt +otpAttempts +otpLockoutUntil');
     if (!user) {
       throw new ApiError(400, 'User with this email not found');
     }
 
-    if (user.otp !== otp) {
-      throw new ApiError(400, 'The OTP you entered is incorrect. Please try again.');
+    const now = new Date();
+
+    // Check Lockout Status
+    if (user.otpLockoutUntil && user.otpLockoutUntil > now) {
+      throw new ApiError(429, 'Too many failed attempts. Please wait before trying again or request a new code.');
     }
-    if (!user.otpExpiresAt || user.otpExpiresAt < new Date()) {
+
+    // Check Expiration Status
+    if (!user.otpExpiresAt || user.otpExpiresAt < now) {
       throw new ApiError(400, 'This OTP has expired. Request a new OTP.');
+    }
+
+    // Check OTP Match
+    if (user.otp !== otp) {
+      user.otpAttempts = (user.otpAttempts || 0) + 1;
+      if (user.otpAttempts >= 5) {
+        user.otpLockoutUntil = new Date(now.getTime() + 15 * 60 * 1000); // 15 min cooldown lockout
+        await user.save();
+        throw new ApiError(429, 'Too many incorrect OTP attempts. Please wait before trying again or request a new code.');
+      }
+      await user.save();
+      throw new ApiError(400, 'The OTP you entered is incorrect. Please try again.');
     }
 
     user.isVerified = true;
@@ -270,6 +322,8 @@ export class AuthService {
     user.onboardingCompleted = true;
     user.otp = undefined;
     user.otpExpiresAt = undefined;
+    user.otpAttempts = 0;
+    user.otpLockoutUntil = undefined;
 
     // Issue tokens only after successful verification
     const tokens = this.generateUserTokens(user._id.toString(), user.role);
@@ -279,6 +333,10 @@ export class AuthService {
     const userObject = user.toObject();
     delete userObject.password;
     delete userObject.refreshToken;
+    delete userObject.otp;
+    delete userObject.otpExpiresAt;
+    delete userObject.otpAttempts;
+    delete userObject.otpLockoutUntil;
     return { user: userObject, tokens };
   }
 

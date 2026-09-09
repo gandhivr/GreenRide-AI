@@ -4,17 +4,20 @@ import { logger } from '../config/logger.js';
 
 export class EmailService {
   private static getTransporter() {
-    if (!env.SMTP_USER || !env.SMTP_PASS) {
+    const smtpUser = process.env.SMTP_USER !== undefined ? process.env.SMTP_USER : env.SMTP_USER;
+    const smtpPass = process.env.SMTP_PASS !== undefined ? process.env.SMTP_PASS : env.SMTP_PASS;
+
+    if (!smtpUser || !smtpPass) {
       return null;
     }
 
     return nodemailer.createTransport({
-      host: env.SMTP_HOST,
-      port: Number(env.SMTP_PORT),
-      secure: Number(env.SMTP_PORT) === 465,
+      host: process.env.SMTP_HOST || env.SMTP_HOST,
+      port: Number(process.env.SMTP_PORT || env.SMTP_PORT),
+      secure: Number(process.env.SMTP_PORT || env.SMTP_PORT) === 465,
       auth: {
-        user: env.SMTP_USER,
-        pass: env.SMTP_PASS,
+        user: smtpUser,
+        pass: smtpPass,
       },
     });
   }
@@ -26,8 +29,11 @@ export class EmailService {
     const transporter = this.getTransporter();
 
     if (!transporter) {
-      logger.info(`[EMAIL SIMULATION] To: ${toEmail} | OTP Code: ${otp}`);
-      logger.info(`💡 Tip: Add SMTP_USER and SMTP_PASS to backend/.env to send real emails to inboxes!`);
+      if (process.env.NODE_ENV !== 'production') {
+        logger.info(`[EMAIL SIMULATION] To: ${toEmail} | OTP Code: ${otp}`);
+        return true;
+      }
+      logger.error(`❌ SMTP transport unavailable in production environment.`);
       return false;
     }
 
@@ -57,14 +63,14 @@ export class EmailService {
       await transporter.sendMail({
         from: env.SMTP_FROM,
         to: toEmail,
-        subject: `[GreenRide AI] Your 6-Digit OTP Verification Code: ${otp}`,
+        subject: `[GreenRide AI] Your 6-Digit Verification Code`,
         html: htmlContent,
       });
 
-      logger.info(`📧 Real OTP Email successfully sent to ${toEmail}`);
+      logger.info(`📧 Verification code email successfully delivered to ${toEmail}`);
       return true;
     } catch (error) {
-      logger.error(`❌ Failed to send OTP email to ${toEmail}: ${(error as Error).message}`);
+      logger.error(`❌ Failed to deliver verification code email to ${toEmail}: ${(error as Error).message}`);
       return false;
     }
   }

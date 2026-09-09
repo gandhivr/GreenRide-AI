@@ -52,6 +52,9 @@ export interface IUser extends Document {
   refreshToken?: string;
   otp?: string;
   otpExpiresAt?: Date;
+  otpLastSentAt?: Date;
+  otpAttempts?: number;
+  otpLockoutUntil?: Date;
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidatePassword: string): Promise<boolean>;
@@ -157,6 +160,19 @@ const userSchema: Schema<IUser> = new Schema(
       select: false,
     },
     otpExpiresAt: {
+      type: Date,
+      select: false,
+    },
+    otpLastSentAt: {
+      type: Date,
+      select: false,
+    },
+    otpAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+    otpLockoutUntil: {
       type: Date,
       select: false,
     },
