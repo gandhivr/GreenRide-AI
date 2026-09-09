@@ -1,4 +1,4 @@
-@import "tailwindcss" source(none);
+@import "tailwindcss";
 @source "../src";
 @import "tw-animate-css";
 
@@ -187,34 +187,39 @@
   html, body {
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    line-height: 1.5;
+  }
+  p, h1, h2, h3, h4, h5, h6 {
+    overflow-wrap: break-word;
   }
 }
 
-@utility bg-hero {
+.bg-hero {
   background: var(--gradient-hero);
 }
-@utility bg-brand-gradient {
+.bg-brand-gradient {
   background: var(--gradient-brand);
 }
-@utility bg-card-gradient {
+.bg-card-gradient {
   background: var(--gradient-card);
 }
-@utility shadow-elegant {
+.shadow-elegant {
   box-shadow: var(--shadow-elegant);
 }
-@utility shadow-glow {
+.shadow-glow {
   box-shadow: var(--shadow-glow);
 }
-@utility glass {
+.glass {
   background: color-mix(in oklab, var(--color-card) 65%, transparent);
   backdrop-filter: blur(18px) saturate(140%);
   border: 1px solid color-mix(in oklab, var(--color-border) 100%, transparent);
 }
-@utility text-gradient {
+.text-gradient {
   background: var(--gradient-brand);
   -webkit-background-clip: text;
   background-clip: text;
@@ -229,5 +234,5 @@
   0% { transform: scale(1); opacity: 0.6; }
   100% { transform: scale(2.4); opacity: 0; }
 }
-@utility animate-float { animation: float-slow 6s ease-in-out infinite; }
-@utility animate-pulse-ring { animation: pulse-ring 2.4s ease-out infinite; }
+.animate-float { animation: float-slow 6s ease-in-out infinite; }
+.animate-pulse-ring { animation: pulse-ring 2.4s ease-out infinite; }

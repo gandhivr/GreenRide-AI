@@ -125,17 +125,30 @@ export function PremiumRadial({
   size?: number;
 }) {
   const data = [{ name: label, value, fill: color }];
+  const isSmall = size <= 125;
+  const isMedium = size > 125 && size <= 155;
+
+  const valueTextClass = isSmall
+    ? "text-lg font-black tracking-tight leading-none"
+    : isMedium
+    ? "text-2xl font-black tracking-tight leading-none"
+    : "text-3xl font-black tracking-tight leading-none";
+
+  const labelTextClass = isSmall
+    ? "text-[9px] font-bold uppercase tracking-wider text-muted-foreground mt-0.5"
+    : "text-[10px] font-bold uppercase tracking-widest text-muted-foreground mt-1";
+
   return (
-    <div className="relative" style={{ width: size, height: size }}>
+    <div className="relative flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
       <ResponsiveContainer width="100%" height="100%">
-        <RadialBarChart innerRadius="72%" outerRadius="100%" data={data} startAngle={90} endAngle={-270}>
+        <RadialBarChart innerRadius="82%" outerRadius="98%" data={data} startAngle={90} endAngle={-270}>
           <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
-          <RadialBar background={{ fill: "oklch(0.94 0.02 158 / 0.4)" }} dataKey="value" cornerRadius={12} animationDuration={1100} />
+          <RadialBar background={{ fill: "oklch(0.94 0.02 158 / 0.35)" }} dataKey="value" cornerRadius={10} animationDuration={1100} />
         </RadialBarChart>
       </ResponsiveContainer>
-      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-        <div className="text-3xl font-black" style={{ color }}>{value}%</div>
-        <div className="text-[10px] uppercase tracking-widest text-muted-foreground">{label}</div>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center p-1">
+        <div className={valueTextClass} style={{ color }}>{value}%</div>
+        <div className={labelTextClass}>{label}</div>
       </div>
     </div>
   );

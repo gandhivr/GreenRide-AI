@@ -92,6 +92,7 @@ async function runOnboardingTestSuite() {
     const expiredUser = await User.findOne({ email: testStudentEmail }).select('+otp +otpExpiresAt');
     assert.ok(expiredUser?.otp, 'User must have OTP in DB');
     expiredUser.otpExpiresAt = new Date(Date.now() - 1000);
+    expiredUser.otpLastSentAt = new Date(Date.now() - 65000);
     await expiredUser.save();
 
     await assert.rejects(

@@ -54,7 +54,7 @@ function StudentDashboard() {
             <h3 className="text-xl font-bold tracking-tight text-foreground">
               Drive on Campus & Earn Green Points
             </h3>
-            <p className="text-xs text-muted-foreground leading-relaxed">
+            <p className="text-xs text-muted-foreground leading-relaxed py-0.5 block">
               Have a 2-wheeler or car? Upgrade your passenger account to offer rides, earn rewards, and reduce campus traffic.
             </p>
           </div>

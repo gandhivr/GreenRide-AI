@@ -44,8 +44,8 @@ export function TrustScoreCard({ score = 96 }: { score?: number }) {
           <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-emerald-soft px-3 py-0.5 text-[10px] font-bold uppercase tracking-widest text-primary">
             <ShieldCheck className="h-3.5 w-3.5" /> Campus Trust Score
           </div>
-          <h3 className="text-2xl font-black tracking-tight text-foreground">Top 4% on campus</h3>
-          <p className="text-xs text-muted-foreground leading-normal pb-1">
+          <h3 className="text-2xl font-black tracking-tight text-foreground leading-snug">Top 4% on campus</h3>
+          <p className="text-xs font-medium text-muted-foreground leading-relaxed py-1.5 block">
             Composed of 7 verified safety & behavioral signals · click to toggle breakdown
           </p>
           <div className="pt-1 flex flex-wrap items-center gap-2">
@@ -92,7 +92,7 @@ export function TrustScoreCard({ score = 96 }: { score?: number }) {
                           <span className="text-xs font-bold text-foreground">{m.label}</span>
                           <span className="text-sm font-black text-primary">{m.value}</span>
                         </div>
-                        <p className="mt-1 text-[11px] font-medium leading-tight text-muted-foreground">{m.detail}</p>
+                        <p className="mt-1 text-[11px] font-medium leading-normal py-0.5 text-muted-foreground">{m.detail}</p>
                       </div>
                     </div>
                     <div className="mt-3.5">
