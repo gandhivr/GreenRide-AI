@@ -31,31 +31,36 @@ const METRICS: Metric[] = [
 export function TrustScoreCard({ score = 96 }: { score?: number }) {
   const [open, setOpen] = useState(true);
   return (
-    <GlassCard className="relative" glow>
-      <div className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-primary/25 blur-3xl" />
-      <button
+    <GlassCard className="relative overflow-hidden p-6 md:p-8" glow>
+      <div className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-primary/20 blur-3xl" />
+      <div
         onClick={() => setOpen(!open)}
-        className="relative flex w-full items-center gap-5 text-left"
+        className="relative flex cursor-pointer flex-col sm:flex-row items-start sm:items-center gap-6 text-left"
       >
-        <PremiumRadial value={score} label="Trust" size={128} />
-        <div className="flex-1 min-w-0">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-emerald-soft px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-primary">
-            <ShieldCheck className="h-3 w-3" /> Trust Score
+        <div className="shrink-0 self-center sm:self-auto">
+          <PremiumRadial value={score} label="Trust" size={110} />
+        </div>
+        <div className="flex-1 min-w-0 space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-emerald-soft px-3 py-0.5 text-[10px] font-bold uppercase tracking-widest text-primary">
+            <ShieldCheck className="h-3.5 w-3.5" /> Campus Trust Score
           </div>
-          <h3 className="mt-2 text-2xl font-black tracking-tight">Top 4% on campus</h3>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Composed of 7 signals · click to expand full breakdown
+          <h3 className="text-2xl font-black tracking-tight text-foreground">Top 4% on campus</h3>
+          <p className="text-xs text-muted-foreground leading-relaxed">
+            Composed of 7 verified safety & behavioral signals · click to toggle breakdown
           </p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            <Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary">Verified</Badge>
-            <Badge variant="outline" className="text-xs">Low cancels</Badge>
-            <Badge variant="outline" className="text-xs">On-time</Badge>
+          <div className="pt-1 flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="border-primary/30 bg-emerald-soft px-2.5 py-0.5 text-xs font-semibold text-primary">✓ Verified Student</Badge>
+            <Badge variant="outline" className="px-2.5 py-0.5 text-xs">Low Cancels</Badge>
+            <Badge variant="outline" className="px-2.5 py-0.5 text-xs">On-Time Arrival</Badge>
           </div>
         </div>
-        <motion.div animate={{ rotate: open ? 180 : 0 }} className="shrink-0 rounded-full border border-border bg-card p-2">
-          <ChevronDown className="h-4 w-4" />
+        <motion.div
+          animate={{ rotate: open ? 180 : 0 }}
+          className="absolute right-0 top-0 sm:relative shrink-0 rounded-full border border-border/80 bg-card/90 p-2.5 shadow-sm hover:border-primary/40 transition-colors"
+        >
+          <ChevronDown className="h-4 w-4 text-muted-foreground" />
         </motion.div>
-      </button>
+      </div>
 
       <AnimatePresence initial={false}>
         {open && (
@@ -67,7 +72,7 @@ export function TrustScoreCard({ score = 96 }: { score?: number }) {
             transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
             className="relative overflow-hidden"
           >
-            <div className="mt-6 grid gap-3 md:grid-cols-2">
+            <div className="mt-8 grid gap-4 sm:grid-cols-2">
               {METRICS.map((m, i) => {
                 const Icon = m.icon;
                 return (
@@ -76,21 +81,23 @@ export function TrustScoreCard({ score = 96 }: { score?: number }) {
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: i * 0.04 }}
-                    className="rounded-2xl border border-border/50 bg-card/70 p-4 backdrop-blur-md"
+                    className="flex flex-col justify-between rounded-2xl border border-border/60 bg-card/80 p-4 shadow-subtle backdrop-blur-md hover:border-primary/30 transition-all"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className={`grid h-9 w-9 place-items-center rounded-xl ${m.tone}`}>
-                        <Icon className="h-4 w-4" />
+                    <div className="flex items-start gap-3">
+                      <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl font-bold ${m.tone}`}>
+                        <Icon className="h-5 w-5" />
                       </div>
-                      <div className="flex-1">
-                        <div className="flex items-baseline justify-between">
-                          <div className="text-sm font-semibold">{m.label}</div>
-                          <div className="text-sm font-black text-primary">{m.value}</div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-bold text-foreground">{m.label}</span>
+                          <span className="text-sm font-black text-primary">{m.value}</span>
                         </div>
-                        <div className="text-[11px] text-muted-foreground">{m.detail}</div>
+                        <p className="mt-0.5 truncate text-[11px] font-medium text-muted-foreground">{m.detail}</p>
                       </div>
                     </div>
-                    <Progress value={m.value} className="mt-3 h-1.5" />
+                    <div className="mt-3.5">
+                      <Progress value={m.value} className="h-2 rounded-full" />
+                    </div>
                   </motion.div>
                 );
               })}

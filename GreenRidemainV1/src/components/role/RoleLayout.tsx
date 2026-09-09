@@ -73,7 +73,7 @@ export function RoleLayout({ role }: { role: Role }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border bg-background/70 px-4 backdrop-blur-lg md:px-8">
+        <header className="sticky top-0 z-50 flex min-h-[4rem] items-center gap-3 border-b border-border/60 bg-background/80 px-4 py-2.5 backdrop-blur-xl md:px-8">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
               <Button size="icon" variant="ghost" className="md:hidden" aria-label="Open menu">
@@ -92,24 +92,24 @@ export function RoleLayout({ role }: { role: Role }) {
             </div>
             <span className="font-bold">GreenRide</span>
           </div>
-          <Badge variant="outline" className="hidden gap-1.5 border-primary/30 bg-emerald-soft text-primary md:inline-flex">
-            <span className="h-1.5 w-1.5 rounded-full bg-primary" /> {cfg.label} workspace
+          <Badge variant="outline" className="hidden gap-1.5 border-primary/30 bg-emerald-soft px-3 py-1 text-xs font-medium text-primary md:inline-flex">
+            <span className="h-2 w-2 rounded-full bg-primary animate-pulse" /> {cfg.label} workspace
           </Badge>
           <div className="ml-auto flex items-center gap-2">
             <Button size="icon" variant="ghost" onClick={() => setDark(!dark)} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}>
-              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              {dark ? <Sun className="h-4 w-4 text-amber-500" /> : <Moon className="h-4 w-4" />}
             </Button>
             <Button size="icon" variant="ghost" className="relative" aria-label="Notifications">
               <Bell className="h-4 w-4" />
               <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
             </Button>
-            <div className="ml-1 hidden items-center gap-2 rounded-full border border-border bg-card px-2 py-1 pr-3 sm:flex">
-              <div className="grid h-7 w-7 place-items-center rounded-full bg-brand-gradient text-[10px] font-bold text-white">{cfg.identity.initials}</div>
+            <div className="ml-1 hidden items-center gap-2.5 rounded-full border border-border/80 bg-card/90 px-3 py-1.5 shadow-sm sm:flex">
+              <div className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-gradient text-[10px] font-bold text-white shadow-glow">{cfg.identity.initials}</div>
               <div className="hidden text-left leading-tight sm:block">
-                <div className="text-xs font-semibold">{cfg.identity.name.split(" ")[0]}</div>
-                <div className="text-[10px] text-muted-foreground">{cfg.identity.trust}</div>
+                <div className="text-xs font-bold text-foreground">{cfg.identity.name.split(" ")[0]}</div>
+                <div className="text-[10px] font-medium text-muted-foreground">{cfg.identity.trust}</div>
               </div>
-              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             </div>
           </div>
         </header>
