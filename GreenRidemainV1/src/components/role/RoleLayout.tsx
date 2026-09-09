@@ -73,7 +73,7 @@ export function RoleLayout({ role }: { role: Role }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-50 flex min-h-[4rem] items-center gap-3 border-b border-border/80 bg-background/95 px-4 py-2.5 shadow-xs backdrop-blur-md md:px-8">
+        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background px-4 py-2 shadow-xs md:px-8">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
               <Button size="icon" variant="ghost" className="md:hidden" aria-label="Open menu">

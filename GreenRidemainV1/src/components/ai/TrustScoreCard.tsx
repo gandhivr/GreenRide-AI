@@ -45,7 +45,7 @@ export function TrustScoreCard({ score = 96 }: { score?: number }) {
             <ShieldCheck className="h-3.5 w-3.5" /> Campus Trust Score
           </div>
           <h3 className="text-2xl font-black tracking-tight text-foreground">Top 4% on campus</h3>
-          <p className="text-xs text-muted-foreground leading-relaxed">
+          <p className="text-xs text-muted-foreground leading-normal pb-1">
             Composed of 7 verified safety & behavioral signals · click to toggle breakdown
           </p>
           <div className="pt-1 flex flex-wrap items-center gap-2">
