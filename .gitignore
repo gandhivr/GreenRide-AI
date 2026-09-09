@@ -29,3 +29,6 @@ brain/
 .workspace/
 *.swp
 *.swo
+
+# Graphify Local Cache
+graphify-out/cache/
