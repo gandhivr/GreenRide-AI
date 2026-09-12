@@ -1,3 +1,5 @@
+import rideBookingRoutes from './routes/rideBooking.routes.js';
+import rideExecutionRoutes from './routes/rideExecution.routes.js';
 import express, { Application, Request, Response } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -52,6 +54,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/student-master', studentMasterRoutes);
 app.use('/api/verification', verificationRoutes);
 app.use('/api/driver/verification', driverVerificationRoutes);
+app.use('/api', rideBookingRoutes);
+app.use('/api', rideExecutionRoutes);
 app.use('/api/rides', rideRoutes);
 
 

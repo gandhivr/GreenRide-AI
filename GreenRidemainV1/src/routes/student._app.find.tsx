@@ -1,188 +1,389 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { motion } from "framer-motion";
+import { useState, type FormEvent } from "react";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Slider } from "@/components/ui/slider";
-import {
-  Search, Leaf, Sparkles, Users, Clock, Navigation, Star, ShieldCheck, MapPin, ArrowRight, Zap, Car,
-} from "lucide-react";
-import { RIDES } from "@/lib/greenride-data";
-import { fadeUp, stagger } from "@/components/student/motion";
-import { AISearchOverlay } from "@/components/ride/AISearchOverlay";
-import { SkeletonRideCards } from "@/components/realtime/Skeletons";
+import { rideRequest, campusDateTime, type RideSearchResult } from "@/lib/ride-api";
+import { LOCATION_PRESETS, findMatchingPreset, getBrowserLocation } from "@/lib/location-presets";
+import { MapPin, Navigation, ChevronDown, ChevronUp } from "lucide-react";
 
-export const Route = createFileRoute("/student/_app/find")({
-  component: FindRide,
-});
-
+export const Route = createFileRoute("/student/_app/find")({ component: FindRide });
 function FindRide() {
-  const [gender, setGender] = useState("any");
-  const [rideType, setRideType] = useState("any");
-  const [seats, setSeats] = useState([1]);
-  const [greenOnly, setGreenOnly] = useState(false);
-  const [searching, setSearching] = useState(false);
-  const [showResults, setShowResults] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [form, setForm] = useState({
+    source: "",
+    destination: "",
+    sourceLng: "",
+    sourceLat: "",
+    destinationLng: "",
+    destinationLat: "",
+    departureDate: "",
+    time: "",
+    availableSeats: "1",
+    pickupRadius: "2000",
+    destinationRadius: "2000",
+    luggage: false,
+    helmet: false,
+  });
+  const [result, setResult] = useState<RideSearchResult | null>(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [submitted, setSubmitted] = useState<Record<string, string> | null>(null);
 
-  const runSearch = () => {
-    setSearching(true);
-    setShowResults(false);
-    setTimeout(() => { setSearching(false); setShowResults(true); }, 2200);
+  const applyPreset = (type: "source" | "destination", presetId: string) => {
+    const p = LOCATION_PRESETS.find((x) => x.id === presetId);
+    if (!p) return;
+    if (type === "source") {
+      setForm((f) => ({
+        ...f,
+        source: p.name.replace("📍 ", ""),
+        sourceLng: String(p.lng),
+        sourceLat: String(p.lat),
+      }));
+    } else {
+      setForm((f) => ({
+        ...f,
+        destination: p.name.replace("📍 ", ""),
+        destinationLng: String(p.lng),
+        destinationLat: String(p.lat),
+      }));
+    }
   };
 
-  const results = useMemo(() => RIDES.filter((r) => r.seats >= seats[0] && (!greenOnly || r.green)), [seats, greenOnly]);
+  const handleUseGps = async (type: "source" | "destination") => {
+    setGpsLoading(true);
+    setError("");
+    try {
+      const pos = await getBrowserLocation();
+      if (type === "source") {
+        setForm((f) => ({
+          ...f,
+          source: f.source || "Current GPS Location",
+          sourceLng: String(pos.lng),
+          sourceLat: String(pos.lat),
+        }));
+      } else {
+        setForm((f) => ({
+          ...f,
+          destination: f.destination || "Current GPS Location",
+          destinationLng: String(pos.lng),
+          destinationLat: String(pos.lat),
+        }));
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to get current location");
+    } finally {
+      setGpsLoading(false);
+    }
+  };
+
+  async function search(query: Record<string, string>, page = 1) {
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      const data = await rideRequest<RideSearchResult>(
+        `?${new URLSearchParams({ ...query, page: String(page), limit: "10" })}`,
+      );
+      setResult(data);
+      setSubmitted(query);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to search rides.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    let sLng = form.sourceLng;
+    let sLat = form.sourceLat;
+    let dLng = form.destinationLng;
+    let dLat = form.destinationLat;
+
+    // Auto-fill from preset matching if user typed location names without coordinates
+    if (!sLng || !sLat) {
+      const matchedSource = findMatchingPreset(form.source) || LOCATION_PRESETS[0];
+      sLng = String(matchedSource.lng);
+      sLat = String(matchedSource.lat);
+    }
+    if (!dLng || !dLat) {
+      const matchedDest = findMatchingPreset(form.destination) || LOCATION_PRESETS[2];
+      dLng = String(matchedDest.lng);
+      dLat = String(matchedDest.lat);
+    }
+
+    if (sLng === dLng && sLat === dLat) {
+      setError("Pickup and destination must be different.");
+      return;
+    }
+
+    const query: Record<string, string> = {
+      source: form.source || "LJ Campus",
+      destination: form.destination || "Iscon Cross Roads",
+      sourceLng: sLng,
+      sourceLat: sLat,
+      destinationLng: dLng,
+      destinationLat: dLat,
+      departureDate: form.departureDate || new Date().toISOString().slice(0, 10),
+      availableSeats: form.availableSeats,
+      pickupRadius: form.pickupRadius,
+      destinationRadius: form.destinationRadius,
+    };
+    if (form.time)
+      query.preferredTime = new Date(`${form.departureDate || new Date().toISOString().slice(0, 10)}T${form.time}:00+05:30`).toISOString();
+    if (form.luggage) query.allowLuggage = "true";
+    if (form.helmet) query.helmetAvailable = "true";
+    void search(query);
+  }
+
+  const field = (
+    label: string,
+    key: keyof typeof form,
+    type = "text",
+    min?: number,
+    max?: number,
+    required = true,
+  ) => (
+    <label className="grid gap-2 text-sm font-medium">
+      {label}
+      <Input
+        type={type}
+        required={required}
+        min={min}
+        max={max}
+        step={type === "number" ? (key === "availableSeats" ? "1" : "any") : undefined}
+        value={String(form[key])}
+        onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+      />
+    </label>
+  );
 
   return (
     <SectionPage
       title="Find a ride"
-      subtitle="AI-matched, verified, campus-only rides — updated in real time."
-      action={<Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary gap-1"><Sparkles className="h-3 w-3" /> {results.length} live matches</Badge>}
+      subtitle="Search campus rides by route, time, and seats. Times are in India Standard Time."
     >
-      {/* Search + filters */}
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant">
-        <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto_auto_auto]">
-          <div className="relative">
-            <MapPin className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
-            <Input placeholder="Pickup (e.g. North Gate)" className="h-12 rounded-2xl pl-9" defaultValue="North Gate Hostel" />
-          </div>
-          <div className="relative">
-            <Navigation className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-info" />
-            <Input placeholder="Destination (e.g. Block A)" className="h-12 rounded-2xl pl-9" defaultValue="Main Campus — Block A" />
-          </div>
-          <Input type="date" className="h-12 rounded-2xl md:w-40" />
-          <Input type="time" className="h-12 rounded-2xl md:w-32" defaultValue="08:15" />
-          <Button onClick={runSearch} className="h-12 rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow"><Search className="mr-1 h-4 w-4" /> Search</Button>
-        </div>
-
-        <div className="mt-5 grid gap-4 md:grid-cols-4">
-          <div>
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Gender preference</Label>
-            <Select value={gender} onValueChange={setGender}>
-              <SelectTrigger className="mt-1.5 h-11 rounded-2xl"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="any">No preference</SelectItem>
-                <SelectItem value="women">Women only</SelectItem>
-                <SelectItem value="men">Men only</SelectItem>
-                <SelectItem value="mixed">Mixed group</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Ride type</Label>
-            <Select value={rideType} onValueChange={setRideType}>
-              <SelectTrigger className="mt-1.5 h-11 rounded-2xl"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="any">Any vehicle</SelectItem>
-                <SelectItem value="ev">Electric (EV)</SelectItem>
-                <SelectItem value="bike">Bike / Scooter</SelectItem>
-                <SelectItem value="car">Car</SelectItem>
-                <SelectItem value="shuttle">Campus shuttle</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Seats required</Label>
-            <div className="mt-3 flex items-center gap-3">
-              <Slider value={seats} onValueChange={setSeats} min={1} max={4} step={1} className="flex-1" />
-              <div className="w-10 rounded-xl bg-secondary px-2 py-1 text-center text-sm font-semibold">{seats[0]}</div>
-            </div>
-          </div>
-          <div>
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Quick filters</Label>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {[
-                { l: "Green only", key: "green", active: greenOnly, toggle: () => setGreenOnly((v) => !v) },
-              ].map((f) => (
+      <form onSubmit={submit} className="mb-6 rounded-3xl border bg-card p-6 shadow-subtle">
+        <fieldset disabled={busy} className="space-y-5">
+          {/* Preset Location Pickers */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
+                  <MapPin className="h-4 w-4 text-primary" /> Pickup Location
+                </label>
                 <button
-                  key={f.key}
-                  onClick={f.toggle}
-                  className={`rounded-full border px-3 py-1 text-xs transition-colors ${f.active ? "border-primary/40 bg-brand-gradient text-white" : "border-border/60 bg-secondary/40 hover:border-primary/40 hover:bg-emerald-soft"}`}
+                  type="button"
+                  onClick={() => handleUseGps("source")}
+                  className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
                 >
-                  <Leaf className="mr-1 inline h-3 w-3" /> {f.l}
+                  <Navigation className="h-3 w-3" /> {gpsLoading ? "Locating..." : "Use My GPS"}
                 </button>
-              ))}
-              {["Women only", "Helmet", "AC", "Under ₹25"].map((t) => (
-                <button key={t} className="rounded-full border border-border/60 bg-secondary/40 px-3 py-1 text-xs hover:border-primary/40 hover:bg-emerald-soft">{t}</button>
-              ))}
+              </div>
+              <Input
+                type="text"
+                required
+                placeholder="e.g. LJ Campus Gate 1"
+                value={form.source}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const match = findMatchingPreset(val);
+                  setForm((f) => ({
+                    ...f,
+                    source: val,
+                    sourceLng: match ? String(match.lng) : f.sourceLng,
+                    sourceLat: match ? String(match.lat) : f.sourceLat,
+                  }));
+                }}
+              />
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {LOCATION_PRESETS.slice(0, 4).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyPreset("source", p.id)}
+                    className="rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium hover:border-primary hover:bg-emerald-soft transition-colors"
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-sm font-semibold flex items-center gap-1.5 text-foreground">
+                  <MapPin className="h-4 w-4 text-emerald-600" /> Destination
+                </label>
+                <button
+                  type="button"
+                  onClick={() => handleUseGps("destination")}
+                  className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+                >
+                  <Navigation className="h-3 w-3" /> {gpsLoading ? "Locating..." : "Use My GPS"}
+                </button>
+              </div>
+              <Input
+                type="text"
+                required
+                placeholder="e.g. Iscon Cross Roads"
+                value={form.destination}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const match = findMatchingPreset(val);
+                  setForm((f) => ({
+                    ...f,
+                    destination: val,
+                    destinationLng: match ? String(match.lng) : f.destinationLng,
+                    destinationLat: match ? String(match.lat) : f.destinationLat,
+                  }));
+                }}
+              />
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {LOCATION_PRESETS.slice(2, 6).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyPreset("destination", p.id)}
+                    className="rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium hover:border-primary hover:bg-emerald-soft transition-colors"
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-      </motion.div>
 
-      <AISearchOverlay open={searching} />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 pt-2">
+            {field("Date", "departureDate", "date")}
+            {field("Preferred time (optional)", "time", "time", undefined, undefined, false)}
+            {field("Seats needed", "availableSeats", "number", 1, 8)}
+          </div>
 
-      {/* Results */}
-      {!showResults ? (
-        <SkeletonRideCards count={4} />
-      ) : (
-      <motion.div variants={stagger(0.06)} initial="hidden" animate="show" className="grid gap-4 lg:grid-cols-2">
-        {results.map((r) => (
-          <motion.div
-            variants={fadeUp}
-            key={r.id}
-            className="group relative overflow-hidden rounded-3xl border border-border/60 bg-card p-6 shadow-elegant transition-all hover:-translate-y-0.5 hover:border-primary/40"
-          >
-            <div className="absolute right-6 top-6 flex items-center gap-2">
-              {r.green && (
-                <Badge variant="outline" className="gap-1 border-primary/30 bg-emerald-soft text-primary">
-                  <Leaf className="h-3 w-3" /> Green
+          {/* Toggle for Advanced Coordinates */}
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced(!showAdvanced)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors"
+            >
+              {showAdvanced ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              {showAdvanced ? "Hide Advanced Coordinates & Search Radii" : "⚙️ Advanced Coordinates & Search Radii (Optional)"}
+            </button>
+          </div>
+
+          {showAdvanced && (
+            <div className="rounded-2xl border border-border bg-muted/30 p-4 space-y-4">
+              <p className="text-xs font-medium text-muted-foreground">
+                Coordinates are auto-filled when picking campus locations above. You can fine-tune exact map pins below if needed.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {field("Pickup longitude", "sourceLng", "number", -180, 180, false)}
+                {field("Pickup latitude", "sourceLat", "number", -90, 90, false)}
+                {field("Destination longitude", "destinationLng", "number", -180, 180, false)}
+                {field("Destination latitude", "destinationLat", "number", -90, 90, false)}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                {field("Maximum pickup distance (m)", "pickupRadius", "number", 100, 10000, false)}
+                {field("Maximum destination distance (m)", "destinationRadius", "number", 100, 10000, false)}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-5">
+            <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.luggage}
+                onChange={(e) => setForm((f) => ({ ...f, luggage: e.target.checked }))}
+                className="rounded border-border"
+              />{" "}
+              Prefer luggage space
+            </label>
+            <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.helmet}
+                onChange={(e) => setForm((f) => ({ ...f, helmet: e.target.checked }))}
+                className="rounded border-border"
+              />{" "}
+              Prefer a helmet
+            </label>
+          </div>
+          <Button disabled={busy} type="submit">
+            {busy ? "Searching…" : "Search rides"}
+          </Button>
+        </fieldset>
+      </form>
+      {error && (
+        <p role="alert" className="mb-4 text-destructive">
+          {error}
+        </p>
+      )}
+      {busy && <p role="status">Finding compatible rides…</p>}
+      {result && (
+        <>
+          <p role="status" className="mb-4">
+            {result.total
+              ? `${result.total} suitable rides found`
+              : "No suitable rides found for this route. Try increasing your pickup distance or adjusting your departure time."}
+          </p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {result.rides.map((ride) => (
+              <article key={ride._id} className="space-y-3 rounded-3xl border bg-card p-6">
+                <Badge>
+                  {ride.matchScore}% · {ride.matchLabel}
                 </Badge>
-              )}
-              <Badge className="bg-brand-gradient text-white hover:bg-brand-gradient">
-                <Sparkles className="mr-1 h-3 w-3" /> {r.aiMatch}% match
-              </Badge>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="grid h-12 w-12 place-items-center rounded-full bg-brand-gradient text-sm font-bold text-white">{r.avatar}</div>
-              <div>
-                <div className="font-semibold">{r.driver}</div>
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Star className="h-3 w-3 fill-yellow-400 text-yellow-400" /> {r.rating}
-                  <ShieldCheck className="h-3 w-3 text-primary" /> Trust {r.trust}
-                  <Car className="h-3 w-3" /> {r.vehicle}
-                </div>
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-              <div className="rounded-2xl bg-secondary/40 p-3">
-                <div className="flex items-center gap-1 text-[11px] uppercase tracking-widest text-muted-foreground"><MapPin className="h-3 w-3 text-primary" /> Pickup</div>
-                <div className="mt-0.5 font-medium">{r.from}</div>
-              </div>
-              <div className="rounded-2xl bg-secondary/40 p-3">
-                <div className="flex items-center gap-1 text-[11px] uppercase tracking-widest text-muted-foreground"><Navigation className="h-3 w-3 text-info" /> Drop</div>
-                <div className="mt-0.5 font-medium">{r.to}</div>
-              </div>
-            </div>
-            <div className="mt-4 grid grid-cols-4 gap-2 text-center text-xs">
-              <div className="rounded-xl bg-secondary/50 p-2"><Clock className="mx-auto h-3.5 w-3.5 text-primary" /><div className="mt-1 font-bold">{r.eta}</div><div className="text-muted-foreground">ETA</div></div>
-              <div className="rounded-xl bg-secondary/50 p-2"><Navigation className="mx-auto h-3.5 w-3.5 text-primary" /><div className="mt-1 font-bold">{r.distance}</div><div className="text-muted-foreground">Distance</div></div>
-              <div className="rounded-xl bg-secondary/50 p-2"><Users className="mx-auto h-3.5 w-3.5 text-primary" /><div className="mt-1 font-bold">{r.seats}</div><div className="text-muted-foreground">Seats</div></div>
-              <div className="rounded-xl bg-emerald-soft p-2"><Zap className="mx-auto h-3.5 w-3.5 text-primary" /><div className="mt-1 font-bold text-primary">{r.aiMatch}%</div><div className="text-muted-foreground">Match</div></div>
-            </div>
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              {r.tags.map((t) => <Badge key={t} variant="outline" className="text-[10px]">{t}</Badge>)}
-            </div>
-            <div className="mt-5 flex items-center justify-between">
-              <div>
-                <div className="text-xs text-muted-foreground">Ride price</div>
-                <div className="text-xl font-black">₹{r.price}</div>
-              </div>
-              <div className="flex gap-2">
-                <Link to="/student/ride/$id" params={{ id: r.id }}>
-                  <Button variant="outline" className="rounded-2xl">View details</Button>
+                <h2 className="text-lg font-semibold">
+                  {ride.source.address} → {ride.destination.address}
+                </h2>
+                <p>
+                  {ride.driverId.fullName} · {ride.vehicleId?.company} {ride.vehicleId?.model}
+                </p>
+                <p>{campusDateTime(ride.departureTime)} IST</p>
+                <p>
+                  {ride.remainingSeats} seats remaining · ₹{ride.pricePerSeat}/seat
+                </p>
+                <ul className="list-disc pl-5 text-sm text-muted-foreground">
+                  {ride.matchReasons?.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
+                <Link
+                  to="/student/ride/$id"
+                  params={{ id: ride._id }}
+                  className="inline-block font-medium text-primary underline"
+                >
+                  View ride
                 </Link>
-                <Link to="/student/ride/$id" params={{ id: r.id }}>
-                  <Button className="rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow">Book ride <ArrowRight className="ml-1 h-4 w-4" /></Button>
-                </Link>
-              </div>
-            </div>
-          </motion.div>
-        ))}
-      </motion.div>
+              </article>
+            ))}
+          </div>
+          {result.pages > 1 && (
+            <nav aria-label="Search pages" className="mt-6 flex items-center gap-4">
+              <Button
+                variant="outline"
+                disabled={busy || result.page <= 1}
+                onClick={() => submitted && void search(submitted, result.page - 1)}
+              >
+                Previous
+              </Button>
+              <span>
+                Page {result.page} of {result.pages}
+              </span>
+              <Button
+                variant="outline"
+                disabled={busy || result.page >= result.pages}
+                onClick={() => submitted && void search(submitted, result.page + 1)}
+              >
+                Next
+              </Button>
+            </nav>
+          )}
+        </>
       )}
     </SectionPage>
   );

@@ -64,5 +64,9 @@ const greenPointsSchema: Schema<IGreenPoints> = new Schema(
 );
 
 greenPointsSchema.index({ userId: 1, createdAt: -1 });
+greenPointsSchema.index(
+  { rideId: 1, userId: 1, reason: 1 },
+  { unique: true, partialFilterExpression: { rideId: { $type: 'objectId' } } }
+);
 
 export const GreenPoints = mongoose.model<IGreenPoints>('GreenPoints', greenPointsSchema);

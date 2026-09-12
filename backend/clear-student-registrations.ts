@@ -9,6 +9,11 @@ dotenv.config();
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/greenride_db';
 
 async function clearStudentRegistrations() {
+  if (process.env.NODE_ENV === 'production' || MONGO_URI.includes('mongodb+srv')) {
+    console.error('❌ SAFETY BLOCK: Destructive database scripts cannot be executed in production or against Atlas URIs.');
+    process.exit(1);
+  }
+
   try {
     await mongoose.connect(MONGO_URI);
     console.log('Connected to MongoDB to clear all student registration requests...');

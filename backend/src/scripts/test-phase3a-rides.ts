@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { connectDB } from '../config/db.js';
 import { logger } from '../config/logger.js';
 import { User, UserRole, AccountStatus } from '../models/user.model.js';
-import { DriverProfile, DriverStatus } from '../models/driverProfile.model.js';
+import { DriverProfile, DriverStatus, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
 import { Vehicle, VehicleType, FuelType, VehicleVerificationStatus } from '../models/vehicle.model.js';
 import { Ride, RideStatus, RideVisibility, MusicPreference } from '../models/ride.model.js';
 import { RideService } from '../services/ride.service.js';
@@ -47,6 +47,7 @@ async function runPhase3AQA() {
       totalTrips: 12,
       averageRating: 4.9,
       driverStatus: DriverStatus.ONLINE,
+      verificationStatus: VerificationLifecycleStatus.VERIFIED,
     });
 
     const vehicle = await Vehicle.create({
@@ -60,6 +61,7 @@ async function runPhase3AQA() {
       seatCapacity: 4,
       fuelType: FuelType.ELECTRIC,
       verificationStatus: VehicleVerificationStatus.APPROVED,
+      rcVerificationStatus: VehicleVerificationStatus.APPROVED,
     });
 
     // 2. Create Other Driver (for non-owner authorization testing)
@@ -230,19 +232,20 @@ async function runPhase3AQA() {
     }
 
     // 13. Test Soft Delete & Search Exclusions
-    const deleteResult = await RideService.deleteRide(ride._id.toString(), driverUser._id.toString());
-    const deletedRideDoc = await Ride.findById(ride._id);
+    await Ride.updateOne({ _id: pastRide._id }, { $set: { rideStatus: RideStatus.UPCOMING } });
+    const deleteResult = await RideService.deleteRide(pastRide._id.toString(), driverUser._id.toString());
+    const deletedRideDoc = await Ride.findById(pastRide._id);
     const searchAfterDelete = await RideService.searchRides({ source: 'lj university' });
 
     const isHiddenFromSearch = !searchAfterDelete.rides.some((r) => r._id.toString() === ride._id.toString());
 
     if (
-      deleteResult.isDeleted &&
-      deletedRideDoc?.isDeleted === true &&
+      !deleteResult.isDeleted &&
+      deletedRideDoc?.isDeleted === false &&
       deletedRideDoc?.rideStatus === RideStatus.CANCELLED &&
       isHiddenFromSearch
     ) {
-      logger.info('✅ RIDE-8: Soft Delete successful (isDeleted=true, rideStatus=CANCELLED, hidden from search)');
+      logger.info('✅ RIDE-8: Cancellation successful (isDeleted=false, rideStatus=CANCELLED, hidden from search)');
       passedTests++;
     } else {
       logger.error('❌ RIDE-8 Failed: Soft Delete state mismatch or ride still visible in search');

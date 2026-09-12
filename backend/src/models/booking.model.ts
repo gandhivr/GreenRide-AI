@@ -8,6 +8,7 @@ export enum BookingStatus {
   ONGOING = 'ongoing',
   COMPLETED = 'completed',
   CANCELLED = 'cancelled',
+  NO_SHOW = 'no_show',
 }
 
 /**
@@ -22,8 +23,15 @@ export interface IBooking extends Document {
   rideRequestId?: mongoose.Types.ObjectId;
   bookingStatus: BookingStatus;
   seatNumber: number;
-  rideOTP: string;
-  OTPVerified: boolean;
+  seatsBooked: number;
+  rideOTP?: string; // DEPRECATED: Plaintext OTP field retained only for legacy type compatibility
+  rideOTPHash?: string;
+  otpExpiresAt?: Date;
+  otpFailedAttempts?: number;
+  lastOtpGeneratedAt?: Date;
+  otpVerified: boolean;
+  OTPVerified: boolean; // Alias getter/setter for backward compatibility
+  boardedAt?: Date;
   bookingTime: Date;
   startTime?: Date;
   endTime?: Date;
@@ -72,15 +80,33 @@ const bookingSchema: Schema<IBooking> = new Schema(
       type: Number,
       default: 1,
     },
+    seatsBooked: { type: Number, min: 1, max: 8, default: 1, validate: Number.isInteger },
     rideOTP: {
       type: String,
-      required: [true, 'Ride OTP is required'],
+      select: false,
       trim: true,
     },
-    OTPVerified: {
+    rideOTPHash: {
+      type: String,
+      select: false,
+    },
+    otpExpiresAt: {
+      type: Date,
+    },
+    otpFailedAttempts: {
+      type: Number,
+      default: 0,
+    },
+    lastOtpGeneratedAt: {
+      type: Date,
+    },
+    otpVerified: {
       type: Boolean,
       default: false,
       index: true,
+    },
+    boardedAt: {
+      type: Date,
     },
     bookingTime: {
       type: Date,
@@ -105,8 +131,14 @@ const bookingSchema: Schema<IBooking> = new Schema(
   }
 );
 
-// Compound Unique Index: A passenger can have only one active booking per ride
+// Virtual alias for backward compatibility with legacy code accessing OTPVerified
+bookingSchema.virtual('OTPVerified')
+  .get(function (this: IBooking) { return this.otpVerified; })
+  .set(function (this: IBooking, val: boolean) { this.otpVerified = val; });
+
+// Preserve the existing one-booking-per-passenger/ride lifetime constraint.
 bookingSchema.index({ rideId: 1, passengerId: 1 }, { unique: true });
+bookingSchema.index({ rideRequestId: 1 }, { unique: true, partialFilterExpression: { rideRequestId: { $type: 'objectId' } } });
 bookingSchema.index({ driverId: 1, bookingStatus: 1 });
 bookingSchema.index({ passengerId: 1, bookingStatus: 1 });
 

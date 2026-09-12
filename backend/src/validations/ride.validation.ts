@@ -1,3 +1,4 @@
+import { geoSearchFields } from '../services/rideMatching.js';
 import { z } from 'zod';
 import { RideVisibility, RideType, MusicPreference } from '../models/ride.model.js';
 
@@ -9,7 +10,7 @@ const geoPointSchema = z.object({
 });
 
 const locationSchema = z.object({
-  address: z.string().min(3, 'Address must be at least 3 characters'),
+  address: z.string().trim().min(3, 'Address must be at least 3 characters').max(300),
   location: geoPointSchema,
 });
 
@@ -109,19 +110,20 @@ export const updateRideSchema = z.object({
  */
 export const searchRideSchema = z.object({
   query: z.object({
-    source: z.string().optional(),
-    destination: z.string().optional(),
-    departureDate: z.string().optional(),
-    availableSeats: z.string().optional(),
+    ...geoSearchFields,
+    source: z.string().trim().max(300).optional(),
+    destination: z.string().trim().max(300).optional(),
+    departureDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => !isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0,10) === v, 'Invalid search date').optional(),
+    availableSeats: z.string().regex(/^[1-8]$/).optional(),
     rideVisibility: z.nativeEnum(RideVisibility).optional(),
     rideType: z.nativeEnum(RideType).optional(),
-    driverRating: z.string().optional(),
+    driverRating: z.string().refine(v => Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 5).optional(),
     vehicleType: z.string().optional(),
-    allowWomenOnly: z.string().optional(),
+    allowWomenOnly: z.enum(['true', 'false']).optional(),
     sortBy: z.enum(['departureTime', 'createdAt', 'availableSeats', 'driverRating']).optional(),
     sortOrder: z.enum(['asc', 'desc']).optional(),
-    page: z.string().optional(),
-    limit: z.string().optional(),
+    page: z.string().regex(/^[1-9]\d*$/).refine(v => Number(v) <= 1000000, 'Page is too large').optional(),
+    limit: z.string().regex(/^[1-9]\d*$/).refine(v => Number(v) <= 100, 'Maximum 100 results').optional(),
   }),
 });
 

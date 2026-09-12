@@ -120,6 +120,10 @@ rideRequestSchema.index({ 'dropPoint.location': '2dsphere' });
 
 // Compound indexes
 rideRequestSchema.index({ rideId: 1, passengerId: 1 });
+rideRequestSchema.index({ rideId: 1, passengerId: 1 }, {
+  name: 'unique_active_ride_request', unique: true,
+  partialFilterExpression: { requestStatus: { $in: [RequestStatus.PENDING, RequestStatus.ACCEPTED] } },
+});
 rideRequestSchema.index({ passengerId: 1, requestStatus: 1 });
 
 export const RideRequest = mongoose.model<IRideRequest>('RideRequest', rideRequestSchema);

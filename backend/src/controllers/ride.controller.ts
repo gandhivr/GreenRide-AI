@@ -5,6 +5,14 @@ import { catchAsync } from '../utils/catchAsync.util.js';
 import { sendResponse } from '../utils/response.util.js';
 
 export class RideController {
+  static getVehicles = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+    const vehicles = await RideService.getEligibleVehicles(req.user!._id.toString());
+    sendResponse(res, 200, 'Available vehicles', { vehicles });
+  });
+  static getMyRide = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+    const ride = await RideService.getMyRide(req.params.id as string, req.user!._id.toString());
+    sendResponse(res, 200, 'Your ride', { ride });
+  });
   /**
    * POST /api/rides
    * Create a new Ride Offer (Driver Only)
@@ -34,7 +42,7 @@ export class RideController {
     const driverId = req.user!._id.toString();
     const rideId = req.params.id as string;
     const result = await RideService.deleteRide(rideId, driverId);
-    sendResponse(res, 200, 'Ride cancelled and deleted successfully', result);
+    sendResponse(res, 200, 'Ride cancelled successfully', result);
   });
 
   /**

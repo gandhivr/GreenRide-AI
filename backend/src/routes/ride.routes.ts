@@ -1,4 +1,6 @@
-import { Router } from 'express';
+import { Router, ErrorRequestHandler } from 'express';
+import { ApiError } from '../utils/ApiError.util.js';
+import mongoose from 'mongoose';
 import { RideController } from '../controllers/ride.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
@@ -26,7 +28,7 @@ router.post(
  * @route GET /api/rides
  * @desc Search & filter available rides (Public/Students)
  */
-router.get('/', validate(searchRideSchema), RideController.getAllRides);
+router.get('/', authenticate, validate(searchRideSchema), RideController.getAllRides);
 
 /**
  * @route GET /api/rides/my
@@ -38,7 +40,10 @@ router.get('/my', authenticate, authorizeRoles(UserRole.DRIVER), requireVerified
  * @route GET /api/rides/:id
  * @desc Get single ride details by ID
  */
-router.get('/:id', RideController.getRide);
+router.get('/vehicles', authenticate, requireVerifiedDriver, RideController.getVehicles);
+router.get('/my/:id', authenticate, requireVerifiedDriver, RideController.getMyRide);
+router.patch('/:id/cancel', authenticate, requireVerifiedDriver, RideController.deleteRide);
+router.get('/:id', authenticate, RideController.getRide);
 
 /**
  * @route PATCH /api/rides/:id
@@ -71,4 +76,11 @@ router.patch('/:id/start', authenticate, authorizeRoles(UserRole.DRIVER), requir
  */
 router.patch('/:id/complete', authenticate, authorizeRoles(UserRole.DRIVER), requireVerifiedDriver, RideController.completeRide);
 
+// Keep database details out of ride responses, including in development mode.
+const rideErrors: ErrorRequestHandler = (error, _req, res, _next) => {
+  const status = error instanceof ApiError ? error.statusCode : error instanceof mongoose.Error.VersionError || error instanceof mongoose.Error.DocumentNotFoundError ? 409 : 500;
+  const message = error instanceof ApiError ? error.message : status === 409 ? 'Ride changed. Refresh and try again' : 'Unable to process this ride. Please try again';
+  res.status(status).json({ success: false, message });
+};
+router.use(rideErrors);
 export default router;

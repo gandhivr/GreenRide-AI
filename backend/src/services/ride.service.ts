@@ -1,29 +1,81 @@
+import { MATCHING, distanceExpression } from './rideMatching.js';
 import mongoose from 'mongoose';
 import { Ride, IRide, RideStatus } from '../models/ride.model.js';
 import { DriverProfile } from '../models/driverProfile.model.js';
-import { Vehicle } from '../models/vehicle.model.js';
+import { Vehicle, VehicleVerificationStatus } from '../models/vehicle.model.js';
 import { CreateRideInput, UpdateRideInput, SearchRideQuery } from '../validations/ride.validation.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import { logger } from '../config/logger.js';
-import { RideCronService } from './rideCron.service.js';
+import { User, UserRole, AccountStatus } from '../models/user.model.js';
+import { VerificationLifecycleStatus } from '../models/driverProfile.model.js';
+import { canOfferRides } from './accessPolicy.service.js';
+import { createRideSchema, updateRideSchema, searchRideSchema } from '../validations/ride.validation.js';
+import { Booking, BookingStatus } from '../models/booking.model.js';
+import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
+const vehicleFields = 'company model color vehicleType fuelType seatCapacity vehiclePhoto';
+const publicFields = 'source destination departureTime arrivalTime availableSeats bookedSeats pricePerSeat rideStatus rideType rideVisibility allowWomenOnly allowLuggage helmetAvailable musicPreference driverId vehicleId';
 
 export class RideService {
+  private static async requireDriver(driverId: string) {
+    const user = await User.findById(driverId);
+    const profile = await DriverProfile.findOne({ userId: driverId });
+    if (!user || user.role !== UserRole.DRIVER || !profile || !canOfferRides(user, profile.verificationStatus)) {
+      throw new ApiError(403, 'Verified driver status is required to offer or manage rides');
+    }
+    return profile;
+  }
+  private static async ownedRide(rideId: string, driverId: string) {
+    await this.requireDriver(driverId);
+    if (!mongoose.isValidObjectId(rideId)) throw new ApiError(400, 'Invalid ride ID');
+    const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false });
+    if (!ride) throw new ApiError(404, 'Ride not found');
+    // Also detect cron/query updates that do not increment Mongoose's version key.
+    ride.$where = { isDeleted: false, rideStatus: ride.rideStatus, updatedAt: ride.updatedAt, bookedSeats: ride.bookedSeats };
+    return ride;
+  }
+  private static async validateDetails(driverId: string, profileId: unknown, input: unknown) {
+    const parsed = createRideSchema.safeParse({ body: input });
+    if (!parsed.success) throw new ApiError(400, parsed.error.issues[0].message);
+    const data = parsed.data.body;
+    const a = data.source.location.coordinates, b = data.destination.location.coordinates;
+    if (a[0] === b[0] && a[1] === b[1]) throw new ApiError(400, 'Pickup and destination must be different');
+    const vehicle = await Vehicle.findOne({ _id: data.vehicleId, userId: driverId,
+      driverProfileId: profileId, verificationStatus: VehicleVerificationStatus.APPROVED,
+      rcVerificationStatus: VehicleVerificationStatus.APPROVED });
+    if (!vehicle) throw new ApiError(400, 'This vehicle is not available for your driver account');
+    if (data.availableSeats > vehicle.seatCapacity) throw new ApiError(400, 'Seats exceed vehicle capacity');
+    return { data, vehicle };
+  }
+  static async getEligibleVehicles(driverId: string) {
+    const profile = await this.requireDriver(driverId);
+    return Vehicle.find({ userId: driverId, driverProfileId: profile._id,
+      verificationStatus: VehicleVerificationStatus.APPROVED,
+      rcVerificationStatus: VehicleVerificationStatus.APPROVED }).select(vehicleFields);
+  }
+  static async getMyRide(rideId: string, driverId: string) {
+    return (await this.ownedRide(rideId, driverId)).populate('vehicleId', vehicleFields);
+  }
+  private static async publicFilter(): Promise<Record<string, any>> {
+    const users = await User.find({ isVerified: true, accountStatus: AccountStatus.ACTIVE, role: UserRole.DRIVER }).distinct('_id');
+    const profiles = await DriverProfile.find({ userId: { $in: users }, verificationStatus: VerificationLifecycleStatus.VERIFIED }).select('_id userId');
+    const vehicles = await Vehicle.find({ verificationStatus: VehicleVerificationStatus.APPROVED,
+      rcVerificationStatus: VehicleVerificationStatus.APPROVED, driverProfileId: { $in: profiles.map(p => p._id) } }).select('_id userId driverProfileId');
+    const pairs = vehicles.filter(v => profiles.some(p => p._id.equals(v.driverProfileId) && p.userId.equals(v.userId)));
+    return { isDeleted: false, rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
+      departureTime: { $gt: new Date() }, rideVisibility: 'public', allowWomenOnly: { $ne: true },
+      $expr: { $gt: [{ $subtract: ['$availableSeats', '$bookedSeats'] }, 0] },
+      $or: pairs.length ? pairs.map(v => ({ vehicleId: v._id, driverId: v.userId, driverProfileId: v.driverProfileId })) : [{ _id: null }] };
+  }
+
   /**
    * Create a new Ride Offer
    * Enforces Driver role, DriverProfile existence, and Vehicle ownership.
    */
   static async createRide(driverId: string, data: CreateRideInput): Promise<IRide> {
-    // 1. Verify DriverProfile existence for this user
-    const driverProfile = await DriverProfile.findOne({ userId: driverId });
-    if (!driverProfile) {
-      throw new ApiError(400, 'Driver profile not found. Please complete driver onboarding first.');
-    }
-
-    // 2. Verify Vehicle existence and ownership
-    const vehicle = await Vehicle.findOne({ _id: data.vehicleId, userId: driverId });
-    if (!vehicle) {
-      throw new ApiError(400, 'Vehicle not found or does not belong to you.');
-    }
+    const driverProfile = await this.requireDriver(driverId);
+    const validated = await this.validateDetails(driverId, driverProfile._id, data);
+    data = validated.data;
+    const vehicle = validated.vehicle;
 
     // 3. Construct Ride Document
     const rideData = {
@@ -46,7 +98,7 @@ export class RideService {
       allowLuggage: data.allowLuggage !== undefined ? data.allowLuggage : true,
       helmetAvailable: data.helmetAvailable || false,
       musicPreference: data.musicPreference,
-      maxDetourDistance: data.maxDetourDistance || 2000,
+      maxDetourDistance: data.maxDetourDistance ?? 2000,
       estimatedDistance: data.estimatedDistance || 0,
       estimatedDuration: data.estimatedDuration || 0,
       rideStatus: RideStatus.UPCOMING,
@@ -65,7 +117,7 @@ export class RideService {
    * Enforces ownership of Ride and Vehicle, and checks lifecycle status.
    */
   static async updateRide(rideId: string, driverId: string, data: UpdateRideInput): Promise<IRide> {
-    const ride = await Ride.findOne({ _id: rideId, isDeleted: false });
+    const ride = await this.ownedRide(rideId, driverId);
     if (!ride) {
       throw new ApiError(404, 'Ride not found or has been deleted');
     }
@@ -80,14 +132,21 @@ export class RideService {
       throw new ApiError(400, `Cannot update ride with status '${ride.rideStatus}'. Only upcoming rides can be edited.`);
     }
 
-    // If Vehicle is being updated, verify ownership
-    if (data.vehicleId && data.vehicleId !== ride.vehicleId.toString()) {
-      const vehicle = await Vehicle.findOne({ _id: data.vehicleId, userId: driverId });
-      if (!vehicle) {
-        throw new ApiError(400, 'Selected vehicle not found or does not belong to you.');
-      }
-      ride.vehicleId = vehicle._id;
+    const parsed = updateRideSchema.safeParse({ body: data });
+    if (!parsed.success) throw new ApiError(400, parsed.error.issues[0].message);
+    data = parsed.data.body;
+    if (!Object.keys(data).length) throw new ApiError(400, 'No editable ride fields supplied');
+    if (ride.bookedSeats > 0 || await Booking.exists({ rideId, bookingStatus: { $ne: BookingStatus.CANCELLED } })) {
+      throw new ApiError(409, 'Rides with bookings cannot be edited');
     }
+    if (await RideRequest.exists({ rideId, requestStatus: RequestStatus.PENDING })) {
+      throw new ApiError(409, 'Resolve pending requests before editing ride details');
+    }
+    await this.validateDetails(driverId, ride.driverProfileId, { ...ride.toObject(), ...data,
+      vehicleId: data.vehicleId || ride.vehicleId.toString(),
+      departureTime: data.departureTime || ride.departureTime.toISOString(),
+      arrivalTime: data.arrivalTime || ride.arrivalTime?.toISOString() });
+    if (data.vehicleId) ride.vehicleId = new mongoose.Types.ObjectId(data.vehicleId);
 
     // Apply updates
     if (data.source) ride.source = data.source;
@@ -115,10 +174,10 @@ export class RideService {
   }
 
   /**
-   * Soft Delete a Ride
+   * Cancel a ride while retaining history. Kept as the legacy DELETE API alias.
    */
   static async deleteRide(rideId: string, driverId: string): Promise<{ id: string; isDeleted: boolean }> {
-    const ride = await Ride.findOne({ _id: rideId, isDeleted: false });
+    const ride = await this.ownedRide(rideId, driverId);
     if (!ride) {
       throw new ApiError(404, 'Ride not found or already deleted');
     }
@@ -128,22 +187,26 @@ export class RideService {
       throw new ApiError(403, 'Unauthorized. You can only delete rides hosted by you.');
     }
 
-    ride.isDeleted = true;
-    ride.deletedAt = new Date();
+    if (![RideStatus.UPCOMING, RideStatus.SCHEDULED].includes(ride.rideStatus)) {
+      throw new ApiError(400, 'Only upcoming rides can be cancelled');
+    }
+    if (ride.bookedSeats > 0 || await Booking.exists({ rideId, bookingStatus: { $ne: BookingStatus.CANCELLED } })) {
+      throw new ApiError(409, 'Rides with confirmed bookings cannot be cancelled yet');
+    }
     ride.rideStatus = RideStatus.CANCELLED;
 
     await ride.save();
 
-    logger.info(`[Ride Deleted] (Soft Delete) ID: ${ride._id} by Driver User ID: ${driverId}`);
+    logger.info(`[Ride Cancelled] ID: ${ride._id} by Driver User ID: ${driverId}`);
 
-    return { id: ride._id.toString(), isDeleted: true };
+    return { id: ride._id.toString(), isDeleted: false };
   }
 
   /**
    * Start a Ride (upcoming -> active)
    */
   static async startRide(rideId: string, driverId: string): Promise<IRide> {
-    const ride = await Ride.findOne({ _id: rideId, isDeleted: false });
+    const ride = await this.ownedRide(rideId, driverId);
     if (!ride) {
       throw new ApiError(404, 'Ride not found');
     }
@@ -156,6 +219,8 @@ export class RideService {
       throw new ApiError(400, `Cannot start ride with status '${ride.rideStatus}'`);
     }
 
+    const vehicles = await this.getEligibleVehicles(driverId);
+    if (!vehicles.some(v => v._id.equals(ride.vehicleId))) throw new ApiError(400, 'This vehicle is not available for your driver account');
     ride.rideStatus = RideStatus.ACTIVE;
     await ride.save();
 
@@ -168,7 +233,7 @@ export class RideService {
    * Complete a Ride (active -> completed)
    */
   static async completeRide(rideId: string, driverId: string): Promise<IRide> {
-    const ride = await Ride.findOne({ _id: rideId, isDeleted: false });
+    const ride = await this.ownedRide(rideId, driverId);
     if (!ride) {
       throw new ApiError(404, 'Ride not found');
     }
@@ -194,10 +259,9 @@ export class RideService {
    * Get Single Ride Details by ID
    */
   static async getRideById(rideId: string): Promise<IRide> {
-    const ride = await Ride.findOne({ _id: rideId, isDeleted: false })
-      .populate('driverId', 'fullName email phone profilePicture')
-      .populate('driverProfileId')
-      .populate('vehicleId');
+    if (!mongoose.isValidObjectId(rideId)) throw new ApiError(400, 'Invalid ride ID');
+    const ride = await Ride.findOne({ ...await this.publicFilter(), _id: rideId })
+      .select(publicFields).populate('driverId', 'fullName profileImage').populate('vehicleId', vehicleFields);
 
     if (!ride) {
       throw new ApiError(404, 'Ride not found');
@@ -211,8 +275,16 @@ export class RideService {
    * Case-insensitive partial matching, auto-expire job trigger, and dynamic sorting.
    */
   static async searchRides(query: SearchRideQuery): Promise<{ rides: IRide[]; total: number; page: number; pages: number }> {
-    // Run background auto-expire trigger
-    await RideCronService.autoExpireOutdatedRides();
+    const parsed = searchRideSchema.safeParse({ query });
+    if (!parsed.success) throw new ApiError(400, parsed.error.issues[0].message);
+    query = parsed.data.query;
+    const coords = [query.sourceLng, query.sourceLat, query.destinationLng, query.destinationLat];
+    if (coords.some(v => v !== undefined)) {
+      if (!coords.every(v => v !== undefined) || !query.departureDate) throw new ApiError(400, 'Provide pickup and destination coordinates and a date');
+      return this.matchRides(query);
+    }
+    if (query.preferredTime || query.pickupRadius || query.destinationRadius || query.timeTolerance) throw new ApiError(400, 'Coordinates and a date are required for proximity and time matching');
+
 
     const {
       source,
@@ -230,27 +302,24 @@ export class RideService {
       limit = '10',
     } = query;
 
-    const filter: any = {
-      isDeleted: false,
-      rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
-    };
+    const filter: any = await this.publicFilter();
 
     // Case-insensitive partial regex for source & destination
     if (source) {
-      filter['source.address'] = { $regex: source, $options: 'i' };
+      filter['source.address'] = { $regex: source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
     }
 
     if (destination) {
-      filter['destination.address'] = { $regex: destination, $options: 'i' };
+      filter['destination.address'] = { $regex: destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
     }
 
     // Departure date range filter
     if (departureDate) {
-      const date = new Date(departureDate);
+      const date = new Date(departureDate + 'T00:00:00+05:30');
       if (!isNaN(date.getTime())) {
-        const startOfDay = new Date(date.setHours(0, 0, 0, 0));
-        const endOfDay = new Date(date.setHours(23, 59, 59, 999));
-        filter.departureTime = { $gte: startOfDay, $lte: endOfDay };
+        const startOfDay = date;
+        const endOfDay = new Date(date.getTime() + 86400000 - 1);
+        filter.departureTime = { $gt: new Date(Math.max(startOfDay.getTime(), Date.now())), $lte: endOfDay };
       }
     } else {
       // Exclude past rides
@@ -258,20 +327,18 @@ export class RideService {
     }
 
     if (availableSeats) {
-      filter.availableSeats = { $gte: parseInt(availableSeats, 10) };
+      filter.$expr = { $gte: [{ $subtract: ['$availableSeats', '$bookedSeats'] }, Math.max(1, parseInt(availableSeats, 10))] };
     }
 
     if (rideVisibility) {
-      filter.rideVisibility = rideVisibility;
+      if (rideVisibility !== 'public') return { rides: [], total: 0, page: 1, pages: 0 };
     }
 
     if (rideType) {
       filter.rideType = rideType;
     }
 
-    if (allowWomenOnly !== undefined) {
-      filter.allowWomenOnly = allowWomenOnly === 'true';
-    }
+    if (allowWomenOnly === 'true') return { rides: [], total: 0, page: Number(page), pages: 0 };
 
     // Filter by vehicleType if specified
     if (vehicleType) {
@@ -304,8 +371,8 @@ export class RideService {
     else sort.departureTime = order;
 
     const rides = await Ride.find(filter)
-      .populate('driverId', 'fullName email phone profilePicture')
-      .populate('vehicleId')
+      .select(publicFields).populate('driverId', 'fullName profileImage')
+      .populate('vehicleId', vehicleFields)
       .sort(sort)
       .skip((p - 1) * l)
       .limit(l);
@@ -320,10 +387,77 @@ export class RideService {
     };
   }
 
+  /** Indexed endpoint matching; eligibility precedes scoring and pagination. */
+  private static async matchRides(query: SearchRideQuery) {
+    const lng = Number(query.sourceLng), lat = Number(query.sourceLat);
+    const destLng = Number(query.destinationLng), destLat = Number(query.destinationLat);
+    if (lng === destLng && lat === destLat) throw new ApiError(400, 'Pickup and destination must be different');
+    const radius = Number(query.pickupRadius || MATCHING.defaultRadiusMeters);
+    const destRadius = Number(query.destinationRadius || MATCHING.defaultRadiusMeters);
+    const tolerance = Number(query.timeTolerance || MATCHING.timeToleranceMinutes);
+    // Campus calendar is Asia/Kolkata, independent of server/browser timezone.
+    const dayStart = new Date(query.departureDate + 'T00:00:00+05:30');
+    const dayEnd = new Date(dayStart.getTime() + 86400000);
+    const preferred = query.preferredTime ? new Date(query.preferredTime) : undefined;
+    if (preferred && (preferred < dayStart || preferred >= dayEnd)) throw new ApiError(400, 'Preferred time must fall on the selected campus date');
+    const lower = new Date(Math.max(Date.now(), dayStart.getTime(), preferred ? preferred.getTime() - tolerance * 60000 : 0));
+    const upper = new Date(Math.min(dayEnd.getTime(), preferred ? preferred.getTime() + tolerance * 60000 : Infinity));
+    const filter = await this.publicFilter();
+    filter.departureTime = { $gt: lower, $lt: upper };
+    filter.$expr = { $gte: [{ $subtract: ['$availableSeats', '$bookedSeats'] }, Number(query.availableSeats || 1)] };
+    filter['destination.location'] = { $geoWithin: { $centerSphere: [[destLng, destLat], destRadius / MATCHING.earthRadiusMeters] } };
+    if (query.rideVisibility && query.rideVisibility !== 'public' || query.allowWomenOnly === 'true') return { rides: [], total: 0, page: Number(query.page || 1), pages: 0 };
+    if (query.rideType) filter.rideType = query.rideType;
+    if (query.vehicleType) filter.vehicleId = { $in: await Vehicle.find({ vehicleType: query.vehicleType }).distinct('_id') };
+    if (query.driverRating) filter.driverId = { $in: await DriverProfile.find({ averageRating: { $gte: Number(query.driverRating) } }).distinct('userId') };
+    const quality = (distance: string, max: number) => ({ $max: [0, { $subtract: [1, { $divide: [distance, max] }] }] });
+    const cosineLat = Math.cos(lat * Math.PI / 180);
+    const dx = (destLng - lng) * cosineLat, dy = destLat - lat;
+    const rx = { $multiply: [{ $subtract: [{ $arrayElemAt: ['$destination.location.coordinates', 0] }, { $arrayElemAt: ['$source.location.coordinates', 0] }] }, cosineLat] };
+    const ry = { $subtract: [{ $arrayElemAt: ['$destination.location.coordinates', 1] }, { $arrayElemAt: ['$source.location.coordinates', 1] }] };
+    const dot = { $add: [{ $multiply: [dx, rx] }, { $multiply: [dy, ry] }] };
+    const norm = { $multiply: [Math.hypot(dx,dy), { $sqrt: { $add: [{ $pow: [rx,2] }, { $pow: [ry,2] }] } }] };
+    const prefs = Object.entries({ allowLuggage: query.allowLuggage, helmetAvailable: query.helmetAvailable }).filter(([,v]) => v !== undefined);
+    const preferenceScore = prefs.length ? { $divide: [{ $add: prefs.map(([key,value]) => ({ $cond: [{ $eq: ['$' + key, value === 'true'] }, 1, 0] })) }, prefs.length] } : 1;
+    const weights = MATCHING.weights;
+    const page = Number(query.page || 1), limit = Number(query.limit || 10);
+    const pipeline: mongoose.PipelineStage[] = [
+      { $geoNear: { near: { type: 'Point', coordinates: [lng,lat] }, key: 'source.location', distanceField: 'pickupDistance', maxDistance: radius, spherical: true, query: filter } },
+      { $set: { destinationDistance: distanceExpression('$destination.location.coordinates', destLng,destLat), timeDifferenceMinutes: preferred ? { $divide: [{ $abs: { $subtract: ['$departureTime', preferred] } }, 60000] } : 0,
+        routeAlignment: { $cond: [{ $gt: [norm,0] }, { $min: [1, { $divide: [dot,norm] }] }, 0] } } },
+      { $match: { routeAlignment: { $gt: 0 } } },
+      { $set: { matchScore: { $round: [{ $add: [
+        { $multiply: [weights.route, '$routeAlignment'] },
+        { $multiply: [weights.pickup, quality('$pickupDistance',radius)] },
+        { $multiply: [weights.time, quality('$timeDifferenceMinutes',tolerance)] },
+        { $multiply: [weights.destination, quality('$destinationDistance',destRadius)] },
+        { $multiply: [weights.preferences, preferenceScore] },
+      ] },0] }, remainingSeats: { $subtract: ['$availableSeats','$bookedSeats'] } } },
+      { $match: { matchScore: { $gte: MATCHING.minimumScore } } },
+      { $sort: { matchScore: -1, timeDifferenceMinutes: 1, pickupDistance: 1, departureTime: 1, _id: 1 } },
+      { $facet: { metadata: [{ $count: 'total' }], rides: [{ $skip: (page-1)*limit }, { $limit: limit },
+        { $project: Object.fromEntries((publicFields + ' remainingSeats matchScore pickupDistance destinationDistance timeDifferenceMinutes').split(' ').map(key => [key,1])) } ] } },
+    ];
+    const [result] = await Ride.aggregate(pipeline).option({ maxTimeMS: 10000 });
+    await Ride.populate(result.rides, [{ path: 'driverId', select: 'fullName profileImage' }, { path: 'vehicleId', select: vehicleFields }]);
+    for (const ride of result.rides) {
+      ride.matchLabel = ride.matchScore >= 90 ? 'Excellent Match' : ride.matchScore >= 75 ? 'Very Good Match' : ride.matchScore >= 60 ? 'Good Match' : 'Fair Match';
+      ride.pickupDistance = Math.round(ride.pickupDistance);
+      ride.destinationDistance = Math.round(ride.destinationDistance);
+      ride.matchReasons = ['Pickup is ' + ride.pickupDistance + 'm away', 'Destination is ' + ride.destinationDistance + 'm from your destination',
+        preferred ? 'Departure within ' + Math.ceil(ride.timeDifferenceMinutes) + ' minutes of your preferred time' : 'Departs on your selected date',
+        ride.remainingSeats + ' seats remaining', 'Route endpoints follow your direction'];
+    }
+    const total = result.metadata[0]?.total || 0;
+    return { rides: result.rides as IRide[], total, page, pages: Math.ceil(total / limit) };
+  }
+
   /**
    * Get My Hosted Rides (for Driver)
    */
   static async getMyRides(driverId: string, status?: string): Promise<IRide[]> {
+    await this.requireDriver(driverId);
+    if (status && !Object.values(RideStatus).includes(status as RideStatus)) throw new ApiError(400, 'Invalid ride status');
     const filter: any = {
       driverId: new mongoose.Types.ObjectId(driverId),
       isDeleted: false,
@@ -334,7 +468,7 @@ export class RideService {
     }
 
     const rides = await Ride.find(filter)
-      .populate('vehicleId')
+      .populate('vehicleId', vehicleFields)
       .sort({ departureTime: -1 });
 
     return rides;
@@ -346,8 +480,7 @@ export class RideService {
    */
   static async findNearbyRides(longitude: number, latitude: number, maxDistanceMeters: number = 5000): Promise<IRide[]> {
     return Ride.find({
-      isDeleted: false,
-      rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
+      ...await this.publicFilter(),
       'source.location': {
         $near: {
           $geometry: {
@@ -357,6 +490,6 @@ export class RideService {
           $maxDistance: maxDistanceMeters,
         },
       },
-    }).populate('driverId vehicleId');
+    }).select(publicFields).populate('driverId', 'fullName profileImage').populate('vehicleId', vehicleFields);
   }
 }

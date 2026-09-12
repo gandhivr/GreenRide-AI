@@ -1,0 +1,575 @@
+import crypto from 'crypto';
+import mongoose from 'mongoose';
+import { Booking, BookingStatus, IBooking } from '../models/booking.model.js';
+import { Ride, RideStatus, IRide } from '../models/ride.model.js';
+import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
+import { RatingReview } from '../models/ratingReview.model.js';
+import { GreenPoints, GreenPointReason } from '../models/greenPoints.model.js';
+import { CarbonSaving } from '../models/carbonSaving.model.js';
+import { User, UserRole, AccountStatus } from '../models/user.model.js';
+import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
+import { Notification } from '../models/notification.model.js';
+import { BOARDING_CONFIG, validateBoardingConfig } from '../config/boarding.js';
+import { SUSTAINABILITY_CONFIG } from '../config/sustainability.js';
+import { canOfferRides } from './accessPolicy.service.js';
+import { ApiError } from '../utils/ApiError.util.js';
+import { logger } from '../config/logger.js';
+
+export class RideExecutionService {
+  /**
+   * Helper: Require verified driver
+   */
+  private static async requireVerifiedDriver(driverId: string) {
+    const user = await User.findById(driverId);
+    const profile = await DriverProfile.findOne({ userId: driverId });
+    if (!user || user.role !== UserRole.DRIVER || !profile || !canOfferRides(user, profile.verificationStatus)) {
+      throw new ApiError(403, 'Verified driver status is required for ride execution actions');
+    }
+    return profile;
+  }
+
+  /**
+   * Passenger Boarding OTP Generation & Reveal
+   * Generates a cryptographically secure 6-digit OTP using HMAC-SHA256.
+   * Returns plaintext OTP ONCE in HTTP response body payload. Plaintext is NEVER stored in DB.
+   */
+  static async generateBoardingOTP(passengerId: string, bookingId: string): Promise<{ otp: string; expiresAt: Date }> {
+    validateBoardingConfig();
+
+    if (!mongoose.isValidObjectId(bookingId)) {
+      throw new ApiError(400, 'Invalid booking ID');
+    }
+
+    const booking = await Booking.findOne({ _id: bookingId, passengerId, bookingStatus: BookingStatus.CONFIRMED }).select('+rideOTPHash');
+    if (!booking) {
+      throw new ApiError(404, 'Eligible confirmed booking not found for this passenger');
+    }
+
+    const ride = await Ride.findById(booking.rideId);
+    if (!ride || ride.rideStatus === RideStatus.CANCELLED || ride.rideStatus === RideStatus.COMPLETED) {
+      throw new ApiError(400, 'Associated ride is no longer active');
+    }
+
+    const now = Date.now();
+    const finalAllowedBoardingTime = ride.departureTime.getTime() + BOARDING_CONFIG.MAXIMUM_BOARDING_WINDOW_MINUTES * 60 * 1000;
+
+    if (now >= finalAllowedBoardingTime) {
+      throw new ApiError(400, 'Boarding window for this ride has closed.');
+    }
+
+    // Rate Limiting Cooldown Check
+    if (booking.lastOtpGeneratedAt) {
+      const timeSinceLast = (now - new Date(booking.lastOtpGeneratedAt).getTime()) / 1000;
+      if (timeSinceLast < BOARDING_CONFIG.OTP_REGENERATION_COOLDOWN_SECONDS) {
+        const remaining = Math.ceil(BOARDING_CONFIG.OTP_REGENERATION_COOLDOWN_SECONDS - timeSinceLast);
+        throw new ApiError(429, `Please wait ${remaining} seconds before regenerating a boarding code.`);
+      }
+    }
+
+    // Generate 6-digit cryptographic OTP (max 1000000 is exclusive)
+    const rawOtp = crypto.randomInt(100000, 1000000).toString();
+    const secret = BOARDING_CONFIG.BOARDING_OTP_SECRET;
+
+    const hash = crypto.createHmac('sha256', secret).update(`${booking._id}:${rawOtp}`).digest('hex');
+
+    const expiresAtMs = Math.min(now + BOARDING_CONFIG.OTP_VALIDITY_MINUTES * 60 * 1000, finalAllowedBoardingTime);
+    const expiresAt = new Date(expiresAtMs);
+
+    booking.rideOTPHash = hash;
+    booking.otpExpiresAt = expiresAt;
+    booking.otpFailedAttempts = 0;
+    booking.lastOtpGeneratedAt = new Date(now);
+    await booking.save();
+
+    logger.info(`[RideExecutionService] Boarding OTP hash generated for booking ${bookingId}`);
+    return { otp: rawOtp, expiresAt };
+  }
+
+  /**
+   * Driver Passenger OTP Verification
+   */
+  static async verifyBoardingOTP(driverId: string, bookingId: string, inputOtp: string): Promise<IBooking> {
+    validateBoardingConfig();
+
+    if (!mongoose.isValidObjectId(bookingId)) {
+      throw new ApiError(400, 'Invalid booking ID');
+    }
+    if (!inputOtp || typeof inputOtp !== 'string' || inputOtp.trim().length !== 6) {
+      throw new ApiError(400, 'A 6-digit numeric boarding code is required');
+    }
+
+    const booking = await Booking.findById(bookingId).select('+rideOTPHash');
+    if (!booking) {
+      throw new ApiError(404, 'Booking not found');
+    }
+
+    // Ownership & Auth Check
+    if (booking.driverId.toString() !== driverId.toString()) {
+      throw new ApiError(403, 'You are not authorized to verify boarding for this booking');
+    }
+
+    if (booking.otpVerified) {
+      throw new ApiError(400, 'Boarding has already been verified for this passenger');
+    }
+
+    if (!booking.rideOTPHash || !booking.otpExpiresAt) {
+      throw new ApiError(400, 'Passenger has not generated a active boarding code yet');
+    }
+
+    if ((booking.otpFailedAttempts || 0) >= BOARDING_CONFIG.MAX_FAILED_OTP_ATTEMPTS) {
+      throw new ApiError(429, 'Maximum failed boarding attempts reached. Ask passenger to generate a new code.');
+    }
+
+    if (Date.now() > new Date(booking.otpExpiresAt).getTime()) {
+      throw new ApiError(400, 'Boarding code has expired. Ask passenger to generate a new code.');
+    }
+
+    const secret = BOARDING_CONFIG.BOARDING_OTP_SECRET;
+    const computedHash = crypto.createHmac('sha256', secret).update(`${booking._id}:${inputOtp.trim()}`).digest('hex');
+
+    const match = crypto.timingSafeEqual(Buffer.from(computedHash, 'hex'), Buffer.from(booking.rideOTPHash, 'hex'));
+
+    if (!match) {
+      booking.otpFailedAttempts = (booking.otpFailedAttempts || 0) + 1;
+      await booking.save();
+      throw new ApiError(400, 'Invalid boarding code. Please check and try again.');
+    }
+
+    // Success: Mark Boarded & Transition Booking to ONGOING
+    booking.otpVerified = true;
+    booking.bookingStatus = BookingStatus.ONGOING;
+    booking.boardedAt = new Date();
+    booking.rideOTPHash = undefined; // Single-use consumption
+    await booking.save();
+
+    // Dispatch Notification
+    await Notification.create({
+      userId: booking.passengerId,
+      title: 'Boarding Verified! 🚗',
+      message: 'Your boarding code was successfully verified. Have a safe green trip!',
+      type: 'BOOKING_UPDATE',
+      isRead: false,
+    });
+
+    logger.info(`[RideExecutionService] Passenger boarded successfully for booking ${bookingId}`);
+    return booking;
+  }
+
+  /**
+   * Driver Starts Ride
+   */
+  static async startRide(driverId: string, rideId: string): Promise<IRide> {
+    await this.requireVerifiedDriver(driverId);
+
+    if (!mongoose.isValidObjectId(rideId)) {
+      throw new ApiError(400, 'Invalid ride ID');
+    }
+
+    const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false });
+    if (!ride) {
+      throw new ApiError(404, 'Ride not found or ownership invalid');
+    }
+
+    if (ride.rideStatus !== RideStatus.SCHEDULED && ride.rideStatus !== RideStatus.UPCOMING) {
+      throw new ApiError(400, `Cannot start ride in status '${ride.rideStatus}'. Must be scheduled.`);
+    }
+
+    const now = Date.now();
+    const depTime = ride.departureTime.getTime();
+    const earlyLimit = depTime - BOARDING_CONFIG.RIDE_START_WINDOW_EARLY_MINUTES * 60 * 1000;
+    const lateLimit = depTime + BOARDING_CONFIG.RIDE_START_WINDOW_LATE_MINUTES * 60 * 1000;
+
+    if (now < earlyLimit) {
+      throw new ApiError(400, `Too early to start ride. Departure window opens ${BOARDING_CONFIG.RIDE_START_WINDOW_EARLY_MINUTES} minutes before scheduled departure.`);
+    }
+    if (now > lateLimit) {
+      ride.rideStatus = RideStatus.EXPIRED;
+      await ride.save();
+      throw new ApiError(400, 'Ride departure window has expired.');
+    }
+
+    ride.rideStatus = RideStatus.ONGOING;
+    await ride.save();
+
+    // Notify all confirmed/boarded passengers
+    const bookings = await Booking.find({ rideId: ride._id, bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] } });
+    for (const b of bookings) {
+      await Notification.create({
+        userId: b.passengerId,
+        title: 'Ride Started! 🛣️',
+        message: `Your ride from ${ride.source.address} to ${ride.destination.address} is now ongoing.`,
+        type: 'RIDE_UPDATE',
+        isRead: false,
+      });
+    }
+
+    logger.info(`[RideExecutionService] Driver started ride ${rideId}`);
+    return ride;
+  }
+
+  /**
+   * Driver Completes Ride with Transactional Reward Issuance & Failure Rollback Protection
+   */
+  static async completeRide(driverId: string, rideId: string): Promise<{ ride: IRide; completedBookingsCount: number }> {
+    await this.requireVerifiedDriver(driverId);
+
+    if (!mongoose.isValidObjectId(rideId)) {
+      throw new ApiError(400, 'Invalid ride ID');
+    }
+
+    const session = await mongoose.startSession();
+    session.startTransaction();
+
+    try {
+      const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false }).session(session);
+      if (!ride) {
+        throw new ApiError(404, 'Ride not found');
+      }
+
+      if (ride.rideStatus !== RideStatus.ONGOING && ride.rideStatus !== RideStatus.ACTIVE) {
+        throw new ApiError(400, `Cannot complete ride in status '${ride.rideStatus}'. Must be ongoing.`);
+      }
+
+      // 1. Transition Ride Status to COMPLETED
+      ride.rideStatus = RideStatus.COMPLETED;
+      ride.arrivalTime = new Date();
+      await ride.save({ session });
+
+      // 2. Fetch linked bookings
+      const bookings = await Booking.find({ rideId: ride._id }).session(session);
+      let completedBookingsCount = 0;
+
+      const distanceKm = Math.max(1, ride.estimatedDistance || 5);
+
+      for (const booking of bookings) {
+        if (booking.bookingStatus === BookingStatus.ONGOING || booking.otpVerified) {
+          booking.bookingStatus = BookingStatus.COMPLETED;
+          booking.completedTime = new Date();
+          await booking.save({ session });
+          completedBookingsCount++;
+
+          // Award Passenger Green Points
+          const passengerPoints = SUSTAINABILITY_CONFIG.PASSENGER_BASE_POINTS + Math.round(distanceKm * SUSTAINABILITY_CONFIG.POINTS_PER_KM);
+          const passengerLedger = await GreenPoints.findOne({ userId: booking.passengerId }).session(session).sort({ createdAt: -1 });
+          const currentBal = passengerLedger ? passengerLedger.currentBalance : 0;
+
+          try {
+            await GreenPoints.create([{
+              userId: booking.passengerId,
+              earnedPoints: passengerPoints,
+              spentPoints: 0,
+              currentBalance: currentBal + passengerPoints,
+              reason: GreenPointReason.RIDE_COMPLETED,
+              rideId: ride._id,
+            }], { session });
+          } catch (e: any) {
+            if (e.code !== 11000) throw e; // Ignore duplicate index key errors idempotently
+          }
+
+          // Calculate Passenger Carbon Saving
+          const co2Saved = (SUSTAINABILITY_CONFIG.CAR_EMISSION_FACTOR_KG_CO2_PER_KM - SUSTAINABILITY_CONFIG.EV_EMISSION_FACTOR_KG_CO2_PER_KM) * distanceKm;
+          try {
+            await CarbonSaving.create([{
+              userId: booking.passengerId,
+              rideId: ride._id,
+              carbonSaved: Number(co2Saved.toFixed(3)),
+              fuelSaved: Number((distanceKm * 0.08).toFixed(2)),
+              treesEquivalent: Number((co2Saved / 20).toFixed(3)),
+            }], { session });
+          } catch (e: any) {
+            if (e.code !== 11000) throw e;
+          }
+
+          // Notification to Passenger
+          await Notification.create([{
+            userId: booking.passengerId,
+            title: 'Ride Completed! 🎉',
+            message: `You completed your trip! You earned +${passengerPoints} Green Points and saved ${co2Saved.toFixed(2)} kg CO₂e. Please rate your driver!`,
+            type: 'RIDE_UPDATE',
+            isRead: false,
+          }], { session });
+
+        } else if (booking.bookingStatus === BookingStatus.CONFIRMED) {
+          // Unboarded confirmed passengers become NO_SHOW
+          booking.bookingStatus = BookingStatus.NO_SHOW;
+          await booking.save({ session });
+        }
+      }
+
+      // 3. Award Driver Green Points
+      const driverPoints = SUSTAINABILITY_CONFIG.DRIVER_BASE_POINTS + Math.round(distanceKm * SUSTAINABILITY_CONFIG.POINTS_PER_KM * Math.max(1, completedBookingsCount));
+      const driverLedger = await GreenPoints.findOne({ userId: ride.driverId }).session(session).sort({ createdAt: -1 });
+      const driverBal = driverLedger ? driverLedger.currentBalance : 0;
+
+      try {
+        await GreenPoints.create([{
+          userId: ride.driverId,
+          earnedPoints: driverPoints,
+          spentPoints: 0,
+          currentBalance: driverBal + driverPoints,
+          reason: GreenPointReason.RIDE_COMPLETED,
+          rideId: ride._id,
+        }], { session });
+      } catch (e: any) {
+        if (e.code !== 11000) throw e;
+      }
+
+      await session.commitTransaction();
+      logger.info(`[RideExecutionService] Completed ride ${rideId} with ${completedBookingsCount} completed bookings.`);
+      return { ride, completedBookingsCount };
+    } catch (error) {
+      await session.abortTransaction();
+      logger.error(`[RideExecutionService] Transaction error during completeRide: ${(error as any).message}`);
+      throw error;
+    } finally {
+      session.endSession();
+    }
+  }
+
+  /**
+   * Passenger Cancels Booking with Exactly-Once Seat Restoration
+   */
+  static async cancelPassengerBooking(passengerId: string, bookingId: string, cancellationReason?: string): Promise<IBooking> {
+    if (!mongoose.isValidObjectId(bookingId)) {
+      throw new ApiError(400, 'Invalid booking ID');
+    }
+
+    const booking = await Booking.findById(bookingId);
+    if (!booking) {
+      throw new ApiError(404, 'Booking not found');
+    }
+
+    if (booking.passengerId.toString() !== passengerId.toString()) {
+      throw new ApiError(403, 'You are not authorized to cancel this booking');
+    }
+
+    const ride = await Ride.findById(booking.rideId);
+    if (!ride) {
+      throw new ApiError(404, 'Associated ride not found');
+    }
+
+    // Cutoff Check: Must cancel at least 15 minutes before departure
+    const now = Date.now();
+    const cutoffTime = ride.departureTime.getTime() - BOARDING_CONFIG.PASSENGER_CANCELLATION_CUTOFF_MINUTES * 60 * 1000;
+    if (now > cutoffTime) {
+      throw new ApiError(400, `Cancellation cutoff period of ${BOARDING_CONFIG.PASSENGER_CANCELLATION_CUTOFF_MINUTES} minutes before departure has passed.`);
+    }
+
+    // Atomic conditional status update from CONFIRMED -> CANCELLED
+    const updatedBooking = await Booking.findOneAndUpdate(
+      { _id: bookingId, passengerId, bookingStatus: BookingStatus.CONFIRMED },
+      { $set: { bookingStatus: BookingStatus.CANCELLED, cancellationReason: cancellationReason || 'Cancelled by passenger' } },
+      { new: true }
+    );
+
+    if (!updatedBooking) {
+      throw new ApiError(400, 'Booking is already cancelled or ineligible for cancellation');
+    }
+
+    // Exactly-Once Seat Restoration
+    await Ride.updateOne(
+      { _id: ride._id, bookedSeats: { $gte: updatedBooking.seatsBooked } },
+      { $inc: { bookedSeats: -updatedBooking.seatsBooked } }
+    );
+
+    // Linked Request update
+    if (updatedBooking.rideRequestId) {
+      await RideRequest.updateOne(
+        { _id: updatedBooking.rideRequestId, requestStatus: RequestStatus.ACCEPTED },
+        { $set: { requestStatus: RequestStatus.CANCELLED } }
+      );
+    }
+
+    // Dispatch Notifications
+    await Notification.create({
+      userId: updatedBooking.driverId,
+      title: 'Booking Cancelled',
+      message: `A passenger has cancelled their booking for your ride on ${ride.departureTime.toLocaleString()}.`,
+      type: 'BOOKING_UPDATE',
+      isRead: false,
+    });
+
+    logger.info(`[RideExecutionService] Passenger cancelled booking ${bookingId}, restored ${updatedBooking.seatsBooked} seats.`);
+    return updatedBooking;
+  }
+
+  /**
+   * Driver Cancels Ride with Concurrency & Transaction Integrity
+   */
+  static async cancelDriverRide(driverId: string, rideId: string, cancellationReason?: string): Promise<IRide> {
+    await this.requireVerifiedDriver(driverId);
+
+    if (!mongoose.isValidObjectId(rideId)) {
+      throw new ApiError(400, 'Invalid ride ID');
+    }
+
+    let attempts = 0;
+    const maxAttempts = 3;
+
+    while (attempts < maxAttempts) {
+      attempts++;
+      const session = await mongoose.startSession();
+      session.startTransaction();
+
+      try {
+        const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false }).session(session);
+        if (!ride) {
+          const check = await Ride.findOne({ _id: rideId, driverId });
+          if (check && check.rideStatus === RideStatus.CANCELLED) {
+            await session.abortTransaction();
+            session.endSession();
+            return check;
+          }
+          throw new ApiError(404, 'Ride not found');
+        }
+
+        if (ride.rideStatus === RideStatus.COMPLETED || ride.rideStatus === RideStatus.CANCELLED) {
+          await session.abortTransaction();
+          session.endSession();
+          return ride;
+        }
+
+        // 1. Update Ride Status
+        ride.rideStatus = RideStatus.CANCELLED;
+        ride.bookedSeats = 0;
+        await ride.save({ session });
+
+        // 2. Find and update all active bookings
+        const activeBookings = await Booking.find({
+          rideId: ride._id,
+          bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
+        }).session(session);
+
+        for (const b of activeBookings) {
+          b.bookingStatus = BookingStatus.CANCELLED;
+          b.cancellationReason = cancellationReason || 'Cancelled by driver';
+          await b.save({ session });
+
+          if (b.rideRequestId) {
+            await RideRequest.updateOne(
+              { _id: b.rideRequestId },
+              { $set: { requestStatus: RequestStatus.CANCELLED } }
+            ).session(session);
+          }
+
+          // Notify affected passengers
+          await Notification.create([{
+            userId: b.passengerId,
+            title: 'Ride Cancelled by Driver ⚠️',
+            message: `Your ride scheduled for ${ride.departureTime.toLocaleString()} was cancelled by the driver.`,
+            type: 'RIDE_UPDATE',
+            isRead: false,
+          }], { session });
+        }
+
+        await session.commitTransaction();
+        session.endSession();
+        logger.info(`[RideExecutionService] Driver cancelled ride ${rideId}, updated ${activeBookings.length} bookings.`);
+        return ride;
+      } catch (error: any) {
+        await session.abortTransaction();
+        session.endSession();
+        const isWriteConflict = error?.message?.includes('Write conflict') || error?.hasErrorLabel?.('TransientTransactionError');
+        if (isWriteConflict && attempts < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 50 * attempts));
+          continue;
+        }
+        const check = await Ride.findById(rideId);
+        if (check && check.rideStatus === RideStatus.CANCELLED) {
+          return check;
+        }
+        throw error;
+      }
+    }
+    throw new ApiError(500, 'Failed to cancel ride due to concurrent updates.');
+  }
+
+  /**
+   * Submit Passenger -> Driver Rating & Review
+   */
+  static async submitRating(passengerId: string, bookingId: string, rating: number, comment?: string, tags?: string[]): Promise<any> {
+    if (!mongoose.isValidObjectId(bookingId)) {
+      throw new ApiError(400, 'Invalid booking ID');
+    }
+    if (!rating || typeof rating !== 'number' || rating < 1 || rating > 5 || !Number.isInteger(rating)) {
+      throw new ApiError(400, 'Rating must be an integer between 1 and 5 stars');
+    }
+
+    const booking = await Booking.findById(bookingId);
+    if (!booking) {
+      throw new ApiError(404, 'Booking not found');
+    }
+
+    if (booking.passengerId.toString() !== passengerId.toString()) {
+      throw new ApiError(403, 'You are not authorized to rate this booking');
+    }
+
+    if (booking.bookingStatus !== BookingStatus.COMPLETED) {
+      throw new ApiError(400, 'Ratings can only be submitted for completed rides');
+    }
+
+    // Single Review per booking guaranteed by unique compound index { rideId: 1, passengerId: 1 }
+    const existing = await RatingReview.findOne({ rideId: booking.rideId, passengerId });
+    if (existing) {
+      throw new ApiError(400, 'You have already submitted a rating for this ride');
+    }
+
+    const reviewDoc = await RatingReview.create({
+      rideId: booking.rideId,
+      driverId: booking.driverId,
+      driverProfileId: booking.driverProfileId,
+      passengerId,
+      rating,
+      review: (comment || '').trim().slice(0, 500),
+      tags: tags || [],
+    });
+
+    // Update Driver Profile Aggregate Rating safely
+    if (booking.driverProfileId) {
+      const stats = await RatingReview.aggregate([
+        { $match: { driverProfileId: booking.driverProfileId } },
+        { $group: { _id: null, avgRating: { $avg: '$rating' }, totalCount: { $sum: 1 } } }
+      ]);
+      if (stats.length > 0) {
+        await DriverProfile.updateOne(
+          { _id: booking.driverProfileId },
+          { $set: { averageRating: Number(stats[0].avgRating.toFixed(2)), totalRatings: stats[0].totalCount } }
+        );
+      }
+    }
+
+    logger.info(`[RideExecutionService] Rating ${rating} submitted for booking ${bookingId}`);
+    return reviewDoc;
+  }
+
+  /**
+   * Get User Green Points Balance & History
+   */
+  static async getMyGreenPoints(userId: string) {
+    const latest = await GreenPoints.findOne({ userId }).sort({ createdAt: -1 });
+    const history = await GreenPoints.find({ userId }).sort({ createdAt: -1 }).limit(50);
+    return {
+      currentBalance: latest ? latest.currentBalance : 0,
+      totalEarned: history.reduce((acc, h) => acc + h.earnedPoints, 0),
+      history,
+    };
+  }
+
+  /**
+   * Get User Carbon Savings Stats
+   */
+  static async getMyCarbonSavings(userId: string) {
+    const records = await CarbonSaving.find({ userId });
+    const totalCarbonSavedKg = records.reduce((acc, r) => acc + r.carbonSaved, 0);
+    const totalFuelSavedLiters = records.reduce((acc, r) => acc + r.fuelSaved, 0);
+    const totalTreesEquivalent = records.reduce((acc, r) => acc + r.treesEquivalent, 0);
+
+    return {
+      totalCarbonSavedKg: Number(totalCarbonSavedKg.toFixed(2)),
+      totalFuelSavedLiters: Number(totalFuelSavedLiters.toFixed(2)),
+      totalTreesEquivalent: Number(totalTreesEquivalent.toFixed(2)),
+      recordsCount: records.length,
+      history: records,
+    };
+  }
+}

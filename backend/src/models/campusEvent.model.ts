@@ -77,6 +77,5 @@ const campusEventSchema: Schema<ICampusEvent> = new Schema(
 );
 
 campusEventSchema.index({ 'location.location': '2dsphere' });
-campusEventSchema.index({ eventDate: 1 });
 
 export const CampusEvent = mongoose.model<ICampusEvent>('CampusEvent', campusEventSchema);

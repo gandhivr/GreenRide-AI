@@ -1,0 +1,111 @@
+// Isolated, disposable replica set for real transaction tests. Never changes the app database.
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve, dirname, basename } from "node:path";
+import net from "node:net";
+import { MongoClient } from "mongodb";
+const binary = process.env.MONGOD_BINARY || "mongod";
+const directory = await mkdtemp(join(tmpdir(), "greenride-phase3c-"));
+const probe = net.createServer();
+await new Promise((r) => probe.listen(0, "127.0.0.1", r));
+const port = probe.address().port;
+await new Promise((r) => probe.close(r));
+let daemon, client;
+try {
+  daemon = spawn(
+    binary,
+    [
+      "--port",
+      String(port),
+      "--dbpath",
+      directory,
+      "--replSet",
+      "phase3c-test",
+      "--bind_ip",
+      "127.0.0.1",
+      "--logpath",
+      join(directory, "mongo.log"),
+    ],
+    { windowsHide: true, stdio: "ignore" },
+  );
+  let launchError;
+  daemon.on("error", (e) => {
+    launchError = e;
+  });
+  const uri = `mongodb://127.0.0.1:${port}/phase3c_test`;
+  client = new MongoClient(uri + "?directConnection=true", {
+    serverSelectionTimeoutMS: 500,
+  });
+  let connected = false;
+  for (let attempt = 0; attempt < 40; attempt++) {
+    if (launchError) throw launchError;
+    try {
+      await client.connect();
+      connected = true;
+      break;
+    } catch {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  if (!connected)
+    throw Error(
+      "Could not start isolated MongoDB. Set MONGOD_BINARY to your mongod executable.",
+    );
+  await client
+    .db("admin")
+    .command({
+      replSetInitiate: {
+        _id: "phase3c-test",
+        members: [{ _id: 0, host: `127.0.0.1:${port}` }],
+      },
+    });
+  let primary = false;
+  for (let attempt = 0; attempt < 60; attempt++) {
+    if ((await client.db("admin").command({ hello: 1 })).isWritablePrimary) {
+      primary = true;
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  if (!primary) throw Error("Replica set did not elect a primary");
+  const child = spawn(
+    process.execPath,
+    [
+      resolve("node_modules/tsx/dist/cli.mjs"),
+      "src/scripts/test-phase3c-bookings.ts",
+    ],
+    {
+      windowsHide: true,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        MONGO_URI: uri + "?replicaSet=phase3c-test",
+        NODE_ENV: "test",
+      },
+    },
+  );
+  const code = await new Promise((resolve, reject) => {
+    child.on("error", reject);
+    child.on("exit", resolve);
+  });
+  process.exitCode = code || 0;
+} finally {
+  if (client) {
+    try {
+      await client.db("admin").command({ shutdown: 1 });
+    } catch {}
+    await client.close();
+  }
+  if (daemon?.pid && daemon.exitCode === null) {
+    daemon.kill();
+    await new Promise((r) => daemon.once("exit", r));
+  }
+  // mkdtemp returns a fresh owned directory; never remove an application data directory.
+  if (
+    dirname(resolve(directory)) !== resolve(tmpdir()) ||
+    !basename(directory).startsWith("greenride-phase3c-")
+  )
+    throw Error("Unsafe test cleanup path");
+  await rm(directory, { recursive: true, force: true });
+}
