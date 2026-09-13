@@ -1,0 +1,34 @@
+import { Router } from 'express';
+import { SosController } from '../controllers/sos.controller.js';
+import { authenticate } from '../middleware/auth.middleware.js';
+import { authorizeRoles } from '../middleware/role.middleware.js';
+import { UserRole } from '../models/user.model.js';
+
+const router = Router();
+
+/**
+ * Passenger / Driver: Trigger Emergency SOS on an active/eligible ride
+ */
+router.post('/rides/:rideId/sos', authenticate, SosController.triggerSOS);
+
+/**
+ * Admin: List active (non-terminal) SOS incidents
+ */
+router.get('/sos/active', authenticate, authorizeRoles(UserRole.ADMIN), SosController.getActiveIncidents);
+
+/**
+ * Admin or Incident Owner: Retrieve emergency incident details
+ */
+router.get('/sos/:id', authenticate, SosController.getIncidentById);
+
+/**
+ * Admin: Acknowledge active incident
+ */
+router.patch('/sos/:id/acknowledge', authenticate, authorizeRoles(UserRole.ADMIN), SosController.acknowledgeIncident);
+
+/**
+ * Admin: Resolve active incident with resolution notes
+ */
+router.patch('/sos/:id/resolve', authenticate, authorizeRoles(UserRole.ADMIN), SosController.resolveIncident);
+
+export default router;

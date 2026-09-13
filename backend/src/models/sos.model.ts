@@ -19,14 +19,19 @@ export interface IEmergencyContactInfo {
   notifiedAt?: Date;
 }
 
+export type ActorRole = 'passenger' | 'driver';
+
 /**
  * ISOS Interface
- * Emergency safety trigger document with location tracking and media evidence.
+ * Emergency safety trigger document with location tracking and audit trail.
  */
 export interface ISOS extends Document {
   userId: mongoose.Types.ObjectId;
   rideId?: mongoose.Types.ObjectId;
-  currentLocation: IRideLocation;
+  actorRole: ActorRole;
+  emergencyType: string;
+  currentLocation?: IRideLocation;
+  accuracyMeters?: number;
   emergencyMessage: string;
   emergencyStatus: EmergencyStatus;
   emergencyContact?: IEmergencyContactInfo;
@@ -34,8 +39,11 @@ export interface ISOS extends Document {
   batteryLevel?: number;
   nearestPoliceStation?: string;
   responderIds: mongoose.Types.ObjectId[];
+  acknowledgedAt?: Date;
+  acknowledgedBy?: mongoose.Types.ObjectId;
   resolvedAt?: Date;
   resolvedBy?: mongoose.Types.ObjectId;
+  resolutionNotes?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -43,7 +51,7 @@ export interface ISOS extends Document {
 const geoPointSchema = new Schema<IGeoPoint>(
   {
     type: { type: String, enum: ['Point'], default: 'Point', required: true },
-    coordinates: { type: [Number], required: true },
+    coordinates: { type: [Number], required: true }, // [longitude, latitude]
   },
   { _id: false }
 );
@@ -79,14 +87,31 @@ const sosSchema: Schema<ISOS> = new Schema(
       ref: 'Ride',
       index: true,
     },
+    actorRole: {
+      type: String,
+      enum: ['passenger', 'driver'],
+      default: 'passenger',
+      required: true,
+      index: true,
+    },
+    emergencyType: {
+      type: String,
+      default: 'other',
+      trim: true,
+      index: true,
+    },
     currentLocation: {
       type: locationSchema,
-      required: true,
+      required: false,
+    },
+    accuracyMeters: {
+      type: Number,
     },
     emergencyMessage: {
       type: String,
       default: 'EMERGENCY: Immediate assistance required!',
       trim: true,
+      maxlength: 500,
     },
     emergencyStatus: {
       type: String,
@@ -116,6 +141,13 @@ const sosSchema: Schema<ISOS> = new Schema(
         ref: 'User',
       },
     ],
+    acknowledgedAt: {
+      type: Date,
+    },
+    acknowledgedBy: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+    },
     resolvedAt: {
       type: Date,
     },
@@ -123,14 +155,32 @@ const sosSchema: Schema<ISOS> = new Schema(
       type: Schema.Types.ObjectId,
       ref: 'User',
     },
+    resolutionNotes: {
+      type: String,
+      default: '',
+      trim: true,
+    },
   },
   {
     timestamps: true,
   }
 );
 
-// 2D Sphere spatial index on location
-sosSchema.index({ 'currentLocation.location': '2dsphere' });
+// 2D Sphere spatial index on location (sparse since location is optional)
+sosSchema.index({ 'currentLocation.location': '2dsphere' }, { sparse: true });
 sosSchema.index({ userId: 1, createdAt: -1 });
+sosSchema.index({ emergencyStatus: 1, createdAt: -1 });
+
+// Partial unique index: at most one active (non-terminal) SOS per (rideId, userId)
+sosSchema.index(
+  { rideId: 1, userId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      emergencyStatus: { $in: [EmergencyStatus.TRIGGERED, EmergencyStatus.ACKNOWLEDGED] },
+    },
+  }
+);
 
 export const SOS = mongoose.model<ISOS>('SOS', sosSchema);
+

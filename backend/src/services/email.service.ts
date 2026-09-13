@@ -197,4 +197,56 @@ export class EmailService {
       return false;
     }
   }
+
+  /**
+   * Send Sanitized Emergency SOS Alert Email
+   */
+  static async sendEmergencyAlertEmail(
+    toEmail: string,
+    actorName: string,
+    actorRole: string,
+    rideId: string,
+    emergencyType: string
+  ): Promise<boolean> {
+    const transporter = this.getTransporter();
+
+    const htmlContent = `
+      <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 500px; margin: 0 auto; border: 1px solid #f87171; border-radius: 16px; overflow: hidden; background-color: #ffffff;">
+        <div style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); padding: 24px; text-align: center; color: white;">
+          <h1 style="margin: 0; font-size: 24px; font-weight: 800;">🚨 EMERGENCY SOS ALERT</h1>
+          <p style="margin: 4px 0 0 0; font-size: 14px; opacity: 0.9;">GreenRide AI Campus Safety Alert</p>
+        </div>
+        <div style="padding: 24px;">
+          <p style="font-size: 15px; color: #111827;">An emergency alert was registered on campus.</p>
+          <div style="background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 16px; margin: 16px 0;">
+            <p style="margin: 4px 0;"><strong>Actor:</strong> ${actorName} (${actorRole})</p>
+            <p style="margin: 4px 0;"><strong>Emergency Type:</strong> ${emergencyType}</p>
+            <p style="margin: 4px 0;"><strong>Ride ID:</strong> ${rideId}</p>
+          </div>
+          <p style="font-size: 13px; color: #6b7280;">Please log into the Admin Safety Console immediately to review.</p>
+        </div>
+      </div>
+    `;
+
+    if (!transporter) {
+      logger.info(`[EMERGENCY EMAIL SIMULATION] To: ${toEmail} | Actor: ${actorName} | Type: ${emergencyType}`);
+      return true;
+    }
+
+    try {
+      await transporter.sendMail({
+        from: env.SMTP_FROM,
+        to: toEmail,
+        subject: `[CRITICAL] Emergency SOS Alert on Ride ${rideId}`,
+        html: htmlContent,
+      });
+
+      logger.info(`📧 Emergency alert email successfully sent to ${toEmail}`);
+      return true;
+    } catch (error) {
+      logger.error(`❌ Failed to send emergency alert email to ${toEmail}: ${(error as Error).message}`);
+      return false;
+    }
+  }
 }
+
