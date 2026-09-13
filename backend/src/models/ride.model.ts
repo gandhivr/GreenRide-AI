@@ -60,6 +60,14 @@ export interface IIntermediateStop {
   stopOrder: number;
 }
 
+export interface ILiveRideLocation {
+  address?: string;
+  location: IGeoPoint;
+  accuracyMeters?: number;
+  heading?: number;
+  speed?: number;
+}
+
 /**
  * IRide Interface
  * Core ride offer model linked to DriverProfile and Vehicle.
@@ -72,7 +80,10 @@ export interface IRide extends Omit<Document, 'model'> {
   destination: IRideLocation;
   intermediateStops: IIntermediateStop[];
   coordinates: [number, number][];
-  currentLocation?: IRideLocation;
+  currentLocation?: ILiveRideLocation;
+  locationCapturedAt?: Date;
+  locationUpdatedAt?: Date;
+  locationSequence?: number;
   routePolyline?: string;
   departureTime: Date;
   arrivalTime?: Date;
@@ -132,6 +143,17 @@ const intermediateStopSchema = new Schema<IIntermediateStop>(
   { _id: false }
 );
 
+const liveLocationSchema = new Schema<ILiveRideLocation>(
+  {
+    address: { type: String, required: false, trim: true, default: '' },
+    location: { type: geoPointSchema, required: true },
+    accuracyMeters: { type: Number, required: false },
+    heading: { type: Number, required: false },
+    speed: { type: Number, required: false },
+  },
+  { _id: false }
+);
+
 const rideSchema: Schema<IRide> = new Schema(
   {
     driverProfileId: {
@@ -169,7 +191,18 @@ const rideSchema: Schema<IRide> = new Schema(
       default: [],
     },
     currentLocation: {
-      type: locationSchema,
+      type: liveLocationSchema,
+    },
+    locationCapturedAt: {
+      type: Date,
+    },
+    locationUpdatedAt: {
+      type: Date,
+      index: true,
+    },
+    locationSequence: {
+      type: Number,
+      default: 0,
     },
     routePolyline: {
       type: String,
