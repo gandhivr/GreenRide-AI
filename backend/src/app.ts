@@ -13,6 +13,8 @@ import studentMasterRoutes from './routes/studentMaster.routes.js';
 import verificationRoutes from './routes/verification.routes.js';
 import driverVerificationRoutes from './routes/driverVerification.routes.js';
 import rideRoutes from './routes/ride.routes.js';
+import sosRoutes from './routes/sos.routes.js';
+import rideTrackingRoutes from './routes/rideTracking.routes.js';
 
 const app: Application = express();
 
@@ -57,6 +59,8 @@ app.use('/api/driver/verification', driverVerificationRoutes);
 app.use('/api', rideBookingRoutes);
 app.use('/api', rideExecutionRoutes);
 app.use('/api/rides', rideRoutes);
+app.use('/api', sosRoutes);
+app.use('/api', rideTrackingRoutes);
 
 
 // Global Error Handler

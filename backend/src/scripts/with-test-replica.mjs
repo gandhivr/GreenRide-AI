@@ -69,11 +69,12 @@ try {
     await new Promise((r) => setTimeout(r, 250));
   }
   if (!primary) throw Error("Replica set did not elect a primary");
+  const testScript = process.argv[2] || "src/scripts/test-phase3c-bookings.ts";
   const child = spawn(
     process.execPath,
     [
       resolve("node_modules/tsx/dist/cli.mjs"),
-      "src/scripts/test-phase3c-bookings.ts",
+      testScript,
     ],
     {
       windowsHide: true,

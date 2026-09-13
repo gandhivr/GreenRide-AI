@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Mail, Lock, ArrowRight, ShieldCheck, AlertCircle } from "lucide-react";
+import { API_BASE_URL } from "@/lib/ride-api";
 
 export const Route = createFileRoute("/admin/login")({
   component: AdminLoginPage,
@@ -23,7 +24,7 @@ function AdminLoginPage() {
     setError("");
 
     try {
-      const res = await fetch("http://localhost:5000/api/auth/login", {
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),

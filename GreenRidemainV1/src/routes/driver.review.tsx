@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { StepShell } from "@/components/auth/StepShell";
 import { Button } from "@/components/ui/button";
 import { ShieldCheck, CheckCircle2, AlertTriangle, ArrowRight, Loader2, UserCheck, CreditCard, Car } from "lucide-react";
+import { API_BASE_URL } from "@/lib/ride-api";
 
 const STEPS = ["Create account", "OTP", "Student ID", "License", "Vehicle RC", "Review", "Status"];
 
@@ -42,7 +43,7 @@ function DriverReviewPage() {
       try {
         const token = localStorage.getItem("accessToken");
         if (token) {
-          const res = await fetch("http://localhost:5000/api/driver/verification/details", {
+          const res = await fetch(`${API_BASE_URL}/driver/verification/details`, {
             headers: { Authorization: `Bearer ${token}` },
           });
           const json = await res.json();
@@ -98,7 +99,7 @@ function DriverReviewPage() {
     try {
       const token = localStorage.getItem("accessToken");
       if (token) {
-        await fetch("http://localhost:5000/api/driver/verification/submit", {
+        await fetch(`${API_BASE_URL}/driver/verification/submit`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

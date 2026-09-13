@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Mail, User, GraduationCap, Lock, ArrowRight, Loader2 } from "lucide-react";
+import { API_BASE_URL } from "@/lib/ride-api";
 
 const STEPS = ["Create account", "OTP verification", "Vehicle", "License", "Await approval", "Dashboard"];
 
@@ -29,7 +30,7 @@ function DriverRegisterPage() {
 
     try {
       // 1. Register driver in Backend (automatically dispatches OTP to email)
-      const res = await fetch("http://localhost:5000/api/auth/register/driver", {
+      const res = await fetch(`${API_BASE_URL}/auth/register/driver`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -53,7 +54,7 @@ function DriverRegisterPage() {
 
       navigate({ to: "/driver/otp" });
     } catch (err: any) {
-      setErrorMsg(err.message || "Could not connect to backend server (http://localhost:5000)");
+      setErrorMsg(err.message || "Could not connect to backend server");
     } finally {
       setLoading(false);
     }

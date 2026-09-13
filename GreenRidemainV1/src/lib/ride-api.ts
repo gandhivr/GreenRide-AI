@@ -21,13 +21,32 @@ export interface DriverRide {
   allowLuggage: boolean;
   helmetAvailable: boolean;
 }
+
+const rawApiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "");
+export const API_BASE_URL: string =
+  rawApiUrl ||
+  (import.meta.env.PROD ? "/api" : "http://localhost:5000/api");
+
+export interface MyRidesResponse {
+  rides: DriverRide[];
+  total: number;
+}
+
+export async function getDriverRides(status?: string): Promise<DriverRide[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  const res = await apiRequest<MyRidesResponse | DriverRide[]>(`/rides/my${query}`);
+  if (Array.isArray(res)) return res;
+  if (res && Array.isArray((res as MyRidesResponse).rides)) return (res as MyRidesResponse).rides;
+  return [];
+}
+
 export async function apiRequest<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const token = localStorage.getItem("accessToken");
   if (!token) throw new Error("Please sign in to your GreenRide account.");
   let response: Response;
   try {
     response = await fetch(
-      `${import.meta.env.VITE_API_URL || "http://localhost:5000/api"}${path}`,
+      `${API_BASE_URL}${path}`,
       {
         method,
         credentials: "include",

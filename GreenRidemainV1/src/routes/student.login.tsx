@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Mail, Lock, ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { SocialAuth } from "@/components/student/SocialAuth";
 import { StatusFeedback, type FeedbackKind } from "@/components/student/StatusFeedback";
+import { API_BASE_URL } from "@/lib/ride-api";
 
 const STEPS = ["Sign in", "OTP verification", "Dashboard"];
 
@@ -31,7 +32,7 @@ function StudentLogin() {
     setMsg("Verifying your college credentials…");
 
     try {
-      const res = await fetch("http://localhost:5000/api/auth/login", {
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password }),

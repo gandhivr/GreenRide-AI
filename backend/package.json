@@ -20,9 +20,11 @@
     "test:phase3b": "tsx src/scripts/test-phase3b-discovery.ts",
     "test:phase3c": "node src/scripts/with-test-replica.mjs",
     "test:phase3c:database": "tsx src/scripts/test-phase3c-bookings.ts",
-    "test:phase3d": "tsx src/scripts/test-phase3d-execution.ts",
-    "test:phase3d:final": "tsx src/scripts/test-phase3d-final-verification.ts",
-    "test:phase3d:rollback": "tsx src/scripts/test-phase3d-notification-rollback.ts"
+    "test:phase3d": "node src/scripts/with-test-replica.mjs src/scripts/test-phase3d-execution.ts",
+    "test:phase3d:final": "node src/scripts/with-test-replica.mjs src/scripts/test-phase3d-final-verification.ts",
+    "test:phase3d:rollback": "node src/scripts/with-test-replica.mjs src/scripts/test-phase3d-notification-rollback.ts",
+    "test:phase6a": "node src/scripts/with-test-replica.mjs src/scripts/test-phase6a-sos.ts",
+    "test:phase6b": "node src/scripts/with-test-replica.mjs src/scripts/test-phase6b-tracking.ts"
   },
   "keywords": [],
   "author": "",

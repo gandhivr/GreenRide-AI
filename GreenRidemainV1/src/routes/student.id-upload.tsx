@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Upload, FileCheck2, ArrowRight, ShieldCheck, X, Camera, Loader2, Sparkles, CheckCircle2, UserCheck, CreditCard, Building2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { API_BASE_URL } from "@/lib/ride-api";
 
 const STEPS = ["Sign in", "OTP verification", "Student ID", "Await approval", "Dashboard"];
 
@@ -58,7 +59,7 @@ function IdUpload() {
       if (back.file) formData.append("back", back.file);
 
       if (token && front.file) {
-        const res = await fetch("http://localhost:5000/api/verification/upload-id", {
+        const res = await fetch(`${API_BASE_URL}/verification/upload-id`, {
           method: "POST",
           headers: {
             Authorization: `Bearer ${token}`,

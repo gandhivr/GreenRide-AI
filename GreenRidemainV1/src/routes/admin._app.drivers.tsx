@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { ShieldCheck, CheckCircle2, XCircle, AlertTriangle, Car, CreditCard, UserCheck, Eye, Loader2 } from "lucide-react";
+import { API_BASE_URL } from "@/lib/ride-api";
 
 export const Route = createFileRoute("/admin/_app/drivers")({
   component: AdminDriverVerificationPage,
@@ -21,7 +22,7 @@ function AdminDriverVerificationPage() {
     try {
       const token = localStorage.getItem("accessToken");
       if (token) {
-        const res = await fetch("http://localhost:5000/api/driver/verification/admin/pending", {
+        const res = await fetch(`${API_BASE_URL}/driver/verification/admin/pending`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         const json = await res.json();
@@ -47,7 +48,7 @@ function AdminDriverVerificationPage() {
     try {
       const token = localStorage.getItem("accessToken");
       if (token) {
-        await fetch("http://localhost:5000/api/driver/verification/admin/review", {
+        await fetch(`${API_BASE_URL}/driver/verification/admin/review`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

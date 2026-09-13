@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Mail, User, GraduationCap, ArrowRight, Lock, Eye, EyeOff, Phone } from "lucide-react";
 import { SocialAuth } from "@/components/student/SocialAuth";
 import { cn } from "@/lib/utils";
+import { API_BASE_URL } from "@/lib/ride-api";
 
 const STEPS = ["Create account", "OTP verification", "Dashboard"];
 
@@ -53,7 +54,7 @@ function RegisterStudent() {
 
     try {
       // 1. Register student in Backend (automatically dispatches OTP to email)
-      const res = await fetch("http://localhost:5000/api/auth/register/student", {
+      const res = await fetch(`${API_BASE_URL}/auth/register/student`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -80,7 +81,7 @@ function RegisterStudent() {
 
       navigate({ to: "/student/otp" });
     } catch (err: any) {
-      setErrorMsg(err.message || "Could not connect to backend server (http://localhost:5000)");
+      setErrorMsg(err.message || "Could not connect to backend server");
     } finally {
       setLoading(false);
     }

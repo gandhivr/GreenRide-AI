@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Mail, Lock, ArrowRight, AlertCircle, Loader2 } from "lucide-react";
+import { API_BASE_URL } from "@/lib/ride-api";
 
 const STEPS = ["Sign in", "Vehicle", "License", "Await approval", "Dashboard"];
 
@@ -25,7 +26,7 @@ function DriverLoginPage() {
     setError("");
 
     try {
-      const res = await fetch("http://localhost:5000/api/auth/login", {
+      const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
@@ -51,7 +52,7 @@ function DriverLoginPage() {
       if (!user?.isVerified) {
         navigate({ to: "/driver/otp" });
       } else {
-        const statusRes = await fetch("http://localhost:5000/api/driver/verification/status", {
+        const statusRes = await fetch(`${API_BASE_URL}/driver/verification/status`, {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
         const statusData = await statusRes.json();

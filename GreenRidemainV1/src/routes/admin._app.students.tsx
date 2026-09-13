@@ -20,6 +20,7 @@ import {
   UserCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { API_BASE_URL } from "@/lib/ride-api";
 
 export const Route = createFileRoute("/admin/_app/students")({
   component: AdminStudentsPage,
@@ -39,7 +40,7 @@ function AdminStudentsPage() {
     let apiList: any[] = [];
     try {
       const token = localStorage.getItem("accessToken");
-      const res = await fetch("http://localhost:5000/api/verification/pending", {
+      const res = await fetch(`${API_BASE_URL}/verification/pending`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
@@ -55,7 +56,7 @@ function AdminStudentsPage() {
 
   const fetchMasterStudents = async () => {
     try {
-      const res = await fetch(`http://localhost:5000/api/student-master?limit=500&search=${encodeURIComponent(search)}`);
+      const res = await fetch(`${API_BASE_URL}/student-master?limit=500&search=${encodeURIComponent(search)}`);
       const data = await res.json();
       if (res.ok && data.data?.students) {
         setMasterStudents(data.data.students);
@@ -82,7 +83,7 @@ function AdminStudentsPage() {
     formData.append("file", file);
 
     try {
-      const res = await fetch("http://localhost:5000/api/student-master/import", {
+      const res = await fetch(`${API_BASE_URL}/student-master/import`, {
         method: "POST",
         body: formData,
       });
@@ -102,7 +103,7 @@ function AdminStudentsPage() {
     setLoading(true);
     try {
       const userId = item.userId?._id || item.userId || item._id;
-      await fetch(`http://localhost:5000/api/verification/approve/${userId}`, {
+      await fetch(`${API_BASE_URL}/verification/approve/${userId}`, {
         method: "POST",
         headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
       });
@@ -119,7 +120,7 @@ function AdminStudentsPage() {
     setLoading(true);
     try {
       const userId = item.userId?._id || item.userId || item._id;
-      await fetch(`http://localhost:5000/api/verification/reject/${userId}`, {
+      await fetch(`${API_BASE_URL}/verification/reject/${userId}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

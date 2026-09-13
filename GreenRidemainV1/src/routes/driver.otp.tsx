@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { ArrowRight, Mail, Loader2 } from "lucide-react";
 import { StatusFeedback, type FeedbackKind } from "@/components/student/StatusFeedback";
+import { API_BASE_URL } from "@/lib/ride-api";
 
 const STEPS = ["Create account", "OTP verification", "Vehicle", "License & Approval", "Dashboard"];
 
@@ -45,7 +46,7 @@ function DriverOtpPage() {
 
       const verifyCode = async () => {
         try {
-          const res = await fetch("http://localhost:5000/api/auth/verify-otp", {
+          const res = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ email, otp }),
@@ -95,7 +96,7 @@ function DriverOtpPage() {
             disabled={seconds > 0}
             onClick={async () => {
               setSeconds(30);
-              await fetch("http://localhost:5000/api/auth/resend-otp", {
+              await fetch(`${API_BASE_URL}/auth/resend-otp`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email }),

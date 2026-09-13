@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Upload, FileCheck2, ArrowRight, ShieldCheck, Loader2, AlertTriangle, Sparkles, Car, Zap } from "lucide-react";
+import { API_BASE_URL } from "@/lib/ride-api";
 
 const STEPS = ["Create account", "OTP", "Student ID", "License", "Vehicle RC", "Review", "Status"];
 
@@ -45,7 +46,7 @@ function DriverVehiclePage() {
       formData.append("front", file);
 
       if (token) {
-        const res = await fetch("http://localhost:5000/api/driver/verification/rc", {
+        const res = await fetch(`${API_BASE_URL}/driver/verification/rc`, {
           method: "POST",
           headers: { Authorization: `Bearer ${token}` },
           body: formData,
@@ -91,7 +92,7 @@ function DriverVehiclePage() {
     try {
       const token = localStorage.getItem("accessToken");
       if (token) {
-        await fetch("http://localhost:5000/api/driver/verification/rc/confirm", {
+        await fetch(`${API_BASE_URL}/driver/verification/rc/confirm`, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",

@@ -1,10 +1,13 @@
-const API_BASE_URL = 'http://localhost:5000/api';
+import { API_BASE_URL } from '../ride-api';
 
 /**
  * Fetch authentication headers from localStorage
  */
 function getAuthHeaders(): Record<string, string> {
-  const token = localStorage.getItem('token') || localStorage.getItem('authToken');
+  const token =
+    localStorage.getItem('accessToken') ||
+    localStorage.getItem('token') ||
+    localStorage.getItem('authToken');
   return {
     'Content-Type': 'application/json',
     ...(token ? { Authorization: `Bearer ${token}` } : {}),

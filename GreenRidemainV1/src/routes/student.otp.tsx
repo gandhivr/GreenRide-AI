@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { ArrowRight, Mail, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { StatusFeedback, type FeedbackKind } from "@/components/student/StatusFeedback";
+import { API_BASE_URL } from "@/lib/ride-api";
 
 const STEPS = ["Create account", "Verify Email OTP", "Dashboard Ready"];
 
@@ -44,7 +45,7 @@ function OtpPage() {
     setResendStatus("Sending fresh verification code…");
 
     try {
-      const res = await fetch("http://localhost:5000/api/auth/resend-otp", {
+      const res = await fetch(`${API_BASE_URL}/auth/resend-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
@@ -67,7 +68,7 @@ function OtpPage() {
     setMsg("Verifying 6-digit confirmation code…");
 
     try {
-      const res = await fetch("http://localhost:5000/api/auth/verify-otp", {
+      const res = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, otp: codeToVerify }),

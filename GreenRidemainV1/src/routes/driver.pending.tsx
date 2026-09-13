@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Mail, Clock, CheckCircle2, AlertTriangle, ShieldCheck, XCircle, ArrowRight } from "lucide-react";
+import { API_BASE_URL } from "@/lib/ride-api";
 
 const STEPS = ["Create account", "OTP", "Student ID", "License", "Vehicle RC", "Review", "Status"];
 
@@ -41,7 +42,7 @@ function DriverPendingPage() {
       try {
         const token = localStorage.getItem("accessToken");
         if (token) {
-          const res = await fetch("http://localhost:5000/api/driver/verification/status", {
+          const res = await fetch(`${API_BASE_URL}/driver/verification/status`, {
             headers: { Authorization: `Bearer ${token}` },
           });
           const json = await res.json();

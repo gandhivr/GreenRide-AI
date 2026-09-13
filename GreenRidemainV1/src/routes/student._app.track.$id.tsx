@@ -1,5 +1,5 @@
 import { createFileRoute, useParams, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
@@ -8,10 +8,12 @@ import { SmartRouteMap } from "@/components/ride/SmartRouteMap";
 import { SkeletonMap } from "@/components/realtime/Skeletons";
 import {
   Phone, Share2, ShieldAlert, Clock, Gauge, Route as RouteIcon,
-  MessageSquare, Star, Car, CheckCircle2, Copy,
+  MessageSquare, Star, Car, CheckCircle2, Copy, Radio, Compass, AlertTriangle, Loader2
 } from "lucide-react";
 import { RIDES } from "@/lib/greenride-data";
 import { toast } from "sonner";
+import { getRideTracking, RideTrackingStatus } from "@/lib/api/tracking";
+import { triggerEmergencySOS, SOSIncident } from "@/lib/api/sos";
 
 export const Route = createFileRoute("/student/_app/track/$id")({
   component: TrackPage,
@@ -22,25 +24,51 @@ function TrackPage() {
   const ride = RIDES.find((r) => r.id === id) ?? RIDES[0];
 
   const [loaded, setLoaded] = useState(false);
-  const [progress, setProgress] = useState(0.08);
-  const [speed, setSpeed] = useState(28);
+  const [tracking, setTracking] = useState<RideTrackingStatus | null>(null);
+  const [trackingError, setTrackingError] = useState<string | null>(null);
+  const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const fetchTracking = useCallback(async () => {
+    try {
+      const data = await getRideTracking(id);
+      setTracking(data);
+      setTrackingError(null);
+
+      // Stop polling when ride reaches terminal state
+      if (!data.trackingActive && ["completed", "cancelled", "expired"].includes(data.rideStatus)) {
+        if (pollTimerRef.current) {
+          clearInterval(pollTimerRef.current);
+          pollTimerRef.current = null;
+        }
+      }
+    } catch (err: any) {
+      setTrackingError(err?.message || "Unable to fetch live tracking");
+      if (err?.statusCode === 401 || err?.statusCode === 403) {
+        if (pollTimerRef.current) {
+          clearInterval(pollTimerRef.current);
+          pollTimerRef.current = null;
+        }
+      }
+    } finally {
+      setLoaded(true);
+    }
+  }, [id]);
 
   useEffect(() => {
-    const t = setTimeout(() => setLoaded(true), 900);
-    return () => clearTimeout(t);
-  }, []);
+    fetchTracking();
+    // Controlled polling: 4000ms
+    pollTimerRef.current = setInterval(fetchTracking, 4000);
 
-  useEffect(() => {
-    const t = setInterval(() => {
-      setProgress((p) => (p >= 0.98 ? 0.98 : +(p + 0.008).toFixed(3)));
-      setSpeed(() => 20 + Math.round(Math.random() * 25));
-    }, 1200);
-    return () => clearInterval(t);
-  }, []);
+    return () => {
+      if (pollTimerRef.current) {
+        clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+    };
+  }, [fetchTracking]);
 
-  const distanceTotalKm = 6.4;
-  const distanceRemaining = +(distanceTotalKm * (1 - progress)).toFixed(1);
-  const etaMin = Math.max(1, Math.round(distanceRemaining / Math.max(speed, 5) * 60));
+  const progress = tracking?.rideStatus === "completed" ? 1.0 : (tracking?.location ? 0.45 : 0.1);
+  const speed = tracking?.location?.speed !== undefined ? tracking.location.speed : 0;
 
   const share = () => {
     const url = typeof window !== "undefined" ? window.location.href : "";
@@ -49,7 +77,53 @@ function TrackPage() {
   };
 
   const call = () => toast("Calling driver…", { description: `${ride.driver} · secure line` });
-  const sos = () => toast.error("SOS triggered", { description: "Campus security & emergency contacts notified." });
+
+  const [isSubmittingSOS, setIsSubmittingSOS] = useState(false);
+  const [sosIncident, setSosIncident] = useState<SOSIncident | null>(null);
+
+  const handleSOS = async () => {
+    if (isSubmittingSOS) return;
+
+    const token = typeof window !== "undefined"
+      ? localStorage.getItem("token") || localStorage.getItem("accessToken")
+      : null;
+    if (!token) {
+      toast.error("Authentication required", {
+        description: "Please log in to trigger an emergency SOS alert.",
+      });
+      return;
+    }
+
+    try {
+      setIsSubmittingSOS(true);
+      toast.info("Transmitting emergency alert…", {
+        description: "Acquiring GPS snapshot and contacting campus dispatch.",
+      });
+
+      const result = await triggerEmergencySOS(id, {
+        emergencyType: "other",
+        message: "Emergency triggered from Live Tracking screen",
+      });
+
+      setSosIncident(result.incident);
+      if (result.isDuplicate) {
+        toast.warning("Active Emergency Alert", {
+          description: `An alert is already active for this ride. Ref: #${result.incident?._id ? result.incident._id.slice(-6).toUpperCase() : "ACTIVE"}`,
+        });
+      } else {
+        toast.success("EMERGENCY SOS TRANSMITTED", {
+          description: `Campus security & emergency contacts alerted. Ref: #${result.incident?._id ? result.incident._id.slice(-6).toUpperCase() : "NEW"}`,
+          duration: 8000,
+        });
+      }
+    } catch (err: any) {
+      toast.error("SOS Alert Failed", {
+        description: err?.message || "Failed to transmit emergency SOS. Please contact campus security directly.",
+      });
+    } finally {
+      setIsSubmittingSOS(false);
+    }
+  };
 
   return (
     <SectionPage
@@ -80,21 +154,78 @@ function TrackPage() {
             )}
 
             {/* Floating live badge */}
-            <div className="pointer-events-none absolute right-4 bottom-4 flex items-center gap-2 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold shadow-elegant backdrop-blur">
-              <motion.span
-                animate={{ opacity: [0.4, 1, 0.4] }}
-                transition={{ duration: 1.4, repeat: Infinity }}
-                className="h-2 w-2 rounded-full bg-red-500"
-              /> LIVE
+            <div className="pointer-events-none absolute right-4 bottom-4 flex items-center gap-2 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold shadow-elegant backdrop-blur dark:bg-slate-900/90">
+              {tracking?.trackingActive && !tracking?.isStale ? (
+                <>
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                  </span>
+                  <span className="text-emerald-700 dark:text-emerald-400">LIVE GPS</span>
+                </>
+              ) : tracking?.trackingActive && tracking?.isStale ? (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
+                  <span className="text-amber-700 dark:text-amber-400">UPDATING…</span>
+                </>
+              ) : (
+                <>
+                  <span className="h-2 w-2 rounded-full bg-slate-400" />
+                  <span className="text-muted-foreground">{tracking?.rideStatus?.toUpperCase() || "INACTIVE"}</span>
+                </>
+              )}
             </div>
           </div>
 
+          {/* Tracking Error Notice if any */}
+          {trackingError && (
+            <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+              <span>{trackingError}</span>
+            </div>
+          )}
+
+          {/* Real GPS Coordinate Ribbon */}
+          {tracking?.location && (
+            <div className="flex items-center justify-between rounded-2xl border border-border/60 bg-secondary/30 px-4 py-2.5 text-xs">
+              <div className="flex items-center gap-2">
+                <Compass className="h-3.5 w-3.5 text-primary" />
+                <span className="font-semibold">Driver Position:</span>
+                <span className="font-mono text-muted-foreground">
+                  {tracking.location.latitude.toFixed(5)}, {tracking.location.longitude.toFixed(5)}
+                </span>
+              </div>
+              <span className="text-[11px] text-muted-foreground">
+                {tracking.secondsSinceUpdate !== undefined
+                  ? `Updated ${tracking.secondsSinceUpdate}s ago`
+                  : "Live tracking active"}
+              </span>
+            </div>
+          )}
+
           {/* Metrics */}
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <Metric icon={Clock} label="ETA" value={`${etaMin} min`} tone="brand" />
-            <Metric icon={RouteIcon} label="Distance left" value={`${distanceRemaining} km`} />
-            <Metric icon={Gauge} label="Speed" value={`${speed} km/h`} />
-            <Metric icon={CheckCircle2} label="Progress" value={`${Math.round(progress * 100)}%`} />
+            <Metric
+              icon={Radio}
+              label="Live Status"
+              value={tracking?.trackingActive ? (tracking.isStale ? "Stale" : "Tracking") : (tracking?.rideStatus?.toUpperCase() || "Inactive")}
+              tone="brand"
+            />
+            <Metric
+              icon={Clock}
+              label="Freshness"
+              value={tracking?.secondsSinceUpdate !== undefined ? `${tracking.secondsSinceUpdate}s ago` : "Waiting"}
+            />
+            <Metric
+              icon={Gauge}
+              label="Speed"
+              value={speed > 0 ? `${speed} km/h` : "—"}
+            />
+            <Metric
+              icon={Compass}
+              label="Accuracy"
+              value={tracking?.location?.accuracyMeters !== undefined ? `±${Math.round(tracking.location.accuracyMeters)}m` : "Good"}
+            />
           </div>
 
           {/* Progress bar */}
@@ -174,11 +305,39 @@ function TrackPage() {
             </div>
           </motion.div>
 
+          {/* SOS Incident Banner if active */}
+          {sosIncident && (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              className="rounded-3xl border border-destructive/60 bg-destructive/15 p-4 text-xs shadow-elegant space-y-2"
+            >
+              <div className="flex items-center justify-between font-bold text-destructive">
+                <div className="flex items-center gap-2">
+                  <ShieldAlert className="h-4 w-4 animate-pulse" />
+                  <span>EMERGENCY DISPATCH ACTIVE</span>
+                </div>
+                <Badge variant="destructive" className="uppercase font-mono text-[10px]">
+                  {sosIncident.emergencyStatus || "TRIGGERED"}
+                </Badge>
+              </div>
+              <p className="text-muted-foreground">
+                Incident Ref: <span className="font-mono text-foreground font-semibold">#{sosIncident._id ? sosIncident._id.slice(-6).toUpperCase() : "ACTIVE"}</span>
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                Campus security, safety admins, and emergency contacts have been notified with your ride details.
+              </p>
+            </motion.div>
+          )}
+
           {/* SOS */}
           <motion.button
-            whileTap={{ scale: 0.97 }}
-            onClick={sos}
-            className="group relative w-full overflow-hidden rounded-3xl border border-destructive/40 bg-gradient-to-br from-red-500 to-rose-600 p-5 text-left text-white shadow-[0_20px_60px_-20px_rgba(239,68,68,0.6)]"
+            whileTap={{ scale: isSubmittingSOS ? 1 : 0.97 }}
+            onClick={handleSOS}
+            disabled={isSubmittingSOS}
+            className={`group relative w-full overflow-hidden rounded-3xl border border-destructive/40 bg-gradient-to-br from-red-500 to-rose-600 p-5 text-left text-white shadow-[0_20px_60px_-20px_rgba(239,68,68,0.6)] ${
+              isSubmittingSOS ? "opacity-75 cursor-not-allowed" : ""
+            }`}
           >
             <motion.span
               animate={{ opacity: [0.25, 0.6, 0.25] }}
@@ -187,11 +346,21 @@ function TrackPage() {
             />
             <div className="relative flex items-center gap-3">
               <div className="grid h-10 w-10 place-items-center rounded-2xl bg-white/20">
-                <ShieldAlert className="h-5 w-5" />
+                {isSubmittingSOS ? (
+                  <Loader2 className="h-5 w-5 animate-spin" />
+                ) : (
+                  <ShieldAlert className="h-5 w-5" />
+                )}
               </div>
               <div>
-                <div className="text-sm font-bold">Emergency SOS</div>
-                <div className="text-xs text-white/80">Hold to notify security, police & contacts.</div>
+                <div className="text-sm font-bold">
+                  {isSubmittingSOS ? "Transmitting SOS…" : "Emergency SOS"}
+                </div>
+                <div className="text-xs text-white/80">
+                  {isSubmittingSOS
+                    ? "Acquiring GPS & alerting authorities…"
+                    : "Tap to notify security, police & contacts."}
+                </div>
               </div>
             </div>
           </motion.button>
