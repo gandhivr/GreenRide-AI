@@ -1,11 +1,12 @@
-// Isolated, disposable replica set for real transaction tests. Never changes the app database.
 import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve, dirname, basename } from "node:path";
+import { join, dirname, resolve, basename } from "node:path";
 import net from "node:net";
+import { existsSync } from "node:fs";
 import { MongoClient } from "mongodb";
-const binary = process.env.MONGOD_BINARY || "mongod";
+const defaultWinPath = "C:\\Program Files\\MongoDB\\Server\\8.2\\bin\\mongod.exe";
+const binary = process.env.MONGOD_BINARY || (existsSync(defaultWinPath) ? defaultWinPath : "mongod");
 const directory = await mkdtemp(join(tmpdir(), "greenride-phase3c-"));
 const probe = net.createServer();
 await new Promise((r) => probe.listen(0, "127.0.0.1", r));

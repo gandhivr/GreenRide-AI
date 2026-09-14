@@ -1,0 +1,187 @@
+import { Server as HttpServer } from 'http';
+import { Server, Socket } from 'socket.io';
+import { verifyAccessToken } from './utils/jwt.util.js';
+import { User, IUser } from './models/user.model.js';
+import { isAccountActive } from './services/accessPolicy.service.js';
+import { Ride, RideStatus } from './models/ride.model.js';
+import { Booking, BookingStatus } from './models/booking.model.js';
+import { Chat, MessageType } from './models/chat.model.js';
+import { logger } from './config/logger.js';
+
+export interface AuthenticatedSocket extends Socket {
+  user?: IUser;
+}
+
+const socketMessageRateLimit = new Map<string, number[]>();
+
+export function initializeSocket(httpServer: HttpServer): Server {
+  const io = new Server(httpServer, {
+    cors: {
+      origin: '*',
+      methods: ['GET', 'POST'],
+    },
+  });
+
+  // JWT Authentication Middleware for Socket Handshake
+  io.use(async (socket: AuthenticatedSocket, next) => {
+    try {
+      const token =
+        socket.handshake.auth?.token ||
+        (socket.handshake.headers.authorization &&
+        socket.handshake.headers.authorization.startsWith('Bearer')
+          ? socket.handshake.headers.authorization.split(' ')[1]
+          : undefined);
+
+      if (!token) {
+        return next(new Error('Authentication token is required'));
+      }
+
+      const decoded = verifyAccessToken(token);
+      const user = await User.findById(decoded.userId);
+
+      if (!user) {
+        return next(new Error('User no longer exists'));
+      }
+
+      if (!isAccountActive(user)) {
+        return next(new Error(`Account access is ${user.accountStatus}`));
+      }
+
+      socket.user = user;
+      next();
+    } catch (err: any) {
+      return next(new Error('Invalid or expired socket access token'));
+    }
+  });
+
+  io.on('connection', (socket: AuthenticatedSocket) => {
+    const userId = socket.user?._id.toString();
+    logger.info(`Socket connected: ${socket.id} (User: ${userId})`);
+
+    // Event: join_room ({ rideId })
+    socket.on('join_room', async ({ rideId }: { rideId: string }) => {
+      try {
+        if (!rideId || !socket.user) {
+          socket.emit('chat_error', { message: 'Ride ID and authenticated user are required' });
+          return;
+        }
+
+        const ride = await Ride.findById(rideId);
+        if (!ride) {
+          socket.emit('chat_error', { message: 'Ride not found' });
+          return;
+        }
+
+        const isDriver = ride.driverId.toString() === socket.user._id.toString();
+        const booking = await Booking.findOne({
+          rideId,
+          passengerId: socket.user._id,
+          bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING, BookingStatus.COMPLETED] },
+        });
+
+        if (!isDriver && !booking) {
+          socket.emit('chat_error', { message: 'Not authorized to join this ride chat' });
+          return;
+        }
+
+        const roomName = `ride:${rideId}`;
+        socket.join(roomName);
+        socket.emit('joined_room', { rideId, roomName, success: true });
+        logger.info(`Socket ${socket.id} (User ${userId}) joined room ${roomName}`);
+      } catch (err: any) {
+        socket.emit('chat_error', { message: err.message || 'Failed to join ride chat room' });
+      }
+    });
+
+    // Event: send_message ({ rideId, message })
+    socket.on('send_message', async ({ rideId, message }: { rideId: string; message: string }) => {
+      try {
+        if (!socket.user) {
+          socket.emit('chat_error', { message: 'Unauthenticated user' });
+          return;
+        }
+
+        if (!rideId || typeof message !== 'string') {
+          socket.emit('chat_error', { message: 'Invalid message payload' });
+          return;
+        }
+
+        const trimmedMessage = message.trim();
+        if (!trimmedMessage || trimmedMessage.length > 500) {
+          socket.emit('chat_error', { message: 'Message must be between 1 and 500 characters' });
+          return;
+        }
+
+        // Rate limiting check: max 10 messages per 10 seconds per socket
+        const now = Date.now();
+        const timestamps = socketMessageRateLimit.get(socket.id) || [];
+        const validTimestamps = timestamps.filter((ts) => now - ts < 10000);
+        if (validTimestamps.length >= 10) {
+          socket.emit('chat_error', { message: 'Rate limit exceeded. Please wait a moment before sending more messages.' });
+          return;
+        }
+        validTimestamps.push(now);
+        socketMessageRateLimit.set(socket.id, validTimestamps);
+
+        const ride = await Ride.findById(rideId);
+        if (!ride) {
+          socket.emit('chat_error', { message: 'Ride not found' });
+          return;
+        }
+
+        // Ride Status Writable Check: SCHEDULED, ACTIVE, ONGOING
+        if ([RideStatus.COMPLETED, RideStatus.CANCELLED, RideStatus.EXPIRED].includes(ride.rideStatus)) {
+          socket.emit('chat_error', { message: 'Chat is closed for this ride' });
+          return;
+        }
+
+        // Authorization Check
+        const isDriver = ride.driverId.toString() === socket.user._id.toString();
+        const booking = await Booking.findOne({
+          rideId,
+          passengerId: socket.user._id,
+          bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
+        });
+
+        if (!isDriver && !booking) {
+          socket.emit('chat_error', { message: 'Not authorized to send messages in this ride' });
+          return;
+        }
+
+        // Save message using Chat model
+        const chatDoc = await Chat.create({
+          rideId: ride._id,
+          sender: socket.user._id,
+          message: trimmedMessage,
+          messageType: MessageType.TEXT,
+          seen: false,
+        });
+
+        const populatedChat = await Chat.findById(chatDoc._id).populate('sender', 'fullName role email');
+
+        // Broadcast to room
+        const roomName = `ride:${rideId}`;
+        io.to(roomName).emit('new_message', populatedChat);
+      } catch (err: any) {
+        socket.emit('chat_error', { message: err.message || 'Failed to send message' });
+      }
+    });
+
+    // Event: typing ({ rideId, isTyping })
+    socket.on('typing', ({ rideId, isTyping }: { rideId: string; isTyping: boolean }) => {
+      if (!rideId || !socket.user) return;
+      socket.to(`ride:${rideId}`).emit('user_typing', {
+        userId: socket.user._id.toString(),
+        userName: socket.user.fullName,
+        isTyping,
+      });
+    });
+
+    socket.on('disconnect', () => {
+      socketMessageRateLimit.delete(socket.id);
+      logger.info(`Socket disconnected: ${socket.id}`);
+    });
+  });
+
+  return io;
+}

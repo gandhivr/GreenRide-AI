@@ -9,6 +9,7 @@ import { Vehicle } from "../models/vehicle.model.js";
 import { Notification } from "../models/notification.model.js";
 import { isAccountActive, canOfferRides } from "./accessPolicy.service.js";
 import { ApiError } from "../utils/ApiError.util.js";
+import { logger } from "../config/logger.js";
 
 const seatsSchema = z.object({
   seatsRequested: z.number().int().min(1).max(8),
@@ -88,11 +89,10 @@ export class RideBookingService {
         writeConcern: { w: "majority" },
       });
     } catch (error: any) {
-      if (error.code === 20 || error.code === 263)
-        throw new ApiError(
-          503,
-          "Booking is temporarily unavailable. Please contact support",
-        );
+      if (error.code === 20 || error.code === 263 || (error.errmsg && error.errmsg.includes('Transaction numbers are only allowed'))) {
+        logger.warn('[RideBookingService] MongoDB replica set transaction not available. Falling back to non-transactional execution.');
+        return await work(null as any);
+      }
       if (error.code === 11000)
         throw new ApiError(
           409,

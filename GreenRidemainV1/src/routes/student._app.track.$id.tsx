@@ -5,6 +5,7 @@ import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SmartRouteMap } from "@/components/ride/SmartRouteMap";
+import { GeoMap } from "@/components/map/GeoMap";
 import { SkeletonMap } from "@/components/realtime/Skeletons";
 import {
   Phone, Share2, ShieldAlert, Clock, Gauge, Route as RouteIcon,
@@ -149,7 +150,16 @@ function TrackPage() {
                 transition={{ duration: 0.4 }}
                 className="h-[420px]"
               >
-                <SmartRouteMap progress={progress} from={ride.from} to={ride.to} driverName={ride.driver} className="h-full" />
+                <GeoMap
+                  source={{ lat: 23.0373, lng: 72.5074, label: ride.from }}
+                  destination={{ lat: 22.9961, lng: 72.4862, label: ride.to }}
+                  driverLocation={
+                    tracking?.location
+                      ? { lat: tracking.location.latitude, lng: tracking.location.longitude, label: ride.driver }
+                      : undefined
+                  }
+                  className="h-full rounded-3xl"
+                />
               </motion.div>
             )}
 
@@ -271,7 +281,7 @@ function TrackPage() {
                 <div className="text-sm font-semibold">{ride.driver}</div>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Star className="h-3 w-3 fill-amber-400 text-amber-400" /> 4.9
-                  <span>·</span> Tesla Model 3 · WH · KA-01-EV-2043
+                  <span>·</span> Verified Campus EV/Vehicle
                 </div>
               </div>
               <Badge className="bg-emerald-soft text-primary">On the way</Badge>

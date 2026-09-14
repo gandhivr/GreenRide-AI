@@ -30,6 +30,7 @@ brain/
 *.swp
 *.swo
 
-# Graphify Local Cache & Backups
-graphify-out/cache/
-graphify-out/20*
+# Database Data & Media Artifacts
+backend/data/
+*.webp
+

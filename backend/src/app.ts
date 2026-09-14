@@ -15,6 +15,10 @@ import driverVerificationRoutes from './routes/driverVerification.routes.js';
 import rideRoutes from './routes/ride.routes.js';
 import sosRoutes from './routes/sos.routes.js';
 import rideTrackingRoutes from './routes/rideTracking.routes.js';
+import chatRoutes from './routes/chat.routes.js';
+import notificationRoutes from './routes/notification.routes.js';
+import leaderboardRoutes from './routes/leaderboard.routes.js';
+import adminRoutes from './routes/admin.routes.js';
 
 const app: Application = express();
 
@@ -61,6 +65,10 @@ app.use('/api', rideExecutionRoutes);
 app.use('/api/rides', rideRoutes);
 app.use('/api', sosRoutes);
 app.use('/api', rideTrackingRoutes);
+app.use('/api', chatRoutes);
+app.use('/api', notificationRoutes);
+app.use('/api', leaderboardRoutes);
+app.use('/api', adminRoutes);
 
 
 // Global Error Handler

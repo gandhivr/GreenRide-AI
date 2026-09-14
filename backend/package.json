@@ -24,7 +24,11 @@
     "test:phase3d:final": "node src/scripts/with-test-replica.mjs src/scripts/test-phase3d-final-verification.ts",
     "test:phase3d:rollback": "node src/scripts/with-test-replica.mjs src/scripts/test-phase3d-notification-rollback.ts",
     "test:phase6a": "node src/scripts/with-test-replica.mjs src/scripts/test-phase6a-sos.ts",
-    "test:phase6b": "node src/scripts/with-test-replica.mjs src/scripts/test-phase6b-tracking.ts"
+    "test:phase6b": "node src/scripts/with-test-replica.mjs src/scripts/test-phase6b-tracking.ts",
+    "test:phase6c": "tsx src/scripts/test-phase6c-chat.ts",
+    "test:notifications": "tsx src/scripts/test-notification-center.ts",
+    "test:phase8": "tsx src/scripts/test-phase8-leaderboard.ts",
+    "test:phase9": "tsx src/scripts/test-phase9-analytics.ts"
   },
   "keywords": [],
   "author": "",
@@ -46,6 +50,7 @@
     "nodemailer": "^9.0.3",
     "pdf-parse": "^1.1.1",
     "sharp": "^0.35.3",
+    "socket.io": "^4.8.3",
     "tesseract.js": "^7.0.0",
     "winston": "^3.17.0",
     "zod": "^3.24.1"
@@ -59,6 +64,7 @@
     "@types/multer": "^2.2.0",
     "@types/node": "^22.10.7",
     "nodemon": "^3.1.9",
+    "socket.io-client": "^4.8.3",
     "ts-node": "^10.9.2",
     "tsx": "^4.19.2",
     "typescript": "^5.7.3"
