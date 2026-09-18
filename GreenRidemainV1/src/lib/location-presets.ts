@@ -16,6 +16,7 @@ export const LOCATION_PRESETS: LocationPreset[] = [
   { id: "commerce-six", name: "📍 Commerce Six Roads / Navrangpura", address: "Commerce Six Roads, Navrangpura", lng: 72.5520, lat: 23.0370 },
   { id: "maninagar", name: "📍 Maninagar Railway Station", address: "Maninagar Railway Station, Maninagar", lng: 72.6020, lat: 22.9980 },
   { id: "airport", name: "📍 SVPI International Airport", address: "SVPI Airport, Hansol, Ahmedabad", lng: 72.6270, lat: 23.0770 },
+  { id: "gota-vasantnagar", name: "📍 Gota / Vasant Nagar Township", address: "Vasant Nagar Township, Gota, SG Highway, Ahmedabad", lng: 72.5360, lat: 23.1050 },
   { id: "gota", name: "📍 Gota Bridge / SG Highway North", address: "Gota Cross Roads, SG Highway", lng: 72.5380, lat: 23.1020 },
 ];
 
@@ -25,6 +26,9 @@ export const LOCATION_PRESETS: LocationPreset[] = [
 export function findMatchingPreset(text: string): LocationPreset | undefined {
   if (!text || !text.trim()) return undefined;
   const q = text.toLowerCase().trim();
+  if (q.includes("gota") || q.includes("vasant")) {
+    return LOCATION_PRESETS.find((p) => p.id === "gota-vasantnagar") || LOCATION_PRESETS.find((p) => p.id === "gota");
+  }
   return LOCATION_PRESETS.find(
     (p) =>
       p.name.toLowerCase().includes(q) ||
@@ -35,9 +39,46 @@ export function findMatchingPreset(text: string): LocationPreset | undefined {
 }
 
 /**
- * Returns current browser GPS location coordinates if supported and permitted.
+ * Returns the nearest location preset based on GPS coordinates [lng, lat].
  */
-export async function getBrowserLocation(): Promise<{ lng: number; lat: number }> {
+export function getNearestLocationPreset(lng: number, lat: number): LocationPreset {
+  let minDistance = Infinity;
+  let nearest = LOCATION_PRESETS[0];
+
+  for (const preset of LOCATION_PRESETS) {
+    const dist = Math.hypot(preset.lng - lng, preset.lat - lat);
+    if (dist < minDistance) {
+      minDistance = dist;
+      nearest = preset;
+    }
+  }
+
+  return nearest;
+}
+
+/**
+ * Resolves a human-readable location name from coordinates or generic address.
+ */
+export function resolveLocationName(address?: string, lng?: number, lat?: number): string {
+  const cleanAddr = address ? address.trim() : "";
+  const isGeneric = !cleanAddr || /current\s*gps|my\s*location|gps\s*location/i.test(cleanAddr);
+
+  if (!isGeneric && cleanAddr) {
+    return cleanAddr;
+  }
+
+  if (lng !== undefined && lat !== undefined && !isNaN(lng) && !isNaN(lat)) {
+    const nearest = getNearestLocationPreset(lng, lat);
+    return nearest.name.replace("📍 ", "");
+  }
+
+  return cleanAddr || "Gota / Vasant Nagar Township";
+}
+
+/**
+ * Returns current browser GPS location coordinates and resolved human-readable area name.
+ */
+export async function getBrowserLocation(): Promise<{ lng: number; lat: number; name: string }> {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
       reject(new Error("Browser geolocation is not supported on this device."));
@@ -45,10 +86,11 @@ export async function getBrowserLocation(): Promise<{ lng: number; lat: number }
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        resolve({
-          lng: Number(pos.coords.longitude.toFixed(6)),
-          lat: Number(pos.coords.latitude.toFixed(6)),
-        });
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const nearest = getNearestLocationPreset(lng, lat);
+        const name = nearest ? nearest.name.replace("📍 ", "") : "Gota / Vasant Nagar Township";
+        resolve({ lng, lat, name });
       },
       (err) => {
         reject(new Error(err.message || "Failed to retrieve current location."));

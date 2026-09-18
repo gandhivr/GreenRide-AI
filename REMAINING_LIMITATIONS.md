@@ -1,32 +1,24 @@
-# GREENRIDE.AI — REMAINING SYSTEM LIMITATIONS & DEPLOYMENT NOTES
-*Document Version: 2.0.0 | Date: September 2026*
+# GREENRIDE.AI — REMAINING LIMITATIONS & SCOPE BOUNDARIES
+
+**Version**: Local MVP v1.0.0  
+**Verification Status**: All P0/P1 core feature workflows operational & verified.
 
 ---
 
-## 1. Overview
+## 1. Scope Boundaries (By Design for Local MVP)
 
-While GreenRide.AI is a fully working local MVP with 240 passing tests and real backend data connections, the following external-config and environment limitations remain expected for local MVP deployment:
-
----
-
-## 2. Environment & Infrastructure Dependencies
-
-1. **Third-Party External Services (Production SMS / Email Providers)**:
-   - **Twilio SMS / SMTP Server**: In local development, email OTPs are logged to backend logs (`logger.info`) when real SMTP credentials (`SMTP_HOST`, `SMTP_USER`) are omitted in `.env`.
-   - **Cloudinary Storage**: OCR document uploads fall back to local disk storage if Cloudinary credentials are omitted.
-
-2. **MongoDB Replica Set vs Standalone Deployment**:
-   - Multi-document ACID transactions (`startTransaction()`) automatically execute when running on a MongoDB Replica Set (e.g. Atlas or local `--replSet`).
-   - On standalone non-replica MongoDB instances, the backend service layer gracefully detects missing transaction support and falls back to atomic non-transactional database operations without error.
-
-3. **Geospatial Map Data**:
-   - Map rendering uses free OpenStreetMap tile layers via Leaflet. No paid Google Maps or Mapbox API keys are required.
-   - Distance calculation uses Haversine geodesic routing calculations. Road network routing (e.g. OSRM or Google Distance Matrix) can be connected via API configuration.
+1. **Third-Party External Services**:
+   - **Payment Gateway**: Fare payments, seat pricing, and Green Points operate via internal database ledger and point reward system without live payment gateway integrations (e.g. Razorpay/Stripe).
+   - **SMS / WhatsApp Gateways**: Verification OTP codes and emergency SOS notifications log cleanly to server logs and in-app notification center.
+2. **AI & Geospatial Routing Capabilities**:
+   - Smart Matching and Route Alignment use exact geometric coordinate math, GeoJSON 2dsphere indexing, and preset corridor distance algorithms rather than heavy neural network models or external paid OSRM API calls.
+3. **Driver Document Verification**:
+   - OCR extraction (Tesseract.js/pdf-parse) pre-fills registration fields for user convenience. Verification approval remains under Admin control in `/admin/drivers` and `/admin/students`.
 
 ---
 
-## 3. Recommended Production Roadmap
+## 2. Production Deployment Considerations
 
-1. Configure production SMTP credentials in `backend/.env`.
-2. Deploy MongoDB as a 3-node Replica Set for multi-document ACID transactions.
-3. Configure Cloudinary API keys for cloud document storage.
+- Configure production SMTP / SendGrid credentials for live email delivery.
+- Set up Cloudinary or S3 bucket storage for persistent document upload hosting.
+- Enable HTTPS with SSL termination on reverse proxy (Nginx / Cloudflare).

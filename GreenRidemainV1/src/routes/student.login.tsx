@@ -87,7 +87,7 @@ function StudentLogin() {
           <Label className="text-xs uppercase tracking-wider text-muted-foreground">College email</Label>
           <div className="relative mt-1.5">
             <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={email} onChange={(e) => setEmail(e.target.value)} className="h-11 pl-9 rounded-2xl" placeholder="you@college.edu" required />
+            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11 pl-9 rounded-2xl" placeholder="you@college.edu" required />
           </div>
         </div>
         <div>

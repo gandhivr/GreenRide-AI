@@ -590,7 +590,7 @@ async function runPhase6CChatTest() {
     logger.info(`PHASE 6C EXPANDED REALTIME CHAT SUITE: ${passed} PASSED, ${failed} FAILED`);
     logger.info('============================================================');
 
-    process.exit(failed === 0 ? 0 : 1);
+    setTimeout(() => process.exit(failed === 0 ? 0 : 1), 100);
   } catch (err: any) {
     logger.error(`❌ Unexpected error during Phase 6C test: ${err.message}`);
     logger.error(err.stack);

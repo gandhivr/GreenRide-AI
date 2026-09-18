@@ -195,7 +195,7 @@ async function runPhase9AnalyticsTest() {
     logger.info(`PHASE 9 ADMIN ANALYTICS SUITE COMPLETE: ${passed} PASSED, ${failed} FAILED`);
     logger.info('============================================================');
 
-    process.exit(failed === 0 ? 0 : 1);
+    setTimeout(() => process.exit(failed === 0 ? 0 : 1), 100);
   } catch (err: any) {
     logger.error(`❌ Unexpected error during Phase 9 test: ${err.message}`);
     if (server!) server.close();

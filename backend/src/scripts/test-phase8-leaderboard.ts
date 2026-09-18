@@ -183,7 +183,7 @@ async function runPhase8LeaderboardTest() {
     logger.info(`PHASE 8 LEADERBOARD SUITE COMPLETE: ${passed} PASSED, ${failed} FAILED`);
     logger.info('============================================================');
 
-    process.exit(failed === 0 ? 0 : 1);
+    setTimeout(() => process.exit(failed === 0 ? 0 : 1), 100);
   } catch (err: any) {
     logger.error(`❌ Unexpected error during Phase 8 test: ${err.message}`);
     if (server!) server.close();

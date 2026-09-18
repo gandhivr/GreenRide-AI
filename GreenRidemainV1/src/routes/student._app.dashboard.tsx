@@ -103,22 +103,48 @@ function StudentDashboard() {
         </div>
       </motion.div>
 
-      {/* Weather + Driver Upgrade */}
+      {/* Quick Commute Shortcuts + Weather */}
       <motion.div variants={fadeUp} className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <div className="relative overflow-hidden rounded-3xl border border-border/60 bg-card p-6 shadow-elegant flex flex-col justify-between h-full">
-            <div>
+          <div className="relative overflow-hidden rounded-3xl border border-border/60 bg-card p-6 shadow-elegant">
+            <div className="flex items-center justify-between">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary uppercase tracking-widest">
-                <Zap className="h-3.5 w-3.5" /> Campus Driver Upgrade
+                <Zap className="h-3.5 w-3.5 text-primary" /> Popular Campus Commute Routes
               </div>
-              <h3 className="mt-2 text-lg font-bold">Have a vehicle on campus?</h3>
-              <p className="mt-1 text-xs text-muted-foreground leading-relaxed">
-                Complete driver document verification to host rides, earn Green Points, and offset your commute costs.
-              </p>
+              <Badge variant="outline" className="border-primary/30 text-primary text-[10px]">Instant Booking</Badge>
             </div>
-            <div className="mt-4">
+            
+            <h3 className="mt-2 text-base font-bold">Frequently Traveled Campus Corridors</h3>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Select a popular route to quickly find active EV rides and shared campus shuttles.
+            </p>
+
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
+              {[
+                { from: "LJ Main Gate", to: "Iscon Cross Roads", tag: "SG Hwy North" },
+                { from: "LJ Canteen", to: "Pakwan Cross Roads", tag: "Express Route" },
+                { from: "LJ Main Gate", to: "Satellite / Shivranjani", tag: "Hostel Loop" },
+              ].map((route, i) => (
+                <Link key={i} to="/student/find" search={{ source: route.from, destination: route.to }} className="group">
+                  <div className="rounded-2xl border border-border/60 bg-secondary/30 p-3 transition-all group-hover:border-primary/50 group-hover:bg-emerald-soft/50 group-hover:shadow-sm">
+                    <div className="flex items-center justify-between text-[10px] text-muted-foreground font-medium">
+                      <span>{route.tag}</span>
+                      <ArrowRight className="h-3 w-3 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
+                    </div>
+                    <div className="mt-1.5 text-xs font-bold text-foreground group-hover:text-primary transition-colors">
+                      {route.from} → {route.to}
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between border-t border-border/60 pt-3.5 gap-2 text-xs">
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Car className="h-3.5 w-3.5 text-primary" /> Have a vehicle on campus? 
+              </div>
               <Link to="/driver/student-id">
-                <Button variant="outline" size="sm" className="rounded-xl border-primary/40 text-primary hover:bg-emerald-soft">
+                <Button variant="ghost" size="sm" className="h-7 text-xs font-semibold text-primary hover:bg-emerald-soft">
                   Upgrade to Driver Profile <ArrowRight className="ml-1 h-3.5 w-3.5" />
                 </Button>
               </Link>

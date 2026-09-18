@@ -28,7 +28,8 @@
     "test:phase6c": "tsx src/scripts/test-phase6c-chat.ts",
     "test:notifications": "tsx src/scripts/test-notification-center.ts",
     "test:phase8": "tsx src/scripts/test-phase8-leaderboard.ts",
-    "test:phase9": "tsx src/scripts/test-phase9-analytics.ts"
+    "test:phase9": "tsx src/scripts/test-phase9-analytics.ts",
+    "test:corridor": "tsx src/scripts/test-corridor-matching.ts"
   },
   "keywords": [],
   "author": "",

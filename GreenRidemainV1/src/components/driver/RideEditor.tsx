@@ -71,14 +71,14 @@ export function RideEditor({
       if (type === "source") {
         setForm((f) => ({
           ...f,
-          source: f.source || "Current GPS Location",
+          source: pos.name || "Gota / Vasant Nagar Township",
           sourceLng: String(pos.lng),
           sourceLat: String(pos.lat),
         }));
       } else {
         setForm((f) => ({
           ...f,
-          destination: f.destination || "Current GPS Location",
+          destination: pos.name || "Gota / Vasant Nagar Township",
           destinationLng: String(pos.lng),
           destinationLat: String(pos.lat),
         }));

@@ -13,7 +13,36 @@ import { createRideSchema, updateRideSchema, searchRideSchema } from '../validat
 import { Booking, BookingStatus } from '../models/booking.model.js';
 import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
 const vehicleFields = 'company model color vehicleType fuelType seatCapacity vehiclePhoto';
-const publicFields = 'source destination departureTime arrivalTime availableSeats bookedSeats pricePerSeat rideStatus rideType rideVisibility allowWomenOnly allowLuggage helmetAvailable musicPreference driverId vehicleId';
+const publicFields = 'source destination intermediateStops departureTime arrivalTime availableSeats bookedSeats pricePerSeat rideStatus rideType rideVisibility allowWomenOnly allowLuggage helmetAvailable musicPreference driverId vehicleId';
+function resolveAddressName(addr: string, coords?: [number, number]): string {
+  const clean = (addr || '').trim();
+  const isGeneric = !clean || /current\s*gps|my\s*location|gps\s*location/i.test(clean);
+  if (!isGeneric && clean) return clean;
+
+  const presets = [
+    { name: "LJ Campus Main Gate", lng: 72.5030, lat: 23.0000 },
+    { name: "LJ Canteen & Central Hub", lng: 72.5035, lat: 23.0010 },
+    { name: "Iscon Cross Roads", lng: 72.5120, lat: 23.0270 },
+    { name: "Pakwan Cross Roads", lng: 72.5180, lat: 23.0380 },
+    { name: "Satellite / Shivranjani", lng: 72.5320, lat: 23.0240 },
+    { name: "Prahlad Nagar Garden", lng: 72.5090, lat: 23.0120 },
+    { name: "Commerce Six Roads", lng: 72.5520, lat: 23.0370 },
+    { name: "Gota / Vasant Nagar Township", lng: 72.5360, lat: 23.1050 },
+    { name: "Gota Bridge / SG Highway North", lng: 72.5380, lat: 23.1020 },
+    { name: "Maninagar Railway Station", lng: 72.6020, lat: 22.9980 },
+    { name: "SVPI International Airport", lng: 72.6270, lat: 23.0770 },
+  ];
+
+  if (coords && coords.length === 2 && !isNaN(coords[0]) && !isNaN(coords[1])) {
+    let min = Infinity, best = "Gota / Vasant Nagar Township";
+    for (const p of presets) {
+      const d = Math.hypot(p.lng - coords[0], p.lat - coords[1]);
+      if (d < min) { min = d; best = p.name; }
+    }
+    return best;
+  }
+  return "Gota / Vasant Nagar Township";
+}
 
 export class RideService {
   private static async requireDriver(driverId: string) {
@@ -64,7 +93,9 @@ export class RideService {
     return { isDeleted: false, rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
       departureTime: { $gt: new Date() }, rideVisibility: 'public', allowWomenOnly: { $ne: true },
       $expr: { $gt: [{ $subtract: ['$availableSeats', '$bookedSeats'] }, 0] },
-      $or: pairs.length ? pairs.map(v => ({ vehicleId: v._id, driverId: v.userId, driverProfileId: v.driverProfileId })) : [{ _id: null }] };
+      $and: [
+        pairs.length ? { $or: pairs.map(v => ({ vehicleId: v._id, driverId: v.userId, driverProfileId: v.driverProfileId })) } : { _id: new mongoose.Types.ObjectId() }
+      ] };
   }
 
   /**
@@ -77,6 +108,47 @@ export class RideService {
     data = validated.data;
     const vehicle = validated.vehicle;
 
+    // Auto-resolve generic GPS location names
+    data.source.address = resolveAddressName(data.source.address, data.source.location.coordinates);
+    data.destination.address = resolveAddressName(data.destination.address, data.destination.location.coordinates);
+
+    // Auto-infer intermediate stops along route if none specified
+    let stops = data.intermediateStops || [];
+    if (!stops.length) {
+      const sLng = data.source.location.coordinates[0], sLat = data.source.location.coordinates[1];
+      const dLng = data.destination.location.coordinates[0], dLat = data.destination.location.coordinates[1];
+      const dx = dLng - sLng, dy = dLat - sLat;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq > 0) {
+        const presets = [
+          { name: "LJ Campus Main Gate", lng: 72.5030, lat: 23.0000 },
+          { name: "LJ Canteen & Central Hub", lng: 72.5035, lat: 23.0010 },
+          { name: "Iscon Cross Roads", lng: 72.5120, lat: 23.0270 },
+          { name: "Pakwan Cross Roads", lng: 72.5180, lat: 23.0380 },
+          { name: "Satellite / Shivranjani", lng: 72.5320, lat: 23.0240 },
+          { name: "Prahlad Nagar Garden", lng: 72.5090, lat: 23.0120 },
+          { name: "Commerce Six Roads", lng: 72.5520, lat: 23.0370 },
+          { name: "Gota Bridge", lng: 72.5380, lat: 23.1020 },
+        ];
+        let order = 1;
+        for (const p of presets) {
+          const px = p.lng - sLng, py = p.lat - sLat;
+          const t = (px * dx + py * dy) / lenSq;
+          if (t > 0.05 && t < 0.95) {
+            const projX = sLng + t * dx, projY = sLat + t * dy;
+            const distMeters = Math.hypot(p.lng - projX, p.lat - projY) * 111000;
+            if (distMeters <= 2500) {
+              stops.push({
+                name: p.name,
+                location: { type: 'Point', coordinates: [p.lng, p.lat] },
+                stopOrder: order++,
+              });
+            }
+          }
+        }
+      }
+    }
+
     // 3. Construct Ride Document
     const rideData = {
       driverId: new mongoose.Types.ObjectId(driverId),
@@ -84,7 +156,7 @@ export class RideService {
       vehicleId: vehicle._id,
       source: data.source,
       destination: data.destination,
-      intermediateStops: data.intermediateStops || [],
+      intermediateStops: stops,
       departureTime: new Date(data.departureTime),
       arrivalTime: data.arrivalTime ? new Date(data.arrivalTime) : undefined,
       availableSeats: data.availableSeats,
@@ -304,13 +376,18 @@ export class RideService {
 
     const filter: any = await this.publicFilter();
 
-    // Case-insensitive partial regex for source & destination
+    // Case-insensitive partial regex for source & destination across endpoints and intermediateStops
+    const conditions: any[] = [];
     if (source) {
-      filter['source.address'] = { $regex: source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+      const sourceRegex = { $regex: source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+      conditions.push({ $or: [{ 'source.address': sourceRegex }, { 'intermediateStops.name': sourceRegex }] });
     }
-
     if (destination) {
-      filter['destination.address'] = { $regex: destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+      const destRegex = { $regex: destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+      conditions.push({ $or: [{ 'destination.address': destRegex }, { 'intermediateStops.name': destRegex }] });
+    }
+    if (conditions.length > 0) {
+      filter.$and = filter.$and ? [...filter.$and, ...conditions] : conditions;
     }
 
     // Departure date range filter
@@ -377,13 +454,39 @@ export class RideService {
       .skip((p - 1) * l)
       .limit(l);
 
+
+
+    // Enforce route waypoint direction safety (pickup waypoint must precede destination waypoint in route order)
+    const validRides = rides.filter(ride => {
+      if (!source && !destination) return true;
+      const waypoints = [ride.source.address, ...(ride.intermediateStops || []).map((s: any) => s.name), ride.destination.address];
+      let srcIndex = -1, dstIndex = -1;
+      if (source) {
+        const srcRegex = new RegExp(source.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        srcIndex = waypoints.findIndex(w => srcRegex.test(w));
+        if (srcIndex === -1) return false;
+      }
+      if (destination) {
+        const dstRegex = new RegExp(destination.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        // Find last matching waypoint index for destination to maximize range
+        for (let i = waypoints.length - 1; i >= 0; i--) {
+          if (dstRegex.test(waypoints[i])) { dstIndex = i; break; }
+        }
+        if (dstIndex === -1) return false;
+      }
+      if (source && destination) {
+        return srcIndex < dstIndex;
+      }
+      return true;
+    });
+
     const total = await Ride.countDocuments(filter);
 
     return {
-      rides,
-      total,
+      rides: validRides,
+      total: validRides.length,
       page: p,
-      pages: Math.ceil(total / l),
+      pages: Math.ceil(validRides.length / l),
     };
   }
 
@@ -405,7 +508,12 @@ export class RideService {
     const filter = await this.publicFilter();
     filter.departureTime = { $gt: lower, $lt: upper };
     filter.$expr = { $gte: [{ $subtract: ['$availableSeats', '$bookedSeats'] }, Number(query.availableSeats || 1)] };
-    filter['destination.location'] = { $geoWithin: { $centerSphere: [[destLng, destLat], destRadius / MATCHING.earthRadiusMeters] } };
+    filter.$and.push({
+      $or: [
+        { 'destination.location': { $geoWithin: { $centerSphere: [[destLng, destLat], destRadius / MATCHING.earthRadiusMeters] } } },
+        { 'intermediateStops.location': { $geoWithin: { $centerSphere: [[destLng, destLat], destRadius / MATCHING.earthRadiusMeters] } } },
+      ]
+    });
     if (query.rideVisibility && query.rideVisibility !== 'public' || query.allowWomenOnly === 'true') return { rides: [], total: 0, page: Number(query.page || 1), pages: 0 };
     if (query.rideType) filter.rideType = query.rideType;
     if (query.vehicleType) filter.vehicleId = { $in: await Vehicle.find({ vehicleType: query.vehicleType }).distinct('_id') };
