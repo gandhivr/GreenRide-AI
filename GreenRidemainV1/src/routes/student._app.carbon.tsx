@@ -37,9 +37,15 @@ function CarbonPage() {
     history: [] as any[],
   });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     async function loadCarbonData() {
+      const token = localStorage.getItem("accessToken");
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       try {
         setLoading(true);
         const csRes = await apiRequest<any>("/carbon-savings/my");
@@ -47,7 +53,7 @@ function CarbonPage() {
           setCarbonSavings(csRes);
         }
       } catch (err) {
-        // Fallback
+        setError("Unable to load carbon data. Refresh to retry.");
       } finally {
         setLoading(false);
       }
@@ -62,6 +68,7 @@ function CarbonPage() {
       subtitle="Auditable CO₂ offset metrics derived from real completed campus rides."
       action={<Badge className="bg-brand-gradient text-white gap-1"><Sparkles className="h-3 w-3" /> Verified Footprint</Badge>}
     >
+      {error && <p role="alert" className="text-destructive">{error}</p>}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Tile label="Lifetime CO₂ Saved" value={loading ? 0 : carbonSavings.totalCarbonSavedKg} decimals={1} suffix=" kg" delta="Real Ledger Total" icon={<Wind className="h-4 w-4" />} gradient="from-emerald-500 to-teal-500" />
         <Tile label="Fuel Saved" value={loading ? 0 : carbonSavings.totalFuelSavedLiters} decimals={1} suffix=" L" delta="Liters Gasoline" icon={<Fuel className="h-4 w-4" />} gradient="from-amber-500 to-orange-500" />

@@ -1,3 +1,4 @@
+import {LiveVehicles} from '@/components/role/LiveDataPages';
 import { createFileRoute } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { SectionPage } from "@/components/role/SectionPage";
@@ -13,7 +14,7 @@ const VEHICLES: VehicleItem[] = [
 ];
 
 export const Route = createFileRoute("/driver/_app/vehicles")({
-  component: () => (
+  component: () => true ? <LiveVehicles/> : (
     <SectionPage
       title="Vehicle management"
       subtitle="Register, verify, and switch between vehicles you drive."

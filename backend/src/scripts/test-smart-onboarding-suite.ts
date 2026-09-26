@@ -21,6 +21,7 @@ async function runOnboardingTestSuite() {
   const testStudentEmail = `test_student_${timestamp}@ljinstitutes.edu.in`;
   const testStudentPassword = 'SecurePassword123!';
   const testStudentName = 'Aarav Patel';
+  const masterFixture = await StudentMaster.create({enrollmentNumber:'990099'+timestamp.toString().slice(-8),studentName:'Jain Harshit Dilipbhai',universityName:'LJ University',sourceFile:'isolated-onboarding-qa'});
 
   try {
     // -----------------------------------------------------------------
@@ -174,7 +175,7 @@ async function runOnboardingTestSuite() {
     if (!driverProfile) {
       driverProfile = await DriverProfile.create({
         userId: activePassenger!._id,
-        studentId: '24004500210087',
+        studentId: masterFixture.enrollmentNumber,
         studentName: 'Jain Harshit Dilipbhai',
         college: 'LJ University',
         drivingLicenseNumber: `GJ01${timestamp}`,
@@ -299,6 +300,7 @@ async function runOnboardingTestSuite() {
       }
       await User.deleteOne({ _id: userToDelete._id });
     }
+    await StudentMaster.deleteOne({_id:masterFixture._id});
     await mongoose.disconnect();
   }
 

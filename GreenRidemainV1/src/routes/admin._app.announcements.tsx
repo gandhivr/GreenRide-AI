@@ -1,3 +1,4 @@
+import {ComingSoon} from '@/components/role/LiveDataPages';
 import { createFileRoute } from "@tanstack/react-router";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ const STATUS_STYLE: Record<string, string> = {
 };
 
 export const Route = createFileRoute("/admin/_app/announcements")({
-  component: () => (
+  component: () => true ? <ComingSoon/> : (
     <SectionPage title="Announcements" subtitle="Broadcast messages to students and drivers across campuses." action={<Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary">2 live · 1 draft</Badge>}>
       <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
         <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant">

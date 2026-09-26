@@ -24,6 +24,8 @@ export function RideEditor({
   const [busy, setBusy] = useState(false);
   const [review, setReview] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [stops, setStops] = useState(ride?.intermediateStops || []);
+  const [inferStops, setInferStops] = useState(!ride);
   const localTime = (value: string) => {
     const d = new Date(value);
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -44,6 +46,8 @@ export function RideEditor({
   });
 
   const applyPreset = (type: "source" | "destination", presetId: string) => {
+    setReview(false);
+    setError("");
     const p = LOCATION_PRESETS.find((x) => x.id === presetId);
     if (!p) return;
     if (type === "source") {
@@ -64,6 +68,7 @@ export function RideEditor({
   };
 
   const handleUseGps = async (type: "source" | "destination") => {
+    setReview(false);
     setGpsLoading(true);
     setError("");
     try {
@@ -71,14 +76,14 @@ export function RideEditor({
       if (type === "source") {
         setForm((f) => ({
           ...f,
-          source: pos.name || "Gota / Vasant Nagar Township",
+          source: pos.name,
           sourceLng: String(pos.lng),
           sourceLat: String(pos.lat),
         }));
       } else {
         setForm((f) => ({
           ...f,
-          destination: pos.name || "Gota / Vasant Nagar Township",
+          destination: pos.name,
           destinationLng: String(pos.lng),
           destinationLat: String(pos.lat),
         }));
@@ -135,12 +140,14 @@ export function RideEditor({
     let dLat = form.destinationLat;
 
     if (!sLng || !sLat) {
-      const matchS = findMatchingPreset(form.source) || LOCATION_PRESETS[0];
+      const matchS = findMatchingPreset(form.source);
+      if (!matchS) return "Select a pickup preset, use GPS, or enter coordinates.";
       sLng = String(matchS.lng);
       sLat = String(matchS.lat);
     }
     if (!dLng || !dLat) {
-      const matchD = findMatchingPreset(form.destination) || LOCATION_PRESETS[2];
+      const matchD = findMatchingPreset(form.destination);
+      if (!matchD) return "Select a destination preset, use GPS, or enter coordinates.";
       dLng = String(matchD.lng);
       dLat = String(matchD.lat);
     }
@@ -184,12 +191,14 @@ export function RideEditor({
     let dLat = form.destinationLat;
 
     if (!sLng || !sLat) {
-      const matchS = findMatchingPreset(form.source) || LOCATION_PRESETS[0];
+      const matchS = findMatchingPreset(form.source);
+      if (!matchS) return;
       sLng = String(matchS.lng);
       sLat = String(matchS.lat);
     }
     if (!dLng || !dLat) {
-      const matchD = findMatchingPreset(form.destination) || LOCATION_PRESETS[2];
+      const matchD = findMatchingPreset(form.destination);
+      if (!matchD) return;
       dLng = String(matchD.lng);
       dLat = String(matchD.lat);
     }
@@ -204,6 +213,7 @@ export function RideEditor({
       await rideRequest(ride ? `/${ride._id}` : "", ride ? "PATCH" : "POST", {
         source: location(form.source, sLng, sLat),
         destination: location(form.destination, dLng, dLat),
+        ...(!inferStops ? { intermediateStops: stops.map((stop,index) => ({...stop, stopOrder:index+1})) } : {}),
         departureTime: new Date(form.departure).toISOString(),
         vehicleId: form.vehicle,
         availableSeats: Number(form.seats),
@@ -293,8 +303,8 @@ export function RideEditor({
                   setForm((f) => ({
                     ...f,
                     source: val,
-                    sourceLng: match ? String(match.lng) : f.sourceLng,
-                    sourceLat: match ? String(match.lat) : f.sourceLat,
+                    sourceLng: match ? String(match.lng) : "",
+                    sourceLat: match ? String(match.lat) : "",
                   }));
                   setReview(false);
                   setError("");
@@ -338,8 +348,8 @@ export function RideEditor({
                   setForm((f) => ({
                     ...f,
                     destination: val,
-                    destinationLng: match ? String(match.lng) : f.destinationLng,
-                    destinationLat: match ? String(match.lat) : f.destinationLat,
+                    destinationLng: match ? String(match.lng) : "",
+                    destinationLat: match ? String(match.lat) : "",
                   }));
                   setReview(false);
                   setError("");
@@ -386,6 +396,19 @@ export function RideEditor({
             </div>
           )}
 
+          <section className="space-y-3">
+            <h2 className="font-semibold">Intermediate stops</h2>
+            {!ride && <label className="flex gap-2 text-sm"><input type="checkbox" checked={inferStops} onChange={e => {setInferStops(e.target.checked);setReview(false);}} />Suggest campus stops along the straight-line corridor</label>}
+            {inferStops ? <p className="text-sm text-muted-foreground">Suggestions use campus presets, not road routing. Review the published stops before accepting passengers.</p> : <>
+              <select aria-label="Add intermediate stop" value="" className="w-full rounded-md border bg-background p-2" onChange={e => {
+                const preset = LOCATION_PRESETS.find(p=>p.id===e.target.value);
+                if(preset && stops.length<20) setStops([...stops,{name:preset.name.replace("📍 ",""),location:{type:"Point",coordinates:[preset.lng,preset.lat]},stopOrder:stops.length+1}]);
+                setReview(false);
+              }}><option value="">Add a campus stop in travel order</option>{LOCATION_PRESETS.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+              {stops.map((stop,index)=><div key={index} className="flex justify-between gap-2"><span>{index+1}. {stop.name}</span><Button type="button" variant="outline" onClick={()=>{setStops(stops.filter((_,i)=>i!==index));setReview(false);}}>Remove stop {index+1}</Button></div>)}
+              {!stops.length && <p className="text-sm text-muted-foreground">Direct ride with no intermediate stops.</p>}
+            </>}
+          </section>
           <h2 className="font-semibold text-base">Schedule and ride details</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             {field("Departure date and time", "departure", "datetime-local")}

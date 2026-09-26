@@ -27,26 +27,33 @@ function DriverProfilePage() {
     totalRidesCount: 0,
     completedRidesCount: 0,
     greenPoints: 0,
-    verificationStatus: "Verified",
+    verificationStatus: "Not loaded",
   });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     async function loadDriverProfile() {
+      const token = localStorage.getItem("accessToken");
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       try {
         setLoading(true);
         const [meRes, statusRes, ridesRes, gpRes] = await Promise.allSettled([
           apiRequest<{ user: any }>("/auth/me"),
-          apiRequest<any>("/driver/verification/status"),
+          apiRequest<any>("/driver/verification/details"),
           apiRequest<any>("/rides/my"),
           apiRequest<{ currentBalance?: number; totalPoints?: number }>("/green-points/my"),
         ]);
+        setError([meRes,statusRes,ridesRes,gpRes].some(r=>r.status==='rejected') ? "Some profile data is unavailable. Refresh to retry." : "");
 
         const user = meRes.status === "fulfilled" && meRes.value?.user ? meRes.value.user : { fullName: "Driver", email: "", phone: "", role: "driver" };
         const greenPoints = gpRes.status === "fulfilled" ? (gpRes.value?.currentBalance ?? gpRes.value?.totalPoints ?? 0) : 0;
 
-        let vehicleStr = "Verified Vehicle";
-        let verificationStatus = "Verified";
+        let vehicleStr = "No vehicle registered";
+        let verificationStatus = "Unavailable";
         if (statusRes.status === "fulfilled" && statusRes.value) {
           const val = statusRes.value;
           if (val.vehicle) {
@@ -67,14 +74,14 @@ function DriverProfilePage() {
 
         setProfile({
           user,
-          vehicleStr: vehicleStr || "Verified Driver",
+          vehicleStr,
           totalRidesCount: myRides.length,
           completedRidesCount: completed.length,
           greenPoints,
           verificationStatus,
         });
       } catch (err) {
-        // Fallback
+        setError("Unable to load profile. Refresh to retry.");
       } finally {
         setLoading(false);
       }
@@ -88,6 +95,7 @@ function DriverProfilePage() {
 
   return (
     <SectionPage title="Driver Profile" subtitle="Your identity, verified vehicle, and ride reputation.">
+      {error && <p role="alert" className="text-destructive">{error}</p>}
       <motion.div variants={stagger()} initial="hidden" animate="show" className="grid gap-6 lg:grid-cols-[320px_1fr]">
         <motion.div variants={fadeUp} className="space-y-4">
           <div className="overflow-hidden rounded-3xl border border-border/60 bg-card shadow-elegant">

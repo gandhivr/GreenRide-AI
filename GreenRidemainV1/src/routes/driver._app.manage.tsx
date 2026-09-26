@@ -1,3 +1,4 @@
+import {PassengerManifest} from '@/components/driver/PassengerManifest';
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SectionPage } from "@/components/role/SectionPage";
@@ -57,6 +58,11 @@ function ManageRides() {
   }
 
   useEffect(() => {
+    const token = localStorage.getItem("accessToken");
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     void load();
   }, []);
 
@@ -206,10 +212,11 @@ function ManageRides() {
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {r.vehicleId
-                          ? `${r.vehicleId.company} ${r.vehicleId.model} (${r.vehicleId.registrationNumber})`
+                          ? `${r.vehicleId.company} ${r.vehicleId.model}`
                           : "Vehicle unavailable"}
                       </p>
 
+                      <PassengerManifest rideId={r._id}/>
                       <div className="flex flex-wrap gap-2 pt-2">
                         {upcoming && (
                           <Button disabled={busy} onClick={() => void handleStartRide(r._id)}>

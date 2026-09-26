@@ -19,7 +19,7 @@ export const Route = createFileRoute("/student/login")({
 
 function StudentLogin() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState(() => localStorage.getItem("userEmail") || "");
+  const [email, setEmail] = useState(() => (typeof window !== "undefined" ? localStorage.getItem("userEmail") || "" : ""));
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
   const [show, setShow] = useState(false);

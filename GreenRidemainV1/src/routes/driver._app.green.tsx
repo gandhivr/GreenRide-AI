@@ -1,3 +1,4 @@
+import {GreenPage} from './student._app.green';
 import { createFileRoute } from "@tanstack/react-router";
 import { SectionPage } from "@/components/role/SectionPage";
 import { StatCard } from "@/components/app/parts";
@@ -15,7 +16,7 @@ const avg = (Number(total) / CO2_DATA.length).toFixed(2);
 const peak = Math.max(...CO2_DATA.map((d) => d.co2)).toFixed(1);
 
 export const Route = createFileRoute("/driver/_app/green")({
-  component: () => (
+  component: () => true ? <GreenPage/> : (
     <SectionPage title="Green dashboard" subtitle="Your climate impact from every ride you drive.">
       <div className="grid gap-4 md:grid-cols-4">
         <StatCard label="CO₂ saved (lifetime)" value="612 kg" delta="=26 trees" icon={<TreePine className="h-4 w-4" />} tone="brand" />

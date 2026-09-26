@@ -1,3 +1,4 @@
+import {LiveSettings} from '@/components/role/LiveDataPages';
 import { createFileRoute } from "@tanstack/react-router";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Switch } from "@/components/ui/switch";
@@ -6,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 export const Route = createFileRoute("/admin/_app/settings")({
-  component: () => (
+  component: () => true ? <LiveSettings/> : (
     <SectionPage title="Admin settings" subtitle="Platform-wide configuration and operator preferences.">
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant lg:col-span-2">

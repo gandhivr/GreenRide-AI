@@ -69,10 +69,12 @@ export function resolveLocationName(address?: string, lng?: number, lat?: number
 
   if (lng !== undefined && lat !== undefined && !isNaN(lng) && !isNaN(lat)) {
     const nearest = getNearestLocationPreset(lng, lat);
-    return nearest.name.replace("📍 ", "");
+    return Math.hypot(nearest.lng - lng, nearest.lat - lat) <= 0.003
+      ? nearest.name.replace("📍 ", "")
+      : `Location (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
   }
 
-  return cleanAddr || "Gota / Vasant Nagar Township";
+  return cleanAddr || "Location not specified";
 }
 
 /**
@@ -88,8 +90,7 @@ export async function getBrowserLocation(): Promise<{ lng: number; lat: number; 
       (pos) => {
         const lng = Number(pos.coords.longitude.toFixed(6));
         const lat = Number(pos.coords.latitude.toFixed(6));
-        const nearest = getNearestLocationPreset(lng, lat);
-        const name = nearest ? nearest.name.replace("📍 ", "") : "Gota / Vasant Nagar Township";
+        const name = resolveLocationName(undefined, lng, lat);
         resolve({ lng, lat, name });
       },
       (err) => {

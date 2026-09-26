@@ -34,6 +34,7 @@ function Profile() {
     totalBookings: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     async function loadProfile() {
@@ -42,13 +43,14 @@ function Profile() {
         const [meRes, gpRes, csRes, bookingsRes] = await Promise.allSettled([
           apiRequest<{ user: any }>("/auth/me"),
           apiRequest<{ currentBalance?: number; totalPoints?: number }>("/green-points/my"),
-          apiRequest<{ totalCarbonSaved?: number }>("/carbon-savings/my"),
+          apiRequest<{ totalCarbonSavedKg?: number }>("/carbon-savings/my"),
           apiRequest<any>("/bookings/my"),
         ]);
+        setError([meRes,gpRes,csRes,bookingsRes].some(r=>r.status==='rejected') ? "Some profile data is unavailable. Refresh to retry." : "");
 
         const user = meRes.status === "fulfilled" && meRes.value?.user ? meRes.value.user : { fullName: "Student", email: "", phone: "", role: "student", isVerified: true };
         const greenPoints = gpRes.status === "fulfilled" ? (gpRes.value?.currentBalance ?? gpRes.value?.totalPoints ?? 0) : 0;
-        const carbonSaved = csRes.status === "fulfilled" ? (csRes.value?.totalCarbonSaved ?? 0) : 0;
+        const carbonSaved = csRes.status === "fulfilled" ? (csRes.value?.totalCarbonSavedKg ?? 0) : 0;
 
         let totalBookings = 0;
         if (bookingsRes.status === "fulfilled") {
@@ -64,7 +66,7 @@ function Profile() {
           totalBookings,
         });
       } catch (err) {
-        // Fallback
+        setError("Unable to load profile. Refresh to retry.");
       } finally {
         setLoading(false);
       }
@@ -81,6 +83,7 @@ function Profile() {
       title="User Profile"
       subtitle="Authentic account credentials & campus sustainability stats."
     >
+      {error && <p role="alert" className="text-destructive">{error}</p>}
       <motion.div variants={stagger(0.06)} initial="hidden" animate="show" className="grid gap-6 lg:grid-cols-[340px_1fr]">
         {/* Identity Card */}
         <motion.div variants={fadeUp} className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant">

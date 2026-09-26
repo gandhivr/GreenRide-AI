@@ -1,3 +1,4 @@
+import {LivePassengerTracking} from '@/components/ride/LivePassengerTracking';
 import { createFileRoute, useParams, Link } from "@tanstack/react-router";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -17,7 +18,7 @@ import { getRideTracking, RideTrackingStatus } from "@/lib/api/tracking";
 import { triggerEmergencySOS, SOSIncident } from "@/lib/api/sos";
 
 export const Route = createFileRoute("/student/_app/track/$id")({
-  component: TrackPage,
+  component: LivePassengerTracking,
 });
 
 function TrackPage() {
@@ -30,6 +31,15 @@ function TrackPage() {
   const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const fetchTracking = useCallback(async () => {
+    const token = localStorage.getItem("accessToken");
+    if (!token) {
+      if (pollTimerRef.current) {
+        clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
+      setLoaded(true);
+      return;
+    }
     try {
       const data = await getRideTracking(id);
       setTracking(data);

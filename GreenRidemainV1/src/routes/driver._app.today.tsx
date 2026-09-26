@@ -1,3 +1,4 @@
+import {LiveDriverToday} from '@/components/driver/LiveDriverToday';
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
@@ -28,7 +29,7 @@ const PASSENGERS = [
 ];
 
 export const Route = createFileRoute("/driver/_app/today")({
-  component: TodayPage,
+  component: LiveDriverToday,
 });
 
 function TodayPage() {
@@ -47,6 +48,8 @@ function TodayPage() {
   useEffect(() => {
     let isMounted = true;
     async function loadActiveRide() {
+      const token = localStorage.getItem("accessToken");
+      if (!token) return;
       try {
         const rides = await getDriverRides();
         if (!isMounted) return;

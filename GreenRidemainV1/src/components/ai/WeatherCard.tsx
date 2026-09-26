@@ -4,6 +4,10 @@ import { GlassCard } from "@/components/premium/GlassCard";
 import { Badge } from "@/components/ui/badge";
 
 export function WeatherCard() {
+  return <GlassCard><h3 className="font-semibold">Weather and traffic</h3><p className="mt-2 text-sm text-muted-foreground">Coming soon. Live weather and traffic data are not connected.</p></GlassCard>;
+}
+
+function LegacyWeatherCard() {
   return (
     <GlassCard className="relative">
       <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-sky-400/25 blur-3xl" />

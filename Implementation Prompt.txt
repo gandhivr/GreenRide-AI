@@ -1,0 +1,1898 @@
+GREENRIDE.AI — AUTONOMOUS FULL-WEBSITE FUNCTIONALITY RECOVERY LOOP
+CHECK EVERYTHING → RUN → MANUAL TEST → DEBUG → FIX → RETEST → REPEAT
+
+MODE:
+UNATTENDED LOCAL WORKSPACE QA + DEBUG + IMPLEMENTATION
+
+I am going away from the computer.
+
+You have my approval to continue LOCAL development, debugging, testing,
+dependency installation when genuinely necessary, browser testing,
+database test setup, code editing, restarting servers, and fixing defects
+inside this GreenRide.AI workspace WITHOUT asking me for approval after
+each normal engineering action.
+
+DO NOT stop merely to ask:
+
+"Can I continue?"
+"May I edit this file?"
+"Should I run this command?"
+"Should I fix this?"
+"Should I install this package?"
+"Would you like me to proceed?"
+
+For normal LOCAL repository work described below:
+
+PROCEED AUTONOMOUSLY.
+
+============================================================
+ABSOLUTE RULES — DO NOT VIOLATE
+============================================================
+
+1. DO NOT COMMIT ANY CODE.
+
+No:
+
+git commit
+git commit --amend
+
+2. DO NOT PUSH ANYTHING.
+
+No:
+
+git push
+GitHub PR
+remote branch updates
+remote repository mutation
+
+3. DO NOT DELETE MY EXISTING CODE.
+
+NEVER use destructive commands such as:
+
+git reset --hard
+git clean -fd
+git clean -fdx
+rm -rf project
+Remove-Item -Recurse on project directories
+
+Do not mass-delete source files.
+
+Do not replace the whole repository with a newly generated application.
+
+Do not rewrite working modules unnecessarily.
+
+Prefer SMALL CORRECT PATCHES.
+
+4. DO NOT DELETE REAL DATA.
+
+Never wipe:
+
+StudentMaster
+real user data
+rides
+bookings
+driver verification data
+uploaded documents
+production/development DB
+
+Automated destructive tests must use isolated test databases.
+
+5. DO NOT ALTER OR DELETE .env SECRETS.
+
+Do not print secrets.
+
+Do not expose:
+
+JWT secrets
+Mongo URI
+SMTP passwords
+Cloudinary keys
+OTP secrets
+tokens
+cookies
+student sensitive information
+
+6. DO NOT DEPLOY.
+
+No production deployment.
+
+7. DO NOT USE PAID SERVICES.
+
+Do not purchase anything.
+
+8. DO NOT WEAKEN SECURITY OR TESTS.
+
+Never fix a test by:
+
+removing assertions
+changing expected failure into success
+bypassing authentication
+making everyone admin
+disabling validation
+hardcoding test responses
+returning success without doing real work
+
+9. DO NOT FAKE FUNCTIONALITY.
+
+Never replace a broken real feature with:
+
+mock data
+hardcoded success
+fake API response
+fake GPS
+fake ride
+fake leaderboard
+fake analytics
+
+QA fixtures are allowed only inside testing.
+
+============================================================
+PRESERVE THE CURRENT BASELINE FIRST
+============================================================
+
+Before editing anything run:
+
+git status
+git branch --show-current
+git log -n 5 --oneline
+git diff --stat
+
+Record the starting state.
+
+Since commits are FORBIDDEN in this run, create a SAFE NON-DESTRUCTIVE
+backup of the current uncommitted diff if one exists.
+
+For example:
+
+git diff > GREENRIDE_PRE_AUTOFIX.patch
+
+Also save:
+
+git status > GREENRIDE_PRE_AUTOFIX_STATUS.txt
+
+Do NOT commit this backup.
+
+Do NOT reset anything.
+
+This backup exists only so the original state can be inspected if needed.
+
+============================================================
+AUTHORITATIVE DEVELOPMENT PRINCIPLE
+============================================================
+
+Actual source code + running application + database behavior are the
+source of truth.
+
+Documentation can be wrong.
+
+Previous PASS reports can be wrong.
+
+If the browser shows that functionality is broken:
+
+IT IS BROKEN.
+
+Fix it.
+
+============================================================
+PRIMARY OBJECTIVE
+============================================================
+
+Check EVERY major GreenRide functionality that we have previously
+implemented.
+
+For each one determine:
+
+IMPLEMENTED?
+CONNECTED?
+VISIBLE?
+ACTUALLY WORKING?
+SECURE?
+RESPONSIVE?
+PERSISTING CORRECT DATA?
+
+If YES:
+verify and continue.
+
+If NO:
+find root cause
+fix it
+test it
+retest it manually
+continue.
+
+DO NOT STOP after one bug.
+
+============================================================
+MASTER AUTONOMOUS LOOP
+============================================================
+
+Repeat continuously:
+
+1. START / VERIFY SERVICES
+2. OPEN ACTUAL WEBSITE
+3. TEST NEXT USER FUNCTIONALITY
+4. CHECK UI RESULT
+5. CHECK BROWSER CONSOLE
+6. CHECK NETWORK REQUEST
+7. CHECK BACKEND LOG
+8. CHECK DATABASE STATE WHEN NECESSARY
+9. FIND DEFECT
+10. REPRODUCE DEFECT
+11. IDENTIFY ROOT CAUSE
+12. FIX SMALLEST CORRECT LAYER
+13. ADD/UPDATE REGRESSION TEST
+14. RUN TARGETED TEST
+15. RESTART AFFECTED SERVICE
+16. MANUALLY RETEST IN BROWSER
+17. RUN AFFECTED PHASE REGRESSION
+18. RECORD RESULT
+19. CONTINUE TO NEXT FUNCTIONALITY
+
+LOOP UNTIL ALL CORE FUNCTIONALITY HAS BEEN CHECKED.
+
+============================================================
+START THE COMPLETE APPLICATION
+============================================================
+
+Run the real local application.
+
+Verify:
+
+MongoDB / replica-set mode
+Backend
+Frontend
+Socket.io
+required uploads/static files
+
+Expected historical local URLs may include:
+
+Frontend:
+http://localhost:8080
+
+Backend:
+http://localhost:5000
+
+But inspect current configuration rather than assuming.
+
+Verify health before testing.
+
+============================================================
+VISIBLE BROWSER TESTING IS REQUIRED
+============================================================
+
+Use headed / visible Chromium or available browser-control tooling.
+
+Do NOT test only with terminal/API scripts.
+
+Actually:
+
+click
+type
+scroll
+submit
+navigate
+refresh
+switch roles
+resize viewport
+open maps
+send chat
+trigger SOS
+start/complete rides
+
+If visible browser tooling is available:
+
+USE IT.
+
+============================================================
+QA USERS
+============================================================
+
+Use development/test users only.
+
+Maintain at least:
+
+PASSENGER_A
+PASSENGER_B
+DRIVER_A
+DRIVER_B
+ADMIN_A
+UNVERIFIED_DRIVER
+UNRELATED_USER
+
+Create isolated QA data where required.
+
+Do not damage real records.
+
+============================================================
+FUNCTIONALITY 1 — LANDING / NAVIGATION
+============================================================
+
+Check:
+
+landing page
+navigation
+student CTA
+driver CTA
+login buttons
+register buttons
+mobile navigation
+footer links
+broken links
+
+Every major navigation button should go somewhere valid.
+
+Fix:
+
+404 routes
+wrong role routes
+dead buttons
+empty links
+
+============================================================
+FUNCTIONALITY 2 — STUDENT REGISTRATION
+============================================================
+
+Test manually:
+
+Student Register
+
+Valid fields.
+
+Invalid fields.
+
+Missing fields.
+
+Invalid email.
+
+Duplicate account.
+
+Password rules.
+
+Submit button behavior.
+
+Loading state.
+
+Error messages.
+
+Network request.
+
+Backend result.
+
+Database user creation.
+
+No fake success.
+
+============================================================
+FUNCTIONALITY 3 — OTP
+============================================================
+
+Test:
+
+OTP verification
+wrong OTP
+resend OTP
+duplicate clicks
+expired OTP where practical
+
+Verify successful OTP creates correct account state.
+
+Never expose secret OTP internals in logs beyond explicit local QA
+simulation behavior.
+
+============================================================
+FUNCTIONALITY 4 — STUDENT LOGIN / SESSION
+============================================================
+
+Test:
+
+correct login
+incorrect password
+nonexistent account
+blocked user
+logout
+refresh
+browser back/forward
+token expiration behavior if practical
+
+Verify protected pages cannot be accessed unauthenticated.
+
+============================================================
+FUNCTIONALITY 5 — STUDENTMASTER / ELIGIBILITY
+============================================================
+
+Verify student eligibility binding works as currently designed.
+
+Test legitimate QA student.
+
+Test unknown student.
+
+Unknown legitimate students should follow the intended review path rather
+than causing unsafe automatic approval.
+
+Do not alter StudentMaster real data.
+
+============================================================
+FUNCTIONALITY 6 — BECOME DRIVER
+============================================================
+
+Student:
+
+Become Driver
+
+Verify same account upgrade flow where applicable.
+
+Do not accidentally create duplicate unrelated accounts if the current
+architecture expects one user account.
+
+============================================================
+FUNCTIONALITY 7 — DRIVER STUDENT ID
+============================================================
+
+Test upload.
+
+OCR/prefill if available.
+
+Manual correction.
+
+Confirmation.
+
+Invalid document.
+
+Missing fields.
+
+Remember:
+
+OCR = extraction/prefill only.
+
+Do not claim OCR authenticates documents.
+
+============================================================
+FUNCTIONALITY 8 — DRIVER LICENSE
+============================================================
+
+Test DL flow:
+
+upload
+front/back where required
+extracted data
+manual correction
+validation
+confirmation
+
+Check errors.
+
+============================================================
+FUNCTIONALITY 9 — RC / VEHICLE
+============================================================
+
+Test:
+
+RC upload
+registration number
+vehicle type
+fuel type
+seat capacity
+confirmation
+Vehicle creation
+
+Verify DriverProfile → Vehicle relationship.
+
+============================================================
+FUNCTIONALITY 10 — DRIVER VERIFICATION SUBMISSION
+============================================================
+
+Test:
+
+submit verification
+pending/manual-review states
+
+Unverified driver must remain blocked from verified-driver operations.
+
+============================================================
+FUNCTIONALITY 11 — ADMIN DRIVER REVIEW
+============================================================
+
+Admin login.
+
+Open driver review queue.
+
+Test:
+
+view applicant
+approve
+reject QA applicant
+refresh
+driver sees updated status
+
+Check authorization.
+
+Normal users must not access admin routes.
+
+============================================================
+FUNCTIONALITY 12 — DRIVER DASHBOARD
+============================================================
+
+Check real:
+
+profile
+verification state
+vehicle
+upcoming rides
+active rides
+completed rides
+estimated fares where implemented
+
+No:
+
+Tesla mock
+fake earnings
+fake ride statistics
+fake timeline
+
+Empty state must be honest.
+
+============================================================
+FUNCTIONALITY 13 — CREATE RIDE
+============================================================
+
+Verified Driver A:
+
+Offer Ride.
+
+Test:
+
+source
+destination
+GPS/preset selection
+intermediate stops
+date
+departure time
+vehicle
+seats
+fare
+preferences
+amenities if present
+
+Create.
+
+Confirm real DB Ride document.
+
+============================================================
+FUNCTIONALITY 14 — RIDE VALIDATION
+============================================================
+
+Test invalid ride creation:
+
+past departure
+zero seats
+too many seats
+invalid fare
+same source/destination
+missing coordinates
+invalid vehicle
+unverified vehicle
+unverified driver
+
+Correct errors must appear.
+
+============================================================
+FUNCTIONALITY 15 — CORRIDOR MATCHING
+============================================================
+
+Verify current intermediate-stop implementation.
+
+For:
+
+A → B → C → D
+
+valid:
+
+A → B
+A → C
+A → D
+B → C
+B → D
+C → D
+
+invalid:
+
+C → B
+D → A
+D → C
+
+Test nearby irrelevant point.
+
+Test ride without inferred stops.
+
+Test explicit intermediate stops.
+
+No reverse-direction false positive.
+
+============================================================
+FUNCTIONALITY 16 — LOCATION LABELING
+============================================================
+
+Verify preset coordinate → local label mapping.
+
+Examples may include:
+
+LJ Main Gate
+Iscon Cross Roads
+SG Highway
+Gota / Vasant Nagar Township
+
+Do not call preset mapping a general reverse-geocoding service.
+
+Check unknown coordinate behavior.
+
+No blank/undefined route label.
+
+============================================================
+FUNCTIONALITY 17 — DRIVER MANAGE RIDES
+============================================================
+
+Test:
+
+list own rides
+view
+edit allowed fields
+cancel
+start eligibility
+complete eligibility
+
+Wrong driver cannot modify another driver's ride.
+
+============================================================
+FUNCTIONALITY 18 — PASSENGER FIND RIDE
+============================================================
+
+Passenger A:
+
+Find Ride.
+
+Search same route/time created by Driver A.
+
+Verify:
+
+correct real ride
+driver safe information
+pickup/drop
+departure time
+available seats
+fare
+Smart Match Score
+
+No live GPS exposed through discovery.
+
+============================================================
+FUNCTIONALITY 19 — SMART / DETERMINISTIC MATCH SCORE
+============================================================
+
+Verify scoring actually comes from backend/current matching implementation.
+
+Do not call it ML unless a trained ML model really exists.
+
+Check bounds:
+
+0–100 as appropriate.
+
+Ensure malformed score does not break UI.
+
+============================================================
+FUNCTIONALITY 20 — RIDE DETAILS
+============================================================
+
+Open ride.
+
+Verify:
+
+real vehicle
+driver safe info
+seats
+source
+destination
+stops
+date
+price
+preferences
+
+No sensitive:
+
+phone
+DL
+RC
+StudentMaster
+GPS
+
+unless explicitly authorized and necessary.
+
+============================================================
+FUNCTIONALITY 21 — REQUEST RIDE
+============================================================
+
+Architecture must remain:
+
+Passenger request
+→ PENDING RideRequest
+
+No seat should be consumed until accepted if this is the current
+established architecture.
+
+Verify in UI + database.
+
+============================================================
+FUNCTIONALITY 22 — DRIVER INCOMING REQUESTS
+============================================================
+
+Driver sees correct ride requests.
+
+Test:
+
+accept
+reject
+
+Wrong driver cannot decide request belonging to another ride owner.
+
+============================================================
+FUNCTIONALITY 23 — BOOKING TRANSACTION
+============================================================
+
+On accept:
+
+capacity checked
+bookedSeats updated
+RideRequest ACCEPTED
+Booking CONFIRMED
+
+Verify transaction integrity.
+
+============================================================
+FUNCTIONALITY 24 — CONCURRENCY
+============================================================
+
+Passenger A + Passenger B compete for final seats.
+
+Verify:
+
+no overbooking
+no negative capacity
+no duplicate Booking
+no double acceptance
+
+Run existing concurrency regression.
+
+============================================================
+FUNCTIONALITY 25 — PASSENGER BOOKING CANCELLATION
+============================================================
+
+Test confirmed passenger cancellation.
+
+Verify atomic:
+
+Booking CANCELLED
+seat restored exactly once
+RideRequest state correct
+driver notification
+
+Retry must not restore another seat.
+
+============================================================
+FUNCTIONALITY 26 — BOARDING CREDENTIAL
+============================================================
+
+Passenger:
+
+Generate boarding OTP/credential.
+
+Check:
+
+real booking authorization
+credential display
+expiry UI
+regeneration
+
+============================================================
+FUNCTIONALITY 27 — BOARDING VERIFICATION
+============================================================
+
+Driver:
+
+verify passenger OTP.
+
+Test:
+
+valid
+wrong
+expired
+old after regeneration
+wrong passenger
+wrong driver
+brute-force/cooldown
+
+Never store plaintext OTP.
+
+============================================================
+FUNCTIONALITY 28 — START RIDE
+============================================================
+
+Driver starts eligible ride.
+
+Verify time-window rules.
+
+Wrong driver denied.
+
+Too early denied.
+
+Terminal ride denied.
+
+============================================================
+FUNCTIONALITY 29 — GPS SHARING
+============================================================
+
+Driver starts location sharing.
+
+Verify:
+
+browser geolocation
+permission success
+permission denial
+watch cleanup
+throttle
+timestamps
+accuracy
+
+No multiple leaked watchers.
+
+============================================================
+FUNCTIONALITY 30 — PASSENGER GPS TRACKING
+============================================================
+
+Booked Passenger A:
+
+Track Ride.
+
+Verify:
+
+authorization
+driver marker updates
+staleness
+polling/socket behavior
+cleanup after leaving screen
+
+Unrelated user denied.
+
+============================================================
+FUNCTIONALITY 31 — LEAFLET MAP
+============================================================
+
+Verify true map:
+
+OpenStreetMap tiles
+source marker
+destination marker
+driver location
+responsive container
+
+No fake polyline pretending to be road routing.
+
+If map tiles unavailable due network:
+
+report honestly.
+
+============================================================
+FUNCTIONALITY 32 — LIVE CHAT
+============================================================
+
+Driver A + Passenger A + Passenger B.
+
+Verify:
+
+Socket connection
+JWT auth
+join ride room
+send
+receive
+history
+typing if implemented
+refresh/reconnect
+terminal ride behavior
+
+============================================================
+FUNCTIONALITY 33 — CHAT SECURITY
+============================================================
+
+Test:
+
+unrelated user denied
+wrong driver denied
+cross-ride denied
+spoofed senderId ignored
+empty rejected
+oversized rejected
+rate limit
+script/XSS harmless
+sending before join denied
+
+============================================================
+FUNCTIONALITY 34 — SOS PASSENGER
+============================================================
+
+Eligible Passenger A:
+
+Trigger SOS.
+
+Verify real incident persisted.
+
+GPS optional snapshot.
+
+GPS denied must not block SOS.
+
+Duplicate behavior correct.
+
+============================================================
+FUNCTIONALITY 35 — SOS DRIVER
+============================================================
+
+Verified owning Driver A triggers SOS.
+
+Verify actor role is correct.
+
+Wrong driver denied.
+
+============================================================
+FUNCTIONALITY 36 — ADMIN SOS
+============================================================
+
+Admin:
+
+view active incidents
+open incident
+acknowledge
+resolve
+
+Verify status transitions.
+
+Normal users cannot administer SOS.
+
+============================================================
+FUNCTIONALITY 37 — SOS FAILURE ISOLATION
+============================================================
+
+Failure in:
+
+email
+notification
+secondary channel
+
+must NOT erase the persisted SOS incident.
+
+Preserve existing Phase 6A guarantees.
+
+============================================================
+FUNCTIONALITY 38 — COMPLETE RIDE
+============================================================
+
+Driver completes ongoing ride.
+
+Verify:
+
+Ride COMPLETED
+boarded bookings completed
+unboarded bookings no_show where applicable
+tracking cleared
+GPS hidden
+
+============================================================
+FUNCTIONALITY 39 — GREEN POINTS
+============================================================
+
+Verify points awarded exactly once.
+
+Passenger and driver values based on established project rules.
+
+No duplicate reward on retry.
+
+Dashboard updates.
+
+Ledger updates.
+
+============================================================
+FUNCTIONALITY 40 — CARBON SAVING
+============================================================
+
+Verify CarbonSaving record.
+
+No duplicate record on completion retry.
+
+Check:
+
+distance
+CO2 result
+user total
+frontend page
+
+No synthetic data.
+
+============================================================
+FUNCTIONALITY 41 — RATINGS
+============================================================
+
+Eligible passenger rates driver.
+
+Test:
+
+1–5
+invalid rating
+duplicate rating
+wrong user
+unfinished ride
+
+Verify aggregate profile rating.
+
+============================================================
+FUNCTIONALITY 42 — NOTIFICATIONS
+============================================================
+
+Student and driver.
+
+Test:
+
+list
+pagination
+unread count
+mark one read
+mark all read
+refresh persistence
+
+IDOR protection mandatory.
+
+============================================================
+FUNCTIONALITY 43 — STUDENT DASHBOARD
+============================================================
+
+Verify:
+
+real identity
+real bookings
+points
+carbon
+upcoming ride
+notifications
+popular route shortcuts
+
+No fake metrics.
+
+============================================================
+FUNCTIONALITY 44 — STUDENT PROFILE
+============================================================
+
+Verify real profile.
+
+No sample person.
+
+No fabricated badges/certificates.
+
+============================================================
+FUNCTIONALITY 45 — GREEN PAGE
+============================================================
+
+Real ledger.
+
+Real totals.
+
+Empty state.
+
+Error state.
+
+Loading.
+
+============================================================
+FUNCTIONALITY 46 — CARBON PAGE
+============================================================
+
+Real data.
+
+No Math.sin/random business metrics.
+
+Charts, if present, derived from real responses.
+
+============================================================
+FUNCTIONALITY 47 — LEADERBOARD
+============================================================
+
+Verify:
+
+real ranking
+real points
+deterministic ordering
+privacy-safe display names
+current user rank
+
+No mock leaders.
+
+============================================================
+FUNCTIONALITY 48 — ACHIEVEMENTS
+============================================================
+
+Where implemented:
+
+criteria correct
+award idempotent
+no duplicates
+non-qualifying user not awarded.
+
+============================================================
+FUNCTIONALITY 49 — ADMIN ANALYTICS
+============================================================
+
+Verify actual database metrics:
+
+students
+drivers
+verified drivers
+rides
+completed
+cancelled
+bookings
+occupancy if implemented
+GreenPoints
+CO2
+SOS
+
+Normal student denied.
+
+============================================================
+FUNCTIONALITY 50 — ADMIN HEATMAP
+============================================================
+
+Real coordinates only.
+
+No synthetic matrix.
+
+Sparse data may show sparse results.
+
+============================================================
+FUNCTIONALITY 51 — COMMUNITY / EVENTS
+============================================================
+
+If still visible:
+
+either real functionality
+or clearly Coming Soon.
+
+No fake live campus activity.
+
+============================================================
+FUNCTIONALITY 52 — RESPONSIVE LAYOUT
+============================================================
+
+Test:
+
+1440x900
+1024x768
+375x812
+
+Check important routes.
+
+Fix severe:
+
+overflow
+clipping
+broken maps
+inaccessible buttons
+modal overflow
+mobile nav issues
+
+============================================================
+FUNCTIONALITY 53 — PAGE REFRESH
+============================================================
+
+Refresh authenticated:
+
+dashboard
+booking
+tracking
+chat
+notifications
+admin pages
+
+Check correct state restoration.
+
+============================================================
+FUNCTIONALITY 54 — BROWSER BACK/FORWARD
+============================================================
+
+Test navigation history.
+
+No crashes.
+
+No duplicate submissions.
+
+No duplicate Socket subscriptions.
+
+============================================================
+FUNCTIONALITY 55 — CONSOLE AUDIT
+============================================================
+
+No unexplained:
+
+runtime errors
+unhandled promises
+hydration failures
+Socket reconnect storms
+
+Fix real errors.
+
+============================================================
+FUNCTIONALITY 56 — NETWORK AUDIT
+============================================================
+
+Inspect unexpected:
+
+400
+401
+403
+404
+409
+429
+500
+
+Expected negative security-test responses are acceptable.
+
+Unexpected production flow failures must be fixed.
+
+============================================================
+FUNCTIONALITY 57 — API CONTRACT
+============================================================
+
+Verify every frontend API endpoint maps to an actual backend route.
+
+No stale endpoints such as invented aliases.
+
+Canonical actual registered backend route wins.
+
+============================================================
+FUNCTIONALITY 58 — DEAD BUTTON AUDIT
+============================================================
+
+Click all important buttons.
+
+Fix:
+
+no handler
+toast-only fake action
+wrong route
+nonfunctional modal
+fake refresh
+fake download
+silent form failure
+
+Core visible buttons must work.
+
+============================================================
+FUNCTIONALITY 59 — MOCK DATA AUDIT
+============================================================
+
+Search:
+
+Ananya
+Tesla
+LEADERS
+THREADS
+INITIAL
+SEED
+Math.sin
+Math.cos
+fake
+dummy
+mock
+TODO
+FIXME
+
+Inspect every production occurrence.
+
+Mocks allowed only for:
+
+tests
+marketing examples
+animation math
+input placeholders
+
+============================================================
+FUNCTIONALITY 60 — SECURITY SWEEP
+============================================================
+
+Test:
+
+authentication
+RBAC
+IDOR
+role injection
+userId injection
+driverId injection
+status injection
+XSS
+oversized payloads
+NoSQL-style invalid inputs where relevant
+rate limits
+race conditions
+
+Never weaken existing protections.
+
+============================================================
+IF A FEATURE DOES NOT EXIST
+============================================================
+
+Before implementing anything:
+
+check whether it was part of previously intended GreenRide functionality.
+
+If YES:
+
+implement the smallest correct version.
+
+If it is a random new feature unrelated to previous GreenRide plans:
+
+do NOT add it.
+
+============================================================
+SELF-HEALING FAILURE LOOP
+============================================================
+
+Whenever anything fails:
+
+FAIL
+↓
+REPRODUCE
+↓
+SCREENSHOT / RECORD EVIDENCE
+↓
+CONSOLE
+↓
+NETWORK
+↓
+BACKEND LOG
+↓
+DATABASE IF NEEDED
+↓
+ROOT CAUSE
+↓
+SMALLEST FIX
+↓
+REGRESSION TEST
+↓
+TARGETED TEST
+↓
+BROWSER RETEST
+↓
+CONTINUE
+
+Do not leave P0/P1 core failures unresolved.
+
+============================================================
+DO NOT DELETE CODE WHILE REFACTORING
+============================================================
+
+Very important.
+
+When replacing an implementation:
+
+prefer editing existing code.
+
+Do not casually delete entire modules.
+
+Before removing any source file:
+
+prove it is obsolete
+and not imported/referenced.
+
+Since deletion is NOT authorized for this unattended run:
+
+do NOT delete source files.
+
+If an obsolete source file is discovered:
+
+document it in:
+
+DEFERRED_CLEANUP.md
+
+instead of deleting it.
+
+============================================================
+PACKAGE INSTALL PERMISSION
+============================================================
+
+You may install legitimate FREE npm packages when absolutely needed for
+an already intended feature or bug fix.
+
+Before installing:
+
+inspect whether an existing dependency can solve it.
+
+Do not add packages unnecessarily.
+
+Do not install global/system tools unless unavoidable.
+
+Do not install unknown/untrusted packages.
+
+============================================================
+PERMISSION BEHAVIOR
+============================================================
+
+Within the repository and normal LOCAL development workflow you have my
+approval to:
+
+read files
+edit files
+create new source/test/report files
+run npm commands
+run tests
+run builds
+restart frontend/backend
+start local MongoDB test replica set
+use browser QA
+create QA fixture records
+install necessary trusted npm packages
+
+without asking me repeatedly.
+
+However:
+
+if the operating system / IDE itself displays a security permission
+prompt that cannot be programmatically approved, DO NOT attempt to bypass
+the system security boundary.
+
+Continue everything else possible.
+
+Record the blocker.
+
+============================================================
+NO GIT MUTATION RULE
+============================================================
+
+During this unattended session:
+
+DO NOT:
+
+git commit
+git push
+git reset --hard
+git clean
+git checkout -- .
+git restore .
+git rebase
+git merge
+force push
+create pull request
+
+Reading Git status/log/diff is allowed.
+
+Code edits are allowed.
+
+Leave all final changes UNCOMMITTED for my review.
+
+============================================================
+FINAL COMPLETE REGRESSION
+============================================================
+
+After browser functionality checks and fixes finish:
+
+run EVERY currently available legitimate test suite.
+
+Do not rely on an old reported total.
+
+Enumerate scripts from package.json and test script directory.
+
+Execute all applicable GreenRide tests.
+
+Expected historical inventory includes approximately:
+
+Onboarding Smart Suite
+Onboarding Security
+Account/Driver Separation
+Phase 2
+Phase 2B Driver Verification
+Phase 2B Identity Binding
+Phase 2B Zero False Positive
+Phase 3A
+Phase 3A Security
+Phase 3B
+Phase 3C
+Phase 3D
+Phase 3D Rollback
+Phase 3D Final Verification
+P0
+Corridor Matching
+Phase 6A
+Phase 6B
+Phase 6C
+Notifications
+Phase 8
+Phase 9
+
+But discover the CURRENT truth.
+
+Report exact count.
+
+Do not fabricate totals.
+
+============================================================
+FINAL BUILD GATES
+============================================================
+
+Backend:
+
+npm run lint
+
+Must have:
+
+0 TypeScript errors.
+
+Frontend:
+
+npm run build
+
+Must build successfully.
+
+============================================================
+FINAL MANUAL E2E
+============================================================
+
+After ALL fixes:
+
+perform final clean multi-role browser scenario:
+
+Driver A login
+↓
+Create real QA ride
+↓
+Passenger A search
+↓
+Passenger B search
+↓
+Request seats
+↓
+Driver sees requests
+↓
+Accept
+↓
+Confirmed bookings
+↓
+Passenger OTP
+↓
+Driver verify boarding
+↓
+Start ride
+↓
+GPS
+↓
+Leaflet map
+↓
+Chat
+↓
+SOS
+↓
+Admin sees SOS
+↓
+Admin acknowledge
+↓
+Admin resolve
+↓
+Complete ride
+↓
+Points
+↓
+Carbon
+↓
+Notification
+↓
+Rating
+↓
+Dashboard
+↓
+Leaderboard
+↓
+Admin analytics
+
+All in actual UI.
+
+============================================================
+VISUAL EVIDENCE
+============================================================
+
+If browser tooling supports screenshots:
+
+capture key steps.
+
+Create/update:
+
+E2E_SCREENSHOT_EVIDENCE/
+
+If video recording becomes available:
+
+record.
+
+If not:
+
+state clearly:
+
+VIDEO RECORDING NOT AVAILABLE IN CURRENT TOOLING
+
+Do not fake a recording.
+
+============================================================
+LIVE ISSUE LOG
+============================================================
+
+Maintain:
+
+UNATTENDED_QA_ISSUES.md
+
+For each problem:
+
+ID
+Priority
+Feature
+Steps
+Expected
+Actual
+Root cause
+File(s) changed
+Fix
+Targeted test
+Manual retest
+Status
+
+============================================================
+CREATE FINAL REPORTS
+============================================================
+
+Create/update:
+
+UNATTENDED_QA_ISSUES.md
+MANUAL_QA_REPORT.md
+E2E_BROWSER_QA_REPORT.md
+FULL_SYSTEM_QA_REPORT.md
+REMAINING_LIMITATIONS.md
+PROJECT_STATUS.md
+
+Also create:
+
+UNATTENDED_SESSION_SUMMARY.md
+
+============================================================
+UNATTENDED_SESSION_SUMMARY FORMAT
+============================================================
+
+# GREENRIDE.AI — UNATTENDED FULL FUNCTIONALITY QA SESSION
+
+Starting Git state
+
+Starting application status
+
+Features checked
+
+Features already working
+
+Features found broken
+
+Features repaired
+
+Missing intended functionality implemented
+
+P0 issues found/fixed
+
+P1 issues found/fixed
+
+P2/P3 findings
+
+Files modified
+
+Files created
+
+Files deleted:
+MUST BE NONE
+
+Git commits:
+MUST BE NONE
+
+Git pushes:
+MUST BE NONE
+
+Browser QA:
+YES / NO
+
+Student journey:
+PASS / FAIL
+
+Driver journey:
+PASS / FAIL
+
+Admin journey:
+PASS / FAIL
+
+Driver verification:
+PASS / FAIL
+
+Ride creation:
+PASS / FAIL
+
+Corridor matching:
+PASS / FAIL
+
+Discovery:
+PASS / FAIL
+
+Booking:
+PASS / FAIL
+
+Seat concurrency:
+PASS / FAIL
+
+Cancellation:
+PASS / FAIL
+
+Boarding:
+PASS / FAIL
+
+GPS:
+PASS / FAIL
+
+Map:
+PASS / FAIL
+
+Chat:
+PASS / FAIL
+
+SOS:
+PASS / FAIL
+
+Ride completion:
+PASS / FAIL
+
+Green Points:
+PASS / FAIL
+
+Carbon:
+PASS / FAIL
+
+Rating:
+PASS / FAIL
+
+Notifications:
+PASS / FAIL
+
+Dashboard:
+PASS / FAIL
+
+Profile:
+PASS / FAIL
+
+Leaderboard:
+PASS / FAIL
+
+Achievements:
+PASS / FAIL
+
+Admin analytics:
+PASS / FAIL
+
+Responsive:
+PASS / FAIL
+
+Console:
+PASS / FAIL
+
+Network:
+PASS / FAIL
+
+Security:
+PASS / FAIL
+
+Complete regression:
+<exact suite/test count>
+
+Backend TypeScript:
+PASS / FAIL
+
+Frontend build:
+PASS / FAIL
+
+Remaining known limitations
+
+External blockers
+
+Final verdict
+
+============================================================
+STOP CONDITIONS
+============================================================
+
+DO NOT STOP because:
+
+one test passed
+one page works
+one bug was fixed
+one feature finished
+build passed
+
+Continue through the entire functionality checklist.
+
+Stop only when:
+
+A)
+
+every core intended GreenRide functionality has been inspected and either
+verified or repaired,
+
+all P0/P1 defects found in this run are fixed,
+
+full regression passes,
+
+typecheck passes,
+
+build passes,
+
+manual final E2E passes
+
+OR
+
+B)
+
+there is an unavoidable external/system permission blocker.
+
+If B:
+
+continue every other independent task first.
+
+Then record exact blocker.
+
+============================================================
+FINAL VERDICT
+============================================================
+
+Use:
+
+UNATTENDED QA VERIFIED — FULL GREENRIDE LOCAL MVP WORKING
+
+only if the exit criteria are truly met.
+
+Otherwise:
+
+GREENRIDE WORKING — REMAINING ISSUES DOCUMENTED
+
+or
+
+GREENRIDE NOT YET STABLE
+
+============================================================
+START NOW
+============================================================
+
+Do NOT give me another plan.
+
+Do NOT wait for my approval.
+
+I am away from the computer.
+
+Begin executing the full autonomous local QA/debug/repair loop now:
+
+CHECK
+→ TEST
+→ FIND
+→ DEBUG
+→ FIX
+→ RETEST
+→ REGRESSION
+→ NEXT FEATURE
+→ REPEAT
+
+Remember:
+
+NO COMMIT.
+NO PUSH.
+NO SOURCE FILE DELETION.
+NO REAL DATA DELETION.
+NO SECRET EXPOSURE.
+NO TEST WEAKENING.
+NO FAKE FUNCTIONALITY.

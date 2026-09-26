@@ -8,10 +8,12 @@ import { Vehicle, VehicleVerificationStatus } from '../models/vehicle.model.js';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
-async function seedDemoUsers() {
-  const mongoUri = process.env.MONGO_URI || 'mongodb://localhost:27017/greenride_db';
-  await mongoose.connect(mongoUri);
-  console.log(`Connected to MongoDB: ${mongoose.connection.name}`);
+export async function seedDemoUsers(options: { skipDisconnect?: boolean; skipConnect?: boolean } = {}) {
+  if (!options.skipConnect) {
+    const mongoUri = process.env.MONGO_URI || 'mongodb://localhost:27017/greenride_db';
+    await mongoose.connect(mongoUri);
+    console.log(`Connected to MongoDB: ${mongoose.connection.name}`);
+  }
 
   const plainPassword = 'Password123!';
 
@@ -192,8 +194,13 @@ async function seedDemoUsers() {
     await grAdmin.save();
   }
 
-  await mongoose.disconnect();
-  console.log('🎉 Seeding complete!');
+  if (!options.skipDisconnect) {
+    await mongoose.disconnect();
+  }
+  console.log('🎉 Demo users seeding complete!');
 }
 
-seedDemoUsers().catch(console.error);
+if (process.argv[1] && process.argv[1].includes('seed-demo-users')) {
+  seedDemoUsers().catch(console.error);
+}
+

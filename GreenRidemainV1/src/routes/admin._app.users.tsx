@@ -1,3 +1,4 @@
+import {LiveUsers} from '@/components/role/LiveDataPages';
 import { createFileRoute } from "@tanstack/react-router";
 import { SectionPage } from "@/components/role/SectionPage";
 import { LEADERS } from "@/lib/greenride-data";
@@ -7,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Search, MoreHorizontal } from "lucide-react";
 
 export const Route = createFileRoute("/admin/_app/users")({
-  component: () => (
+  component: () => true ? <LiveUsers/> : (
     <SectionPage title="Manage users" subtitle="Search, filter, and moderate all users on the platform." action={
       <div className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input className="w-64 rounded-full pl-9" placeholder="Search users…" /></div>
     }>

@@ -15,7 +15,7 @@ const locationSchema = z.object({
 });
 
 const intermediateStopSchema = z.object({
-  name: z.string().min(2, 'Stop name must be at least 2 characters'),
+  name: z.string().trim().min(2, 'Stop name must be at least 2 characters').max(300),
   location: geoPointSchema,
   stopOrder: z.number().int().min(1),
 });
@@ -29,7 +29,7 @@ export const createRideSchema = z.object({
       vehicleId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid Vehicle ID format'),
       source: locationSchema,
       destination: locationSchema,
-      intermediateStops: z.array(intermediateStopSchema).optional(),
+      intermediateStops: z.array(intermediateStopSchema).max(20).refine(stops => stops.every((stop,index) => stop.stopOrder === index+1), 'Stops must be in sequential route order').optional(),
       departureTime: z.string().datetime({ message: 'Invalid departure ISO date string' }).refine(
         (val) => new Date(val) > new Date(),
         { message: 'Departure time must be in the future' }
@@ -72,7 +72,7 @@ export const updateRideSchema = z.object({
       vehicleId: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid Vehicle ID format').optional(),
       source: locationSchema.optional(),
       destination: locationSchema.optional(),
-      intermediateStops: z.array(intermediateStopSchema).optional(),
+      intermediateStops: z.array(intermediateStopSchema).max(20).refine(stops => stops.every((stop,index) => stop.stopOrder === index+1), 'Stops must be in sequential route order').optional(),
       departureTime: z
         .string()
         .datetime()

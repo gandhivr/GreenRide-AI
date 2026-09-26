@@ -1,4 +1,5 @@
 export interface RideVehicle {
+  registrationNumber?: string;
   _id: string;
   company: string;
   model: string;
@@ -12,6 +13,7 @@ export interface DriverRide {
   _id: string;
   source: RideLocation;
   destination: RideLocation;
+  intermediateStops?: { name: string; location: RideLocation['location']; stopOrder: number }[];
   departureTime: string;
   availableSeats: number;
   bookedSeats: number;
@@ -24,8 +26,7 @@ export interface DriverRide {
 
 const rawApiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "");
 export const API_BASE_URL: string =
-  rawApiUrl ||
-  (import.meta.env.PROD ? "/api" : "http://localhost:5000/api");
+  rawApiUrl || (import.meta.env.PROD ? "/api" : "http://localhost:5000/api");
 
 export interface MyRidesResponse {
   rides: DriverRide[];
@@ -45,24 +46,32 @@ export async function apiRequest<T>(path: string, method = "GET", body?: unknown
   if (!token) throw new Error("Please sign in to your GreenRide account.");
   let response: Response;
   try {
-    response = await fetch(
-      `${API_BASE_URL}${path}`,
-      {
-        method,
-        credentials: "include",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      },
-    );
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      credentials: "include",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
   } catch {
     throw new Error("Unable to connect. Please try again.");
   }
+
+  if (response.status === 401) {
+    localStorage.removeItem("accessToken");
+    localStorage.removeItem("token");
+    localStorage.removeItem("authToken");
+    localStorage.removeItem("user");
+    localStorage.removeItem("userRole");
+    window.dispatchEvent(new Event("greenride-session-expired"));
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
   const result = await response.json().catch(() => null);
   if (!response.ok)
     throw new Error(
       response.status >= 500
         ? "Unable to process this ride. Please try again."
-        : result?.message || "Unable to process this ride.",
+        : result?.message || "Unable to process this request.",
     );
   return result.data;
 }

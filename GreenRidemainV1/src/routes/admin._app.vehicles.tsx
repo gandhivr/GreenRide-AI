@@ -1,3 +1,4 @@
+import {AdminDriverVerificationPage} from './admin._app.drivers';
 import { createFileRoute } from "@tanstack/react-router";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Badge } from "@/components/ui/badge";
@@ -11,7 +12,7 @@ const PENDING = [
 ];
 
 export const Route = createFileRoute("/admin/_app/vehicles")({
-  component: () => (
+  component: () => true ? <AdminDriverVerificationPage/> : (
     <SectionPage title="Vehicle verification" subtitle="Approve vehicles once RC and insurance are validated.">
       <VerificationList
         items={PENDING.map((p) => ({

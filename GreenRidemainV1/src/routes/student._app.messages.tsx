@@ -10,7 +10,7 @@ function StudentMessagesPage() {
   return (
     <SectionPage
       title="Messages"
-      subtitle="Real-time encrypted ride chat with your campus drivers and fellow passengers."
+      subtitle="Private ride chat with your campus drivers and fellow passengers."
     >
       <RideChat roleFilter="passenger" />
     </SectionPage>

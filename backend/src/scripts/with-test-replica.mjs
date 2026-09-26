@@ -84,6 +84,8 @@ try {
         ...process.env,
         MONGO_URI: uri + "?replicaSet=phase3c-test",
         NODE_ENV: "test",
+        SMTP_USER: "",
+        SMTP_PASS: "",
       },
     },
   );
@@ -91,7 +93,7 @@ try {
     child.on("error", reject);
     child.on("exit", resolve);
   });
-  process.exitCode = code || 0;
+  process.exitCode = code === 0 ? 0 : 1;
 } finally {
   if (client) {
     try {

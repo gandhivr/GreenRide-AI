@@ -13,8 +13,8 @@ export const Route = createFileRoute("/admin/login")({
 
 function AdminLoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState("admin@greenride.ai");
-  const [password, setPassword] = useState("AdminPassword123!");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -35,9 +35,15 @@ function AdminLoginPage() {
         throw new Error(data.message || "Admin authentication failed");
       }
 
-      if (data.data?.accessToken) {
+      if (data.data?.user?.role !== "Admin") {
+        throw new Error("This sign-in page requires an administrator account.");
+      }
+      if (!data.data?.accessToken) {
+        throw new Error("The server did not return an authenticated session.");
+      }
+      if (data.data.accessToken) {
         localStorage.setItem("accessToken", data.data.accessToken);
-        localStorage.setItem("userRole", data.data.user?.role || "Admin");
+        localStorage.setItem("userRole", data.data.user.role);
         if (data.data?.user) {
           localStorage.setItem("user", JSON.stringify(data.data.user));
         }
@@ -54,7 +60,7 @@ function AdminLoginPage() {
   return (
     <StepShell
       role="Admin"
-      steps={["Sign in", "2FA", "Dashboard"]}
+      steps={["Sign in", "Dashboard"]}
       currentStep={0}
       title="Admin sign in"
       subtitle="Restricted access for campus operators and verified administrators."
@@ -96,7 +102,7 @@ function AdminLoginPage() {
           </div>
         </div>
         <div className="rounded-2xl border border-border/60 bg-secondary/40 p-3 text-xs text-muted-foreground flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-primary" /> Two-factor authentication required on next step.
+          <ShieldCheck className="h-4 w-4 text-primary" /> An active administrator account is required.
         </div>
         <Button type="submit" disabled={loading} className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow">
           {loading ? "Authenticating..." : "Continue"} <ArrowRight className="ml-1 h-4 w-4" />

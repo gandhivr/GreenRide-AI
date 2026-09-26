@@ -56,6 +56,7 @@ function RideDetails() {
             {ride.source.address} → {ride.destination.address}
           </h2>
           <p>Driver: {ride.driverId.fullName}</p>
+          <div><h3 className="font-semibold">Intermediate stops</h3>{ride.intermediateStops?.length ? <ol className="list-decimal pl-5">{ride.intermediateStops.map((stop,index)=><li key={index}>{stop.name}</li>)}</ol> : <p>Direct ride</p>}</div>
           <p>{campusDateTime(ride.departureTime)} IST</p>
           <p>
             {Math.max(0, ride.availableSeats - ride.bookedSeats)} seats remaining · ₹

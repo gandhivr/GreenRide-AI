@@ -30,6 +30,12 @@ const notificationTypes = [
 ];
 
 export class RideBookingService {
+  static async manifest(userId:string,rideId:string) {
+    this.id(rideId);await this.driver(userId);
+    if(!await Ride.exists({_id:rideId,driverId:userId}))throw new ApiError(404,'Ride not found');
+    return Booking.find({rideId,driverId:userId}).select('passengerId seatsBooked bookingStatus OTPVerified boardedAt').populate('passengerId','fullName').sort({_id:1});
+  }
+
   private static id(value: string) {
     if (!mongoose.isValidObjectId(value))
       throw new ApiError(400, "Invalid identifier");
@@ -90,8 +96,8 @@ export class RideBookingService {
       });
     } catch (error: any) {
       if (error.code === 20 || error.code === 263 || (error.errmsg && error.errmsg.includes('Transaction numbers are only allowed'))) {
-        logger.warn('[RideBookingService] MongoDB replica set transaction not available. Falling back to non-transactional execution.');
-        return await work(null as any);
+        logger.error('[RideBookingService] Database transaction unavailable. Operation failed closed.');
+        throw new ApiError(503, 'Database transactions are currently unavailable. Multi-document operations require replica set transactions.');
       }
       if (error.code === 11000)
         throw new ApiError(

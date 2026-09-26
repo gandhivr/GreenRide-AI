@@ -131,8 +131,8 @@ function SOSPage() {
           description: `Reference: #${response.incident._id.slice(-6).toUpperCase()} is already active.`,
         });
       } else {
-        toast.error("🚨 Emergency Alert Dispatched", {
-          description: "Campus security and administrators have been notified immediately.",
+        toast.error("Emergency incident recorded", {
+          description: "Your SOS is available to campus administrators. Call emergency services if you need urgent help.",
         });
       }
     } catch (err: any) {
@@ -197,7 +197,7 @@ function SOSPage() {
                 </div>
 
                 <p className="text-xs text-muted-foreground">
-                  Campus security has your ride details and emergency contacts have been notified. Stay calm.
+                  Your incident is recorded. Delivery to emergency contacts is not confirmed here. Call emergency services if you need urgent help.
                 </p>
               </div>
             ) : (

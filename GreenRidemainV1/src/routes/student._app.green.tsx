@@ -31,14 +31,20 @@ function StatTile({
   );
 }
 
-function GreenPage() {
+export function GreenPage() {
   const [userName, setUserName] = useState("LJ Student");
   const [greenPoints, setGreenPoints] = useState({ currentBalance: 0, totalEarned: 0, history: [] as any[] });
   const [carbonSavings, setCarbonSavings] = useState({ totalCarbonSavedKg: 0, totalFuelSavedLiters: 0, totalTreesEquivalent: 0, recordsCount: 0, history: [] as any[] });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     async function loadData() {
+      const token = localStorage.getItem("accessToken");
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       try {
         setLoading(true);
         const [meRes, gpRes, csRes] = await Promise.allSettled([
@@ -46,6 +52,7 @@ function GreenPage() {
           apiRequest<any>("/green-points/my"),
           apiRequest<any>("/carbon-savings/my"),
         ]);
+        setError([meRes,gpRes,csRes].some(r=>r.status==='rejected') ? "Some rewards data is unavailable. Refresh to retry." : "");
 
         if (meRes.status === "fulfilled" && meRes.value?.user?.fullName) {
           setUserName(meRes.value.user.fullName);
@@ -57,7 +64,7 @@ function GreenPage() {
           setCarbonSavings(csRes.value);
         }
       } catch (err) {
-        // Fallback
+        setError("Unable to load rewards. Refresh to retry.");
       } finally {
         setLoading(false);
       }
@@ -72,6 +79,7 @@ function GreenPage() {
       subtitle="Your authentic environmental impact & rewards balance."
       action={<Badge className="bg-brand-gradient text-white gap-1"><Sparkles className="h-3 w-3" /> GreenPoints Rewards</Badge>}
     >
+      {error && <p role="alert" className="text-destructive">{error}</p>}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatTile label="Green Points Balance" value={loading ? 0 : greenPoints.currentBalance} delta="Spendable Rewards" icon={<Coins className="h-4 w-4" />} gradient="from-emerald-500 to-teal-500" />
         <StatTile label="Total Points Earned" value={loading ? 0 : greenPoints.totalEarned} delta="Lifetime Earnings" icon={<Leaf className="h-4 w-4" />} gradient="from-lime-500 to-emerald-500" />
@@ -79,7 +87,7 @@ function GreenPage() {
         <StatTile label="Fuel Offset" value={loading ? 0 : carbonSavings.totalFuelSavedLiters} decimals={1} suffix=" L" delta="Calculated Savings" icon={<Fuel className="h-4 w-4" />} gradient="from-amber-500 to-orange-500" />
       </div>
 
-      <GreenCertificate name={userName} co2={carbonSavings.totalCarbonSavedKg} trees={carbonSavings.totalTreesEquivalent} />
+      {!loading && !error && carbonSavings.recordsCount > 0 && <GreenCertificate name={userName} co2={carbonSavings.totalCarbonSavedKg} trees={carbonSavings.totalTreesEquivalent} />}
 
       {/* Transaction & Savings History Log */}
       <GlassCard>

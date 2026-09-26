@@ -37,6 +37,7 @@ export interface TrackingLocationDTO {
 }
 
 export interface TrackingStatusResponse {
+  route?: {source: IRide["source"]; destination: IRide["destination"]; departureTime: Date};
   rideId: string;
   rideStatus: RideStatus;
   trackingActive: boolean;
@@ -339,6 +340,7 @@ export class RideTrackingService {
     if (!ride.currentLocation || !ride.currentLocation.location || !ride.currentLocation.location.coordinates) {
       return {
         rideId: ride._id.toString(),
+        route: {source:ride.source,destination:ride.destination,departureTime:ride.departureTime},
         rideStatus: ride.rideStatus,
         trackingActive: true,
         location: null,
@@ -352,6 +354,7 @@ export class RideTrackingService {
 
     return {
       rideId: ride._id.toString(),
+        route: {source:ride.source,destination:ride.destination,departureTime:ride.departureTime},
       rideStatus: ride.rideStatus,
       trackingActive: true,
       location: {

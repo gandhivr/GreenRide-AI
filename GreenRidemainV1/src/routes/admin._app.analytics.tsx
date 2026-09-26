@@ -38,13 +38,18 @@ export const Route = createFileRoute("/admin/_app/analytics")({
   component: AnalyticsPage,
 });
 
-function AnalyticsPage() {
+export function AnalyticsPage() {
   const [data, setData] = useState<AnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     async function loadAnalytics() {
+      const token = localStorage.getItem("accessToken");
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       try {
         setLoading(true);
         const res = await apiRequest<AnalyticsData>("/admin/analytics");

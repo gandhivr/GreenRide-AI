@@ -28,8 +28,8 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
               <div className="mt-4 flex items-center gap-3">
                 <div className="grid h-9 w-9 place-items-center rounded-full bg-brand-gradient text-xs font-bold text-white">AI</div>
                 <div>
-                  <div className="text-sm font-semibold">Ananya Iyer</div>
-                  <div className="text-xs text-muted-foreground">CS '26 · MIT Manipal</div>
+                  <div className="text-sm font-semibold">Campus mobility</div>
+                  <div className="text-xs text-muted-foreground">Illustrative student experience</div>
                 </div>
               </div>
             </div>

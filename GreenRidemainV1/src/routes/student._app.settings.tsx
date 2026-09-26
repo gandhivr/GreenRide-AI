@@ -1,3 +1,4 @@
+import {LiveSettings} from '@/components/role/LiveDataPages';
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
@@ -16,7 +17,7 @@ import { StatusFeedback, type FeedbackKind } from "@/components/student/StatusFe
 import { fadeUp, stagger } from "@/components/student/motion";
 
 export const Route = createFileRoute("/student/_app/settings")({
-  component: Settings,
+  component: LiveSettings,
 });
 
 function Settings() {

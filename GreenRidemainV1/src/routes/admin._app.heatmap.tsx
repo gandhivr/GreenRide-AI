@@ -1,3 +1,4 @@
+import {LiveHeatmap} from '@/components/role/LiveDataPages';
 import { createFileRoute } from "@tanstack/react-router";
 import { SectionPage } from "@/components/role/SectionPage";
 import { useMemo, useState } from "react";
@@ -56,7 +57,7 @@ const DROPS = [
 ];
 
 export const Route = createFileRoute("/admin/_app/heatmap")({
-  component: HeatmapPage,
+  component: LiveHeatmap,
 });
 
 function HeatmapPage() {

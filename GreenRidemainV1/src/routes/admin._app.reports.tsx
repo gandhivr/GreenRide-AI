@@ -1,3 +1,4 @@
+import {AnalyticsPage} from './admin._app.analytics';
 import { createFileRoute } from "@tanstack/react-router";
 import { SectionPage } from "@/components/role/SectionPage";
 import { RIDES } from "@/lib/greenride-data";
@@ -6,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FileText, Download } from "lucide-react";
 
 export const Route = createFileRoute("/admin/_app/reports")({
-  component: () => (
+  component: () => true ? <AnalyticsPage/> : (
     <SectionPage title="Ride reports" subtitle="Detailed ride logs available for audit and export." action={<Button variant="outline"><Download className="mr-1 h-4 w-4" /> Export CSV</Button>}>
       <div className="overflow-hidden rounded-3xl border border-border/60 bg-card shadow-elegant">
         <div className="grid grid-cols-[1fr_1fr_140px_120px_100px] border-b border-border/60 bg-secondary/40 px-5 py-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">

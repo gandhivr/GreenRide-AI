@@ -35,6 +35,7 @@ function AdminStudentsPage() {
   const [uploading, setUploading] = useState(false);
   const [importResult, setImportResult] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   const fetchPendingVerifications = async () => {
     let apiList: any[] = [];
@@ -44,11 +45,12 @@ function AdminStudentsPage() {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Unable to load verification queue");
       if (res.ok && data.data?.notifications) {
         apiList = data.data.notifications;
       }
-    } catch (_e) {
-      // Ignore
+    } catch (err: any) {
+      setError(err.message || "Unable to load verification queue");
     }
 
     setNotifications(apiList);
@@ -56,14 +58,17 @@ function AdminStudentsPage() {
 
   const fetchMasterStudents = async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/student-master?limit=500&search=${encodeURIComponent(search)}`);
+      const res = await fetch(`${API_BASE_URL}/student-master?limit=500&search=${encodeURIComponent(search)}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
+      });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Unable to load student records");
       if (res.ok && data.data?.students) {
         setMasterStudents(data.data.students);
         setTotalMasterCount(data.data.total || data.data.students.length);
       }
-    } catch (_e) {
-      // Offline fallback
+    } catch (err: any) {
+      setError(err.message || "Unable to load student records");
     }
   };
 
@@ -86,8 +91,10 @@ function AdminStudentsPage() {
       const res = await fetch(`${API_BASE_URL}/student-master/import`, {
         method: "POST",
         body: formData,
+        headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Unable to import student records");
       if (res.ok && data.data) {
         setImportResult(data.data);
         fetchMasterStudents();
@@ -101,16 +108,19 @@ function AdminStudentsPage() {
 
   const handleApprove = async (item: any) => {
     setLoading(true);
+    setError("");
     try {
       const userId = item.userId?._id || item.userId || item._id;
-      await fetch(`${API_BASE_URL}/verification/approve/${userId}`, {
+      const res = await fetch(`${API_BASE_URL}/verification/approve/${userId}`, {
         method: "POST",
         headers: { Authorization: `Bearer ${localStorage.getItem("accessToken")}` },
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Approval failed");
       setSelectedNotification(null);
       fetchPendingVerifications();
-    } catch (_e) {
-      // Demo fallback
+    } catch (err: any) {
+      setError(err.message || "Approval failed");
     } finally {
       setLoading(false);
     }
@@ -118,9 +128,10 @@ function AdminStudentsPage() {
 
   const handleReject = async (item: any) => {
     setLoading(true);
+    setError("");
     try {
       const userId = item.userId?._id || item.userId || item._id;
-      await fetch(`${API_BASE_URL}/verification/reject/${userId}`, {
+      const res = await fetch(`${API_BASE_URL}/verification/reject/${userId}`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -128,10 +139,12 @@ function AdminStudentsPage() {
         },
         body: JSON.stringify({ reason: "ID card text does not match university record" }),
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || "Rejection failed");
       setSelectedNotification(null);
       fetchPendingVerifications();
-    } catch (_e) {
-      // Demo fallback
+    } catch (err: any) {
+      setError(err.message || "Rejection failed");
     } finally {
       setLoading(false);
     }
@@ -155,6 +168,7 @@ function AdminStudentsPage() {
         </div>
       }
     >
+      {error && <p role="alert" className="text-destructive">{error}</p>}
       <Tabs defaultValue="pending" className="w-full">
         <TabsList className="grid w-full grid-cols-2 rounded-2xl bg-secondary/50 p-1">
           <TabsTrigger value="pending" className="rounded-xl text-xs font-semibold">
@@ -319,19 +333,19 @@ function AdminStudentsPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="rounded-2xl border p-2 bg-secondary/20">
                   <div className="font-semibold text-muted-foreground mb-1">ID Card Front</div>
-                  <img
-                    src={selectedNotification.idCardImages?.front || selectedNotification.userId?.idCardFront || "https://images.unsplash.com/photo-1544717305-2782549b5136?w=600&auto=format&fit=crop&q=60"}
+                  {(selectedNotification.idCardImages?.front || selectedNotification.userId?.idCardFront) ? <img
+                    src={selectedNotification.idCardImages?.front || selectedNotification.userId?.idCardFront}
                     alt="Front ID"
                     className="rounded-xl max-h-48 w-full object-cover border"
-                  />
+                  /> : <p>Front image unavailable</p>}
                 </div>
                 <div className="rounded-2xl border p-2 bg-secondary/20">
                   <div className="font-semibold text-muted-foreground mb-1">ID Card Back</div>
-                  <img
-                    src={selectedNotification.idCardImages?.back || selectedNotification.userId?.idCardBack || selectedNotification.idCardImages?.front || "https://images.unsplash.com/photo-1544717305-2782549b5136?w=600&auto=format&fit=crop&q=60"}
+                  {(selectedNotification.idCardImages?.back || selectedNotification.userId?.idCardBack) ? <img
+                    src={selectedNotification.idCardImages?.back || selectedNotification.userId?.idCardBack}
                     alt="Back ID"
                     className="rounded-xl max-h-48 w-full object-cover border"
-                  />
+                  /> : <p>Back image unavailable</p>}
                 </div>
               </div>
 

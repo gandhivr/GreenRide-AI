@@ -207,6 +207,27 @@ export class RideExecutionService {
     return ride;
   }
 
+  private static async withTransaction<T>(work: (session: mongoose.ClientSession) => Promise<T>): Promise<T> {
+    const session = await mongoose.startSession();
+    try {
+      session.startTransaction();
+      const result = await work(session);
+      await session.commitTransaction();
+      return result;
+    } catch (error: any) {
+      if (session.inTransaction()) {
+        try { await session.abortTransaction(); } catch (_) {}
+      }
+      if (error.code === 20 || error.code === 263 || (error.errmsg && error.errmsg.includes('Transaction numbers are only allowed'))) {
+        logger.error('[RideExecutionService] Database transaction unavailable. Operation failed closed.');
+        throw new ApiError(503, 'Database transactions are currently unavailable. Multi-document operations require replica set transactions.');
+      }
+      throw error;
+    } finally {
+      session.endSession();
+    }
+  }
+
   static async completeRide(driverId: string, rideId: string): Promise<{ ride: IRide; completedBookingsCount: number }> {
     await this.requireVerifiedDriver(driverId);
 
@@ -214,11 +235,8 @@ export class RideExecutionService {
       throw new ApiError(400, 'Invalid ride ID');
     }
 
-    const runCompleteOps = async (session: mongoose.ClientSession | null) => {
-      const opts = session ? { session } : undefined;
-      const sess = session;
-
-      const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false }).session(sess);
+    return this.withTransaction(async (session) => {
+      const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false }).session(session);
       if (!ride) {
         throw new ApiError(404, 'Ride not found');
       }
@@ -230,10 +248,10 @@ export class RideExecutionService {
       // 1. Transition Ride Status to COMPLETED
       ride.rideStatus = RideStatus.COMPLETED;
       ride.arrivalTime = new Date();
-      await ride.save(opts);
+      await ride.save({ session });
 
       // 2. Fetch linked bookings
-      const bookings = await Booking.find({ rideId: ride._id }).session(sess);
+      const bookings = await Booking.find({ rideId: ride._id }).session(session);
       let completedBookingsCount = 0;
 
       const distanceKm = Math.max(1, ride.estimatedDistance || 5);
@@ -242,12 +260,12 @@ export class RideExecutionService {
         if (booking.bookingStatus === BookingStatus.ONGOING || booking.otpVerified) {
           booking.bookingStatus = BookingStatus.COMPLETED;
           booking.completedTime = new Date();
-          await booking.save(opts);
+          await booking.save({ session });
           completedBookingsCount++;
 
           // Award Passenger Green Points
           const passengerPoints = SUSTAINABILITY_CONFIG.PASSENGER_BASE_POINTS + Math.round(distanceKm * SUSTAINABILITY_CONFIG.POINTS_PER_KM);
-          const passengerLedger = await GreenPoints.findOne({ userId: booking.passengerId }).session(sess).sort({ createdAt: -1 });
+          const passengerLedger = await GreenPoints.findOne({ userId: booking.passengerId }).session(session).sort({ createdAt: -1 });
           const currentBal = passengerLedger ? passengerLedger.currentBalance : 0;
 
           try {
@@ -258,9 +276,9 @@ export class RideExecutionService {
               currentBalance: currentBal + passengerPoints,
               reason: GreenPointReason.RIDE_COMPLETED,
               rideId: ride._id,
-            }], opts);
+            }], { session });
           } catch (e: any) {
-            if (e.code !== 11000) throw e; // Ignore duplicate index key errors idempotently
+            if (e.code !== 11000) throw e;
           }
 
           // Calculate Passenger Carbon Saving
@@ -272,7 +290,7 @@ export class RideExecutionService {
               carbonSaved: Number(co2Saved.toFixed(3)),
               fuelSaved: Number((distanceKm * 0.08).toFixed(2)),
               treesEquivalent: Number((co2Saved / 20).toFixed(3)),
-            }], opts);
+            }], { session });
           } catch (e: any) {
             if (e.code !== 11000) throw e;
           }
@@ -284,18 +302,17 @@ export class RideExecutionService {
             message: `You completed your trip! You earned +${passengerPoints} Green Points and saved ${co2Saved.toFixed(2)} kg CO₂e. Please rate your driver!`,
             type: 'RIDE_UPDATE',
             isRead: false,
-          }], opts);
+          }], { session });
 
         } else if (booking.bookingStatus === BookingStatus.CONFIRMED) {
-          // Unboarded confirmed passengers become NO_SHOW
           booking.bookingStatus = BookingStatus.NO_SHOW;
-          await booking.save(opts);
+          await booking.save({ session });
         }
       }
 
       // 3. Award Driver Green Points
       const driverPoints = SUSTAINABILITY_CONFIG.DRIVER_BASE_POINTS + Math.round(distanceKm * SUSTAINABILITY_CONFIG.POINTS_PER_KM * Math.max(1, completedBookingsCount));
-      const driverLedger = await GreenPoints.findOne({ userId: ride.driverId }).session(sess).sort({ createdAt: -1 });
+      const driverLedger = await GreenPoints.findOne({ userId: ride.driverId }).session(session).sort({ createdAt: -1 });
       const driverBal = driverLedger ? driverLedger.currentBalance : 0;
 
       try {
@@ -306,51 +323,14 @@ export class RideExecutionService {
           currentBalance: driverBal + driverPoints,
           reason: GreenPointReason.RIDE_COMPLETED,
           rideId: ride._id,
-        }], opts);
+        }], { session });
       } catch (e: any) {
         if (e.code !== 11000) throw e;
       }
 
+      logger.info(`[RideExecutionService] Completed ride ${rideId} with ${completedBookingsCount} completed bookings.`);
       return { ride, completedBookingsCount };
-    };
-
-    let session: mongoose.ClientSession | null = null;
-    let useTransaction = false;
-    try {
-      session = await mongoose.startSession();
-      session.startTransaction();
-      useTransaction = true;
-    } catch (e: any) {
-      if (session) {
-        session.endSession();
-        session = null;
-      }
-    }
-
-    try {
-      const res = await runCompleteOps(useTransaction ? session : null);
-      if (useTransaction && session) {
-        await session.commitTransaction();
-      }
-      logger.info(`[RideExecutionService] Completed ride ${rideId} with ${res.completedBookingsCount} completed bookings.`);
-      return res;
-    } catch (error: any) {
-      if (useTransaction && session) {
-        try { await session.abortTransaction(); } catch (_) {}
-      }
-      if (error.code === 20 || error.code === 263 || (error.errmsg && error.errmsg.includes('Transaction numbers are only allowed'))) {
-        logger.warn('[RideExecutionService] MongoDB replica set transaction not available for completeRide. Operating non-transactionally.');
-        const res = await runCompleteOps(null);
-        logger.info(`[RideExecutionService] Completed ride ${rideId} with ${res.completedBookingsCount} completed bookings.`);
-        return res;
-      }
-      logger.error(`[RideExecutionService] Error during completeRide: ${error.message}`);
-      throw error;
-    } finally {
-      if (session) {
-        session.endSession();
-      }
-    }
+    });
   }
 
   /**
@@ -382,15 +362,12 @@ export class RideExecutionService {
       throw new ApiError(400, `Cancellation cutoff period of ${BOARDING_CONFIG.PASSENGER_CANCELLATION_CUTOFF_MINUTES} minutes before departure has passed.`);
     }
 
-    const runCancelOps = async (session: mongoose.ClientSession | null) => {
-      const opts = session ? { session } : undefined;
-      const sess = session;
-
+    return this.withTransaction(async (session) => {
       // 1. Atomic conditional status update from CONFIRMED -> CANCELLED inside session
       const updatedBooking = await Booking.findOneAndUpdate(
         { _id: bookingId, passengerId, bookingStatus: BookingStatus.CONFIRMED },
         { $set: { bookingStatus: BookingStatus.CANCELLED, cancellationReason: cancellationReason || 'Cancelled by passenger' } },
-        { new: true, ...opts }
+        { new: true, session }
       );
 
       if (!updatedBooking) {
@@ -401,7 +378,7 @@ export class RideExecutionService {
       await Ride.updateOne(
         { _id: ride._id, bookedSeats: { $gte: updatedBooking.seatsBooked } },
         { $inc: { bookedSeats: -updatedBooking.seatsBooked } },
-        opts
+        { session }
       );
 
       // 3. Linked Request update inside session
@@ -409,7 +386,7 @@ export class RideExecutionService {
         await RideRequest.updateOne(
           { _id: updatedBooking.rideRequestId, requestStatus: RequestStatus.ACCEPTED },
           { $set: { requestStatus: RequestStatus.CANCELLED } },
-          opts
+          { session }
         );
       }
 
@@ -424,48 +401,12 @@ export class RideExecutionService {
             isRead: false,
           },
         ],
-        opts
+        { session }
       );
 
+      logger.info(`[RideExecutionService] Passenger cancelled booking ${bookingId}, restored ${updatedBooking.seatsBooked} seats.`);
       return updatedBooking;
-    };
-
-    let session: mongoose.ClientSession | null = null;
-    let useTransaction = false;
-    try {
-      session = await mongoose.startSession();
-      session.startTransaction();
-      useTransaction = true;
-    } catch (e: any) {
-      if (session) {
-        session.endSession();
-        session = null;
-      }
-    }
-
-    try {
-      const result = await runCancelOps(useTransaction ? session : null);
-      if (useTransaction && session) {
-        await session.commitTransaction();
-      }
-      logger.info(`[RideExecutionService] Passenger cancelled booking ${bookingId}, restored ${result.seatsBooked} seats.`);
-      return result;
-    } catch (error: any) {
-      if (useTransaction && session) {
-        try { await session.abortTransaction(); } catch (_) {}
-      }
-      if (error.code === 20 || error.code === 263 || (error.errmsg && error.errmsg.includes('Transaction numbers are only allowed'))) {
-        logger.warn('[RideExecutionService] MongoDB replica set transaction not available for cancelPassengerBooking. Operating non-transactionally.');
-        const result = await runCancelOps(null);
-        logger.info(`[RideExecutionService] Passenger cancelled booking ${bookingId}, restored ${result.seatsBooked} seats.`);
-        return result;
-      }
-      throw error;
-    } finally {
-      if (session) {
-        session.endSession();
-      }
-    }
+    });
   }
 
   /**
@@ -481,89 +422,60 @@ export class RideExecutionService {
     let attempts = 0;
     const maxAttempts = 3;
 
-    const runCancelOps = async (session: mongoose.ClientSession | null) => {
-      const opts = session ? { session } : undefined;
-      const sess = session;
-
-      const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false }).session(sess);
-      if (!ride) {
-        const check = await Ride.findOne({ _id: rideId, driverId });
-        if (check && check.rideStatus === RideStatus.CANCELLED) {
-          return check;
-        }
-        throw new ApiError(404, 'Ride not found');
-      }
-
-      if (ride.rideStatus === RideStatus.COMPLETED || ride.rideStatus === RideStatus.CANCELLED) {
-        return ride;
-      }
-
-      // 1. Update Ride Status
-      ride.rideStatus = RideStatus.CANCELLED;
-      ride.bookedSeats = 0;
-      await ride.save(opts);
-
-      // 2. Find and update all active bookings
-      const activeBookings = await Booking.find({
-        rideId: ride._id,
-        bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
-      }).session(sess);
-
-      for (const b of activeBookings) {
-        b.bookingStatus = BookingStatus.CANCELLED;
-        b.cancellationReason = cancellationReason || 'Cancelled by driver';
-        await b.save(opts);
-
-        if (b.rideRequestId) {
-          await RideRequest.updateOne(
-            { _id: b.rideRequestId },
-            { $set: { requestStatus: RequestStatus.CANCELLED } }
-          ).session(sess);
-        }
-
-        // Notify affected passengers
-        await Notification.create([{
-          userId: b.passengerId,
-          title: 'Ride Cancelled by Driver ⚠️',
-          message: `Your ride scheduled for ${ride.departureTime.toLocaleString()} was cancelled by the driver.`,
-          type: 'RIDE_UPDATE',
-          isRead: false,
-        }], opts);
-      }
-
-      return ride;
-    };
-
     while (attempts < maxAttempts) {
       attempts++;
-      let session: mongoose.ClientSession | null = null;
-      let useTransaction = false;
-
       try {
-        session = await mongoose.startSession();
-        session.startTransaction();
-        useTransaction = true;
-      } catch (e: any) {
-        if (session) {
-          session.endSession();
-          session = null;
-        }
-      }
+        return await this.withTransaction(async (session) => {
+          const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false }).session(session);
+          if (!ride) {
+            const check = await Ride.findOne({ _id: rideId, driverId }).session(session);
+            if (check && check.rideStatus === RideStatus.CANCELLED) {
+              return check;
+            }
+            throw new ApiError(404, 'Ride not found');
+          }
 
-      try {
-        const rideResult = await runCancelOps(useTransaction ? session : null);
-        if (useTransaction && session) {
-          await session.commitTransaction();
-        }
-        logger.info(`[RideExecutionService] Driver cancelled ride ${rideId}`);
-        return rideResult;
+          if (ride.rideStatus === RideStatus.COMPLETED || ride.rideStatus === RideStatus.CANCELLED) {
+            return ride;
+          }
+
+          ride.rideStatus = RideStatus.CANCELLED;
+          ride.bookedSeats = 0;
+          await ride.save({ session });
+
+          const activeBookings = await Booking.find({
+            rideId: ride._id,
+            bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
+          }).session(session);
+
+          for (const b of activeBookings) {
+            b.bookingStatus = BookingStatus.CANCELLED;
+            b.cancellationReason = cancellationReason || 'Cancelled by driver';
+            await b.save({ session });
+
+            if (b.rideRequestId) {
+              await RideRequest.updateOne(
+                { _id: b.rideRequestId },
+                { $set: { requestStatus: RequestStatus.CANCELLED } },
+                { session }
+              );
+            }
+
+            await Notification.create([{
+              userId: b.passengerId,
+              title: 'Ride Cancelled by Driver ⚠️',
+              message: `Your ride scheduled for ${ride.departureTime.toLocaleString()} was cancelled by the driver.`,
+              type: 'RIDE_UPDATE',
+              isRead: false,
+            }], { session });
+          }
+
+          logger.info(`[RideExecutionService] Driver cancelled ride ${rideId}`);
+          return ride;
+        });
       } catch (error: any) {
-        if (useTransaction && session) {
-          await session.abortTransaction();
-        }
-        if (error.code === 20 || error.code === 263 || (error.errmsg && error.errmsg.includes('Transaction numbers are only allowed'))) {
-          logger.warn('[RideExecutionService] MongoDB replica set transaction not available for cancelDriverRide. Operating non-transactionally.');
-          return await runCancelOps(null);
+        if (error instanceof ApiError && error.statusCode === 503) {
+          throw error;
         }
         const isWriteConflict = error?.message?.includes('Write conflict') || error?.hasErrorLabel?.('TransientTransactionError');
         if (isWriteConflict && attempts < maxAttempts) {
@@ -575,10 +487,6 @@ export class RideExecutionService {
           return check;
         }
         throw error;
-      } finally {
-        if (session) {
-          session.endSession();
-        }
       }
     }
     throw new ApiError(500, 'Failed to cancel ride due to concurrent updates.');

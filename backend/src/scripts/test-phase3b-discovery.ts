@@ -12,6 +12,7 @@ import { generateAccessToken } from '../utils/jwt.util.js';
 
 async function run() {
  await mongoose.connect(env.MONGO_URI);
+ await Ride.init();
  const app=express();app.use(express.json());app.use('/api/rides',rideRoutes);
  const server=app.listen(0,'127.0.0.1'); await new Promise<void>(resolve=>server.once('listening',resolve));
  const base=`http://127.0.0.1:${(server.address() as {port:number}).port}/api/rides`;

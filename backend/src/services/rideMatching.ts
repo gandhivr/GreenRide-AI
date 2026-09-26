@@ -21,7 +21,7 @@ export const geoSearchFields = {
   helmetAvailable: z.enum(['true', 'false']).optional(),
 };
 /** Spherical distance in MongoDB, used only after the indexed geographic filter. */
-export function distanceExpression(field: string, lng: number, lat: number): Record<string, unknown> {
+export function distanceExpression(field: string | Record<string, unknown>, lng: number, lat: number): Record<string, unknown> {
   const radians = Math.PI / 180;
   const latitude = { $arrayElemAt: [field, 1] }, longitude = { $arrayElemAt: [field, 0] };
   const a = { $add: [

@@ -314,6 +314,7 @@ rideSchema.virtual('remainingSeats').get(function (this: IRide) {
 // Indexes for 2D Sphere GeoJSON location queries
 rideSchema.index({ 'source.location': '2dsphere' });
 rideSchema.index({ 'destination.location': '2dsphere' });
+rideSchema.index({ 'intermediateStops.location': '2dsphere' });
 rideSchema.index({ 'currentLocation.location': '2dsphere' });
 
 // Compound indexes for fast ride discovery

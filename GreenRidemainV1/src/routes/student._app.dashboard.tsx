@@ -33,21 +33,28 @@ function StudentDashboard() {
     totalBookingsCount: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     async function fetchDashboard() {
+      const token = localStorage.getItem("accessToken");
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       try {
         setLoading(true);
         const [meRes, gpRes, csRes, bookingsRes] = await Promise.allSettled([
           apiRequest<{ user: any }>("/auth/me"),
           apiRequest<{ totalPoints?: number; currentBalance?: number }>("/green-points/my"),
-          apiRequest<{ totalCarbonSaved?: number }>("/carbon-savings/my"),
+          apiRequest<{ totalCarbonSavedKg?: number }>("/carbon-savings/my"),
           apiRequest<any>("/bookings/my"),
         ]);
+        setError([meRes,gpRes,csRes,bookingsRes].some(r=>r.status==='rejected') ? "Some dashboard data is unavailable. Refresh to retry." : "");
 
         const user = meRes.status === "fulfilled" && meRes.value?.user ? meRes.value.user : { fullName: "Student", email: "", isVerified: true };
         const greenPoints = gpRes.status === "fulfilled" ? (gpRes.value?.currentBalance ?? gpRes.value?.totalPoints ?? 0) : 0;
-        const carbonSaved = csRes.status === "fulfilled" ? (csRes.value?.totalCarbonSaved ?? 0) : 0;
+        const carbonSaved = csRes.status === "fulfilled" ? (csRes.value?.totalCarbonSavedKg ?? 0) : 0;
         
         let bookingsList: any[] = [];
         if (bookingsRes.status === "fulfilled") {
@@ -65,7 +72,7 @@ function StudentDashboard() {
           totalBookingsCount: bookingsList.length,
         });
       } catch (err) {
-        // Fallback
+        setError("Unable to load dashboard. Refresh to retry.");
       } finally {
         setLoading(false);
       }
@@ -79,6 +86,7 @@ function StudentDashboard() {
 
   return (
     <motion.div variants={stagger(0.08)} initial="hidden" animate="show" className="space-y-8">
+      {error && <p role="alert" className="text-destructive">{error}</p>}
       {/* Greeting Header */}
       <motion.div variants={fadeUp} className="relative overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-r from-emerald-500/10 via-primary/5 to-info/10 p-6 shadow-elegant">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -111,12 +119,12 @@ function StudentDashboard() {
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary uppercase tracking-widest">
                 <Zap className="h-3.5 w-3.5 text-primary" /> Popular Campus Commute Routes
               </div>
-              <Badge variant="outline" className="border-primary/30 text-primary text-[10px]">Instant Booking</Badge>
+              <Badge variant="outline" className="border-primary/30 text-primary text-[10px]">Route shortcuts</Badge>
             </div>
             
-            <h3 className="mt-2 text-base font-bold">Frequently Traveled Campus Corridors</h3>
+            <h3 className="mt-2 text-base font-bold">Campus Route Presets</h3>
             <p className="mt-1 text-xs text-muted-foreground">
-              Select a popular route to quickly find active EV rides and shared campus shuttles.
+              Select a route to search published campus rides. Driver acceptance is required.
             </p>
 
             <div className="mt-4 grid gap-2.5 sm:grid-cols-3">

@@ -1,3 +1,4 @@
+import {ComingSoon} from '@/components/role/LiveDataPages';
 import { createFileRoute } from "@tanstack/react-router";
 import { SectionPage } from "@/components/role/SectionPage";
 import { AIMatchScore } from "@/components/ai/AIMatchScore";
@@ -10,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Sparkles } from "lucide-react";
 
 export const Route = createFileRoute("/student/_app/ai")({
-  component: () => (
+  component: () => true ? <ComingSoon/> : (
     <SectionPage
       title="AI insights"
       subtitle="Personalized ride intelligence — trust, match, safety, weather and smart pickups."

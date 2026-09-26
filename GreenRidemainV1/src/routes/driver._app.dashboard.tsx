@@ -27,6 +27,8 @@ export const Route = createFileRoute("/driver/_app/dashboard")({
 export interface DriverDashboardData {
   user: { fullName: string; email: string };
   vehicleInfo: string;
+  verificationStatus: string;
+  vehicleStatus: string;
   myRides: any[];
   completedRidesCount: number;
   upcomingRidesCount: number;
@@ -34,10 +36,12 @@ export interface DriverDashboardData {
   greenPoints: number;
 }
 
-function DriverDashboard() {
+export function DriverDashboard() {
   const [data, setData] = useState<DriverDashboardData>({
     user: { fullName: "Driver", email: "" },
     vehicleInfo: "No Vehicle Registered",
+    verificationStatus: "Not loaded",
+    vehicleStatus: "Not loaded",
     myRides: [],
     completedRidesCount: 0,
     upcomingRidesCount: 0,
@@ -45,17 +49,25 @@ function DriverDashboard() {
     greenPoints: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     async function fetchDriverData() {
+      const token = localStorage.getItem("accessToken");
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       try {
         setLoading(true);
         const [meRes, ridesRes, statusRes, gpRes] = await Promise.allSettled([
           apiRequest<{ user: any }>("/auth/me"),
           apiRequest<any>("/rides/my"),
-          apiRequest<any>("/driver/verification/status"),
+          apiRequest<any>("/driver/verification/details"),
           apiRequest<{ currentBalance?: number; totalPoints?: number }>("/green-points/my"),
         ]);
+        const failed = [meRes, ridesRes, statusRes, gpRes].filter(result => result.status === "rejected");
+        setError(failed.length ? "Some dashboard data could not be loaded. Refresh to retry." : "");
 
         const user = meRes.status === "fulfilled" && meRes.value?.user ? meRes.value.user : { fullName: "Driver", email: "" };
         const greenPoints = gpRes.status === "fulfilled" ? (gpRes.value?.currentBalance ?? gpRes.value?.totalPoints ?? 0) : 0;
@@ -72,11 +84,11 @@ function DriverDashboard() {
         // Calculate estimated ride fares from completed rides
         const totalEstFares = completed.reduce((sum: number, r: any) => {
           const price = r.pricePerSeat || 0;
-          const booked = r.bookedSeats || 1;
+          const booked = r.bookedSeats || 0;
           return sum + price * booked;
         }, 0);
 
-        let vehicleStr = "Vehicle Registered";
+        let vehicleStr = "No Vehicle Registered";
         if (statusRes.status === "fulfilled") {
           const statusVal = statusRes.value;
           if (statusVal?.vehicle) {
@@ -86,7 +98,9 @@ function DriverDashboard() {
 
         setData({
           user,
-          vehicleInfo: vehicleStr || "Verified Driver",
+          vehicleInfo: vehicleStr,
+          verificationStatus: statusRes.status === "fulfilled" ? statusRes.value?.driverProfile?.verificationStatus || "PENDING_DOCUMENTS" : "Unavailable",
+          vehicleStatus: statusRes.status === "fulfilled" ? statusRes.value?.vehicle?.verificationStatus || "Not verified" : "Unavailable",
           myRides,
           completedRidesCount: completed.length,
           upcomingRidesCount: upcoming.length,
@@ -94,7 +108,7 @@ function DriverDashboard() {
           greenPoints,
         });
       } catch (err) {
-        // Fallback
+        setError(err instanceof Error ? err.message : "Unable to load dashboard");
       } finally {
         setLoading(false);
       }
@@ -108,6 +122,7 @@ function DriverDashboard() {
 
   return (
     <motion.div variants={stagger()} initial="hidden" animate="show" className="space-y-8">
+      {error && <p role="alert" className="text-destructive">{error}</p>}
       {/* Header Banner */}
       <motion.div variants={fadeUp} className="relative overflow-hidden rounded-4xl bg-gradient-to-br from-sky-500 via-primary to-emerald-500 p-8 text-white shadow-glow md:p-10">
         <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
@@ -128,14 +143,14 @@ function DriverDashboard() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-2xl bg-white/12 p-4 backdrop-blur-md">
-              <div className="text-xs uppercase tracking-widest text-white/70">Verified Driver</div>
-              <div className="mt-1 text-lg font-bold flex items-center gap-1.5"><CheckCircle className="h-4 w-4 text-white" /> Active</div>
+              <div className="text-xs uppercase tracking-widest text-white/70">Driver Verification</div>
+              <div className="mt-1 text-lg font-bold flex items-center gap-1.5">{loading ? "Loading…" : data.verificationStatus.replaceAll("_", " ")}</div>
               <div className="text-xs text-white/80">LJ Campus Community</div>
             </div>
             <div className="rounded-2xl bg-white/12 p-4 backdrop-blur-md">
               <div className="text-xs uppercase tracking-widest text-white/70">Vehicle</div>
               <div className="mt-1 text-sm font-bold truncate max-w-[160px]">{data.vehicleInfo}</div>
-              <div className="text-xs text-white/80">Verified Registration</div>
+              <div className="text-xs text-white/80">{loading ? "Loading…" : data.vehicleStatus}</div>
             </div>
           </div>
         </div>

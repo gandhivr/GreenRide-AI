@@ -43,12 +43,19 @@ export class StudentMasterController {
   static listStudents = catchAsync(async (req: Request, res: Response): Promise<void> => {
     const { search, limit = '100', page = '1' } = req.query;
     const query: any = {};
+    if ((search !== undefined && (typeof search !== 'string' || search.length > 100)) ||
+        typeof limit !== 'string' || typeof page !== 'string' ||
+        !/^\d+$/.test(limit) || !/^\d+$/.test(page) ||
+        Number(limit) < 1 || Number(limit) > 500 || Number(page) < 1 || Number(page) > 100000) {
+      throw new ApiError(400, 'Invalid search or pagination');
+    }
 
     if (search) {
+      const literalSearch = search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       query.$or = [
-        { enrollmentNumber: new RegExp(search as string, 'i') },
-        { studentName: new RegExp(search as string, 'i') },
-        { universityName: new RegExp(search as string, 'i') },
+        { enrollmentNumber: new RegExp(literalSearch, 'i') },
+        { studentName: new RegExp(literalSearch, 'i') },
+        { universityName: new RegExp(literalSearch, 'i') },
       ];
     }
 

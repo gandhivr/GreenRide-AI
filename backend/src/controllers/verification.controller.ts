@@ -1,3 +1,4 @@
+import fs from 'fs';
 import 'multer';
 import { Request, Response } from 'express';
 import { VerificationService } from '../services/verification.service.js';
@@ -7,6 +8,7 @@ import { Notification } from '../models/notification.model.js';
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { sendResponse } from '../utils/response.util.js';
 import { ApiError } from '../utils/ApiError.util.js';
+import { validateMagicBytes } from '../middleware/upload.middleware.js';
 
 export class VerificationController {
   /**
@@ -39,10 +41,19 @@ export class VerificationController {
 
     const backFile = files?.['back']?.[0] || files?.['idCardBack']?.[0];
 
+    const frontPath = frontFile.path;
+    const backPath = backFile ? backFile.path : undefined;
+
+    if (!validateMagicBytes(frontPath) || (backPath && !validateMagicBytes(backPath))) {
+      if (fs.existsSync(frontPath)) fs.unlinkSync(frontPath);
+      if (backPath && fs.existsSync(backPath)) fs.unlinkSync(backPath);
+      throw new ApiError(400, 'Invalid file content signature. File type spoofing detected.');
+    }
+
     const result = await VerificationService.verifyStudentIdCard(
       req.user._id.toString(),
-      frontFile.path,
-      backFile ? backFile.path : undefined
+      frontPath,
+      backPath
     );
 
     sendResponse(res, 200, 'ID Card uploaded and verified by AI', result);

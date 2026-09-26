@@ -1,3 +1,4 @@
+import {LiveSettings} from '@/components/role/LiveDataPages';
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
@@ -13,7 +14,7 @@ import { Moon, Sun, ShieldCheck, Bell, Globe, Trash2 } from "lucide-react";
 const LANGS = ["English", "हिन्दी", "தமிழ்", "ಕನ್ನಡ", "मराठी"];
 
 export const Route = createFileRoute("/driver/_app/settings")({
-  component: Settings,
+  component: LiveSettings,
 });
 
 function Settings() {

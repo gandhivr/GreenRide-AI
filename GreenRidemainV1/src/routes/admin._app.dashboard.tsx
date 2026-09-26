@@ -1,3 +1,4 @@
+import {AnalyticsPage} from './admin._app.analytics';
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Users, Car, ShieldCheck, AlertTriangle, ArrowRight, Sparkles, Wind, Leaf, TrendingUp, Bell, FileText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -10,7 +11,7 @@ import { AnimatedCounter } from "@/components/premium/AnimatedCounter";
 import { motion } from "framer-motion";
 
 export const Route = createFileRoute("/admin/_app/dashboard")({
-  component: AdminDashboard,
+  component: AnalyticsPage,
 });
 
 const RIDE_TREND = Array.from({ length: 14 }, (_, i) => ({

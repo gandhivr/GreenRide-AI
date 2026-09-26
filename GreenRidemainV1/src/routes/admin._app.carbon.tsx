@@ -1,3 +1,4 @@
+import {AnalyticsPage} from './admin._app.analytics';
 import { createFileRoute } from "@tanstack/react-router";
 import { SectionPage } from "@/components/role/SectionPage";
 import { StatCard } from "@/components/app/parts";
@@ -17,7 +18,7 @@ const avg = (Number(total) / CO2.length).toFixed(1);
 const peak = Math.max(...CO2).toFixed(1);
 
 export const Route = createFileRoute("/admin/_app/carbon")({
-  component: () => (
+  component: () => true ? <AnalyticsPage/> : (
     <SectionPage title="Carbon analytics" subtitle="Aggregate climate impact across the entire campus.">
       <div className="grid gap-4 md:grid-cols-4">
         <StatCard label="CO₂ saved (all time)" value="184.6 t" delta="=7,800 trees" icon={<TreePine className="h-4 w-4" />} tone="brand" />

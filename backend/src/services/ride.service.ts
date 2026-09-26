@@ -39,9 +39,9 @@ function resolveAddressName(addr: string, coords?: [number, number]): string {
       const d = Math.hypot(p.lng - coords[0], p.lat - coords[1]);
       if (d < min) { min = d; best = p.name; }
     }
-    return best;
+    return min <= 0.003 ? best : `Location (${coords[1].toFixed(5)}, ${coords[0].toFixed(5)})`;
   }
-  return "Gota / Vasant Nagar Township";
+  return "Location not specified";
 }
 
 export class RideService {
@@ -114,7 +114,7 @@ export class RideService {
 
     // Auto-infer intermediate stops along route if none specified
     let stops = data.intermediateStops || [];
-    if (!stops.length) {
+    if (data.intermediateStops === undefined) {
       const sLng = data.source.location.coordinates[0], sLat = data.source.location.coordinates[1];
       const dLng = data.destination.location.coordinates[0], dLat = data.destination.location.coordinates[1];
       const dx = dLng - sLng, dy = dLat - sLat;
@@ -131,7 +131,8 @@ export class RideService {
           { name: "Gota Bridge", lng: 72.5380, lat: 23.1020 },
         ];
         let order = 1;
-        for (const p of presets) {
+        const projection = (p: {lng:number;lat:number}) => ((p.lng-sLng)*dx+(p.lat-sLat)*dy)/lenSq;
+        for (const p of presets.sort((a,b) => projection(a)-projection(b))) {
           const px = p.lng - sLng, py = p.lat - sLat;
           const t = (px * dx + py * dy) / lenSq;
           if (t > 0.05 && t < 0.95) {
@@ -434,6 +435,14 @@ export class RideService {
       }
     }
 
+    // Apply ordered waypoint eligibility before pagination so counts and pages stay accurate.
+    if (source && destination) {
+      const escape = (value:string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const matchFlags = (text:string) => ({$map:{input:'$$waypoints',as:'point',in:{$regexMatch:{input:'$$point',regex:escape(text),options:'i'}}}});
+      const direction = {$let:{vars:{waypoints:{$concatArrays:[['$source.address'],{$map:{input:{$ifNull:['$intermediateStops',[]]},as:'stop',in:'$$stop.name'}},['$destination.address']]}},in:{$lt:[{$indexOfArray:[matchFlags(source),true]},{$subtract:[{$subtract:[{$size:'$$waypoints'},1]},{$indexOfArray:[{$reverseArray:matchFlags(destination)},true]}]}]}}};
+      filter.$and = [...(filter.$and || []), {$expr:direction}];
+    }
+
     // Pagination
     const p = Math.max(1, parseInt(page, 10));
     const l = Math.max(1, parseInt(limit, 10));
@@ -484,9 +493,9 @@ export class RideService {
 
     return {
       rides: validRides,
-      total: validRides.length,
+      total,
       page: p,
-      pages: Math.ceil(validRides.length / l),
+      pages: Math.ceil(total / l),
     };
   }
 
@@ -508,6 +517,10 @@ export class RideService {
     const filter = await this.publicFilter();
     filter.departureTime = { $gt: lower, $lt: upper };
     filter.$expr = { $gte: [{ $subtract: ['$availableSeats', '$bookedSeats'] }, Number(query.availableSeats || 1)] };
+    filter.$and.push({ $or: [
+      { 'source.location': { $geoWithin: { $centerSphere: [[lng, lat], radius / MATCHING.earthRadiusMeters] } } },
+      { 'intermediateStops.location': { $geoWithin: { $centerSphere: [[lng, lat], radius / MATCHING.earthRadiusMeters] } } },
+    ] });
     filter.$and.push({
       $or: [
         { 'destination.location': { $geoWithin: { $centerSphere: [[destLng, destLat], destRadius / MATCHING.earthRadiusMeters] } } },
@@ -521,8 +534,8 @@ export class RideService {
     const quality = (distance: string, max: number) => ({ $max: [0, { $subtract: [1, { $divide: [distance, max] }] }] });
     const cosineLat = Math.cos(lat * Math.PI / 180);
     const dx = (destLng - lng) * cosineLat, dy = destLat - lat;
-    const rx = { $multiply: [{ $subtract: [{ $arrayElemAt: ['$destination.location.coordinates', 0] }, { $arrayElemAt: ['$source.location.coordinates', 0] }] }, cosineLat] };
-    const ry = { $subtract: [{ $arrayElemAt: ['$destination.location.coordinates', 1] }, { $arrayElemAt: ['$source.location.coordinates', 1] }] };
+    const rx = { $multiply: [{ $subtract: [{ $arrayElemAt: ['$matchedDrop', 0] }, { $arrayElemAt: ['$matchedPickup', 0] }] }, cosineLat] };
+    const ry = { $subtract: [{ $arrayElemAt: ['$matchedDrop', 1] }, { $arrayElemAt: ['$matchedPickup', 1] }] };
     const dot = { $add: [{ $multiply: [dx, rx] }, { $multiply: [dy, ry] }] };
     const norm = { $multiply: [Math.hypot(dx,dy), { $sqrt: { $add: [{ $pow: [rx,2] }, { $pow: [ry,2] }] } }] };
     const prefs = Object.entries({ allowLuggage: query.allowLuggage, helmetAvailable: query.helmetAvailable }).filter(([,v]) => v !== undefined);
@@ -530,8 +543,36 @@ export class RideService {
     const weights = MATCHING.weights;
     const page = Number(query.page || 1), limit = Number(query.limit || 10);
     const pipeline: mongoose.PipelineStage[] = [
-      { $geoNear: { near: { type: 'Point', coordinates: [lng,lat] }, key: 'source.location', distanceField: 'pickupDistance', maxDistance: radius, spherical: true, query: filter } },
-      { $set: { destinationDistance: distanceExpression('$destination.location.coordinates', destLng,destLat), timeDifferenceMinutes: preferred ? { $divide: [{ $abs: { $subtract: ['$departureTime', preferred] } }, 60000] } : 0,
+      { $match: filter },
+      { $set: { waypoints: { $concatArrays: [
+        ['$source.location.coordinates'],
+        { $map: { input: { $ifNull: ['$intermediateStops', []] }, as: 'stop', in: '$$stop.location.coordinates' } },
+        ['$destination.location.coordinates'],
+      ] } } },
+      { $set: {
+        pickupCandidates: { $map: { input: { $range: [0, { $size: '$waypoints' }] }, as: 'index', in: {
+          index: '$$index', coordinates: { $arrayElemAt: ['$waypoints', '$$index'] },
+          distance: distanceExpression({ $arrayElemAt: ['$waypoints', '$$index'] }, lng, lat),
+        } } },
+        dropCandidates: { $map: { input: { $range: [0, { $size: '$waypoints' }] }, as: 'index', in: {
+          index: '$$index', coordinates: { $arrayElemAt: ['$waypoints', '$$index'] },
+          distance: distanceExpression({ $arrayElemAt: ['$waypoints', '$$index'] }, destLng, destLat),
+        } } },
+      } },
+      { $unwind: '$pickupCandidates' },
+      { $unwind: '$dropCandidates' },
+      { $match: { $expr: { $and: [
+        { $lt: ['$pickupCandidates.index', '$dropCandidates.index'] },
+        { $lte: ['$pickupCandidates.distance', radius] },
+        { $lte: ['$dropCandidates.distance', destRadius] },
+      ] } } },
+      { $set: { pickupDistance: '$pickupCandidates.distance', destinationDistance: '$dropCandidates.distance',
+        matchedPickup: '$pickupCandidates.coordinates', matchedDrop: '$dropCandidates.coordinates',
+        pairDistance: { $add: ['$pickupCandidates.distance', '$dropCandidates.distance'] } } },
+      { $sort: { pairDistance: 1, 'pickupCandidates.index': 1, 'dropCandidates.index': 1 } },
+      { $group: { _id: '$_id', ride: { $first: '$$ROOT' } } },
+      { $replaceRoot: { newRoot: '$ride' } },
+      { $set: { timeDifferenceMinutes: preferred ? { $divide: [{ $abs: { $subtract: ['$departureTime', preferred] } }, 60000] } : 0,
         routeAlignment: { $cond: [{ $gt: [norm,0] }, { $min: [1, { $divide: [dot,norm] }] }, 0] } } },
       { $match: { routeAlignment: { $gt: 0 } } },
       { $set: { matchScore: { $round: [{ $add: [
@@ -554,7 +595,7 @@ export class RideService {
       ride.destinationDistance = Math.round(ride.destinationDistance);
       ride.matchReasons = ['Pickup is ' + ride.pickupDistance + 'm away', 'Destination is ' + ride.destinationDistance + 'm from your destination',
         preferred ? 'Departure within ' + Math.ceil(ride.timeDifferenceMinutes) + ' minutes of your preferred time' : 'Departs on your selected date',
-        ride.remainingSeats + ' seats remaining', 'Route endpoints follow your direction'];
+        ride.remainingSeats + ' seats remaining', 'Pickup precedes drop-off along the ride route'];
     }
     const total = result.metadata[0]?.total || 0;
     return { rides: result.rides as IRide[], total, page, pages: Math.ceil(total / limit) };

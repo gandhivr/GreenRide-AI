@@ -34,8 +34,8 @@ export class CloudinaryService {
       }
     }
 
-    // Local fallback
+    // Local fallback to protected document endpoint
     const fileName = path.basename(filePath);
-    return `http://localhost:5000/uploads/${fileName}`;
+    return `/api/documents/serve?file=${fileName}`;
   }
 }

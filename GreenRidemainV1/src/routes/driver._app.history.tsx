@@ -1,3 +1,4 @@
+import {LiveDriverHistory} from '@/components/role/LiveDataPages';
 import { createFileRoute } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { SectionPage } from "@/components/role/SectionPage";
@@ -26,7 +27,7 @@ const cancelled = ALL.filter((r) => r.status === "cancelled");
 const upcoming = ALL.filter((r) => r.status === "upcoming");
 
 export const Route = createFileRoute("/driver/_app/history")({
-  component: History,
+  component: LiveDriverHistory,
 });
 
 function History() {

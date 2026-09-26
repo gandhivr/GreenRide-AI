@@ -8,6 +8,7 @@ import {
 } from '../utils/jwt.util.js';
 import { logger } from '../config/logger.js';
 
+import { isAccountActive } from './accessPolicy.service.js';
 import { EmailService } from './email.service.js';
 
 interface RegisterDto {
@@ -178,12 +179,19 @@ export class AuthService {
         throw new ApiError(401, 'Invalid or expired refresh token');
       }
 
+      if (!isAccountActive(user)) {
+        throw new ApiError(403, `Account access is ${user.accountStatus}`);
+      }
+
       const tokens = this.generateUserTokens(user._id.toString(), user.role);
       user.refreshToken = tokens.refreshToken;
       await user.save();
 
       return tokens;
     } catch (_err) {
+      if (_err instanceof ApiError) {
+        throw _err;
+      }
       throw new ApiError(401, 'Invalid or expired refresh token');
     }
   }

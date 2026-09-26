@@ -21,15 +21,15 @@ export type RoleConfig = {
 const STUDENT_MAIN: NavItem[] = [
   { title: "Dashboard", url: "/student/dashboard", icon: "LayoutDashboard" },
   { title: "Find Ride", url: "/student/find", icon: "Search" },
-  { title: "My Bookings", url: "/student/bookings", icon: "Ticket", badge: "3" },
-  { title: "Live Tracking", url: "/student/track/r1", icon: "MapPin", badge: "Live" },
+  { title: "My Bookings", url: "/student/bookings", icon: "Ticket" },
+  { title: "Live Tracking", url: "/student/bookings", icon: "MapPin" },
   { title: "Ride History", url: "/student/history", icon: "History" },
-  { title: "Messages", url: "/student/messages", icon: "MessageSquare", badge: "5" },
+  { title: "Messages", url: "/student/messages", icon: "MessageSquare" },
   { title: "Notifications", url: "/student/notifications", icon: "Bell" },
-  { title: "SOS", url: "/student/sos", icon: "Siren", badge: "!" },
+  { title: "SOS", url: "/student/sos", icon: "Siren" },
 ];
 const STUDENT_INSIGHTS: NavItem[] = [
-  { title: "AI Insights", url: "/student/ai", icon: "Sparkles", badge: "AI" },
+  { title: "AI Insights", url: "/student/ai", icon: "Sparkles" },
   { title: "Leaderboard", url: "/student/leaderboard", icon: "Trophy" },
   { title: "Green Dashboard", url: "/student/green", icon: "Leaf" },
   { title: "Carbon Dashboard", url: "/student/carbon", icon: "Wind" },
@@ -45,11 +45,11 @@ const DRIVER_MAIN: NavItem[] = [
   { title: "Dashboard", url: "/driver/dashboard", icon: "LayoutDashboard" },
   { title: "Offer Ride", url: "/driver/offer", icon: "Car" },
   { title: "Manage Rides", url: "/driver/manage", icon: "SlidersHorizontal" },
-  { title: "Booking Requests", url: "/driver/requests", icon: "Inbox", badge: "4" },
+  { title: "Booking Requests", url: "/driver/requests", icon: "Inbox" },
   { title: "Today's Rides", url: "/driver/today", icon: "CalendarClock" },
   { title: "Ride History", url: "/driver/history", icon: "History" },
   { title: "Vehicle Management", url: "/driver/vehicles", icon: "Truck" },
-  { title: "Messages", url: "/driver/messages", icon: "MessageSquare", badge: "2" },
+  { title: "Messages", url: "/driver/messages", icon: "MessageSquare" },
   { title: "Notifications", url: "/driver/notifications", icon: "Bell" },
 ];
 const DRIVER_INSIGHTS: NavItem[] = [
@@ -63,15 +63,15 @@ const DRIVER_ACCOUNT: NavItem[] = [
 
 const ADMIN_MAIN: NavItem[] = [
   { title: "Dashboard", url: "/admin/dashboard", icon: "LayoutDashboard" },
-  { title: "Student Verification", url: "/admin/students", icon: "GraduationCap", badge: "12" },
-  { title: "Driver Verification", url: "/admin/drivers", icon: "Car", badge: "8" },
-  { title: "Vehicle Verification", url: "/admin/vehicles", icon: "Truck", badge: "5" },
+  { title: "Student Verification", url: "/admin/students", icon: "GraduationCap" },
+  { title: "Driver Verification", url: "/admin/drivers", icon: "Car" },
+  { title: "Vehicle Verification", url: "/admin/vehicles", icon: "Truck" },
   { title: "Manage Users", url: "/admin/users", icon: "Users" },
 ];
 const ADMIN_INSIGHTS: NavItem[] = [
   { title: "Analytics", url: "/admin/analytics", icon: "BarChart3" },
   { title: "Ride Reports", url: "/admin/reports", icon: "FileText" },
-  { title: "SOS Reports", url: "/admin/sos", icon: "AlertTriangle", badge: "3" },
+  { title: "SOS Reports", url: "/admin/sos", icon: "AlertTriangle" },
   { title: "Campus Heat Map", url: "/admin/heatmap", icon: "Flame" },
   { title: "Carbon Analytics", url: "/admin/carbon", icon: "Wind" },
 ];
@@ -104,7 +104,7 @@ export const ROLES: Record<Role, RoleConfig> = {
       { label: "Cancel Ride", icon: "XCircle", href: "/student/bookings" },
       { label: "View Driver", icon: "User", href: "/student/bookings" },
       { label: "Track Ride", icon: "MapPin", href: "/student/bookings" },
-      { label: "SOS", icon: "Siren" },
+      { label: "SOS", icon: "Siren", href: "/student/sos" },
       { label: "Rate Driver", icon: "Star", href: "/student/history" },
     ],
   },
@@ -112,7 +112,7 @@ export const ROLES: Record<Role, RoleConfig> = {
     key: "driver",
     label: "Driver",
     emoji: "🚗",
-    tagline: "Verified campus driver",
+    tagline: "Driver workspace",
     description: "Offer rides, earn points, and cut campus emissions.",
     bullets: ["Ride offering & pricing", "Passenger requests", "Route + earnings analytics"],
     icon: "Car",
@@ -133,9 +133,9 @@ export const ROLES: Record<Role, RoleConfig> = {
       { label: "Reject Ride", icon: "X", href: "/driver/requests" },
       { label: "Start Ride", icon: "Play", href: "/driver/today" },
       { label: "End Ride", icon: "Square", href: "/driver/today" },
-      { label: "Share Live Location", icon: "MapPin" },
+      { label: "Share Live Location", icon: "MapPin", href: "/driver/today" },
       { label: "Chat", icon: "MessageSquare", href: "/driver/messages" },
-      { label: "SOS", icon: "Siren" },
+      { label: "SOS", icon: "Siren", href: "/driver/today" },
     ],
   },
   admin: {

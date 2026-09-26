@@ -1,0 +1,33 @@
+On branch main
+Your branch is ahead of 'origin/main' by 2 commits.
+  (use "git push" to publish your local commits)
+
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   FULL_SYSTEM_QA_REPORT.md
+	modified:   GreenRidemainV1/src/components/landing/Landing.tsx
+	modified:   GreenRidemainV1/src/lib/api/boarding.ts
+	modified:   GreenRidemainV1/src/lib/ride-api.ts
+	modified:   GreenRidemainV1/src/routes/admin._app.analytics.tsx
+	modified:   GreenRidemainV1/src/routes/admin._app.sos.tsx
+	modified:   GreenRidemainV1/src/routes/driver._app.dashboard.tsx
+	modified:   GreenRidemainV1/src/routes/driver._app.manage.tsx
+	modified:   GreenRidemainV1/src/routes/driver._app.profile.tsx
+	modified:   GreenRidemainV1/src/routes/driver._app.today.tsx
+	modified:   GreenRidemainV1/src/routes/student._app.carbon.tsx
+	modified:   GreenRidemainV1/src/routes/student._app.dashboard.tsx
+	modified:   GreenRidemainV1/src/routes/student._app.green.tsx
+	modified:   GreenRidemainV1/src/routes/student._app.track.$id.tsx
+	modified:   PROJECT_STATUS.md
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	GREENRIDE_PRE_AUTOFIX.patch
+	GREENRIDE_PRE_AUTOFIX_STAGED.patch
+	GREENRIDE_PRE_AUTOFIX_STATUS.txt
+	Implementation Prompt.txt
+	UNATTENDED_QA_ISSUES.md
+	UNATTENDED_SESSION_SUMMARY.md
+
+no changes added to commit (use "git add" and/or "git commit -a")

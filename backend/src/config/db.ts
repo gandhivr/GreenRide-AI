@@ -34,6 +34,18 @@ export const connectDB = async (): Promise<void> => {
         const newCount = await StudentMaster.countDocuments({});
         logger.info(`[Auto-Seed Complete] StudentMaster total records now: ${newCount}`);
       }
+
+      // Auto-seed permanent test & demo user accounts (Driver, Student, Admin)
+      try {
+        const { seedDemoUsers } = await import('../scripts/seed-demo-users.js');
+        const { seedTestAccounts } = await import('../scripts/seed-test-accounts.js');
+        await seedDemoUsers({ skipConnect: true, skipDisconnect: true });
+        await seedTestAccounts({ skipConnect: true, skipDisconnect: true });
+        logger.info('[Auto-Seed] Permanent test accounts verified & active in MongoDB.');
+      } catch (seedErr) {
+        logger.warn(`[Auto-Seed Accounts] Non-blocking warning during auto-seed: ${seedErr}`);
+      }
+
       return;
     } catch (error) {
       const errMsg = (error as Error).message;
@@ -42,7 +54,7 @@ export const connectDB = async (): Promise<void> => {
       // Fallback from localhost to 127.0.0.1 on connection refused
       if (uri.includes('localhost')) {
         uri = uri.replace('localhost', '127.0.0.1');
-        logger.info(`Retrying with IPv4 address: ${uri}`);
+        logger.info('Retrying MongoDB connection using IPv4');
       }
 
       if (attempt === maxRetries) {
@@ -54,3 +66,25 @@ export const connectDB = async (): Promise<void> => {
     }
   }
 };
+
+export const checkTransactionSupport = async (): Promise<boolean> => {
+  if (mongoose.connection.readyState !== 1) {
+    return false;
+  }
+  let session: mongoose.ClientSession | null = null;
+  try {
+    session = await mongoose.startSession();
+    session.startTransaction();
+    await session.abortTransaction();
+    return true;
+  } catch (_err) {
+    return false;
+  } finally {
+    if (session) {
+      try {
+        session.endSession();
+      } catch (_) {}
+    }
+  }
+};
+

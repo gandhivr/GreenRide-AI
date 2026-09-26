@@ -105,12 +105,14 @@ function FindRide() {
 
     // Auto-fill from preset matching if user typed location names without coordinates
     if (!sLng || !sLat) {
-      const matchedSource = findMatchingPreset(form.source) || LOCATION_PRESETS[0];
+      const matchedSource = findMatchingPreset(form.source);
+      if (!matchedSource) { setError("Select a pickup preset, use GPS, or enter coordinates."); return; }
       sLng = String(matchedSource.lng);
       sLat = String(matchedSource.lat);
     }
     if (!dLng || !dLat) {
-      const matchedDest = findMatchingPreset(form.destination) || LOCATION_PRESETS[2];
+      const matchedDest = findMatchingPreset(form.destination);
+      if (!matchedDest) { setError("Select a destination preset, use GPS, or enter coordinates."); return; }
       dLng = String(matchedDest.lng);
       dLat = String(matchedDest.lat);
     }
@@ -194,8 +196,8 @@ function FindRide() {
                   setForm((f) => ({
                     ...f,
                     source: val,
-                    sourceLng: match ? String(match.lng) : f.sourceLng,
-                    sourceLat: match ? String(match.lat) : f.sourceLat,
+                    sourceLng: match ? String(match.lng) : "",
+                    sourceLat: match ? String(match.lat) : "",
                   }));
                 }}
               />
@@ -237,8 +239,8 @@ function FindRide() {
                   setForm((f) => ({
                     ...f,
                     destination: val,
-                    destinationLng: match ? String(match.lng) : f.destinationLng,
-                    destinationLat: match ? String(match.lat) : f.destinationLat,
+                    destinationLng: match ? String(match.lng) : "",
+                    destinationLat: match ? String(match.lat) : "",
                   }));
                 }}
               />

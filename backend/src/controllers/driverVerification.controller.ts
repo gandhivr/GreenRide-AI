@@ -1,3 +1,4 @@
+import fs from 'fs';
 import { Request, Response } from 'express';
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { sendResponse } from '../utils/response.util.js';
@@ -9,6 +10,7 @@ import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProf
 import { Vehicle, VehicleVerificationStatus, VehicleType, FuelType } from '../models/vehicle.model.js';
 import { User } from '../models/user.model.js';
 import { logger } from '../config/logger.js';
+import { validateMagicBytes } from '../middleware/upload.middleware.js';
 
 export class DriverVerificationController {
   /**
@@ -27,6 +29,12 @@ export class DriverVerificationController {
     const frontPath = frontFile.path;
     const backPath = backFile ? backFile.path : undefined;
 
+    if (!validateMagicBytes(frontPath) || (backPath && !validateMagicBytes(backPath))) {
+      if (fs.existsSync(frontPath)) fs.unlinkSync(frontPath);
+      if (backPath && fs.existsSync(backPath)) fs.unlinkSync(backPath);
+      throw new ApiError(400, 'Invalid file content signature. File type spoofing detected.');
+    }
+
     // Run Provider-Agnostic OCR Engine
     const ocrResult = await OcrService.extractIdCardData(frontPath, backPath);
 
@@ -39,8 +47,8 @@ export class DriverVerificationController {
       });
     }
 
-    driverProfile.studentIdCardFront = `/uploads/${frontFile.filename}`;
-    if (backFile) driverProfile.studentIdCardBack = `/uploads/${backFile.filename}`;
+    driverProfile.studentIdCardFront = `/api/documents/serve?file=${frontFile.filename}`;
+    if (backFile) driverProfile.studentIdCardBack = `/api/documents/serve?file=${backFile.filename}`;
     if (ocrResult.enrollmentNumber) driverProfile.studentId = ocrResult.enrollmentNumber;
     if (ocrResult.studentName) driverProfile.studentName = ocrResult.studentName;
     if (ocrResult.universityName) driverProfile.college = ocrResult.universityName;
@@ -93,6 +101,12 @@ export class DriverVerificationController {
     const frontPath = frontFile.path;
     const backPath = backFile ? backFile.path : undefined;
 
+    if (!validateMagicBytes(frontPath) || (backPath && !validateMagicBytes(backPath))) {
+      if (fs.existsSync(frontPath)) fs.unlinkSync(frontPath);
+      if (backPath && fs.existsSync(backPath)) fs.unlinkSync(backPath);
+      throw new ApiError(400, 'Invalid file content signature. File type spoofing detected.');
+    }
+
     const ocrResult = await OcrService.extractLicenseData(frontPath, backPath);
 
     let driverProfile = await DriverProfile.findOne({ userId: req.user._id });
@@ -104,8 +118,8 @@ export class DriverVerificationController {
       });
     }
 
-    driverProfile.licensePhotoFront = `/uploads/${frontFile.filename}`;
-    if (backFile) driverProfile.licensePhotoBack = `/uploads/${backFile.filename}`;
+    driverProfile.licensePhotoFront = `/api/documents/serve?file=${frontFile.filename}`;
+    if (backFile) driverProfile.licensePhotoBack = `/api/documents/serve?file=${backFile.filename}`;
     if (ocrResult.licenseNumber) driverProfile.drivingLicenseNumber = ocrResult.licenseNumber;
     if (ocrResult.licenseName) driverProfile.licenseName = ocrResult.licenseName;
     if (ocrResult.validFrom) driverProfile.validFrom = ocrResult.validFrom;
@@ -166,6 +180,12 @@ export class DriverVerificationController {
     const frontPath = frontFile.path;
     const backPath = backFile ? backFile.path : undefined;
 
+    if (!validateMagicBytes(frontPath) || (backPath && !validateMagicBytes(backPath))) {
+      if (fs.existsSync(frontPath)) fs.unlinkSync(frontPath);
+      if (backPath && fs.existsSync(backPath)) fs.unlinkSync(backPath);
+      throw new ApiError(400, 'Invalid file content signature. File type spoofing detected.');
+    }
+
     const ocrResult = await OcrService.extractRCData(frontPath, backPath);
 
     let driverProfile = await DriverProfile.findOne({ userId: req.user._id });
@@ -194,8 +214,8 @@ export class DriverVerificationController {
       });
     }
 
-    vehicle.rcDocumentFront = `/uploads/${frontFile.filename}`;
-    if (backFile) vehicle.rcDocumentBack = `/uploads/${backFile.filename}`;
+    vehicle.rcDocumentFront = `/api/documents/serve?file=${frontFile.filename}`;
+    if (backFile) vehicle.rcDocumentBack = `/api/documents/serve?file=${backFile.filename}`;
     if (ocrResult.ownerName) vehicle.ownerName = ocrResult.ownerName;
     if (ocrResult.registrationNumber) vehicle.registrationNumber = ocrResult.registrationNumber;
     if (ocrResult.vehicleModel) (vehicle as any).model = ocrResult.vehicleModel;

@@ -6,6 +6,9 @@ import { ApiError } from "../utils/ApiError.util.js";
 import { RideBookingService } from "../services/rideBooking.service.js";
 
 const router = Router();
+router.get('/rides/:rideId/bookings',authenticate,catchAsync(async(req,res)=>{
+ sendResponse(res,200,'Ride passenger manifest',{bookings:await RideBookingService.manifest(req.user!._id.toString(),req.params.rideId as string)});
+}));
 router.post(
   "/rides/:rideId/requests",
   authenticate,

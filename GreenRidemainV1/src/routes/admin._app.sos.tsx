@@ -39,6 +39,11 @@ function AdminSOSPage() {
   const [totalCount, setTotalCount] = useState(0);
 
   const fetchIncidents = async () => {
+    const token = localStorage.getItem("accessToken");
+    if (!token) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const data = await getActiveSOSIncidents(page, 20);

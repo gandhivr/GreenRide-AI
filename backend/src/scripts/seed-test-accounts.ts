@@ -12,10 +12,12 @@ import {
 import { Vehicle, VehicleType, FuelType, VehicleVerificationStatus } from '../models/vehicle.model.js';
 import { StudentMaster } from '../models/studentMaster.model.js';
 
-async function seedTestAccounts() {
+export async function seedTestAccounts(options: { skipDisconnect?: boolean; skipConnect?: boolean } = {}) {
   try {
-    await connectDB();
-    logger.info('Connected to MongoDB database for seeding test accounts...');
+    if (!options.skipConnect) {
+      await connectDB();
+      logger.info('Connected to MongoDB database for seeding test accounts...');
+    }
 
     // 1. Seed StudentMaster records to guarantee 100% Student Master DB Matches for testing
     const testMasterRecords = [
@@ -259,11 +261,18 @@ async function seedTestAccounts() {
     logger.info(`Student Email   : ${studentEmail}`);
     logger.info(`Student Password: ${studentPassword}`);
     logger.info('=====================================================');
-    process.exit(0);
+    if (!options.skipDisconnect) {
+      process.exit(0);
+    }
   } catch (error) {
     logger.error('Error seeding test accounts:', error);
-    process.exit(1);
+    if (!options.skipDisconnect) {
+      process.exit(1);
+    }
   }
 }
 
-seedTestAccounts();
+if (process.argv[1] && process.argv[1].includes('seed-test-accounts')) {
+  seedTestAccounts();
+}
+

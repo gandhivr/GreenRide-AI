@@ -1,3 +1,4 @@
+import {BookingWorkspace} from '@/components/ride/BookingWorkspace';
 import { createFileRoute } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { useState } from "react";
@@ -13,7 +14,7 @@ import { Star, Leaf, Download, MapPin, Navigation, Clock, XCircle, CheckCircle2,
 import { fadeUp, stagger } from "@/components/student/motion";
 
 export const Route = createFileRoute("/student/_app/history")({
-  component: History,
+  component: BookingWorkspace,
 });
 
 type Kind = "upcoming" | "completed" | "cancelled" | "rejected";
