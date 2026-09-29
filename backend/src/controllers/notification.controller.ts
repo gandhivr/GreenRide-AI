@@ -2,12 +2,13 @@ import { Response } from 'express';
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import { sendResponse } from '../utils/response.util.js';
-import { Notification } from '../models/notification.model.js';
+import { NotificationService } from '../services/notification.service.js';
+import { NotificationCategory } from '../models/notification.model.js';
 import { AuthenticatedRequest } from '../middleware/auth.middleware.js';
 
 /**
  * GET /api/notifications
- * Paginated list of user notifications
+ * Paginated list of user in-app notifications with category filter & unread counts
  */
 export const getMyNotifications = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
   const user = req.user;
@@ -15,26 +16,19 @@ export const getMyNotifications = catchAsync(async (req: AuthenticatedRequest, r
 
   const page = Math.max(1, parseInt(req.query.page as string) || 1);
   const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 20));
-  const skip = (page - 1) * limit;
+  const category = (req.query.category as NotificationCategory) || undefined;
+  const isRead = req.query.isRead !== undefined ? req.query.isRead === 'true' : undefined;
 
-  const [notifications, total, unreadCount] = await Promise.all([
-    Notification.find({ userId: user._id })
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit),
-    Notification.countDocuments({ userId: user._id }),
-    Notification.countDocuments({ userId: user._id, isRead: false }),
-  ]);
+  const result = await NotificationService.getNotifications(user._id.toString(), {
+    page,
+    limit,
+    category,
+    isRead,
+  });
 
   sendResponse(res, 200, 'Notifications retrieved successfully', {
-    notifications,
-    pagination: {
-      total,
-      page,
-      limit,
-      pages: Math.ceil(total / limit),
-      unreadCount,
-    },
+    ...result,
+    unreadCount: result.pagination.unreadCount,
   });
 });
 
@@ -47,14 +41,7 @@ export const markNotificationAsRead = catchAsync(async (req: AuthenticatedReques
   const { id } = req.params;
   if (!user) throw new ApiError(401, 'User is not authenticated');
 
-  const notification = await Notification.findOne({ _id: id, userId: user._id });
-  if (!notification) {
-    throw new ApiError(404, 'Notification not found or access denied');
-  }
-
-  notification.isRead = true;
-  await notification.save();
-
+  const notification = await NotificationService.markAsRead(user._id.toString(), String(id));
   sendResponse(res, 200, 'Notification marked as read', { notification });
 });
 
@@ -66,7 +53,28 @@ export const markAllNotificationsAsRead = catchAsync(async (req: AuthenticatedRe
   const user = req.user;
   if (!user) throw new ApiError(401, 'User is not authenticated');
 
-  await Notification.updateMany({ userId: user._id, isRead: false }, { $set: { isRead: true } });
+  const result = await NotificationService.markAllAsRead(user._id.toString());
+  sendResponse(res, 200, 'All notifications marked as read', result);
+});
 
-  sendResponse(res, 200, 'All notifications marked as read', { success: true });
+/**
+ * DELETE /api/notifications/:id
+ * Delete / archive single notification with authorization check
+ */
+export const deleteNotification = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+  const user = req.user;
+  const { id } = req.params;
+  if (!user) throw new ApiError(401, 'User is not authenticated');
+
+  await NotificationService.deleteNotification(user._id.toString(), String(id));
+  sendResponse(res, 200, 'Notification deleted successfully', { success: true });
+});
+
+/**
+ * POST /api/notifications/outbox/process
+ * Internal/Operator trigger to process pending/retryable outbox notifications
+ */
+export const processOutbox = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+  const result = await NotificationService.processOutboxRetries();
+  sendResponse(res, 200, 'Outbox retries processed', result);
 });

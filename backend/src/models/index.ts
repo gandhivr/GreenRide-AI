@@ -9,11 +9,17 @@ export * from './studentMaster.model.js';
 export * from './ride.model.js';
 export * from './rideRequest.model.js';
 export * from './booking.model.js';
+export * from './savedRoute.model.js';
+export * from './recurringTemplate.model.js';
+export * from './rideAlert.model.js';
 
 // Communication & Safety Models
 export * from './chat.model.js';
 export * from './notification.model.js';
 export * from './sos.model.js';
+export * from './auditLog.model.js';
+export * from './supportCase.model.js';
+export * from './announcement.model.js';
 
 // Gamification, Community & Event Models
 export * from './achievement.model.js';

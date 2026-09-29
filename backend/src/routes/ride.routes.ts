@@ -64,18 +64,6 @@ router.patch(
  */
 router.delete('/:id', authenticate, authorizeRoles(UserRole.DRIVER), requireVerifiedDriver, RideController.deleteRide);
 
-/**
- * @route PATCH /api/rides/:id/start
- * @desc Start a ride (upcoming -> active) (Owner Driver only)
- */
-router.patch('/:id/start', authenticate, authorizeRoles(UserRole.DRIVER), requireVerifiedDriver, RideController.startRide);
-
-/**
- * @route PATCH /api/rides/:id/complete
- * @desc Complete a ride (active -> completed) (Owner Driver only)
- */
-router.patch('/:id/complete', authenticate, authorizeRoles(UserRole.DRIVER), requireVerifiedDriver, RideController.completeRide);
-
 // Keep database details out of ride responses, including in development mode.
 const rideErrors: ErrorRequestHandler = (error, _req, res, _next) => {
   const status = error instanceof ApiError ? error.statusCode : error instanceof mongoose.Error.VersionError || error instanceof mongoose.Error.DocumentNotFoundError ? 409 : 500;

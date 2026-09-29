@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { SosController } from '../controllers/sos.controller.js';
 import { authenticate } from '../middleware/auth.middleware.js';
-import { authorizeRoles } from '../middleware/role.middleware.js';
-import { UserRole } from '../models/user.model.js';
+import { requireAdminRole } from '../middleware/rbac.middleware.js';
+import { AdminRole } from '../models/user.model.js';
 
 const router = Router();
 
@@ -12,9 +12,14 @@ const router = Router();
 router.post('/rides/:rideId/sos', authenticate, SosController.triggerSOS);
 
 /**
- * Admin: List active (non-terminal) SOS incidents
+ * Safety Operator / Admin: List active (non-terminal) SOS incidents
  */
-router.get('/sos/active', authenticate, authorizeRoles(UserRole.ADMIN), SosController.getActiveIncidents);
+router.get(
+  '/sos/active',
+  authenticate,
+  requireAdminRole(AdminRole.SAFETY_OPERATOR, AdminRole.SYSTEM_ADMIN),
+  SosController.getActiveIncidents
+);
 
 /**
  * Admin or Incident Owner: Retrieve emergency incident details
@@ -22,13 +27,23 @@ router.get('/sos/active', authenticate, authorizeRoles(UserRole.ADMIN), SosContr
 router.get('/sos/:id', authenticate, SosController.getIncidentById);
 
 /**
- * Admin: Acknowledge active incident
+ * Safety Operator / Admin: Acknowledge active incident
  */
-router.patch('/sos/:id/acknowledge', authenticate, authorizeRoles(UserRole.ADMIN), SosController.acknowledgeIncident);
+router.patch(
+  '/sos/:id/acknowledge',
+  authenticate,
+  requireAdminRole(AdminRole.SAFETY_OPERATOR, AdminRole.SYSTEM_ADMIN),
+  SosController.acknowledgeIncident
+);
 
 /**
- * Admin: Resolve active incident with resolution notes
+ * Safety Operator / Admin: Resolve active incident with resolution notes
  */
-router.patch('/sos/:id/resolve', authenticate, authorizeRoles(UserRole.ADMIN), SosController.resolveIncident);
+router.patch(
+  '/sos/:id/resolve',
+  authenticate,
+  requireAdminRole(AdminRole.SAFETY_OPERATOR, AdminRole.SYSTEM_ADMIN),
+  SosController.resolveIncident
+);
 
 export default router;

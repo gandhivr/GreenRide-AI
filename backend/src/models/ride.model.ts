@@ -94,6 +94,10 @@ export interface IRide extends Omit<Document, 'model'> {
   pricePerSeat: number;
   recurringRide: boolean;
   recurringDays: string[];
+  recurringTemplateId?: mongoose.Types.ObjectId;
+  occurrenceDate?: string;
+  isArrived?: boolean;
+  arrivedAt?: Date;
   rideStatus: RideStatus;
   rideType: RideType;
   rideVisibility: RideVisibility;
@@ -241,6 +245,22 @@ const rideSchema: Schema<IRide> = new Schema(
     recurringDays: {
       type: [String],
       default: [],
+    },
+    recurringTemplateId: {
+      type: Schema.Types.ObjectId,
+      ref: 'RecurringTemplate',
+      index: true,
+    },
+    occurrenceDate: {
+      type: String,
+      index: true,
+    },
+    isArrived: {
+      type: Boolean,
+      default: false,
+    },
+    arrivedAt: {
+      type: Date,
     },
     rideStatus: {
       type: String,

@@ -39,7 +39,18 @@ export class AuthController {
    */
   static login = catchAsync(async (req: Request, res: Response): Promise<void> => {
     const { email, password } = req.body;
-    const { user, tokens } = await AuthService.login(email, password);
+    const result = await AuthService.login(email, password);
+
+    if ((result as any).mfaRequired) {
+      sendResponse(res, 200, 'MFA verification required for administrator access', {
+        mfaRequired: true,
+        mfaToken: (result as any).mfaToken,
+        user: result.user,
+      });
+      return;
+    }
+
+    const { user, tokens } = result;
 
     res.cookie('refreshToken', tokens.refreshToken, {
       httpOnly: true,
@@ -158,4 +169,39 @@ export class AuthController {
     sendResponse(res, 200, 'Student onboarding completed successfully', { user });
   });
 
+  /**
+   * GET /api/auth/settings
+   * Fetches profile, emergency contact, notification and UI preferences
+   */
+  static getUserSettings = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) {
+      throw new ApiError(401, 'User is not authenticated');
+    }
+    const settings = await AuthService.getUserSettings(req.user._id.toString());
+    sendResponse(res, 200, 'User settings retrieved successfully', settings);
+  });
+
+  /**
+   * PATCH /api/auth/settings
+   * Updates user profile fields, emergency contact, and preferences
+   */
+  static updateUserSettings = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) {
+      throw new ApiError(401, 'User is not authenticated');
+    }
+    const settings = await AuthService.updateUserSettings(req.user._id.toString(), req.body);
+    sendResponse(res, 200, 'User settings updated successfully', settings);
+  });
+
+  /**
+   * POST /api/auth/sessions/revoke-others
+   * Revokes all other active sessions and returns a fresh access token
+   */
+  static revokeOtherSessions = catchAsync(async (req: Request, res: Response): Promise<void> => {
+    if (!req.user) {
+      throw new ApiError(401, 'User is not authenticated');
+    }
+    const result = await AuthService.revokeOtherSessions(req.user._id.toString());
+    sendResponse(res, 200, 'All other sessions have been revoked', result);
+  });
 }

@@ -14,6 +14,8 @@ import { SUSTAINABILITY_CONFIG } from '../config/sustainability.js';
 import { canOfferRides } from './accessPolicy.service.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import { logger } from '../config/logger.js';
+import { checkTransactionSupport } from '../config/db.js';
+import { env } from '../config/env.js';
 
 export class RideExecutionService {
   /**
@@ -207,7 +209,61 @@ export class RideExecutionService {
     return ride;
   }
 
-  private static async withTransaction<T>(work: (session: mongoose.ClientSession) => Promise<T>): Promise<T> {
+  /**
+   * Driver Marks Arrival at Pickup Landmark ("I Have Arrived")
+   */
+  static async notifyDriverArrival(driverId: string, rideId: string, landmark?: string): Promise<IRide> {
+    await this.requireVerifiedDriver(driverId);
+
+    if (!mongoose.isValidObjectId(rideId)) {
+      throw new ApiError(400, 'Invalid ride ID');
+    }
+
+    const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false });
+    if (!ride) {
+      throw new ApiError(404, 'Ride not found or ownership invalid');
+    }
+
+    if (ride.rideStatus !== RideStatus.SCHEDULED && ride.rideStatus !== RideStatus.UPCOMING && ride.rideStatus !== RideStatus.ONGOING) {
+      throw new ApiError(400, `Cannot mark arrival for a ride in status '${ride.rideStatus}'.`);
+    }
+
+    ride.isArrived = true;
+    ride.arrivedAt = new Date();
+    await ride.save();
+
+    // Dispatch notification to all confirmed/active passengers
+    const bookings = await Booking.find({
+      rideId: ride._id,
+      bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
+    });
+
+    const landmarkText = landmark ? ` near ${landmark.trim()}` : '';
+    for (const b of bookings) {
+      await Notification.create({
+        userId: b.passengerId,
+        title: 'Driver Has Arrived! 📍',
+        message: `Your driver has arrived at the pickup point${landmarkText}. Please proceed to board.`,
+        type: 'RIDE_UPDATE',
+        data: { rideId: ride._id.toString(), type: 'DRIVER_ARRIVED' },
+        isRead: false,
+      });
+    }
+
+    logger.info(`[RideExecutionService] Driver marked arrival for ride ${rideId}`);
+    return ride;
+  }
+
+  private static async withTransaction<T>(work: (session?: mongoose.ClientSession) => Promise<T>): Promise<T> {
+    const supportsTx = await checkTransactionSupport();
+    if (!supportsTx) {
+      if (env.NODE_ENV !== 'development') {
+        logger.error('[RideExecutionService] Database transaction unavailable. Operation failed closed.');
+        throw new ApiError(503, 'Database transactions are currently unavailable. Multi-document operations require replica set transactions.');
+      }
+      return await work(undefined);
+    }
+
     const session = await mongoose.startSession();
     try {
       session.startTransaction();
@@ -219,8 +275,12 @@ export class RideExecutionService {
         try { await session.abortTransaction(); } catch (_) {}
       }
       if (error.code === 20 || error.code === 263 || (error.errmsg && error.errmsg.includes('Transaction numbers are only allowed'))) {
-        logger.error('[RideExecutionService] Database transaction unavailable. Operation failed closed.');
-        throw new ApiError(503, 'Database transactions are currently unavailable. Multi-document operations require replica set transactions.');
+        if (env.NODE_ENV !== 'development') {
+          logger.error('[RideExecutionService] Replica set transaction error. Operation failed closed.');
+          throw new ApiError(503, 'Database transactions are currently unavailable. Multi-document operations require replica set transactions.');
+        }
+        logger.warn('[RideExecutionService] Replica set transaction unavailable at runtime, falling back to direct execution');
+        return await work(undefined);
       }
       throw error;
     } finally {
@@ -236,7 +296,7 @@ export class RideExecutionService {
     }
 
     return this.withTransaction(async (session) => {
-      const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false }).session(session);
+      const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false }).session(session || null);
       if (!ride) {
         throw new ApiError(404, 'Ride not found');
       }
@@ -248,10 +308,10 @@ export class RideExecutionService {
       // 1. Transition Ride Status to COMPLETED
       ride.rideStatus = RideStatus.COMPLETED;
       ride.arrivalTime = new Date();
-      await ride.save({ session });
+      await ride.save(session ? { session } : {});
 
       // 2. Fetch linked bookings
-      const bookings = await Booking.find({ rideId: ride._id }).session(session);
+      const bookings = await Booking.find({ rideId: ride._id }).session(session || null);
       let completedBookingsCount = 0;
 
       const distanceKm = Math.max(1, ride.estimatedDistance || 5);
@@ -260,12 +320,12 @@ export class RideExecutionService {
         if (booking.bookingStatus === BookingStatus.ONGOING || booking.otpVerified) {
           booking.bookingStatus = BookingStatus.COMPLETED;
           booking.completedTime = new Date();
-          await booking.save({ session });
+          await booking.save(session ? { session } : {});
           completedBookingsCount++;
 
           // Award Passenger Green Points
           const passengerPoints = SUSTAINABILITY_CONFIG.PASSENGER_BASE_POINTS + Math.round(distanceKm * SUSTAINABILITY_CONFIG.POINTS_PER_KM);
-          const passengerLedger = await GreenPoints.findOne({ userId: booking.passengerId }).session(session).sort({ createdAt: -1 });
+          const passengerLedger = await GreenPoints.findOne({ userId: booking.passengerId }).session(session || null).sort({ createdAt: -1 });
           const currentBal = passengerLedger ? passengerLedger.currentBalance : 0;
 
           try {
@@ -276,7 +336,7 @@ export class RideExecutionService {
               currentBalance: currentBal + passengerPoints,
               reason: GreenPointReason.RIDE_COMPLETED,
               rideId: ride._id,
-            }], { session });
+            }], session ? { session } : {});
           } catch (e: any) {
             if (e.code !== 11000) throw e;
           }
@@ -290,7 +350,7 @@ export class RideExecutionService {
               carbonSaved: Number(co2Saved.toFixed(3)),
               fuelSaved: Number((distanceKm * 0.08).toFixed(2)),
               treesEquivalent: Number((co2Saved / 20).toFixed(3)),
-            }], { session });
+            }], session ? { session } : {});
           } catch (e: any) {
             if (e.code !== 11000) throw e;
           }
@@ -302,17 +362,17 @@ export class RideExecutionService {
             message: `You completed your trip! You earned +${passengerPoints} Green Points and saved ${co2Saved.toFixed(2)} kg CO₂e. Please rate your driver!`,
             type: 'RIDE_UPDATE',
             isRead: false,
-          }], { session });
+          }], session ? { session } : {});
 
         } else if (booking.bookingStatus === BookingStatus.CONFIRMED) {
           booking.bookingStatus = BookingStatus.NO_SHOW;
-          await booking.save({ session });
+          await booking.save(session ? { session } : {});
         }
       }
 
       // 3. Award Driver Green Points
       const driverPoints = SUSTAINABILITY_CONFIG.DRIVER_BASE_POINTS + Math.round(distanceKm * SUSTAINABILITY_CONFIG.POINTS_PER_KM * Math.max(1, completedBookingsCount));
-      const driverLedger = await GreenPoints.findOne({ userId: ride.driverId }).session(session).sort({ createdAt: -1 });
+      const driverLedger = await GreenPoints.findOne({ userId: ride.driverId }).session(session || null).sort({ createdAt: -1 });
       const driverBal = driverLedger ? driverLedger.currentBalance : 0;
 
       try {
@@ -323,7 +383,7 @@ export class RideExecutionService {
           currentBalance: driverBal + driverPoints,
           reason: GreenPointReason.RIDE_COMPLETED,
           rideId: ride._id,
-        }], { session });
+        }], session ? { session } : {});
       } catch (e: any) {
         if (e.code !== 11000) throw e;
       }
@@ -367,7 +427,7 @@ export class RideExecutionService {
       const updatedBooking = await Booking.findOneAndUpdate(
         { _id: bookingId, passengerId, bookingStatus: BookingStatus.CONFIRMED },
         { $set: { bookingStatus: BookingStatus.CANCELLED, cancellationReason: cancellationReason || 'Cancelled by passenger' } },
-        { new: true, session }
+        { new: true, session: session || null }
       );
 
       if (!updatedBooking) {
@@ -378,7 +438,7 @@ export class RideExecutionService {
       await Ride.updateOne(
         { _id: ride._id, bookedSeats: { $gte: updatedBooking.seatsBooked } },
         { $inc: { bookedSeats: -updatedBooking.seatsBooked } },
-        { session }
+        session ? { session } : {}
       );
 
       // 3. Linked Request update inside session
@@ -386,7 +446,7 @@ export class RideExecutionService {
         await RideRequest.updateOne(
           { _id: updatedBooking.rideRequestId, requestStatus: RequestStatus.ACCEPTED },
           { $set: { requestStatus: RequestStatus.CANCELLED } },
-          { session }
+          session ? { session } : {}
         );
       }
 
@@ -401,7 +461,7 @@ export class RideExecutionService {
             isRead: false,
           },
         ],
-        { session }
+        session ? { session } : {}
       );
 
       logger.info(`[RideExecutionService] Passenger cancelled booking ${bookingId}, restored ${updatedBooking.seatsBooked} seats.`);
@@ -426,9 +486,9 @@ export class RideExecutionService {
       attempts++;
       try {
         return await this.withTransaction(async (session) => {
-          const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false }).session(session);
+          const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false }).session(session || null);
           if (!ride) {
-            const check = await Ride.findOne({ _id: rideId, driverId }).session(session);
+            const check = await Ride.findOne({ _id: rideId, driverId }).session(session || null);
             if (check && check.rideStatus === RideStatus.CANCELLED) {
               return check;
             }
@@ -441,23 +501,23 @@ export class RideExecutionService {
 
           ride.rideStatus = RideStatus.CANCELLED;
           ride.bookedSeats = 0;
-          await ride.save({ session });
+          await ride.save(session ? { session } : {});
 
           const activeBookings = await Booking.find({
             rideId: ride._id,
             bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
-          }).session(session);
+          }).session(session || null);
 
           for (const b of activeBookings) {
             b.bookingStatus = BookingStatus.CANCELLED;
             b.cancellationReason = cancellationReason || 'Cancelled by driver';
-            await b.save({ session });
+            await b.save(session ? { session } : {});
 
             if (b.rideRequestId) {
               await RideRequest.updateOne(
                 { _id: b.rideRequestId },
                 { $set: { requestStatus: RequestStatus.CANCELLED } },
-                { session }
+                session ? { session } : {}
               );
             }
 
@@ -467,7 +527,7 @@ export class RideExecutionService {
               message: `Your ride scheduled for ${ride.departureTime.toLocaleString()} was cancelled by the driver.`,
               type: 'RIDE_UPDATE',
               isRead: false,
-            }], { session });
+            }], session ? { session } : {});
           }
 
           logger.info(`[RideExecutionService] Driver cancelled ride ${rideId}`);

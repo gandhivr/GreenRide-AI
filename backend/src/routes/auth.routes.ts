@@ -63,8 +63,15 @@ router.post(
   AuthController.verifyOtp
 );
 
+import { AdminController } from '../controllers/admin.controller.js';
+router.post('/mfa/verify', AdminController.verifyMfa);
+
 router.get('/me', authenticate, AuthController.getMe);
 
 router.post('/complete-student-onboarding', authenticate, AuthController.completeStudentOnboarding);
+
+router.get('/settings', authenticate, AuthController.getUserSettings);
+router.patch('/settings', authenticate, AuthController.updateUserSettings);
+router.post('/sessions/revoke-others', authenticate, AuthController.revokeOtherSessions);
 
 export const authRoutes = router;

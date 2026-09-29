@@ -4,6 +4,7 @@ import { apiRequest, campusDateTime, type PassengerRide } from "@/lib/ride-api";
 import { getBoardingCredential, cancelBooking, submitRideRating } from "@/lib/api/boarding";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Radio } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -284,6 +285,15 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                     )}
                   </div>
                 )}
+                {r.effectiveStatus === "accepted" && !driver && r.rideId && (
+                  <div className="pt-2">
+                    <Link to="/student/track/$id" params={{ id: r.rideId._id }}>
+                      <Button className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm">
+                        <Radio className="h-4 w-4 animate-pulse" /> Live Tracking 🛰️
+                      </Button>
+                    </Link>
+                  </div>
+                )}
                 {r.effectiveStatus === "rejected" && !driver && (
                   <Link to="/student/find" className="text-primary underline text-sm font-medium">
                     Find another ride
@@ -321,21 +331,37 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                     </p>
                     {b.rideId && <p className="text-xs text-muted-foreground">{campusDateTime(b.rideId.departureTime)} IST</p>}
 
-                    <div className="flex flex-wrap gap-2 pt-2">
+                    <div className="flex flex-wrap items-center gap-2 pt-2">
                       {isConfirmed && (
                         <>
                           <Button className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => void handleShowOtp(b._id)}>
                             Boarding Code 🔑
                           </Button>
+                          {b.rideId && (
+                            <Link to="/student/track/$id" params={{ id: b.rideId._id }}>
+                              <Button className="bg-brand-gradient text-brand-foreground flex items-center gap-1.5 shadow-glow">
+                                <Radio className="h-4 w-4 animate-pulse" /> Live Tracking 🛰️
+                              </Button>
+                            </Link>
+                          )}
                           <Button variant="destructive" onClick={() => setCancelBookingTarget(b)}>
                             Cancel Booking
                           </Button>
                         </>
                       )}
                       {isOngoing && (
-                        <span className="text-xs font-medium text-emerald-600 bg-emerald-50 p-2 rounded-lg">
-                          Passenger Boarded ✅ Ride is ongoing.
-                        </span>
+                        <>
+                          <span className="text-xs font-medium text-emerald-600 bg-emerald-50 p-2 rounded-lg">
+                            Passenger Boarded ✅ Ride is ongoing.
+                          </span>
+                          {b.rideId && (
+                            <Link to="/student/track/$id" params={{ id: b.rideId._id }}>
+                              <Button className="bg-brand-gradient text-brand-foreground flex items-center gap-1.5 shadow-glow">
+                                <Radio className="h-4 w-4 animate-pulse" /> Live Tracking 🛰️
+                              </Button>
+                            </Link>
+                          )}
+                        </>
                       )}
                       {isCompleted && (
                         <Button variant="outline" onClick={() => setRateBookingTarget(b)}>

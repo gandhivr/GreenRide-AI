@@ -38,6 +38,12 @@ export interface TrackingLocationDTO {
 
 export interface TrackingStatusResponse {
   route?: {source: IRide["source"]; destination: IRide["destination"]; departureTime: Date};
+  driver?: {
+    _id: string;
+    fullName: string;
+    phone?: string;
+    profileImage?: string;
+  };
   rideId: string;
   rideStatus: RideStatus;
   trackingActive: boolean;
@@ -277,13 +283,27 @@ export class RideTrackingService {
       throw new ApiError(401, 'Active verified account is required to view ride tracking');
     }
 
-    const ride = await Ride.findOne({ _id: rideId, isDeleted: false });
+    const ride = await Ride.findOne({ _id: rideId, isDeleted: false }).populate(
+      'driverId',
+      'fullName phone profileImage'
+    );
     if (!ride) {
       throw new ApiError(404, 'Ride not found');
     }
 
+    const driverObj = ride.driverId as any;
+    const driverData =
+      driverObj && typeof driverObj === 'object' && driverObj.fullName
+        ? {
+            _id: driverObj._id?.toString(),
+            fullName: driverObj.fullName,
+            phone: driverObj.phone,
+            profileImage: driverObj.profileImage,
+          }
+        : undefined;
+
     // Authorization Check: Must be Ride Driver, Booked Passenger with eligible status, or Admin
-    const isDriver = ride.driverId.toString() === userId.toString();
+    const isDriver = (driverObj?._id || ride.driverId).toString() === userId.toString();
     const isAdmin = user.role === UserRole.ADMIN;
 
     let isEligiblePassenger = false;
@@ -301,6 +321,12 @@ export class RideTrackingService {
       isEligiblePassenger = true;
     }
 
+    const routeData = {
+      source: ride.source,
+      destination: ride.destination,
+      departureTime: ride.departureTime,
+    };
+
     // Terminal Ride State Policy: Hide coordinates for privacy
     if (
       ride.rideStatus === RideStatus.COMPLETED ||
@@ -309,6 +335,8 @@ export class RideTrackingService {
     ) {
       return {
         rideId: ride._id.toString(),
+        driver: driverData,
+        route: routeData,
         rideStatus: ride.rideStatus,
         trackingActive: false,
         location: null,
@@ -327,6 +355,8 @@ export class RideTrackingService {
       if (now < earlyWindow || now > lateWindow) {
         return {
           rideId: ride._id.toString(),
+          driver: driverData,
+          route: routeData,
           rideStatus: ride.rideStatus,
           trackingActive: false,
           location: null,
@@ -340,7 +370,8 @@ export class RideTrackingService {
     if (!ride.currentLocation || !ride.currentLocation.location || !ride.currentLocation.location.coordinates) {
       return {
         rideId: ride._id.toString(),
-        route: {source:ride.source,destination:ride.destination,departureTime:ride.departureTime},
+        driver: driverData,
+        route: routeData,
         rideStatus: ride.rideStatus,
         trackingActive: true,
         location: null,
@@ -354,7 +385,8 @@ export class RideTrackingService {
 
     return {
       rideId: ride._id.toString(),
-        route: {source:ride.source,destination:ride.destination,departureTime:ride.departureTime},
+      driver: driverData,
+      route: routeData,
       rideStatus: ride.rideStatus,
       trackingActive: true,
       location: {

@@ -18,7 +18,7 @@ import { getRideTracking, RideTrackingStatus } from "@/lib/api/tracking";
 import { triggerEmergencySOS, SOSIncident } from "@/lib/api/sos";
 
 export const Route = createFileRoute("/student/_app/track/$id")({
-  component: LivePassengerTracking,
+  component: TrackPage,
 });
 
 function TrackPage() {
@@ -78,6 +78,17 @@ function TrackPage() {
     };
   }, [fetchTracking]);
 
+  const sourceAddress = tracking?.route?.source?.address || ride.from;
+  const destinationAddress = tracking?.route?.destination?.address || ride.to;
+  const driverName = tracking?.driver?.fullName || ride.driver;
+  const driverPhone = tracking?.driver?.phone;
+  const driverInitials = driverName
+    .split(" ")
+    .map((n) => n[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
   const progress = tracking?.rideStatus === "completed" ? 1.0 : (tracking?.location ? 0.45 : 0.1);
   const speed = tracking?.location?.speed !== undefined ? tracking.location.speed : 0;
 
@@ -87,7 +98,13 @@ function TrackPage() {
     toast.success("Ride link copied", { description: "Share it with someone you trust." });
   };
 
-  const call = () => toast("Calling driver…", { description: `${ride.driver} · secure line` });
+  const call = () => {
+    if (driverPhone) {
+      window.location.href = `tel:${driverPhone}`;
+    } else {
+      toast("Calling driver…", { description: `${driverName} · secure line` });
+    }
+  };
 
   const [isSubmittingSOS, setIsSubmittingSOS] = useState(false);
   const [sosIncident, setSosIncident] = useState<SOSIncident | null>(null);
@@ -136,14 +153,41 @@ function TrackPage() {
     }
   };
 
+  const sourceCoords = tracking?.route?.source?.location?.coordinates
+    ? {
+        lat: tracking.route.source.location.coordinates[1],
+        lng: tracking.route.source.location.coordinates[0],
+        label: sourceAddress,
+      }
+    : { lat: 23.0373, lng: 72.5074, label: sourceAddress };
+
+  const destCoords = tracking?.route?.destination?.location?.coordinates
+    ? {
+        lat: tracking.route.destination.location.coordinates[1],
+        lng: tracking.route.destination.location.coordinates[0],
+        label: destinationAddress,
+      }
+    : { lat: 22.9961, lng: 72.4862, label: destinationAddress };
+
+  const driverCoords = tracking?.location
+    ? {
+        lat: tracking.location.latitude,
+        lng: tracking.location.longitude,
+        label: `${driverName} (Driver)`,
+      }
+    : undefined;
+
   return (
     <SectionPage
-      title="Live tracking"
-      subtitle={`Ride ${ride.id.toUpperCase()} · en route to ${ride.to}`}
+      title="Live Tracking"
+      subtitle={`Ride #${id.slice(-6).toUpperCase()} · en route to ${destinationAddress}`}
       action={
         <div className="flex gap-2">
-          <Link to="/student/ride/$id" params={{ id: ride.id }}>
-            <Button variant="outline" size="sm">Ride details</Button>
+          <Button variant="outline" size="sm" onClick={() => fetchTracking()}>
+            Refresh GPS
+          </Button>
+          <Link to="/student/bookings">
+            <Button variant="outline" size="sm">My Bookings</Button>
           </Link>
         </div>
       }
@@ -161,13 +205,9 @@ function TrackPage() {
                 className="h-[420px]"
               >
                 <GeoMap
-                  source={{ lat: 23.0373, lng: 72.5074, label: ride.from }}
-                  destination={{ lat: 22.9961, lng: 72.4862, label: ride.to }}
-                  driverLocation={
-                    tracking?.location
-                      ? { lat: tracking.location.latitude, lng: tracking.location.longitude, label: ride.driver }
-                      : undefined
-                  }
+                  source={sourceCoords}
+                  destination={destCoords}
+                  driverLocation={driverCoords}
                   className="h-full rounded-3xl"
                 />
               </motion.div>
@@ -251,8 +291,8 @@ function TrackPage() {
           {/* Progress bar */}
           <div className="rounded-3xl border border-border/60 bg-card p-5 shadow-elegant">
             <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-              <span>{ride.from}</span>
-              <span>{ride.to}</span>
+              <span>{sourceAddress}</span>
+              <span>{destinationAddress}</span>
             </div>
             <div className="relative h-2 overflow-hidden rounded-full bg-secondary">
               <motion.div
@@ -285,16 +325,18 @@ function TrackPage() {
           >
             <div className="flex items-center gap-3">
               <div className="grid h-12 w-12 place-items-center rounded-full bg-brand-gradient text-sm font-bold text-white shadow-glow">
-                {ride.avatar ?? "AS"}
+                {driverInitials}
               </div>
               <div className="flex-1">
-                <div className="text-sm font-semibold">{ride.driver}</div>
+                <div className="text-sm font-semibold">{driverName}</div>
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <Star className="h-3 w-3 fill-amber-400 text-amber-400" /> 4.9
                   <span>·</span> Verified Campus EV/Vehicle
                 </div>
               </div>
-              <Badge className="bg-emerald-soft text-primary">On the way</Badge>
+              <Badge className="bg-emerald-soft text-primary">
+                {tracking?.trackingActive ? "On the way" : (tracking?.rideStatus?.toUpperCase() || "Scheduled")}
+              </Badge>
             </div>
 
             <div className="mt-4 grid grid-cols-3 gap-2">
@@ -320,7 +362,7 @@ function TrackPage() {
             <div className="text-sm font-semibold">Share your ride</div>
             <div className="mt-1 text-xs text-muted-foreground">Trusted contacts get a live link & auto SOS if you go off-route.</div>
             <div className="mt-3 flex items-center gap-2 rounded-2xl bg-secondary/60 p-2">
-              <div className="flex-1 truncate px-2 text-xs text-muted-foreground">greenride.ai/t/{ride.id}</div>
+              <div className="flex-1 truncate px-2 text-xs text-muted-foreground">greenride.ai/t/{id.slice(-6).toUpperCase()}</div>
               <Button size="sm" variant="ghost" onClick={share}><Copy className="h-4 w-4" /></Button>
             </div>
           </motion.div>

@@ -35,20 +35,20 @@ router.post('/submit', authenticate, DriverVerificationController.submitVerifica
 router.get('/status', authenticate, DriverVerificationController.getStatus);
 router.get('/details', authenticate, DriverVerificationController.getDetails);
 
-/**
- * Admin Verification Management Routes
- */
+import { requireAdminRole } from '../middleware/rbac.middleware.js';
+import { AdminRole } from '../models/user.model.js';
+
 router.get(
   '/admin/pending',
   authenticate,
-  authorizeRoles(UserRole.ADMIN),
+  requireAdminRole(AdminRole.VERIFICATION_REVIEWER, AdminRole.SYSTEM_ADMIN),
   DriverVerificationController.getAdminPendingVerifications
 );
 
 router.post(
   '/admin/review',
   authenticate,
-  authorizeRoles(UserRole.ADMIN),
+  requireAdminRole(AdminRole.VERIFICATION_REVIEWER, AdminRole.SYSTEM_ADMIN),
   DriverVerificationController.reviewDriverVerification
 );
 

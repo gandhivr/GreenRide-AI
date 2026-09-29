@@ -5,6 +5,7 @@ import {
   generateAccessToken,
   generateRefreshToken,
   verifyRefreshToken,
+  generateMfaSessionToken,
 } from '../utils/jwt.util.js';
 import { logger } from '../config/logger.js';
 
@@ -135,7 +136,7 @@ export class AuthService {
    * Login
    */
   static async login(email: string, password?: string): Promise<{ user: Partial<IUser>; tokens: AuthTokens }> {
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+    const user = await User.findOne({ email: email.toLowerCase() }).select('+password +mfaSecret');
     if (!user || !user.password) {
       throw new ApiError(401, 'Invalid email or password');
     }
@@ -147,6 +148,18 @@ export class AuthService {
 
     if (user.accountStatus !== AccountStatus.ACTIVE) {
       throw new ApiError(403, `Account access is ${user.accountStatus}. Contact support for assistance.`);
+    }
+
+    if (user.role === UserRole.ADMIN && user.mfaEnabled && user.mfaSecret) {
+      const mfaToken = generateMfaSessionToken({ userId: user._id.toString(), email: user.email });
+      const userObject = user.toObject();
+      delete userObject.password;
+      delete userObject.refreshToken;
+      return {
+        user: userObject,
+        mfaRequired: true,
+        mfaToken,
+      } as any;
     }
 
     const tokens = this.generateUserTokens(user._id.toString(), user.role);
@@ -376,5 +389,154 @@ export class AuthService {
     const accessToken = generateAccessToken({ userId, role });
     const refreshToken = generateRefreshToken({ userId, role });
     return { accessToken, refreshToken };
+  }
+
+  /**
+   * Get complete user settings (profile, emergency contact, preferences)
+   */
+  static async getUserSettings(userId: string) {
+    const user = await User.findById(userId);
+    if (!user) throw new ApiError(404, 'User not found');
+
+    return {
+      profile: {
+        id: user._id,
+        fullName: user.fullName,
+        email: user.email,
+        phone: user.phone || '',
+        bio: user.bio || '',
+        role: user.role,
+        isVerified: user.isVerified,
+        approvalStatus: user.approvalStatus,
+        profileImage: user.profileImage || '',
+      },
+      emergencyContact: user.emergencyContact || {
+        name: '',
+        phone: '',
+        relationship: '',
+        verified: false,
+      },
+      notificationPreferences: user.notificationPreferences || {
+        channels: { inApp: true, email: true, sms: false },
+        categories: { rideUpdates: true, commuteAlerts: true, safetyAlerts: true, systemAnnouncements: true },
+      },
+      uiPreferences: user.uiPreferences || {
+        theme: 'system',
+        highContrast: false,
+        reducedMotion: false,
+      },
+    };
+  }
+
+  /**
+   * Update safe user settings fields
+   * Strictly forbids tampering with identity, verification, and role fields.
+   */
+  static async updateUserSettings(userId: string, input: any) {
+    const user = await User.findById(userId);
+    if (!user) throw new ApiError(404, 'User not found');
+
+    const forbiddenFields = [
+      'role',
+      'adminRole',
+      'isVerified',
+      'approvalStatus',
+      'email',
+      'enrollmentNumber',
+      'universityName',
+      'password',
+      'mfaEnabled',
+      'mfaSecret',
+      'mfaRecoveryCodes',
+    ];
+
+    for (const field of forbiddenFields) {
+      if (input[field] !== undefined) {
+        throw new ApiError(403, `Direct modification of protected field '${field}' is strictly forbidden`);
+      }
+    }
+
+    // Safe updates
+    if (typeof input.fullName === 'string' && input.fullName.trim().length >= 2) {
+      user.fullName = input.fullName.trim();
+    }
+    if (typeof input.phone === 'string') {
+      user.phone = input.phone.trim();
+    }
+    if (typeof input.bio === 'string') {
+      user.bio = input.bio.slice(0, 500);
+    }
+    if (input.profileImage && typeof input.profileImage === 'string') {
+      user.profileImage = input.profileImage;
+    }
+
+    // Emergency Contact
+    if (input.emergencyContact && typeof input.emergencyContact === 'object') {
+      const ec = input.emergencyContact;
+      user.emergencyContact = {
+        name: typeof ec.name === 'string' ? ec.name.trim() : user.emergencyContact?.name || '',
+        phone: typeof ec.phone === 'string' ? ec.phone.trim() : user.emergencyContact?.phone || '',
+        relationship: typeof ec.relationship === 'string' ? ec.relationship.trim() : user.emergencyContact?.relationship || '',
+        verified: Boolean(ec.verified ?? user.emergencyContact?.verified),
+      };
+    }
+
+    // Notification Preferences
+    if (input.notificationPreferences && typeof input.notificationPreferences === 'object') {
+      const np = input.notificationPreferences;
+      const current = user.notificationPreferences || {
+        channels: { inApp: true, email: true, sms: false },
+        categories: { rideUpdates: true, commuteAlerts: true, safetyAlerts: true, systemAnnouncements: true },
+      };
+
+      user.notificationPreferences = {
+        channels: {
+          inApp: np.channels?.inApp !== undefined ? Boolean(np.channels.inApp) : current.channels.inApp,
+          email: np.channels?.email !== undefined ? Boolean(np.channels.email) : current.channels.email,
+          sms: np.channels?.sms !== undefined ? Boolean(np.channels.sms) : current.channels.sms,
+        },
+        categories: {
+          rideUpdates: np.categories?.rideUpdates !== undefined ? Boolean(np.categories.rideUpdates) : current.categories.rideUpdates,
+          commuteAlerts: np.categories?.commuteAlerts !== undefined ? Boolean(np.categories.commuteAlerts) : current.categories.commuteAlerts,
+          safetyAlerts: true, // Safety alerts cannot be turned off
+          systemAnnouncements: np.categories?.systemAnnouncements !== undefined ? Boolean(np.categories.systemAnnouncements) : current.categories.systemAnnouncements,
+        },
+      };
+    }
+
+    // UI Preferences
+    if (input.uiPreferences && typeof input.uiPreferences === 'object') {
+      const uip = input.uiPreferences;
+      user.uiPreferences = {
+        theme: ['system', 'light', 'dark'].includes(uip.theme) ? uip.theme : 'system',
+        highContrast: Boolean(uip.highContrast),
+        reducedMotion: Boolean(uip.reducedMotion),
+      };
+    }
+
+    await user.save();
+    return this.getUserSettings(userId);
+  }
+
+  /**
+   * Revoke other sessions by incrementing tokenVersion
+   */
+  static async revokeOtherSessions(userId: string): Promise<{ accessToken: string; tokenVersion: number }> {
+    const user = await User.findById(userId);
+    if (!user) throw new ApiError(404, 'User not found');
+
+    const newVersion = (user.tokenVersion || 0) + 1;
+    user.tokenVersion = newVersion;
+    user.sessionsRevokedAt = new Date();
+    await user.save();
+
+    const accessToken = generateAccessToken({
+      userId: user._id.toString(),
+      role: user.role,
+      adminRole: user.adminRole,
+      tokenVersion: newVersion,
+    });
+
+    return { accessToken, tokenVersion: newVersion };
   }
 }

@@ -248,5 +248,61 @@ export class EmailService {
       return false;
     }
   }
+
+  /**
+   * Send Generic Domain Event Notification Email
+   */
+  static async sendNotificationEmail(
+    toEmail: string,
+    title: string,
+    message: string,
+    actionUrl?: string
+  ): Promise<boolean> {
+    const transporter = this.getTransporter();
+
+    const appUrl = env.CLIENT_URL || 'http://localhost:5173';
+    const resolvedActionUrl = actionUrl
+      ? (actionUrl.startsWith('http') ? actionUrl : `${appUrl}${actionUrl.startsWith('/') ? actionUrl : '/' + actionUrl}`)
+      : appUrl;
+
+    const htmlContent = `
+      <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 500px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 16px; overflow: hidden; background-color: #ffffff;">
+        <div style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 20px; text-align: center; color: white;">
+          <h1 style="margin: 0; font-size: 20px; font-weight: 800;">GreenRide AI</h1>
+          <p style="margin: 4px 0 0 0; font-size: 13px; opacity: 0.9;">Campus Notification</p>
+        </div>
+        <div style="padding: 24px;">
+          <h2 style="margin-top: 0; color: #111827; font-size: 18px;">${title}</h2>
+          <p style="color: #4b5563; font-size: 14px; line-height: 1.5;">${message}</p>
+          <div style="margin: 24px 0; text-align: center;">
+            <a href="${resolvedActionUrl}" style="background-color: #10b981; color: white; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; display: inline-block;">View in GreenRide</a>
+          </div>
+        </div>
+        <div style="background-color: #f9fafb; padding: 12px; text-align: center; border-top: 1px solid #f3f4f6; color: #9ca3af; font-size: 11px;">
+          &copy; ${new Date().getFullYear()} GreenRide AI Campus Commute.
+        </div>
+      </div>
+    `;
+
+    if (!transporter) {
+      logger.info(`[NOTIFICATION EMAIL SIMULATION] To: ${toEmail} | Title: ${title}`);
+      return true;
+    }
+
+    try {
+      await transporter.sendMail({
+        from: env.SMTP_FROM,
+        to: toEmail,
+        subject: `[GreenRide] ${title}`,
+        html: htmlContent,
+      });
+
+      logger.info(`📧 Notification email sent to ${toEmail}: ${title}`);
+      return true;
+    } catch (error) {
+      logger.error(`❌ Failed to send notification email to ${toEmail}: ${(error as Error).message}`);
+      return false;
+    }
+  }
 }
 

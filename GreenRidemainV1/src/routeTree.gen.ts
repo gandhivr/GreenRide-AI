@@ -91,6 +91,7 @@ import { Route as StudentAppNotificationsRouteImport } from './routes/student._a
 import { Route as StudentAppProfileRouteImport } from './routes/student._app.profile'
 import { Route as StudentAppSettingsRouteImport } from './routes/student._app.settings'
 import { Route as StudentAppSosRouteImport } from './routes/student._app.sos'
+import { Route as StudentAppTrackRouteImport } from './routes/student._app.track'
 import { Route as StudentAppRideIdRouteImport } from './routes/student._app.ride.$id'
 import { Route as StudentAppTrackIdRouteImport } from './routes/student._app.track.$id'
 
@@ -501,15 +502,20 @@ const StudentAppSosRoute = StudentAppSosRouteImport.update({
   path: '/sos',
   getParentRoute: () => StudentAppRoute,
 } as any)
+const StudentAppTrackRoute = StudentAppTrackRouteImport.update({
+  id: '/track',
+  path: '/track',
+  getParentRoute: () => StudentAppRoute,
+} as any)
 const StudentAppRideIdRoute = StudentAppRideIdRouteImport.update({
   id: '/ride/$id',
   path: '/ride/$id',
   getParentRoute: () => StudentAppRoute,
 } as any)
 const StudentAppTrackIdRoute = StudentAppTrackIdRouteImport.update({
-  id: '/track/$id',
-  path: '/track/$id',
-  getParentRoute: () => StudentAppRoute,
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => StudentAppTrackRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
@@ -592,6 +598,7 @@ export interface FileRoutesByFullPath {
   '/student/profile': typeof StudentAppProfileRoute
   '/student/settings': typeof StudentAppSettingsRoute
   '/student/sos': typeof StudentAppSosRoute
+  '/student/track': typeof StudentAppTrackRouteWithChildren
   '/student/ride/$id': typeof StudentAppRideIdRoute
   '/student/track/$id': typeof StudentAppTrackIdRoute
 }
@@ -671,6 +678,7 @@ export interface FileRoutesByTo {
   '/student/profile': typeof StudentAppProfileRoute
   '/student/settings': typeof StudentAppSettingsRoute
   '/student/sos': typeof StudentAppSosRoute
+  '/student/track': typeof StudentAppTrackRouteWithChildren
   '/student/ride/$id': typeof StudentAppRideIdRoute
   '/student/track/$id': typeof StudentAppTrackIdRoute
 }
@@ -758,6 +766,7 @@ export interface FileRoutesById {
   '/student/_app/profile': typeof StudentAppProfileRoute
   '/student/_app/settings': typeof StudentAppSettingsRoute
   '/student/_app/sos': typeof StudentAppSosRoute
+  '/student/_app/track': typeof StudentAppTrackRouteWithChildren
   '/student/_app/ride/$id': typeof StudentAppRideIdRoute
   '/student/_app/track/$id': typeof StudentAppTrackIdRoute
 }
@@ -843,6 +852,7 @@ export interface FileRouteTypes {
     | '/student/profile'
     | '/student/settings'
     | '/student/sos'
+    | '/student/track'
     | '/student/ride/$id'
     | '/student/track/$id'
   fileRoutesByTo: FileRoutesByTo
@@ -922,6 +932,7 @@ export interface FileRouteTypes {
     | '/student/profile'
     | '/student/settings'
     | '/student/sos'
+    | '/student/track'
     | '/student/ride/$id'
     | '/student/track/$id'
   id:
@@ -1008,6 +1019,7 @@ export interface FileRouteTypes {
     | '/student/_app/profile'
     | '/student/_app/settings'
     | '/student/_app/sos'
+    | '/student/_app/track'
     | '/student/_app/ride/$id'
     | '/student/_app/track/$id'
   fileRoutesById: FileRoutesById
@@ -1599,6 +1611,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StudentAppSosRouteImport
       parentRoute: typeof StudentAppRoute
     }
+    '/student/_app/track': {
+      id: '/student/_app/track'
+      path: '/track'
+      fullPath: '/student/track'
+      preLoaderRoute: typeof StudentAppTrackRouteImport
+      parentRoute: typeof StudentAppRoute
+    }
     '/student/_app/ride/$id': {
       id: '/student/_app/ride/$id'
       path: '/ride/$id'
@@ -1608,10 +1627,10 @@ declare module '@tanstack/react-router' {
     }
     '/student/_app/track/$id': {
       id: '/student/_app/track/$id'
-      path: '/track/$id'
+      path: '/$id'
       fullPath: '/student/track/$id'
       preLoaderRoute: typeof StudentAppTrackIdRouteImport
-      parentRoute: typeof StudentAppRoute
+      parentRoute: typeof StudentAppTrackRoute
     }
   }
 }
@@ -1763,6 +1782,18 @@ const DriverRouteChildren: DriverRouteChildren = {
 const DriverRouteWithChildren =
   DriverRoute._addFileChildren(DriverRouteChildren)
 
+interface StudentAppTrackRouteChildren {
+  StudentAppTrackIdRoute: typeof StudentAppTrackIdRoute
+}
+
+const StudentAppTrackRouteChildren: StudentAppTrackRouteChildren = {
+  StudentAppTrackIdRoute: StudentAppTrackIdRoute,
+}
+
+const StudentAppTrackRouteWithChildren = StudentAppTrackRoute._addFileChildren(
+  StudentAppTrackRouteChildren,
+)
+
 interface StudentAppRouteChildren {
   StudentAppAiRoute: typeof StudentAppAiRoute
   StudentAppBookingsRoute: typeof StudentAppBookingsRoute
@@ -1779,8 +1810,8 @@ interface StudentAppRouteChildren {
   StudentAppProfileRoute: typeof StudentAppProfileRoute
   StudentAppSettingsRoute: typeof StudentAppSettingsRoute
   StudentAppSosRoute: typeof StudentAppSosRoute
+  StudentAppTrackRoute: typeof StudentAppTrackRouteWithChildren
   StudentAppRideIdRoute: typeof StudentAppRideIdRoute
-  StudentAppTrackIdRoute: typeof StudentAppTrackIdRoute
 }
 
 const StudentAppRouteChildren: StudentAppRouteChildren = {
@@ -1799,8 +1830,8 @@ const StudentAppRouteChildren: StudentAppRouteChildren = {
   StudentAppProfileRoute: StudentAppProfileRoute,
   StudentAppSettingsRoute: StudentAppSettingsRoute,
   StudentAppSosRoute: StudentAppSosRoute,
+  StudentAppTrackRoute: StudentAppTrackRouteWithChildren,
   StudentAppRideIdRoute: StudentAppRideIdRoute,
-  StudentAppTrackIdRoute: StudentAppTrackIdRoute,
 }
 
 const StudentAppRouteWithChildren = StudentAppRoute._addFileChildren(

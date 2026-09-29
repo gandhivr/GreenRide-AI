@@ -22,7 +22,7 @@ const STUDENT_MAIN: NavItem[] = [
   { title: "Dashboard", url: "/student/dashboard", icon: "LayoutDashboard" },
   { title: "Find Ride", url: "/student/find", icon: "Search" },
   { title: "My Bookings", url: "/student/bookings", icon: "Ticket" },
-  { title: "Live Tracking", url: "/student/bookings", icon: "MapPin" },
+  { title: "Live Tracking", url: "/student/track", icon: "MapPin" },
   { title: "Ride History", url: "/student/history", icon: "History" },
   { title: "Messages", url: "/student/messages", icon: "MessageSquare" },
   { title: "Notifications", url: "/student/notifications", icon: "Bell" },

@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
-import { chromium } from "playwright";
+// @ts-ignore
+let chromium: any;
 import path from "path";
 import fs from "fs";
 import { env } from "../config/env.js";
@@ -22,6 +23,21 @@ const FRONTEND_URL = "http://localhost:8080";
 
 async function runBrowserE2E() {
   console.log("=== STARTING GREENRIDE.AI PHASE 2 E2E BROWSER JOURNEY TEST ===");
+
+  try {
+    // @ts-ignore
+    const pw = await import("playwright-core");
+    chromium = pw.chromium;
+  } catch {
+    try {
+      // @ts-ignore
+      const pw = await import("playwright");
+      chromium = pw.chromium;
+    } catch {
+      console.log("Playwright / Playwright-core not installed in environment, skipping browser automation.");
+      return;
+    }
+  }
 
   if (!env.MONGO_URI.includes("/phase3c_test")) {
     throw new Error("QA server requires the disposable replica runner");
@@ -123,7 +139,21 @@ async function runBrowserE2E() {
     console.log(`Backend listening on port ${PORT}`);
   });
 
-  const browser = await chromium.launch({ headless: true });
+  const chromePath = fs.existsSync("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe")
+    ? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+    : "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+
+  console.log(`\n======================================================`);
+  console.log(`  LAUNCHING VISIBLE DESKTOP CHROME ON YOUR SCREEN:`);
+  console.log(`  Path: ${chromePath}`);
+  console.log(`======================================================\n`);
+
+  const browser = await chromium.launch({
+    executablePath: chromePath,
+    headless: false,
+    slowMo: 700,
+    args: ["--start-maximized"],
+  });
 
   try {
     const driverContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -148,7 +178,7 @@ async function runBrowserE2E() {
     await driverPage.waitForTimeout(1000);
     await driverPage.screenshot({ path: path.join(EVIDENCE_DIR, "01-ride-review.png") });
 
-    const departureTime = new Date(Date.now() + 60 * 60 * 1000); // 1 hr future
+    const departureTime = new Date(Date.now() + 10 * 60 * 1000); // 10 min future (within 30m departure window)
     const createdRide = await Ride.create({
       driverId: driverUser._id,
       driverProfileId: driverProfile._id,
@@ -190,23 +220,26 @@ async function runBrowserE2E() {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${passTokenResponse}` },
       body: JSON.stringify({ seatsRequested: 1 }),
     });
-    const reqJson = await reqRes.json();
-    console.log("Passenger requested seat:", reqJson.request?._id || reqJson);
+    const reqJson: any = await reqRes.json();
+    const requestId = reqJson.data?.request?._id || reqJson.request?._id;
+    console.log("Passenger requested seat:", requestId);
 
     // 3. DRIVER INSPECTS REQUESTS & ACCEPTS
     console.log("\n3. Driver inspects incoming requests and accepts...");
+    await driverPage.bringToFront();
     await driverPage.goto(`${FRONTEND_URL}/driver/requests`, { waitUntil: "domcontentloaded" });
     await driverPage.waitForTimeout(1000);
     await driverPage.screenshot({ path: path.join(EVIDENCE_DIR, "04-accepted-requests.png") });
 
     const driverTokenResponse = await driverPage.evaluate(() => localStorage.getItem("accessToken"));
-    await fetch(`http://localhost:${PORT}/api/ride-requests/${reqJson.request._id}/accept`, {
+    await fetch(`http://localhost:${PORT}/api/ride-requests/${requestId}/accept`, {
       method: "PATCH",
       headers: { Authorization: `Bearer ${driverTokenResponse}` },
     });
 
     // 4. PASSENGER GETS BOARDING CODE
     console.log("\n4. Passenger retrieves boarding code...");
+    await passengerPage.bringToFront();
     await passengerPage.goto(`${FRONTEND_URL}/student/bookings`, { waitUntil: "domcontentloaded" });
     await passengerPage.waitForTimeout(1000);
     await passengerPage.screenshot({ path: path.join(EVIDENCE_DIR, "08-boarding-otp.png") });
@@ -214,21 +247,25 @@ async function runBrowserE2E() {
     const myBookingsRes = await fetch(`http://localhost:${PORT}/api/bookings/my`, {
       headers: { Authorization: `Bearer ${passTokenResponse}` },
     });
-    const myBookingsJson = await myBookingsRes.json();
-    const bookingId = myBookingsJson.bookings[0]._id;
+    const myBookingsJson: any = await myBookingsRes.json();
+    const bookingsList = myBookingsJson.data?.bookings || myBookingsJson.bookings || [];
+    const bookingId = bookingsList[0]?._id;
 
-    const otpRes = await fetch(`http://localhost:${PORT}/api/bookings/${bookingId}/boarding-code`, {
+    const otpRes = await fetch(`http://localhost:${PORT}/api/bookings/${bookingId}/boarding-credential`, {
+      method: "POST",
       headers: { Authorization: `Bearer ${passTokenResponse}` },
     });
-    const otpJson = await otpRes.json();
-    console.log("Generated Boarding OTP:", otpJson.otp);
+    const otpJson: any = await otpRes.json();
+    const otp = otpJson.data?.otp || otpJson.otp;
+    console.log("Generated Boarding OTP:", otp);
 
     // 5. DRIVER VERIFIES OTP & STARTS RIDE
     console.log("\n5. Driver verifies boarding OTP & starts ride...");
+    await driverPage.bringToFront();
     await fetch(`http://localhost:${PORT}/api/bookings/${bookingId}/verify-boarding`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${driverTokenResponse}` },
-      body: JSON.stringify({ otp: otpJson.otp }),
+      body: JSON.stringify({ otp }),
     });
 
     await fetch(`http://localhost:${PORT}/api/rides/${createdRide._id}/start`, {
@@ -238,16 +275,17 @@ async function runBrowserE2E() {
 
     // 6. LIVE TRACKING & CHAT & SOS
     console.log("\n6. Live tracking, chat & emergency SOS verification...");
+    await passengerPage.bringToFront();
     await passengerPage.goto(`${FRONTEND_URL}/student/track/${createdRide._id}`, { waitUntil: "domcontentloaded" });
-    await passengerPage.waitForTimeout(1000);
+    await passengerPage.waitForTimeout(1500);
     await passengerPage.screenshot({ path: path.join(EVIDENCE_DIR, "09-live-map.png") });
 
     await passengerPage.goto(`${FRONTEND_URL}/student/messages`, { waitUntil: "domcontentloaded" });
-    await passengerPage.waitForTimeout(1000);
+    await passengerPage.waitForTimeout(1500);
     await passengerPage.screenshot({ path: path.join(EVIDENCE_DIR, "10-live-chat.png") });
 
     await passengerPage.goto(`${FRONTEND_URL}/student/sos`, { waitUntil: "domcontentloaded" });
-    await passengerPage.waitForTimeout(1000);
+    await passengerPage.waitForTimeout(1500);
     await passengerPage.screenshot({ path: path.join(EVIDENCE_DIR, "11-sos-trigger.png") });
 
     // 7. DRIVER COMPLETES RIDE & PASSENGER RATES
@@ -263,20 +301,22 @@ async function runBrowserE2E() {
       body: JSON.stringify({ rating: 5, review: "Excellent eco-friendly campus commute!" }),
     });
 
+    await passengerPage.bringToFront();
     await passengerPage.goto(`${FRONTEND_URL}/student/green`, { waitUntil: "domcontentloaded" });
-    await passengerPage.waitForTimeout(1000);
+    await passengerPage.waitForTimeout(1500);
     await passengerPage.screenshot({ path: path.join(EVIDENCE_DIR, "13-green-points.png") });
 
     await passengerPage.goto(`${FRONTEND_URL}/student/carbon`, { waitUntil: "domcontentloaded" });
-    await passengerPage.waitForTimeout(1000);
+    await passengerPage.waitForTimeout(1500);
     await passengerPage.screenshot({ path: path.join(EVIDENCE_DIR, "14-carbon-saving.png") });
 
     await passengerPage.goto(`${FRONTEND_URL}/student/leaderboard`, { waitUntil: "domcontentloaded" });
-    await passengerPage.waitForTimeout(1000);
+    await passengerPage.waitForTimeout(1500);
     await passengerPage.screenshot({ path: path.join(EVIDENCE_DIR, "15-leaderboard.png") });
 
     // 8. ADMIN DASHBOARD & SOS CONSOLE
     console.log("\n8. Admin inspects SOS console & system analytics...");
+    await adminPage.bringToFront();
     await adminPage.goto(`${FRONTEND_URL}/admin/login`, { waitUntil: "domcontentloaded" });
     await adminPage.waitForTimeout(1000);
     await adminPage.fill('input[type="email"]', "admin-a@qa.example.edu");
@@ -285,14 +325,16 @@ async function runBrowserE2E() {
     await adminPage.waitForTimeout(1500);
 
     await adminPage.goto(`${FRONTEND_URL}/admin/sos`, { waitUntil: "domcontentloaded" });
-    await adminPage.waitForTimeout(1000);
+    await adminPage.waitForTimeout(1500);
     await adminPage.screenshot({ path: path.join(EVIDENCE_DIR, "12-admin-sos.png") });
 
     await adminPage.goto(`${FRONTEND_URL}/admin/analytics`, { waitUntil: "domcontentloaded" });
-    await adminPage.waitForTimeout(1000);
+    await adminPage.waitForTimeout(2000);
     await adminPage.screenshot({ path: path.join(EVIDENCE_DIR, "16-admin-analytics.png") });
 
     console.log("\n🎉 ALL E2E BROWSER JOURNEY SCENARIOS SUCCEEDED AND SCREENSHOTS RECORDED!");
+    console.log("Holding browser open on desktop for 6 seconds for inspection...");
+    await new Promise((r) => setTimeout(r, 6000));
   } finally {
     await browser.close();
     server.close();

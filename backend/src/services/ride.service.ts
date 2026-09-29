@@ -347,7 +347,7 @@ export class RideService {
    * Search & Filter Available Rides
    * Case-insensitive partial matching, auto-expire job trigger, and dynamic sorting.
    */
-  static async searchRides(query: SearchRideQuery): Promise<{ rides: IRide[]; total: number; page: number; pages: number }> {
+  static async searchRides(query: SearchRideQuery): Promise<{ rides: IRide[]; total: number; page: number; pages: number; suggestions?: any[] }> {
     const parsed = searchRideSchema.safeParse({ query });
     if (!parsed.success) throw new ApiError(400, parsed.error.issues[0].message);
     query = parsed.data.query;
@@ -490,12 +490,32 @@ export class RideService {
     });
 
     const total = await Ride.countDocuments(filter);
+    const suggestions: any[] = [];
+    if (validRides.length === 0) {
+      if (availableSeats && Number(availableSeats) > 1) {
+        suggestions.push({
+          type: 'FEWER_SEATS',
+          title: 'Search for fewer seats',
+          description: 'Try searching for 1 seat to find single remaining spots',
+          criteriaOverride: { availableSeats: '1' },
+        });
+      }
+      if (departureDate) {
+        suggestions.push({
+          type: 'WIDER_TIME_WINDOW',
+          title: 'Search all future dates',
+          description: 'Explore upcoming rides across the rest of the week',
+          criteriaOverride: { departureDate: undefined },
+        });
+      }
+    }
 
     return {
       rides: validRides,
       total,
       page: p,
       pages: Math.ceil(total / l),
+      suggestions,
     };
   }
 
@@ -598,7 +618,34 @@ export class RideService {
         ride.remainingSeats + ' seats remaining', 'Pickup precedes drop-off along the ride route'];
     }
     const total = result.metadata[0]?.total || 0;
-    return { rides: result.rides as IRide[], total, page, pages: Math.ceil(total / limit) };
+    const suggestions: any[] = [];
+    if (total === 0) {
+      if (query.availableSeats && Number(query.availableSeats) > 1) {
+        suggestions.push({
+          type: 'FEWER_SEATS',
+          title: 'Search for fewer seats',
+          description: 'Try searching for 1 seat to find single remaining spots',
+          criteriaOverride: { availableSeats: '1' },
+        });
+      }
+      if (query.preferredTime && Number(query.timeTolerance || MATCHING.timeToleranceMinutes) < 180) {
+        suggestions.push({
+          type: 'WIDER_TIME_WINDOW',
+          title: 'Widen departure window',
+          description: 'Expand your schedule tolerance by +/- 2 hours',
+          criteriaOverride: { timeTolerance: '180' },
+        });
+      }
+      if (Number(query.pickupRadius || MATCHING.defaultRadiusMeters) < 5000) {
+        suggestions.push({
+          type: 'WIDER_WALKING_RADIUS',
+          title: 'Expand walking radius',
+          description: 'Check pickup points within 5 km of your origin',
+          criteriaOverride: { pickupRadius: '5000' },
+        });
+      }
+    }
+    return { rides: result.rides as IRide[], total, page, pages: Math.ceil(total / limit), suggestions };
   }
 
   /**

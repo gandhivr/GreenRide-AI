@@ -69,9 +69,10 @@ export async function apiRequest<T>(path: string, method = "GET", body?: unknown
   const result = await response.json().catch(() => null);
   if (!response.ok)
     throw new Error(
-      response.status >= 500
-        ? "Unable to process this ride. Please try again."
-        : result?.message || "Unable to process this request.",
+      result?.message ||
+        (response.status >= 500
+          ? "Unable to process this ride. Please try again."
+          : "Unable to process this request."),
     );
   return result.data;
 }
@@ -89,11 +90,19 @@ export interface PassengerRide extends DriverRide {
   destinationDistance?: number;
   matchReasons?: string[];
 }
+export interface SearchSuggestion {
+  type: string;
+  title: string;
+  description: string;
+  criteriaOverride: Record<string, any>;
+}
+
 export interface RideSearchResult {
   rides: PassengerRide[];
   total: number;
   page: number;
   pages: number;
+  suggestions?: SearchSuggestion[];
 }
 export const campusDateTime = (value: string) =>
   new Intl.DateTimeFormat("en-IN", {

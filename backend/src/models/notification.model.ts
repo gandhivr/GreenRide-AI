@@ -10,14 +10,48 @@ export enum NotificationPriority {
   URGENT = 'urgent',
 }
 
+export enum NotificationCategory {
+  RIDE = 'RIDE',
+  VERIFICATION = 'VERIFICATION',
+  COMMUTE = 'COMMUTE',
+  SAFETY = 'SAFETY',
+  SUPPORT = 'SUPPORT',
+  SYSTEM = 'SYSTEM',
+}
+
+export enum NotificationChannel {
+  IN_APP = 'IN_APP',
+  EMAIL = 'EMAIL',
+  SMS = 'SMS',
+}
+
+export enum DeliveryStatus {
+  PENDING = 'PENDING',
+  SENT = 'SENT',
+  DELIVERED = 'DELIVERED',
+  FAILED = 'FAILED',
+  TERMINAL_FAILURE = 'TERMINAL_FAILURE',
+}
+
 /**
  * INotification Interface
- * Backwards compatible with Phase 1 verification notifications while supporting Phase 2 general & ride alerts.
+ * Backwards compatible with Phase 1 verification notifications while supporting Phase 2 general & ride alerts and Phase 6 outbox pipeline.
  */
 export interface INotification extends Document {
   userId: mongoose.Types.ObjectId;
   type: string;
   notificationType?: string;
+  category: NotificationCategory;
+  channel: NotificationChannel;
+  deliveryStatus: DeliveryStatus;
+  retryCount: number;
+  maxRetries: number;
+  nextRetryAt?: Date;
+  dedupKey?: string;
+  errorMessage?: string;
+  sentAt?: Date;
+  deliveredAt?: Date;
+  readAt?: Date;
   title: string;
   message: string;
   description?: string;
@@ -99,6 +133,54 @@ const notificationSchema: Schema<INotification> = new Schema(
       type: Boolean,
       default: false,
       index: true,
+    },
+    category: {
+      type: String,
+      enum: Object.values(NotificationCategory),
+      default: NotificationCategory.SYSTEM,
+      index: true,
+    },
+    channel: {
+      type: String,
+      enum: Object.values(NotificationChannel),
+      default: NotificationChannel.IN_APP,
+      index: true,
+    },
+    deliveryStatus: {
+      type: String,
+      enum: Object.values(DeliveryStatus),
+      default: DeliveryStatus.DELIVERED,
+      index: true,
+    },
+    retryCount: {
+      type: Number,
+      default: 0,
+    },
+    maxRetries: {
+      type: Number,
+      default: 3,
+    },
+    nextRetryAt: {
+      type: Date,
+      index: true,
+    },
+    dedupKey: {
+      type: String,
+      sparse: true,
+      index: true,
+    },
+    errorMessage: {
+      type: String,
+      default: '',
+    },
+    sentAt: {
+      type: Date,
+    },
+    deliveredAt: {
+      type: Date,
+    },
+    readAt: {
+      type: Date,
     },
     actionUrl: {
       type: String,

@@ -34,3 +34,11 @@ brain/
 backend/data/
 *.webp
 
+# Scratch & Debug Files
+scratch/
+backend/scratch/
+backend/test-login-check.ts
+
+# Graphify Backups & Cache
+graphify-out/cache/
+graphify-out/2026-*/

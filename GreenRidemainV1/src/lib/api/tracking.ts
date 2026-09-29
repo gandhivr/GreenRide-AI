@@ -20,6 +20,12 @@ export interface TrackingLocationData {
 }
 
 export interface RideTrackingStatus {
+  driver?: {
+    _id: string;
+    fullName: string;
+    phone?: string;
+    profileImage?: string;
+  };
   route?: {source:{address:string;location:{coordinates:[number,number]}};destination:{address:string;location:{coordinates:[number,number]}};departureTime:string};
   rideId: string;
   rideStatus: string;

@@ -1,32 +1,67 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { rideRequest, campusDateTime, type RideSearchResult } from "@/lib/ride-api";
+import { Input } from "@/components/ui/input";
+import { rideRequest, campusDateTime, type RideSearchResult, type SearchSuggestion } from "@/lib/ride-api";
 import { LOCATION_PRESETS, findMatchingPreset, getBrowserLocation } from "@/lib/location-presets";
 import { MapPin, Navigation, ChevronDown, ChevronUp } from "lucide-react";
 
-export const Route = createFileRoute("/student/_app/find")({ component: FindRide });
+export const Route = createFileRoute("/student/_app/find")({
+  validateSearch: (search: Record<string, unknown>): { source?: string; destination?: string } => {
+    return {
+      source: typeof search.source === "string" ? search.source : undefined,
+      destination: typeof search.destination === "string" ? search.destination : undefined,
+    };
+  },
+  component: FindRide,
+});
+
 function FindRide() {
+  const searchParams = Route.useSearch();
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [gpsLoading, setGpsLoading] = useState(false);
-  const [form, setForm] = useState({
-    source: "",
-    destination: "",
-    sourceLng: "",
-    sourceLat: "",
-    destinationLng: "",
-    destinationLat: "",
-    departureDate: "",
-    time: "",
-    availableSeats: "1",
-    pickupRadius: "2000",
-    destinationRadius: "2000",
-    luggage: false,
-    helmet: false,
+  const [form, setForm] = useState(() => {
+    const s = searchParams?.source || "";
+    const d = searchParams?.destination || "";
+    const matchS = findMatchingPreset(s);
+    const matchD = findMatchingPreset(d);
+    return {
+      source: s,
+      destination: d,
+      sourceLng: matchS ? String(matchS.lng) : "",
+      sourceLat: matchS ? String(matchS.lat) : "",
+      destinationLng: matchD ? String(matchD.lng) : "",
+      destinationLat: matchD ? String(matchD.lat) : "",
+      departureDate: "",
+      time: "",
+      availableSeats: "1",
+      pickupRadius: "2000",
+      destinationRadius: "2000",
+      luggage: false,
+      helmet: false,
+    };
   });
+
+  useEffect(() => {
+    if (searchParams?.source || searchParams?.destination) {
+      const s = searchParams.source || "";
+      const d = searchParams.destination || "";
+      const matchS = findMatchingPreset(s);
+      const matchD = findMatchingPreset(d);
+      setForm((prev) => ({
+        ...prev,
+        source: s || prev.source,
+        destination: d || prev.destination,
+        sourceLng: matchS ? String(matchS.lng) : prev.sourceLng,
+        sourceLat: matchS ? String(matchS.lat) : prev.sourceLat,
+        destinationLng: matchD ? String(matchD.lng) : prev.destinationLng,
+        destinationLat: matchD ? String(matchD.lat) : prev.destinationLat,
+      }));
+    }
+  }, [searchParams?.source, searchParams?.destination]);
+
   const [result, setResult] = useState<RideSearchResult | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
@@ -95,6 +130,29 @@ function FindRide() {
       setBusy(false);
     }
   }
+
+  const applySuggestion = (suggestion: SearchSuggestion) => {
+    const updatedForm = { ...form };
+    const updatedQuery = { ...(submitted || {}) };
+
+    if (suggestion.criteriaOverride.availableSeats) {
+      updatedForm.availableSeats = String(suggestion.criteriaOverride.availableSeats);
+      updatedQuery.availableSeats = String(suggestion.criteriaOverride.availableSeats);
+    }
+    if (suggestion.criteriaOverride.pickupRadius) {
+      updatedForm.pickupRadius = String(suggestion.criteriaOverride.pickupRadius);
+      updatedQuery.pickupRadius = String(suggestion.criteriaOverride.pickupRadius);
+    }
+    if (suggestion.criteriaOverride.timeTolerance) {
+      updatedQuery.timeTolerance = String(suggestion.criteriaOverride.timeTolerance);
+    }
+    if ("departureDate" in suggestion.criteriaOverride && suggestion.criteriaOverride.departureDate === undefined) {
+      delete updatedQuery.departureDate;
+      updatedForm.departureDate = "";
+    }
+    setForm(updatedForm);
+    void search(updatedQuery);
+  };
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -333,6 +391,30 @@ function FindRide() {
               ? `${result.total} suitable rides found`
               : "No suitable rides found for this route. Try increasing your pickup distance or adjusting your departure time."}
           </p>
+          {result.total === 0 && result.suggestions && result.suggestions.length > 0 && (
+            <div className="mb-6 space-y-3 rounded-2xl border border-primary/20 bg-primary/5 p-4">
+              <h3 className="text-sm font-semibold text-primary">Suggestions to find available rides:</h3>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {result.suggestions.map((s, idx) => (
+                  <div key={idx} className="flex flex-col justify-between rounded-xl border bg-card p-3 shadow-xs">
+                    <div>
+                      <h4 className="text-xs font-bold text-foreground">{s.title}</h4>
+                      <p className="mt-1 text-xs text-muted-foreground">{s.description}</p>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="mt-3 w-full text-xs font-semibold text-primary hover:bg-primary hover:text-primary-foreground"
+                      onClick={() => applySuggestion(s)}
+                    >
+                      Apply Suggestion
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="grid gap-4 lg:grid-cols-2">
             {result.rides.map((ride) => (
               <article key={ride._id} className="space-y-3 rounded-3xl border bg-card p-6">

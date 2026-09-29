@@ -10,6 +10,8 @@ import { Notification } from "../models/notification.model.js";
 import { isAccountActive, canOfferRides } from "./accessPolicy.service.js";
 import { ApiError } from "../utils/ApiError.util.js";
 import { logger } from "../config/logger.js";
+import { checkTransactionSupport } from "../config/db.js";
+import { env } from "../config/env.js";
 
 const seatsSchema = z.object({
   seatsRequested: z.number().int().min(1).max(8),
@@ -60,7 +62,7 @@ export class RideBookingService {
       throw new ApiError(403, "Verified driver status is required");
     return profile;
   }
-  private static async eligible(ride: IRide, session: ClientSession) {
+  private static async eligible(ride: IRide, session?: ClientSession) {
     if (
       ride.isDeleted ||
       !published.includes(ride.rideStatus) ||
@@ -76,12 +78,12 @@ export class RideBookingService {
       driverProfileId: profile._id,
       verificationStatus: "approved",
       rcVerificationStatus: "approved",
-    }).session(session);
+    }).session(session || null);
     if (!profile._id.equals(ride.driverProfileId) || !vehicle)
       throw new ApiError(409, "This ride is no longer available for requests");
   }
   private static async transaction<T>(
-    work: (session: ClientSession) => Promise<T>,
+    work: (session?: ClientSession) => Promise<T>,
   ): Promise<T> {
     // Wait for the unique indexes; index-build failures must never weaken duplicate protection.
     await Promise.all([
@@ -89,15 +91,38 @@ export class RideBookingService {
       Booking.init(),
       Notification.init(),
     ]);
+
+    const supportsTx = await checkTransactionSupport();
+    if (!supportsTx) {
+      if (env.NODE_ENV !== 'development') {
+        logger.error('[RideBookingService] Database transaction unavailable. Operation failed closed.');
+        throw new ApiError(503, 'Database transactions are currently unavailable. Multi-document operations require replica set transactions.');
+      }
+      try {
+        return await work(undefined);
+      } catch (error: any) {
+        if (error.code === 11000)
+          throw new ApiError(
+            409,
+            "An active request or booking already exists for this ride",
+          );
+        throw error;
+      }
+    }
+
     try {
-      return await mongoose.connection.transaction(work, {
+      return await mongoose.connection.transaction(work as (session: ClientSession) => Promise<T>, {
         readConcern: { level: "snapshot" },
         writeConcern: { w: "majority" },
       });
     } catch (error: any) {
       if (error.code === 20 || error.code === 263 || (error.errmsg && error.errmsg.includes('Transaction numbers are only allowed'))) {
-        logger.error('[RideBookingService] Database transaction unavailable. Operation failed closed.');
-        throw new ApiError(503, 'Database transactions are currently unavailable. Multi-document operations require replica set transactions.');
+        if (env.NODE_ENV !== 'development') {
+          logger.error('[RideBookingService] Replica set transaction error. Operation failed closed.');
+          throw new ApiError(503, 'Database transactions are currently unavailable. Multi-document operations require replica set transactions.');
+        }
+        logger.warn('[RideBookingService] Replica set transaction unavailable at runtime, falling back to direct execution');
+        return await work(undefined);
       }
       if (error.code === 11000)
         throw new ApiError(
@@ -108,7 +133,7 @@ export class RideBookingService {
     }
   }
   private static async notify(
-    session: ClientSession,
+    session: ClientSession | undefined,
     userId: mongoose.Types.ObjectId,
     type: string,
     title: string,
@@ -127,7 +152,7 @@ export class RideBookingService {
           metadata: { requestId },
         },
       ],
-      { session },
+      session ? { session } : undefined,
     );
   }
   static async submit(rideId: string, passengerId: string, input: unknown) {
@@ -141,7 +166,7 @@ export class RideBookingService {
       const ride = await Ride.findOne({
         _id: rideId,
         isDeleted: false,
-      }).session(session);
+      }).session(session || null);
       if (!ride) throw new ApiError(404, "Ride not found");
       if (ride.driverId.toString() === passengerId)
         throw new ApiError(400, "You cannot request your own ride");
@@ -155,8 +180,8 @@ export class RideBookingService {
           requestStatus: {
             $in: [RequestStatus.PENDING, RequestStatus.ACCEPTED],
           },
-        }).session(session)) ||
-        (await Booking.exists({ rideId, passengerId }).session(session))
+        }).session(session || null)) ||
+        (await Booking.exists({ rideId, passengerId }).session(session || null))
       )
         throw new ApiError(
           409,
@@ -166,7 +191,7 @@ export class RideBookingService {
       await Ride.updateOne(
         { _id: ride._id },
         { $inc: { __v: 1 } },
-        { session },
+        session ? { session } : {},
       );
       const [request] = await RideRequest.create(
         [
@@ -180,7 +205,7 @@ export class RideBookingService {
             expiresAt: ride.departureTime,
           },
         ],
-        { session },
+        session ? { session } : {},
       );
       await this.notify(
         session,
@@ -224,13 +249,13 @@ export class RideBookingService {
     this.id(id);
     const bookingId = await this.transaction(async (session) => {
       await this.driver(driverId, session);
-      const request = await RideRequest.findById(id).session(session);
+      const request = await RideRequest.findById(id).session(session || null);
       if (!request) throw new ApiError(404, "Request not found");
       const ride = await Ride.findOne({
         _id: request.rideId,
         driverId,
         isDeleted: false,
-      }).session(session);
+      }).session(session || null);
       if (!ride) throw new ApiError(404, "Request not found");
       if (
         action === "accept" &&
@@ -239,7 +264,7 @@ export class RideBookingService {
         const existing = await Booking.findOne({
           rideRequestId: request._id,
           driverId,
-        }).session(session);
+        }).session(session || null);
         if (!existing)
           throw new ApiError(
             409,
@@ -254,10 +279,10 @@ export class RideBookingService {
         await Ride.updateOne(
           { _id: ride._id },
           { $inc: { __v: 1 } },
-          { session },
+          session ? { session } : {},
         );
         request.requestStatus = RequestStatus.REJECTED;
-        await request.save({ session });
+        await request.save(session ? { session } : {});
         await this.notify(
           session,
           request.passengerId,
@@ -285,7 +310,7 @@ export class RideBookingService {
           },
         },
         { $inc: { bookedSeats: request.seatsRequested, __v: 1 } },
-        { session, new: true },
+        { session: session || null, new: true },
       );
       if (!reserved)
         throw new ApiError(
@@ -294,7 +319,7 @@ export class RideBookingService {
         );
       request.requestStatus = RequestStatus.ACCEPTED;
       request.acceptedAt = new Date();
-      await request.save({ session });
+      await request.save(session ? { session } : {});
       const [booking] = await Booking.create(
         [
           {
@@ -307,7 +332,7 @@ export class RideBookingService {
             bookingStatus: BookingStatus.CONFIRMED,
           },
         ],
-        { session },
+        session ? { session } : {},
       );
       await this.notify(
         session,
@@ -333,7 +358,7 @@ export class RideBookingService {
       const request = await RideRequest.findOne({
         _id: id,
         passengerId,
-      }).session(session);
+      }).session(session || null);
       if (!request) throw new ApiError(404, "Request not found");
       if (request.requestStatus !== RequestStatus.PENDING)
         throw new ApiError(
@@ -341,8 +366,8 @@ export class RideBookingService {
           "Only pending requests can be cancelled. Confirmed booking cancellation is not available yet",
         );
       request.requestStatus = RequestStatus.CANCELLED;
-      await request.save({ session });
-      const ride = await Ride.findById(request.rideId).session(session);
+      await request.save(session ? { session } : {});
+      const ride = await Ride.findById(request.rideId).session(session || null);
       if (ride)
         await this.notify(
           session,

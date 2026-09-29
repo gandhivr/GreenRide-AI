@@ -42,6 +42,19 @@ export const authenticate = catchAsync(
         return next(new ApiError(403, `Account access is ${user.accountStatus}`));
       }
 
+      if (
+        user.sessionsRevokedAt &&
+        decoded.iat &&
+        decoded.tokenVersion === undefined &&
+        new Date(decoded.iat * 1000) < user.sessionsRevokedAt
+      ) {
+        return next(new ApiError(401, 'Session has been invalidated. Please log in again.'));
+      }
+
+      if (user.tokenVersion !== undefined && user.tokenVersion > 0 && (decoded.tokenVersion ?? 0) < user.tokenVersion) {
+        return next(new ApiError(401, 'Session has been revoked. Please log in again.'));
+      }
+
       req.user = user;
       next();
     } catch (_error) {

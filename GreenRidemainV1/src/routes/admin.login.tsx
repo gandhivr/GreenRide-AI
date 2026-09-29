@@ -4,7 +4,7 @@ import { StepShell } from "@/components/auth/StepShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Mail, Lock, ArrowRight, ShieldCheck, AlertCircle } from "lucide-react";
+import { Mail, Lock, ArrowRight, ShieldCheck, AlertCircle, KeyRound } from "lucide-react";
 import { API_BASE_URL } from "@/lib/ride-api";
 
 export const Route = createFileRoute("/admin/login")({
@@ -15,10 +15,13 @@ function AdminLoginPage() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaToken, setMfaToken] = useState("");
+  const [step, setStep] = useState<"credentials" | "mfa">("credentials");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleCredentialsSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError("");
@@ -35,18 +38,23 @@ function AdminLoginPage() {
         throw new Error(data.message || "Admin authentication failed");
       }
 
+      if (data.data?.mfaRequired) {
+        setMfaToken(data.data.mfaToken);
+        setStep("mfa");
+        return;
+      }
+
       if (data.data?.user?.role !== "Admin") {
         throw new Error("This sign-in page requires an administrator account.");
       }
       if (!data.data?.accessToken) {
         throw new Error("The server did not return an authenticated session.");
       }
-      if (data.data.accessToken) {
-        localStorage.setItem("accessToken", data.data.accessToken);
-        localStorage.setItem("userRole", data.data.user.role);
-        if (data.data?.user) {
-          localStorage.setItem("user", JSON.stringify(data.data.user));
-        }
+
+      localStorage.setItem("accessToken", data.data.accessToken);
+      localStorage.setItem("userRole", data.data.user.role);
+      if (data.data?.user) {
+        localStorage.setItem("user", JSON.stringify(data.data.user));
       }
 
       navigate({ to: "/admin/dashboard" });
@@ -57,58 +65,139 @@ function AdminLoginPage() {
     }
   };
 
+  const handleMfaSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/admin/mfa/verify`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mfaToken, code: mfaCode }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.message || "MFA verification failed");
+      }
+
+      if (!data.data?.accessToken) {
+        throw new Error("Authentication failed: No access token issued.");
+      }
+
+      localStorage.setItem("accessToken", data.data.accessToken);
+      localStorage.setItem("userRole", data.data.user.role);
+      if (data.data?.user) {
+        localStorage.setItem("user", JSON.stringify(data.data.user));
+      }
+
+      navigate({ to: "/admin/dashboard" });
+    } catch (err: any) {
+      setError(err.message || "MFA verification error");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <StepShell
       role="Admin"
-      steps={["Sign in", "Dashboard"]}
-      currentStep={0}
-      title="Admin sign in"
-      subtitle="Restricted access for campus operators and verified administrators."
+      steps={["Sign in", "MFA Verification", "Dashboard"]}
+      currentStep={step === "credentials" ? 0 : 1}
+      title={step === "credentials" ? "Admin sign in" : "Two-Factor Verification"}
+      subtitle={
+        step === "credentials"
+          ? "Restricted access for campus operators and verified administrators."
+          : "Enter the 6-digit code from your authenticator app or an 8-character recovery code."
+      }
       footer={<><Link to="/" className="text-primary hover:underline">Back to home</Link></>}
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {error && (
-          <div className="flex items-center gap-2 rounded-xl bg-destructive/10 p-3 text-xs text-destructive">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
+      {step === "credentials" ? (
+        <form onSubmit={handleCredentialsSubmit} className="space-y-4">
+          {error && (
+            <div className="flex items-center gap-2 rounded-xl bg-destructive/10 p-3 text-xs text-destructive">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          <div>
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Admin email</Label>
+            <div className="relative mt-1.5">
+              <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input 
+                type="email"
+                className="pl-9" 
+                placeholder="admin@greenride.ai" 
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </div>
           </div>
-        )}
-        <div>
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground">Admin email</Label>
-          <div className="relative mt-1.5">
-            <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input 
-              type="email"
-              className="pl-9" 
-              placeholder="admin@greenride.ai" 
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
+          <div>
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Password</Label>
+            <div className="relative mt-1.5">
+              <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input 
+                className="pl-9" 
+                type="password" 
+                placeholder="••••••••" 
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+            </div>
           </div>
-        </div>
-        <div>
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground">Password</Label>
-          <div className="relative mt-1.5">
-            <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input 
-              className="pl-9" 
-              type="password" 
-              placeholder="••••••••" 
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
+          <div className="rounded-2xl border border-border/60 bg-secondary/40 p-3 text-xs text-muted-foreground flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-primary" /> An active administrator account is required.
           </div>
-        </div>
-        <div className="rounded-2xl border border-border/60 bg-secondary/40 p-3 text-xs text-muted-foreground flex items-center gap-2">
-          <ShieldCheck className="h-4 w-4 text-primary" /> An active administrator account is required.
-        </div>
-        <Button type="submit" disabled={loading} className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow">
-          {loading ? "Authenticating..." : "Continue"} <ArrowRight className="ml-1 h-4 w-4" />
-        </Button>
-      </form>
+          <Button type="submit" disabled={loading} className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow">
+            {loading ? "Authenticating..." : "Continue"} <ArrowRight className="ml-1 h-4 w-4" />
+          </Button>
+        </form>
+      ) : (
+        <form onSubmit={handleMfaSubmit} className="space-y-4">
+          {error && (
+            <div className="flex items-center gap-2 rounded-xl bg-destructive/10 p-3 text-xs text-destructive">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+          <div>
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Authenticator Code / Recovery Code</Label>
+            <div className="relative mt-1.5">
+              <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input 
+                type="text"
+                className="pl-9 font-mono tracking-widest uppercase text-center text-lg" 
+                placeholder="123456" 
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                maxLength={10}
+                required
+                autoFocus
+              />
+            </div>
+          </div>
+          <div className="rounded-2xl border border-border/60 bg-secondary/40 p-3 text-xs text-muted-foreground flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-primary" /> Two-factor authentication is enforced server-side.
+          </div>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => { setStep("credentials"); setError(""); }}
+              className="w-1/3"
+            >
+              Back
+            </Button>
+            <Button type="submit" disabled={loading || !mfaCode.trim()} className="w-2/3 bg-brand-gradient text-brand-foreground shadow-glow">
+              {loading ? "Verifying..." : "Verify & Sign In"} <ArrowRight className="ml-1 h-4 w-4" />
+            </Button>
+          </div>
+        </form>
+      )}
     </StepShell>
   );
 }
-

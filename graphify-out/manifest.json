@@ -36,10 +36,10 @@
     "semantic_hash": "20097f0c1a669549b3a8d3a194c3c25d"
   },
   "GreenRidemainV1/package.json": {
-    "mtime": 1785005724.07538,
-    "seen": 1788955450.9615629,
-    "ast_hash": "448ab1373f0b5836292d04f2e20d1f4d",
-    "semantic_hash": "448ab1373f0b5836292d04f2e20d1f4d"
+    "mtime": 1790442841.5170064,
+    "seen": 1790532401.8889909,
+    "ast_hash": "4996a5f02dd3003cac44a197008d5f9a",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/components/admin/AdminStatTile.tsx": {
     "mtime": 1785005724.07738,
@@ -90,10 +90,10 @@
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/components/ai/WeatherCard.tsx": {
-    "mtime": 1785005724.080414,
-    "seen": 1788955450.9615629,
-    "ast_hash": "55ed0740e087d4e9bab190768694323c",
-    "semantic_hash": "55ed0740e087d4e9bab190768694323c"
+    "mtime": 1790442841.5170064,
+    "seen": 1790532401.8889909,
+    "ast_hash": "63ae1e95d8f5d84695e18f54ff7ad5ba",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/components/app/AppLayout.tsx": {
     "mtime": 1785005724.080414,
@@ -108,10 +108,10 @@
     "semantic_hash": "cc44e9a7ee08d8e86be90f91df923315"
   },
   "GreenRidemainV1/src/components/auth/AuthShell.tsx": {
-    "mtime": 1785005724.0814297,
-    "seen": 1788955450.9615629,
-    "ast_hash": "27a1714bbd799ad1afd2d510d9c8e4a8",
-    "semantic_hash": "27a1714bbd799ad1afd2d510d9c8e4a8"
+    "mtime": 1790442841.5180044,
+    "seen": 1790532401.8889909,
+    "ast_hash": "85416d1cd8e23bb9c0809f37dc3b9ad3",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/components/auth/StepShell.tsx": {
     "mtime": 1785005724.0814297,
@@ -162,10 +162,10 @@
     "semantic_hash": "b3c1ab9cc372971dd1994e425e79c0d9"
   },
   "GreenRidemainV1/src/components/landing/Landing.tsx": {
-    "mtime": 1785005724.0846379,
-    "seen": 1788955450.9615629,
-    "ast_hash": "a11d0298815c50a26581b988c7ad9816",
-    "semantic_hash": "a11d0298815c50a26581b988c7ad9816"
+    "mtime": 1790442841.5190053,
+    "seen": 1790532401.8889909,
+    "ast_hash": "f9fe4867c8a488b61022d4fc39b70cb8",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/components/premium/AchievementUnlock.tsx": {
     "mtime": 1785005724.085672,
@@ -270,9 +270,9 @@
     "semantic_hash": "67dc39a4ea1db9cb9d54722102d88419"
   },
   "GreenRidemainV1/src/components/role/RoleLayout.tsx": {
-    "mtime": 1788977420.5428965,
-    "seen": 1788977546.6026373,
-    "ast_hash": "84c0a297fbd1c74157ee35dfde77576f",
+    "mtime": 1790442841.5210054,
+    "seen": 1790532401.8889909,
+    "ast_hash": "425a203d7fff9d313a164175f0c619bd",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/components/role/RoleSelect.tsx": {
@@ -618,10 +618,10 @@
     "semantic_hash": "df98be2ff9aaf677936f7d7133eb250c"
   },
   "GreenRidemainV1/src/lib/greenride-roles.ts": {
-    "mtime": 1785005724.1205704,
-    "seen": 1788955450.9615629,
-    "ast_hash": "e1fa9624516b39d47185a25bd9b0d8e7",
-    "semantic_hash": "e1fa9624516b39d47185a25bd9b0d8e7"
+    "mtime": 1790668151.9811983,
+    "seen": 1790704238.1887088,
+    "ast_hash": "8c8a5b0fab6fa56d43803626bbb75bca",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/lib/lovable-error-reporting.ts": {
     "mtime": 1785005724.1215837,
@@ -636,10 +636,10 @@
     "semantic_hash": "e3f848f1b39f863e6164cf58b5a8e752"
   },
   "GreenRidemainV1/src/routeTree.gen.ts": {
-    "mtime": 1788889778.2996752,
-    "seen": 1788955450.9615629,
-    "ast_hash": "905aceed7322648e1906f8405bcf5b3a",
-    "semantic_hash": "905aceed7322648e1906f8405bcf5b3a"
+    "mtime": 1790668129.7658458,
+    "seen": 1790704238.1887088,
+    "ast_hash": "96f889d00b5471fa35536d8b063d6876",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/router.tsx": {
     "mtime": 1785005724.1241038,
@@ -648,69 +648,69 @@
     "semantic_hash": "1399708ae830799467737d473ea53a30"
   },
   "GreenRidemainV1/src/routes/__root.tsx": {
-    "mtime": 1785005724.1261075,
-    "seen": 1788955450.9615629,
-    "ast_hash": "51699dd50deccbab3275df1cec366142",
-    "semantic_hash": "51699dd50deccbab3275df1cec366142"
+    "mtime": 1790654597.6901627,
+    "seen": 1790704238.1887088,
+    "ast_hash": "709b248f3b19c5ad989308396358031f",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin._app.analytics.tsx": {
-    "mtime": 1785005724.1261075,
-    "seen": 1788955450.9615629,
-    "ast_hash": "b2006be2ffdad7d9c947c49a7e8ffe9d",
-    "semantic_hash": "b2006be2ffdad7d9c947c49a7e8ffe9d"
+    "mtime": 1790442841.5230067,
+    "seen": 1790532401.8889909,
+    "ast_hash": "5dc3f8060de6f9dcc575975f48ac5c96",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin._app.announcements.tsx": {
-    "mtime": 1785005724.1261075,
-    "seen": 1788955450.9615629,
-    "ast_hash": "51f2df9985067e489fdaf3535d10dde5",
-    "semantic_hash": "51f2df9985067e489fdaf3535d10dde5"
+    "mtime": 1790442841.5230067,
+    "seen": 1790532401.8889909,
+    "ast_hash": "ec4afb44261f39eade2847c06de99334",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin._app.carbon.tsx": {
-    "mtime": 1785005724.127106,
-    "seen": 1788955450.9615629,
-    "ast_hash": "662e362a39f6dfbde21b60f8d9fed73c",
-    "semantic_hash": "662e362a39f6dfbde21b60f8d9fed73c"
+    "mtime": 1790442841.5230067,
+    "seen": 1790532401.8889909,
+    "ast_hash": "400da284d01dfb713044a2cb864fe392",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin._app.dashboard.tsx": {
-    "mtime": 1785005724.1286156,
-    "seen": 1788955450.9615629,
-    "ast_hash": "39b3ff366a3b61133d9773198f09beb0",
-    "semantic_hash": "39b3ff366a3b61133d9773198f09beb0"
+    "mtime": 1790442841.5230067,
+    "seen": 1790532401.8889909,
+    "ast_hash": "1ed585bdb6637c74e2b807f7482736ce",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin._app.drivers.tsx": {
-    "mtime": 1789309516.5342033,
-    "seen": 1789309842.2281768,
-    "ast_hash": "99cabc86690ee789b587e5d1b6acaee1",
+    "mtime": 1790442841.5240061,
+    "seen": 1790532401.8889909,
+    "ast_hash": "8248649979f903aa0a36b07a6be28f67",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin._app.heatmap.tsx": {
-    "mtime": 1785005724.129626,
-    "seen": 1788955450.9615629,
-    "ast_hash": "d6fdcbc949e0bda9c8610644bca1f9da",
-    "semantic_hash": "d6fdcbc949e0bda9c8610644bca1f9da"
+    "mtime": 1790442841.5250084,
+    "seen": 1790532401.8889909,
+    "ast_hash": "93af3ec1c01202e1a13a29dbe195a567",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin._app.reports.tsx": {
-    "mtime": 1785005724.1306274,
-    "seen": 1788955450.9615629,
-    "ast_hash": "2b9be68eeb264aa80f27be11b1df767d",
-    "semantic_hash": "2b9be68eeb264aa80f27be11b1df767d"
+    "mtime": 1790442841.5250084,
+    "seen": 1790532401.8889909,
+    "ast_hash": "7a704e8dbca75131d16118b823d0a152",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin._app.settings.tsx": {
-    "mtime": 1785005724.1306274,
-    "seen": 1788955450.9615629,
-    "ast_hash": "4d2fcda8db3bdd7c51760ffed4fd8d22",
-    "semantic_hash": "4d2fcda8db3bdd7c51760ffed4fd8d22"
+    "mtime": 1790442841.5260065,
+    "seen": 1790532401.8889909,
+    "ast_hash": "2b1451d1fe0c7ad5364cc446510f2541",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin._app.sos.tsx": {
-    "mtime": 1789285250.1204152,
-    "seen": 1789294025.905862,
-    "ast_hash": "74e1f384e7d40b7a871600be47197112",
+    "mtime": 1790442841.527007,
+    "seen": 1790532401.8889909,
+    "ast_hash": "44f4dbee0a5508a7e302c019cea168ba",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin._app.students.tsx": {
-    "mtime": 1789309498.801962,
-    "seen": 1789309842.2281768,
-    "ast_hash": "bac1e8ec0b4c29275aa65a402ac01d7f",
+    "mtime": 1790442841.527007,
+    "seen": 1790532401.8889909,
+    "ast_hash": "0adbf2eedfda3af849bf4bee713a824b",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin._app.tsx": {
@@ -720,16 +720,16 @@
     "semantic_hash": "30945a93e2df90425874b3412bf44cc1"
   },
   "GreenRidemainV1/src/routes/admin._app.users.tsx": {
-    "mtime": 1785005724.1321332,
-    "seen": 1788955450.9615629,
-    "ast_hash": "4248c8c9a779d35089809144de9426fc",
-    "semantic_hash": "4248c8c9a779d35089809144de9426fc"
+    "mtime": 1790442841.527007,
+    "seen": 1790532401.8889909,
+    "ast_hash": "bbef15cf8ee2d4b55042cd26378ff6b6",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin._app.vehicles.tsx": {
-    "mtime": 1785005724.1341493,
-    "seen": 1788955450.9615629,
-    "ast_hash": "9a9d6ef50393d12e21763266573921ae",
-    "semantic_hash": "9a9d6ef50393d12e21763266573921ae"
+    "mtime": 1790442841.527007,
+    "seen": 1790532401.8889909,
+    "ast_hash": "aa871baa33aae72d787d9de7ea8cde24",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin.index.tsx": {
     "mtime": 1785005724.1341493,
@@ -738,9 +738,9 @@
     "semantic_hash": "520424950156105ff26cf59cf64f5d23"
   },
   "GreenRidemainV1/src/routes/admin.login.tsx": {
-    "mtime": 1789309535.463848,
-    "seen": 1789309842.2281768,
-    "ast_hash": "ba03fa25430804838292eb971f0ba8df",
+    "mtime": 1790535779.353882,
+    "seen": 1790536619.1565866,
+    "ast_hash": "020405fd6b5d584094cd5e35f840653d",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/admin.tsx": {
@@ -828,46 +828,46 @@
     "semantic_hash": "e7f95358e99ec6870ff96eeec148f0d1"
   },
   "GreenRidemainV1/src/routes/app.tsx": {
-    "mtime": 1785005724.1411753,
-    "seen": 1788955450.9615629,
-    "ast_hash": "98c6c0caad7d5ae409a489b5f2aac06b",
-    "semantic_hash": "98c6c0caad7d5ae409a489b5f2aac06b"
+    "mtime": 1790442841.5280068,
+    "seen": 1790532401.8889909,
+    "ast_hash": "3a54caba538388e061ddc96152ea7f92",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver._app.analytics.tsx": {
-    "mtime": 1785005724.1421876,
-    "seen": 1788955450.9615629,
-    "ast_hash": "405d4eaddbc24a43467062c25dcbb0bb",
-    "semantic_hash": "405d4eaddbc24a43467062c25dcbb0bb"
+    "mtime": 1790442841.5280068,
+    "seen": 1790532401.8889909,
+    "ast_hash": "decd232ccf6ad94105a7f557ea79483d",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver._app.dashboard.tsx": {
-    "mtime": 1785005724.1431904,
-    "seen": 1788955450.9615629,
-    "ast_hash": "953cf49c9d1f5c2e6bb717f28850f87f",
-    "semantic_hash": "953cf49c9d1f5c2e6bb717f28850f87f"
+    "mtime": 1790442841.5290058,
+    "seen": 1790532401.8889909,
+    "ast_hash": "6775ba99aa2f0293ec991a40cc04f7da",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver._app.green.tsx": {
-    "mtime": 1785005724.1441846,
-    "seen": 1788955450.9615629,
-    "ast_hash": "51ed0d28ae85fdd3da59310dc495a4a9",
-    "semantic_hash": "51ed0d28ae85fdd3da59310dc495a4a9"
+    "mtime": 1790442841.5290058,
+    "seen": 1790532401.8889909,
+    "ast_hash": "e772a1b38fff6974ac360117c15193e4",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver._app.history.tsx": {
-    "mtime": 1785005724.1451871,
-    "seen": 1788955450.9615629,
-    "ast_hash": "5d52625b67cffcb6ddf5b0f62a1a51ce",
-    "semantic_hash": "5d52625b67cffcb6ddf5b0f62a1a51ce"
+    "mtime": 1790442841.5290058,
+    "seen": 1790532401.8889909,
+    "ast_hash": "f6eacd9a3aac2524654d7789df4760ec",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver._app.manage.tsx": {
-    "mtime": 1789210318.2892497,
-    "seen": 1789210343.3816338,
-    "ast_hash": "72570f6af2859261d31b192ebb27b92c",
+    "mtime": 1790442841.5290058,
+    "seen": 1790532401.8889909,
+    "ast_hash": "364c271ac1e83e7654cf09a489be5e5d",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver._app.messages.tsx": {
-    "mtime": 1785005724.146694,
-    "seen": 1788955450.9615629,
-    "ast_hash": "29fde3305407a68d346a82b34232d5ba",
-    "semantic_hash": "29fde3305407a68d346a82b34232d5ba"
+    "mtime": 1790442841.5300052,
+    "seen": 1790532401.8889909,
+    "ast_hash": "b96b135f770a6157c6eecd0a7b363543",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver._app.notifications.tsx": {
     "mtime": 1785005724.1477141,
@@ -882,10 +882,10 @@
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver._app.profile.tsx": {
-    "mtime": 1785005724.1497054,
-    "seen": 1788955450.9615629,
-    "ast_hash": "5bf262ee40d1d9b243bd4d2c6f4c9928",
-    "semantic_hash": "5bf262ee40d1d9b243bd4d2c6f4c9928"
+    "mtime": 1790442841.5300052,
+    "seen": 1790532401.8889909,
+    "ast_hash": "900397d4c9ff6b180eea51327a753f3f",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver._app.requests.tsx": {
     "mtime": 1789210318.2897687,
@@ -894,15 +894,15 @@
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver._app.settings.tsx": {
-    "mtime": 1785005724.1497054,
-    "seen": 1788955450.9615629,
-    "ast_hash": "49b869f523ffbeb29621ddf7e7789383",
-    "semantic_hash": "49b869f523ffbeb29621ddf7e7789383"
+    "mtime": 1790442841.5300052,
+    "seen": 1790532401.8889909,
+    "ast_hash": "3cdf4a45fef22c673b9bcf7a509bcbcc",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver._app.today.tsx": {
-    "mtime": 1789309192.7570336,
-    "seen": 1789309842.2281768,
-    "ast_hash": "992eb2b5783b43cd87c84a59cec0d0bf",
+    "mtime": 1790442841.5300052,
+    "seen": 1790532401.8889909,
+    "ast_hash": "d31de54dac443e51b24c854535e817c3",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver._app.tsx": {
@@ -912,10 +912,10 @@
     "semantic_hash": "fb89c4e1c385c20177d52169f989548e"
   },
   "GreenRidemainV1/src/routes/driver._app.vehicles.tsx": {
-    "mtime": 1785005724.1513152,
-    "seen": 1788955450.9615629,
-    "ast_hash": "ed20c379d10adaba38b300e93404d5fd",
-    "semantic_hash": "ed20c379d10adaba38b300e93404d5fd"
+    "mtime": 1790442841.5310085,
+    "seen": 1790532401.8889909,
+    "ast_hash": "f3b4972c7b8854fb1f37089f78534cd0",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver.index.tsx": {
     "mtime": 1785005724.1513152,
@@ -930,9 +930,9 @@
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver.login.tsx": {
-    "mtime": 1789309456.731426,
-    "seen": 1789309842.2281768,
-    "ast_hash": "506996b939c01e50f5500492ce3059b6",
+    "mtime": 1790442841.5310085,
+    "seen": 1790532401.8889909,
+    "ast_hash": "04388bc9a2ecc287fd89571cd2a88aac",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/driver.otp.tsx": {
@@ -1002,10 +1002,10 @@
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.ai.tsx": {
-    "mtime": 1785005724.1553328,
-    "seen": 1788955450.9615629,
-    "ast_hash": "16e9ce051bba63c8d0edc7a3fa492fc7",
-    "semantic_hash": "16e9ce051bba63c8d0edc7a3fa492fc7"
+    "mtime": 1790442841.5310085,
+    "seen": 1790532401.8889909,
+    "ast_hash": "65edefccc09dfd699e0be2f387aaed7b",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.bookings.tsx": {
     "mtime": 1789210318.2902834,
@@ -1014,93 +1014,93 @@
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.carbon.tsx": {
-    "mtime": 1785005724.1563299,
-    "seen": 1788955450.9615629,
-    "ast_hash": "fee3244d98b8df83016d1b511f77d934",
-    "semantic_hash": "fee3244d98b8df83016d1b511f77d934"
+    "mtime": 1790442841.5320063,
+    "seen": 1790532401.8889909,
+    "ast_hash": "70d96e92684168fb557a7e3d2d18c387",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.community.tsx": {
-    "mtime": 1785005724.1563299,
-    "seen": 1788955450.9615629,
-    "ast_hash": "19c8b35288129ed7b49a207496e89164",
-    "semantic_hash": "19c8b35288129ed7b49a207496e89164"
+    "mtime": 1790442841.5320063,
+    "seen": 1790532401.8889909,
+    "ast_hash": "893191a029e9a4025de14d82aaef160d",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.dashboard.tsx": {
-    "mtime": 1788977420.5428965,
-    "seen": 1788977546.6026373,
-    "ast_hash": "9763a9e4178ccc5269afd9afcf4ddeb8",
+    "mtime": 1790442841.5320063,
+    "seen": 1790532401.8889909,
+    "ast_hash": "8518363f4c7f87a50abb896e3e48030e",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.events.tsx": {
-    "mtime": 1785005724.1573303,
-    "seen": 1788955450.9615629,
-    "ast_hash": "ea6975d0cc61303820d613dfdff103a4",
-    "semantic_hash": "ea6975d0cc61303820d613dfdff103a4"
+    "mtime": 1790442841.5320063,
+    "seen": 1790532401.8889909,
+    "ast_hash": "237a849ef1d7c6eaaef1e96d0ac9da81",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.find.tsx": {
-    "mtime": 1789210318.2908154,
-    "seen": 1789210343.3816338,
-    "ast_hash": "f9ad52eb023b4da6e7b78a705559a7b4",
+    "mtime": 1790655338.5334215,
+    "seen": 1790704238.1897094,
+    "ast_hash": "1abda293021cac308542bb6a98a2019d",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.green.tsx": {
-    "mtime": 1785005724.1583266,
-    "seen": 1788955450.9615629,
-    "ast_hash": "20efa91d1a5ca4516837a1b0825c732d",
-    "semantic_hash": "20efa91d1a5ca4516837a1b0825c732d"
+    "mtime": 1790442841.5330043,
+    "seen": 1790532401.8889909,
+    "ast_hash": "f56e1246957a72535bf6839b4fd0f028",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.history.tsx": {
-    "mtime": 1785005724.1583266,
-    "seen": 1788955450.9615629,
-    "ast_hash": "ec6b85e1c4655e8256a3a7f1690d7196",
-    "semantic_hash": "ec6b85e1c4655e8256a3a7f1690d7196"
+    "mtime": 1790442841.5330043,
+    "seen": 1790532401.8889909,
+    "ast_hash": "60bb391fa139036b4cc4c02455d72110",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.leaderboard.tsx": {
-    "mtime": 1785005724.1583266,
-    "seen": 1788955450.9615629,
-    "ast_hash": "063a0f47b27d1decc317a79ac18baf01",
-    "semantic_hash": "063a0f47b27d1decc317a79ac18baf01"
+    "mtime": 1790442841.5330043,
+    "seen": 1790532401.8889909,
+    "ast_hash": "f4fb709d11a578c20cc9b6f474739051",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.messages.tsx": {
-    "mtime": 1785005724.1583266,
-    "seen": 1788955450.9615629,
-    "ast_hash": "ab40381bec796e045dd9f8439d21cefe",
-    "semantic_hash": "ab40381bec796e045dd9f8439d21cefe"
+    "mtime": 1790442841.5340042,
+    "seen": 1790532401.8889909,
+    "ast_hash": "31e2d8845a666720989cd1bbe28911cc",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.notifications.tsx": {
-    "mtime": 1785005724.1595566,
-    "seen": 1788955450.9615629,
-    "ast_hash": "954c02e25009d8d08263f6846710e217",
-    "semantic_hash": "954c02e25009d8d08263f6846710e217"
+    "mtime": 1790442841.5340042,
+    "seen": 1790532401.8889909,
+    "ast_hash": "2187bb468789f90b171c87885bf9d2b4",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.profile.tsx": {
-    "mtime": 1785005724.1605575,
-    "seen": 1788955450.9615629,
-    "ast_hash": "1aaea06541c6ee22fa2cfed99d458c2b",
-    "semantic_hash": "1aaea06541c6ee22fa2cfed99d458c2b"
+    "mtime": 1790442841.5340042,
+    "seen": 1790532401.8889909,
+    "ast_hash": "26843e5b717e66d2375b80707e0a00ba",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.ride.$id.tsx": {
-    "mtime": 1789210318.2908154,
-    "seen": 1789210343.3816338,
-    "ast_hash": "1d87928894bc52229f183aa39d47efb2",
+    "mtime": 1790442841.5340042,
+    "seen": 1790532401.8889909,
+    "ast_hash": "050e7a8cdfcd44c3f80626e2dd660a46",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.settings.tsx": {
-    "mtime": 1785005724.161601,
-    "seen": 1788955450.9615629,
-    "ast_hash": "0d3e8b145bc9994f77eabdd91db3b2b4",
-    "semantic_hash": "0d3e8b145bc9994f77eabdd91db3b2b4"
+    "mtime": 1790442841.5340042,
+    "seen": 1790532401.8889909,
+    "ast_hash": "89f98a15e0e99884ac3ed55e341eed18",
+    "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.sos.tsx": {
-    "mtime": 1789285234.0513854,
-    "seen": 1789294025.905862,
-    "ast_hash": "21bbfeee7016f324c77d80119fd9276a",
+    "mtime": 1790442841.535004,
+    "seen": 1790532401.8889909,
+    "ast_hash": "4cea3fa7b23e993cab062cb7bbb60a1d",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.track.$id.tsx": {
-    "mtime": 1789309251.5148497,
-    "seen": 1789309842.2281768,
-    "ast_hash": "701583b29c76d8f426c536be6efdb5b6",
+    "mtime": 1790668100.1231675,
+    "seen": 1790704238.1897094,
+    "ast_hash": "a809fe8bdc0311829d663326b30211a8",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student._app.tsx": {
@@ -1128,9 +1128,9 @@
     "semantic_hash": "f34e56cb26bba020076a9f9e2bbaf748"
   },
   "GreenRidemainV1/src/routes/student.login.tsx": {
-    "mtime": 1789309302.0101206,
-    "seen": 1789309842.2281768,
-    "ast_hash": "f3e15d90e8899a7e0479540dd72fc744",
+    "mtime": 1790442841.535004,
+    "seen": 1790532401.8889909,
+    "ast_hash": "b8e463c5859dab2c6fefb32c62542e31",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/routes/student.otp.tsx": {
@@ -1260,9 +1260,9 @@
     "semantic_hash": "4c0178405dc2fa137df6f77c30f9bf86"
   },
   "backend/package.json": {
-    "mtime": 1789305846.1825018,
-    "seen": 1789306295.4548545,
-    "ast_hash": "09922f341931eaa9d8e93ce74e724d71",
+    "mtime": 1790588744.405049,
+    "seen": 1790704238.1897094,
+    "ast_hash": "6af2b4ee751881634f2fbce4229ae34d",
     "semantic_hash": ""
   },
   "backend/parse-pdf-canvas.ts": {
@@ -1296,16 +1296,16 @@
     "semantic_hash": "4e8763e7a3599adf4fccab07cdb6c3f8"
   },
   "backend/src/app.ts": {
-    "mtime": 1789305614.6355767,
-    "seen": 1789306295.4548545,
-    "ast_hash": "060c64f8985ae3b92f11fd0fbf4c4f7e",
+    "mtime": 1790533313.5849621,
+    "seen": 1790533692.7492437,
+    "ast_hash": "0c5357b40f1adfca03d8f44c7a558002",
     "semantic_hash": ""
   },
   "backend/src/config/db.ts": {
-    "mtime": 1785171660.846002,
-    "seen": 1788955450.9615629,
-    "ast_hash": "1b67f20b58899100db9233319caf9afa",
-    "semantic_hash": "1b67f20b58899100db9233319caf9afa"
+    "mtime": 1790442841.5430086,
+    "seen": 1790532401.8899908,
+    "ast_hash": "fafbaf312e1d032ddbe14ed4d925420b",
+    "semantic_hash": ""
   },
   "backend/src/config/env.ts": {
     "mtime": 1785005724.51576,
@@ -1320,16 +1320,16 @@
     "semantic_hash": "1d0efbea2eff908c9b6f466eb3bc9edf"
   },
   "backend/src/controllers/auth.controller.ts": {
-    "mtime": 1788954027.713116,
-    "seen": 1788955450.9615629,
-    "ast_hash": "52432a5bda98bf0d7553f90f7669f93f",
-    "semantic_hash": "52432a5bda98bf0d7553f90f7669f93f"
+    "mtime": 1790585359.7094634,
+    "seen": 1790586679.1809487,
+    "ast_hash": "918ca92ef00bc8a70ff9d4d8e5a3eff0",
+    "semantic_hash": ""
   },
   "backend/src/controllers/driverVerification.controller.ts": {
-    "mtime": 1788888950.2016156,
-    "seen": 1788955450.9615629,
-    "ast_hash": "17838869d40336c8f9eca56ea5b1987d",
-    "semantic_hash": "17838869d40336c8f9eca56ea5b1987d"
+    "mtime": 1790442841.5440056,
+    "seen": 1790532401.8899908,
+    "ast_hash": "d50718f54c6cf7e355730b4149aaaabb",
+    "semantic_hash": ""
   },
   "backend/src/controllers/ride.controller.ts": {
     "mtime": 1789210318.294427,
@@ -1338,16 +1338,16 @@
     "semantic_hash": ""
   },
   "backend/src/controllers/studentMaster.controller.ts": {
-    "mtime": 1785005724.5172222,
-    "seen": 1788955450.9615629,
-    "ast_hash": "b44dddb3d81cd33ec73dfb0f90991ef3",
-    "semantic_hash": "b44dddb3d81cd33ec73dfb0f90991ef3"
+    "mtime": 1790442841.5450068,
+    "seen": 1790532401.8899908,
+    "ast_hash": "4f5ccb2fdae4c8bc3d90b704b3052cc8",
+    "semantic_hash": ""
   },
   "backend/src/controllers/verification.controller.ts": {
-    "mtime": 1788888950.2016156,
-    "seen": 1788955450.9615629,
-    "ast_hash": "4d6c9c912cb230530c8c56e366980117",
-    "semantic_hash": "4d6c9c912cb230530c8c56e366980117"
+    "mtime": 1790442841.5450068,
+    "seen": 1790532401.8899908,
+    "ast_hash": "2dfe0e77bc6ab4ef89e873b7899e9b56",
+    "semantic_hash": ""
   },
   "backend/src/data/ljStudents.data.ts": {
     "mtime": 1785171660.8475125,
@@ -1362,10 +1362,10 @@
     "semantic_hash": "a4452453e0427d4639f401be1d7cfefd"
   },
   "backend/src/middleware/auth.middleware.ts": {
-    "mtime": 1788888950.2026165,
-    "seen": 1788955450.9615629,
-    "ast_hash": "6150f87d5a675e45d0086af4035ea456",
-    "semantic_hash": "6150f87d5a675e45d0086af4035ea456"
+    "mtime": 1790586143.7915056,
+    "seen": 1790586679.1809487,
+    "ast_hash": "587abb4b452ff3f4d8465a9d0d912eee",
+    "semantic_hash": ""
   },
   "backend/src/middleware/driverAccess.middleware.ts": {
     "mtime": 1788888950.2026165,
@@ -1392,10 +1392,10 @@
     "semantic_hash": "9f89ebda519cb9cf79a9444f4b1eacd5"
   },
   "backend/src/middleware/upload.middleware.ts": {
-    "mtime": 1788888950.2026165,
-    "seen": 1788955450.9615629,
-    "ast_hash": "a0760fb1da035816ad870ac654272e6f",
-    "semantic_hash": "a0760fb1da035816ad870ac654272e6f"
+    "mtime": 1790442841.5450068,
+    "seen": 1790532401.8899908,
+    "ast_hash": "4ffe1bc746ee96c956da14bda8e597ad",
+    "semantic_hash": ""
   },
   "backend/src/middleware/validate.middleware.ts": {
     "mtime": 1785005724.5197484,
@@ -1452,16 +1452,16 @@
     "semantic_hash": ""
   },
   "backend/src/models/index.ts": {
-    "mtime": 1785172274.0599296,
-    "seen": 1788955450.9615629,
-    "ast_hash": "ced198c248e7908cc39b990435eb5719",
-    "semantic_hash": "ced198c248e7908cc39b990435eb5719"
+    "mtime": 1790535600.9133246,
+    "seen": 1790536619.1565866,
+    "ast_hash": "ceb869c9fed08c6ad8058fe844e10c52",
+    "semantic_hash": ""
   },
   "backend/src/models/notification.model.ts": {
-    "mtime": 1785172237.734604,
-    "seen": 1788955450.9615629,
-    "ast_hash": "77bca5fce7309d9d3813f0ee0ad67f90",
-    "semantic_hash": "77bca5fce7309d9d3813f0ee0ad67f90"
+    "mtime": 1790584856.1173725,
+    "seen": 1790586679.1809487,
+    "ast_hash": "c722b3944f8c236336295114a2e905cc",
+    "semantic_hash": ""
   },
   "backend/src/models/ratingReview.model.ts": {
     "mtime": 1785172269.875045,
@@ -1470,9 +1470,9 @@
     "semantic_hash": "31b0a1d9dd55583f1a21b9ae9c9a5ec5"
   },
   "backend/src/models/ride.model.ts": {
-    "mtime": 1789305540.430018,
-    "seen": 1789306295.4548545,
-    "ast_hash": "991aaa81ff0adb3c2444f9db98114d84",
+    "mtime": 1790533135.765263,
+    "seen": 1790533692.7492437,
+    "ast_hash": "591c2cd8fe51f88ea5fe9a7375a86861",
     "semantic_hash": ""
   },
   "backend/src/models/rideRequest.model.ts": {
@@ -1500,9 +1500,9 @@
     "semantic_hash": "bf1e76db80b2d405046f2460f57fd5a5"
   },
   "backend/src/models/user.model.ts": {
-    "mtime": 1788977420.5440955,
-    "seen": 1788977546.6031795,
-    "ast_hash": "710508c31db1aade16f33c41c6e55ab8",
+    "mtime": 1790584647.7703035,
+    "seen": 1790586679.1809487,
+    "ast_hash": "94bcec2437543d520cfe74df3b7ae413",
     "semantic_hash": ""
   },
   "backend/src/models/vehicle.model.ts": {
@@ -1512,28 +1512,28 @@
     "semantic_hash": "4b929c38ad7702098ecbeb9f25847280"
   },
   "backend/src/routes/auth.routes.ts": {
-    "mtime": 1788977420.5446196,
-    "seen": 1788977546.6031795,
-    "ast_hash": "5249011b711a1c393d8c98d39a6586b6",
+    "mtime": 1790585370.5539954,
+    "seen": 1790586679.1809487,
+    "ast_hash": "bd5ba9b5b55c1d5785c4b2609e4f2464",
     "semantic_hash": ""
   },
   "backend/src/routes/driverVerification.routes.ts": {
-    "mtime": 1788888950.2046163,
-    "seen": 1788955450.9615629,
-    "ast_hash": "b742f9c27c83522ca0e7fa5fcf2af61b",
-    "semantic_hash": "b742f9c27c83522ca0e7fa5fcf2af61b"
+    "mtime": 1790535913.5476615,
+    "seen": 1790536619.1565866,
+    "ast_hash": "40d3c788ea09a209db1f1afcbd7bc0d2",
+    "semantic_hash": ""
   },
   "backend/src/routes/ride.routes.ts": {
-    "mtime": 1789210318.2964222,
-    "seen": 1789210343.3816338,
-    "ast_hash": "e9cdea207846f3bee26e160533069539",
+    "mtime": 1790532083.5931015,
+    "seen": 1790532401.8899908,
+    "ast_hash": "6cf6b021ac2f6c622e7c745e6c0a939f",
     "semantic_hash": ""
   },
   "backend/src/routes/studentMaster.routes.ts": {
-    "mtime": 1785005724.5222895,
-    "seen": 1788955450.9615629,
-    "ast_hash": "462d9acbb051ae86678b8934629019d9",
-    "semantic_hash": "462d9acbb051ae86678b8934629019d9"
+    "mtime": 1790442841.5470054,
+    "seen": 1790532401.8899908,
+    "ast_hash": "4654d726f39e3a1f3ab9f864a7f5b2f3",
+    "semantic_hash": ""
   },
   "backend/src/routes/verification.routes.ts": {
     "mtime": 1788888950.2056174,
@@ -1584,16 +1584,16 @@
     "semantic_hash": ""
   },
   "backend/src/scripts/test-smart-onboarding-suite.ts": {
-    "mtime": 1788977420.5457182,
-    "seen": 1788977546.6031795,
-    "ast_hash": "2b9fb6c0cd983cba687f860c91bc52a5",
+    "mtime": 1790442841.5520113,
+    "seen": 1790532401.8899908,
+    "ast_hash": "ca78c39ce4116a17f3f2179024e57d16",
     "semantic_hash": ""
   },
   "backend/src/server.ts": {
-    "mtime": 1785005724.526332,
-    "seen": 1788955450.9615629,
-    "ast_hash": "d1120a1376d1fbfae81b4fd427c7cec5",
-    "semantic_hash": "d1120a1376d1fbfae81b4fd427c7cec5"
+    "mtime": 1790531560.2130938,
+    "seen": 1790532401.8899908,
+    "ast_hash": "a13eb3e5ac98bbd534055f1e07f70532",
+    "semantic_hash": ""
   },
   "backend/src/services/accessPolicy.service.ts": {
     "mtime": 1788888950.208615,
@@ -1602,16 +1602,16 @@
     "semantic_hash": "5b11cd877b813a2da6e3f0fa8cd7cadb"
   },
   "backend/src/services/auth.service.ts": {
-    "mtime": 1788977420.5462542,
-    "seen": 1788977546.6031795,
-    "ast_hash": "0d297be1206902718024df7abff75419",
+    "mtime": 1790652096.0478013,
+    "seen": 1790704238.1897094,
+    "ast_hash": "1f74c1713b23eac61b494dd18b2e0a36",
     "semantic_hash": ""
   },
   "backend/src/services/cloudinary.service.ts": {
-    "mtime": 1785005724.5288124,
-    "seen": 1788955450.9615629,
-    "ast_hash": "89febb8575eb56270eb77ceca1f79462",
-    "semantic_hash": "89febb8575eb56270eb77ceca1f79462"
+    "mtime": 1790442841.55301,
+    "seen": 1790532401.8899908,
+    "ast_hash": "197e33c3e24c30ad6afcfdfbda427104",
+    "semantic_hash": ""
   },
   "backend/src/services/csvImport.service.ts": {
     "mtime": 1785005724.5288124,
@@ -1626,9 +1626,9 @@
     "semantic_hash": "ad683b174aa1d078123e9bf1ea035a1b"
   },
   "backend/src/services/email.service.ts": {
-    "mtime": 1789285145.8766804,
-    "seen": 1789294025.9065132,
-    "ast_hash": "397e196a1338288ca5f923ebda5f168e",
+    "mtime": 1790584894.028254,
+    "seen": 1790586679.1809487,
+    "ast_hash": "66795cef798ef5a44252e5033cda4e8c",
     "semantic_hash": ""
   },
   "backend/src/services/n8nWebhook.service.ts": {
@@ -1650,9 +1650,9 @@
     "semantic_hash": "ce3ce73786219467971cf73c0e7500f8"
   },
   "backend/src/services/ride.service.ts": {
-    "mtime": 1789210318.301948,
-    "seen": 1789210343.3816338,
-    "ast_hash": "20250a1325b526f415e9afb226baec48",
+    "mtime": 1790534103.2871075,
+    "seen": 1790534641.685547,
+    "ast_hash": "4b2dc78d03f07bb959a815705c32af98",
     "semantic_hash": ""
   },
   "backend/src/services/rideCron.service.ts": {
@@ -1686,10 +1686,10 @@
     "semantic_hash": "315ad932d6ee5909dbd450a737fedb79"
   },
   "backend/src/utils/jwt.util.ts": {
-    "mtime": 1785005724.5330641,
-    "seen": 1788955450.9615629,
-    "ast_hash": "93f5ad17a26ce867c97aadd6bfc71343",
-    "semantic_hash": "93f5ad17a26ce867c97aadd6bfc71343"
+    "mtime": 1790535531.5391994,
+    "seen": 1790536619.1565866,
+    "ast_hash": "73a072bdd4efe1685c87834c9edf1e56",
+    "semantic_hash": ""
   },
   "backend/src/utils/response.util.ts": {
     "mtime": 1785005724.534459,
@@ -1698,9 +1698,9 @@
     "semantic_hash": "278dae95772e9259aa0b8601ad8cf010"
   },
   "backend/src/validations/ride.validation.ts": {
-    "mtime": 1789210318.3039498,
-    "seen": 1789210343.3816338,
-    "ast_hash": "1de6602dd52a56ddcbe557dbb3b59f64",
+    "mtime": 1790442841.5560112,
+    "seen": 1790532401.8899908,
+    "ast_hash": "9feeec2d828bdbe80ab9161e4b9051c9",
     "semantic_hash": ""
   },
   "backend/src/validators/auth.validator.ts": {
@@ -1734,10 +1734,10 @@
     "semantic_hash": "e4f380f627a39877ed0a96be48806b6a"
   },
   "backend/tsconfig.json": {
-    "mtime": 1785005724.5364752,
-    "seen": 1788955450.9615629,
-    "ast_hash": "0b45112ea13ee604b985a2c541541ac8",
-    "semantic_hash": "0b45112ea13ee604b985a2c541541ac8"
+    "mtime": 1790531811.3312738,
+    "seen": 1790532401.8899908,
+    "ast_hash": "3289b7829140ff1bd9005a7543e3d738",
+    "semantic_hash": ""
   },
   "backend/view-users.ts": {
     "mtime": 1785005724.5906029,
@@ -2094,15 +2094,15 @@
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/components/driver/RideEditor.tsx": {
-    "mtime": 1789210318.2864947,
-    "seen": 1789210343.3816338,
-    "ast_hash": "d4458b2fc2d50f0390335876c45e20f9",
+    "mtime": 1790442841.5190053,
+    "seen": 1790532401.8889909,
+    "ast_hash": "182b891e82c18ad3975a84c0017f3fa0",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/components/ride/BookingWorkspace.tsx": {
-    "mtime": 1789210318.28705,
-    "seen": 1789210343.3816338,
-    "ast_hash": "64ff07b38cadfdda8fbc40d5f147bd6c",
+    "mtime": 1790668211.9603288,
+    "seen": 1790704238.1887088,
+    "ast_hash": "756da581e1b4f2430c8e06d4c7e5d5d2",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/components/ride/RequestSeatPanel.tsx": {
@@ -2112,21 +2112,21 @@
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/lib/api/boarding.ts": {
-    "mtime": 1789309150.9857497,
-    "seen": 1789309842.2281768,
-    "ast_hash": "3fa75ef4275800a88d1dea1df466bd8b",
+    "mtime": 1790442841.5210054,
+    "seen": 1790532401.8889909,
+    "ast_hash": "4988727f06dda76fa172887f40c152d7",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/lib/location-presets.ts": {
-    "mtime": 1789210318.2881467,
-    "seen": 1789210343.3816338,
-    "ast_hash": "7e8b0a02da99b36a541ebd655e9efc6b",
+    "mtime": 1790442841.5220394,
+    "seen": 1790532401.8889909,
+    "ast_hash": "7a29eb5262a7a97269b6d5e968233ef8",
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/lib/ride-api.ts": {
-    "mtime": 1789309549.8817046,
-    "seen": 1789309842.2281768,
-    "ast_hash": "13b6e575a6c4e6fa6e423f2c7ac44f41",
+    "mtime": 1790534249.5312595,
+    "seen": 1790534641.685547,
+    "ast_hash": "9c576963d0aa7337de7cb30e08f37fba",
     "semantic_hash": ""
   },
   "backend/src/config/boarding.ts": {
@@ -2142,9 +2142,9 @@
     "semantic_hash": ""
   },
   "backend/src/routes/rideBooking.routes.ts": {
-    "mtime": 1789210318.2979357,
-    "seen": 1789210343.3816338,
-    "ast_hash": "7c19f0d22b849ddcb0ba4ab24e2aa6db",
+    "mtime": 1790442841.5470054,
+    "seen": 1790532401.8899908,
+    "ast_hash": "f3fe2a88ea560acf603ef9c7708c30ac",
     "semantic_hash": ""
   },
   "backend/src/routes/rideExecution.routes.ts": {
@@ -2172,9 +2172,9 @@
     "semantic_hash": ""
   },
   "backend/src/scripts/seed-test-accounts.ts": {
-    "mtime": 1789210318.2989433,
-    "seen": 1789210343.3816338,
-    "ast_hash": "0c75150e92b8965efe82caa25ec24517",
+    "mtime": 1790442841.5480154,
+    "seen": 1790532401.8899908,
+    "ast_hash": "ce4069ea72d96738093ee360730c1f6d",
     "semantic_hash": ""
   },
   "backend/src/scripts/test-phase3a-security.ts": {
@@ -2184,9 +2184,9 @@
     "semantic_hash": ""
   },
   "backend/src/scripts/test-phase3b-discovery.ts": {
-    "mtime": 1789210318.2999487,
-    "seen": 1789210343.3816338,
-    "ast_hash": "477a1d306f51bb9f60dd4de546c9f7eb",
+    "mtime": 1790442841.550011,
+    "seen": 1790532401.8899908,
+    "ast_hash": "9f04a03793350b0e2b5c85b1056ab00f",
     "semantic_hash": ""
   },
   "backend/src/scripts/test-phase3c-bookings.ts": {
@@ -2214,27 +2214,27 @@
     "semantic_hash": ""
   },
   "backend/src/scripts/with-test-replica.mjs": {
-    "mtime": 1789284481.386417,
-    "seen": 1789294025.9065132,
-    "ast_hash": "d9c7b7fdf69d74348d4f26e85f12ef87",
+    "mtime": 1790442841.5520113,
+    "seen": 1790532401.8899908,
+    "ast_hash": "1d37e46beb42412df48b88e706df10f7",
     "semantic_hash": ""
   },
   "backend/src/services/rideBooking.service.ts": {
-    "mtime": 1789210318.3029501,
-    "seen": 1789210343.3816338,
-    "ast_hash": "70c823577cfff043491b38477107d418",
+    "mtime": 1790531959.2011478,
+    "seen": 1790532401.8899908,
+    "ast_hash": "6bcfe0b02878aac3bc1389f47eda9560",
     "semantic_hash": ""
   },
   "backend/src/services/rideExecution.service.ts": {
-    "mtime": 1789210318.3039498,
-    "seen": 1789210343.3816338,
-    "ast_hash": "1d2166e37704e77ee9884169e3a942cc",
+    "mtime": 1790533237.1706376,
+    "seen": 1790533692.7502437,
+    "ast_hash": "004886fac202bde415e769e6e8233a85",
     "semantic_hash": ""
   },
   "backend/src/services/rideMatching.ts": {
-    "mtime": 1789210318.3039498,
-    "seen": 1789210343.3816338,
-    "ast_hash": "9408b182b087b9d461d63a9ff090d20c",
+    "mtime": 1790442841.55501,
+    "seen": 1790532401.8899908,
+    "ast_hash": "881bfff26e48571982122ee70cfdf313",
     "semantic_hash": ""
   },
   "Phase_3A_Implementation_Report.md": {
@@ -2274,9 +2274,9 @@
     "semantic_hash": ""
   },
   "backend/src/routes/sos.routes.ts": {
-    "mtime": 1789285087.6396513,
-    "seen": 1789294025.9065132,
-    "ast_hash": "51f3306c05453bbdfc5c57f19f354b6d",
+    "mtime": 1790535919.8670893,
+    "seen": 1790536619.1565866,
+    "ast_hash": "40712723d583b9809e0f15e7bf241602",
     "semantic_hash": ""
   },
   "backend/src/scripts/test-phase6a-sos.ts": {
@@ -2298,9 +2298,9 @@
     "semantic_hash": ""
   },
   "GreenRidemainV1/src/lib/api/tracking.ts": {
-    "mtime": 1789305720.930258,
-    "seen": 1789306295.4548545,
-    "ast_hash": "5cdb47f974bb64a7ca92bc095d28098d",
+    "mtime": 1790668050.1413844,
+    "seen": 1790704238.1887088,
+    "ast_hash": "8542990c99aba9a5561914b360a2185e",
     "semantic_hash": ""
   },
   "backend/src/config/tracking.ts": {
@@ -2328,9 +2328,9 @@
     "semantic_hash": ""
   },
   "backend/src/services/rideTracking.service.ts": {
-    "mtime": 1789305995.345973,
-    "seen": 1789306295.4548545,
-    "ast_hash": "7a09455d1ee6030ab417325deae438a6",
+    "mtime": 1790668041.6762877,
+    "seen": 1790704238.1897094,
+    "ast_hash": "e6838fddb36c595484918028e30707e6",
     "semantic_hash": ""
   },
   "backend/src/validations/tracking.validation.ts": {
@@ -2346,9 +2346,561 @@
     "semantic_hash": ""
   },
   "PROJECT_STATUS.md": {
-    "mtime": 1789309812.794019,
-    "seen": 1789309842.2291892,
-    "ast_hash": "20ddcaccda3745ed7676de995d1db479",
+    "mtime": 1790442841.5370302,
+    "seen": 1790532401.8899908,
+    "ast_hash": "b07797bba31895c9b4e8712e87944834",
+    "semantic_hash": ""
+  },
+  "GreenRidemainV1/src/components/driver/LiveDriverToday.tsx": {
+    "mtime": 1790442841.5180044,
+    "seen": 1790532401.8889909,
+    "ast_hash": "d39312a9d651cb374c2b527102deb374",
+    "semantic_hash": ""
+  },
+  "GreenRidemainV1/src/components/driver/PassengerManifest.tsx": {
+    "mtime": 1790442841.5180044,
+    "seen": 1790532401.8889909,
+    "ast_hash": "bbadd8555db32205ffff2b1cf768af1d",
+    "semantic_hash": ""
+  },
+  "GreenRidemainV1/src/components/map/GeoMap.tsx": {
+    "mtime": 1790442841.52001,
+    "seen": 1790532401.8889909,
+    "ast_hash": "3784ee0b6200d193413760f4cd62ad7a",
+    "semantic_hash": ""
+  },
+  "GreenRidemainV1/src/components/realtime/RideChat.tsx": {
+    "mtime": 1790442841.52001,
+    "seen": 1790532401.8889909,
+    "ast_hash": "942010d2e406fdeb354900fc8bfb8090",
+    "semantic_hash": ""
+  },
+  "GreenRidemainV1/src/components/ride/LivePassengerTracking.tsx": {
+    "mtime": 1790442841.52001,
+    "seen": 1790532401.8889909,
+    "ast_hash": "81cbb50076eb6072392d78d477c651f7",
+    "semantic_hash": ""
+  },
+  "GreenRidemainV1/src/components/role/LiveDataPages.tsx": {
+    "mtime": 1790442841.52001,
+    "seen": 1790532401.8889909,
+    "ast_hash": "165c557606337bb74041639b45584c68",
+    "semantic_hash": ""
+  },
+  "backend/scratch/master-e2e-suite.ts": {
+    "mtime": 1790442841.5400066,
+    "seen": 1790532401.8889909,
+    "ast_hash": "7835d361b4341e19175286a473f5a362",
+    "semantic_hash": ""
+  },
+  "backend/scratch/test-driver-student-flow.ts": {
+    "mtime": 1790442841.5410058,
+    "seen": 1790532401.8889909,
+    "ast_hash": "32df9a55978476cdac5ade29c16a8761",
+    "semantic_hash": ""
+  },
+  "backend/scratch/update-gps-rides.ts": {
+    "mtime": 1790442841.5410058,
+    "seen": 1790532401.8889909,
+    "ast_hash": "c11aead25b53486640836036f9106e2b",
+    "semantic_hash": ""
+  },
+  "backend/src/controllers/analytics.controller.ts": {
+    "mtime": 1790442841.5430086,
+    "seen": 1790532401.8899908,
+    "ast_hash": "bfdbaf8e956b99dde2b38aaf5c78cca5",
+    "semantic_hash": ""
+  },
+  "backend/src/controllers/chat.controller.ts": {
+    "mtime": 1790442841.5430086,
+    "seen": 1790532401.8899908,
+    "ast_hash": "da8fd8c17dc4887d3c2126397403dba5",
+    "semantic_hash": ""
+  },
+  "backend/src/controllers/document.controller.ts": {
+    "mtime": 1790442841.5440056,
+    "seen": 1790532401.8899908,
+    "ast_hash": "915dd02af7c65043bf9dbe535cb179d8",
+    "semantic_hash": ""
+  },
+  "backend/src/controllers/leaderboard.controller.ts": {
+    "mtime": 1790442841.5440056,
+    "seen": 1790532401.8899908,
+    "ast_hash": "4a3bb217c675a4f05f9b5364fe880071",
+    "semantic_hash": ""
+  },
+  "backend/src/controllers/notification.controller.ts": {
+    "mtime": 1790585694.6746044,
+    "seen": 1790586679.1809487,
+    "ast_hash": "dd133e20b92ba21eb236e321cf0c7796",
+    "semantic_hash": ""
+  },
+  "backend/src/routes/admin.routes.ts": {
+    "mtime": 1790535719.501427,
+    "seen": 1790536619.1565866,
+    "ast_hash": "ccd49a71efc888cba8db57d261fb4027",
+    "semantic_hash": ""
+  },
+  "backend/src/routes/chat.routes.ts": {
+    "mtime": 1790442841.5460062,
+    "seen": 1790532401.8899908,
+    "ast_hash": "91cf823f78c267b351eb057006e4f39a",
+    "semantic_hash": ""
+  },
+  "backend/src/routes/document.routes.ts": {
+    "mtime": 1790442841.5460062,
+    "seen": 1790532401.8899908,
+    "ast_hash": "95bc973e839a865eb7a284216ad21aa4",
+    "semantic_hash": ""
+  },
+  "backend/src/routes/leaderboard.routes.ts": {
+    "mtime": 1790442841.5460062,
+    "seen": 1790532401.8899908,
+    "ast_hash": "89be127ad47ff6ba04313633e66967a3",
+    "semantic_hash": ""
+  },
+  "backend/src/routes/notification.routes.ts": {
+    "mtime": 1790584967.5695217,
+    "seen": 1790586679.1809487,
+    "ast_hash": "357e0bb290d74a085df53b1e925d33a8",
+    "semantic_hash": ""
+  },
+  "backend/src/routes/readiness.routes.ts": {
+    "mtime": 1790442841.5470054,
+    "seen": 1790532401.8899908,
+    "ast_hash": "7e9e32e44a81ecd117d067adca825cee",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/check-users.ts": {
+    "mtime": 1790442841.5470054,
+    "seen": 1790532401.8899908,
+    "ast_hash": "500b5814411c3944f9206599ed80fee8",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/run-all-tests.ts": {
+    "mtime": 1790442841.5480154,
+    "seen": 1790532401.8899908,
+    "ast_hash": "4792dc7b17a0ceb8653c7c9bd081600f",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/seed-demo-users.ts": {
+    "mtime": 1790442841.5480154,
+    "seen": 1790532401.8899908,
+    "ast_hash": "16d4c940305e0bdc1779b5045f2f1cb1",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/serve-isolated-qa.ts": {
+    "mtime": 1790442841.5480154,
+    "seen": 1790532401.8899908,
+    "ast_hash": "7ab6726f517a5baff540e1845cb53eb8",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-corridor-matching.ts": {
+    "mtime": 1790442841.5480154,
+    "seen": 1790532401.8899908,
+    "ast_hash": "f5c9b29870b5877238cf3a78d8bcbdf7",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-login.ts": {
+    "mtime": 1790442841.5490088,
+    "seen": 1790532401.8899908,
+    "ast_hash": "ecdff1c6b6a7c3ca76b255ed17579c3e",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-notification-center.ts": {
+    "mtime": 1790442841.5490088,
+    "seen": 1790532401.8899908,
+    "ast_hash": "e96c37ee58fed66024354063d3466a06",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-phase1-reliability-security.ts": {
+    "mtime": 1790442841.5490088,
+    "seen": 1790532401.8899908,
+    "ast_hash": "0599bb4c290efd043935cce6c7bc45e4",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-phase2-browser-e2e.ts": {
+    "mtime": 1790589348.2583413,
+    "seen": 1790704238.1897094,
+    "ast_hash": "5620f2b3951af6290eea16627af58cf2",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-phase2-complete-ride-journey.ts": {
+    "mtime": 1790442841.550011,
+    "seen": 1790532401.8899908,
+    "ast_hash": "3eae78e00f55b7746910878c52e4c80d",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-phase6c-chat.ts": {
+    "mtime": 1790442841.550011,
+    "seen": 1790532401.8899908,
+    "ast_hash": "741fdd249be02dc3eb81edc31abd563b",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-phase8-leaderboard.ts": {
+    "mtime": 1790442841.5510128,
+    "seen": 1790532401.8899908,
+    "ast_hash": "3ba58ba55ba28eb2f48a435a572c0ea9",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-phase9-analytics.ts": {
+    "mtime": 1790442841.5510128,
+    "seen": 1790532401.8899908,
+    "ast_hash": "c85824e5b095d159bec114e78411bcc5",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-recovery-api.ts": {
+    "mtime": 1790442841.5510128,
+    "seen": 1790532401.8899908,
+    "ast_hash": "b38df4ab6a87dc5747db9bc4ff9ef494",
+    "semantic_hash": ""
+  },
+  "backend/src/socket.ts": {
+    "mtime": 1790442841.55501,
+    "seen": 1790532401.8899908,
+    "ast_hash": "2b0c65ffa490c240eef28c68f06ee77e",
+    "semantic_hash": ""
+  },
+  ".agents/rules/token-efficiency.md": {
+    "mtime": 1790442841.695267,
+    "seen": 1790532401.8899908,
+    "ast_hash": "19ecfae72c8b438613da90e581a0c3fd",
+    "semantic_hash": ""
+  },
+  "BUG_FIX_LOG.md": {
+    "mtime": 1790442841.4909337,
+    "seen": 1790532401.8899908,
+    "ast_hash": "f933b9adcf3e4911cf45c433a0567568",
+    "semantic_hash": ""
+  },
+  "E2E_BROWSER_QA_REPORT.md": {
+    "mtime": 1790442841.4915657,
+    "seen": 1790532401.8899908,
+    "ast_hash": "6d8c2ddeb4777a4352cf977a8eb56d18",
+    "semantic_hash": ""
+  },
+  "E2E_TEST_TRANSCRIPT.md": {
+    "mtime": 1790442841.5126252,
+    "seen": 1790532401.8899908,
+    "ast_hash": "a5c45e34e2a71a909dabdcac0e1aa47e",
+    "semantic_hash": ""
+  },
+  "FULL_SYSTEM_QA_REPORT.md": {
+    "mtime": 1790442841.5126252,
+    "seen": 1790532401.8899908,
+    "ast_hash": "f0c2ba0445698126f4be4c393bcb724d",
+    "semantic_hash": ""
+  },
+  "GREENRIDE_PRE_AUTOFIX_STATUS.txt": {
+    "mtime": 1790442841.513626,
+    "seen": 1790532401.8899908,
+    "ast_hash": "fa47e70d7b311991c16ab1f5bcdf3d7e",
+    "semantic_hash": ""
+  },
+  "Implementation Prompt.txt": {
+    "mtime": 1790442841.5360038,
+    "seen": 1790532401.8899908,
+    "ast_hash": "6e9cefd897ca79040bef642b92411c77",
+    "semantic_hash": ""
+  },
+  "Implementation_Max.md": {
+    "mtime": 1790442841.5370302,
+    "seen": 1790532401.8899908,
+    "ast_hash": "0a1ced8be078ef4026104c7dff575551",
+    "semantic_hash": ""
+  },
+  "MANUAL_QA_REPORT.md": {
+    "mtime": 1790442841.5370302,
+    "seen": 1790532401.8899908,
+    "ast_hash": "e53ad5f3af2794f10bdacf4e85f13f45",
+    "semantic_hash": ""
+  },
+  "QA_RECOVERY_2026-09-23.md": {
+    "mtime": 1790586632.165703,
+    "seen": 1790586679.1809487,
+    "ast_hash": "648669a5f13921816a2b99d3f1da9776",
+    "semantic_hash": ""
+  },
+  "REMAINING_LIMITATIONS.md": {
+    "mtime": 1790442841.5380082,
+    "seen": 1790532401.8899908,
+    "ast_hash": "63cbfcd6ce0d762cf25170a90a5c6570",
+    "semantic_hash": ""
+  },
+  "UNATTENDED_QA_ISSUES.md": {
+    "mtime": 1790442841.5380082,
+    "seen": 1790532401.8899908,
+    "ast_hash": "451833cf7c14a70565fbd83d8475890e",
+    "semantic_hash": ""
+  },
+  "UNATTENDED_SESSION_SUMMARY.md": {
+    "mtime": 1790442841.539006,
+    "seen": 1790532401.8899908,
+    "ast_hash": "9b442ef0aa8e2bf9ef1603bed219c932",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/01-login.png": {
+    "mtime": 1790442841.4921076,
+    "seen": 1790532401.8899908,
+    "ast_hash": "e67c3e8ae2f77758638e72496406376f",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/01-ride-review.png": {
+    "mtime": 1790589607.4283104,
+    "seen": 1790704238.1897094,
+    "ast_hash": "450f594a816f23b17c60dd5698d07f5a",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/02-ride-published.png": {
+    "mtime": 1790589609.4138463,
+    "seen": 1790704238.1897094,
+    "ast_hash": "42b269f11b5d7770465eb4215c792fa4",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/02-student-dashboard.png": {
+    "mtime": 1790442841.495114,
+    "seen": 1790532401.8899908,
+    "ast_hash": "bce9ca4519b935dfa68e9181d4669030",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/03-find-ride.png": {
+    "mtime": 1790442841.496116,
+    "seen": 1790532401.8899908,
+    "ast_hash": "53e0165bf5db4173eddfac61c9d381b9",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/03-real-search-match.png": {
+    "mtime": 1790589618.1676803,
+    "seen": 1790704238.1897094,
+    "ast_hash": "1f06b4277b4c6772098355d60378ab5f",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/04-accepted-requests.png": {
+    "mtime": 1790589620.455551,
+    "seen": 1790704238.1897094,
+    "ast_hash": "e3a4125ca0bfd070157d11dcbe101e5d",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/04-driver-dashboard.png": {
+    "mtime": 1790442841.4991171,
+    "seen": 1790532401.8899908,
+    "ast_hash": "cac2d6c110eebb76e26be7a416292726",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/05-offer-ride.png": {
+    "mtime": 1790442841.4991171,
+    "seen": 1790532401.8899908,
+    "ast_hash": "00b4031b67b059e9cf0091e5a8e49bea",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/06-driver-manage.png": {
+    "mtime": 1790442841.5001185,
+    "seen": 1790532401.8899908,
+    "ast_hash": "f00ea66aa8bb4bc79ff526bf7ffec7db",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/07-driver-requests.png": {
+    "mtime": 1790442841.5011187,
+    "seen": 1790532401.8899908,
+    "ast_hash": "ee8db12d009c8594f18198576068ac60",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/08-boarding-otp.png": {
+    "mtime": 1790589622.5534182,
+    "seen": 1790704238.1897094,
+    "ast_hash": "b9b680b26278850a74b8a2cdb565fa42",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/09-live-map.png": {
+    "mtime": 1790589625.3087573,
+    "seen": 1790704238.1897094,
+    "ast_hash": "2e760cad4d23b1601fdb0ba702034324",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/10-live-chat.png": {
+    "mtime": 1790589627.7879162,
+    "seen": 1790704238.1897094,
+    "ast_hash": "537566d3f94d205632eadcb0d6cfc7cc",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/11-sos-trigger.png": {
+    "mtime": 1790589630.343678,
+    "seen": 1790704238.1897094,
+    "ast_hash": "9d99532bcd1b70d9101daa408dd87048",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/12-admin-sos.png": {
+    "mtime": 1790589646.9650035,
+    "seen": 1790704238.1897094,
+    "ast_hash": "36e5dca524bfbfd0b42fa43779ca21b7",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/13-green-points.png": {
+    "mtime": 1790589633.0963683,
+    "seen": 1790704238.1897094,
+    "ast_hash": "5e6e90c5a2bc5fd3ced5cdf7ac17021e",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/14-carbon-saving.png": {
+    "mtime": 1790589635.619078,
+    "seen": 1790704238.1897094,
+    "ast_hash": "eb2c43d9216f017f1734be5fbf3941d8",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/15-leaderboard.png": {
+    "mtime": 1790589638.06495,
+    "seen": 1790704238.1897094,
+    "ast_hash": "8b436b2182bc13e6fb4acdf8e0d5a4c2",
+    "semantic_hash": ""
+  },
+  "E2E_SCREENSHOT_EVIDENCE/16-admin-analytics.png": {
+    "mtime": 1790589649.8965156,
+    "seen": 1790704238.1897094,
+    "ast_hash": "36e5dca524bfbfd0b42fa43779ca21b7",
+    "semantic_hash": ""
+  },
+  "backend/src/controllers/commute.controller.ts": {
+    "mtime": 1790533393.6599033,
+    "seen": 1790533692.7492437,
+    "ast_hash": "6dbc7b11216df3ccc9e564bf51d6d178",
+    "semantic_hash": ""
+  },
+  "backend/src/models/recurringTemplate.model.ts": {
+    "mtime": 1790533157.3796551,
+    "seen": 1790533692.7492437,
+    "ast_hash": "eb54220137cc4d25def509d0807a5447",
+    "semantic_hash": ""
+  },
+  "backend/src/models/rideAlert.model.ts": {
+    "mtime": 1790533165.2634623,
+    "seen": 1790533692.7492437,
+    "ast_hash": "dd71bb62e061b6e03378a1b15bc744db",
+    "semantic_hash": ""
+  },
+  "backend/src/models/savedRoute.model.ts": {
+    "mtime": 1790533148.7410967,
+    "seen": 1790533692.7492437,
+    "ast_hash": "fc2f9e4f13fec67fbc62375ab12be68b",
+    "semantic_hash": ""
+  },
+  "backend/src/routes/commute.routes.ts": {
+    "mtime": 1790533435.0938451,
+    "seen": 1790533692.7492437,
+    "ast_hash": "52008a41087e122fe277f02eeac66420",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-phase3-commute.ts": {
+    "mtime": 1790533503.4394782,
+    "seen": 1790533692.7502437,
+    "ast_hash": "2b6d3b946fdab8d21114cc066fa60d87",
+    "semantic_hash": ""
+  },
+  "backend/src/services/recurringTemplate.service.ts": {
+    "mtime": 1790533376.1168141,
+    "seen": 1790533692.7502437,
+    "ast_hash": "7ac4d1e8d2c0c4fa4e8d427cb862e4f7",
+    "semantic_hash": ""
+  },
+  "backend/src/services/rideAlert.service.ts": {
+    "mtime": 1790533387.3766446,
+    "seen": 1790533692.7502437,
+    "ast_hash": "6718b7f608182229ea7bd71cd004c846",
+    "semantic_hash": ""
+  },
+  "backend/src/services/savedRoute.service.ts": {
+    "mtime": 1790533360.884938,
+    "seen": 1790533692.7502437,
+    "ast_hash": "e358605b630d3412c7569b713aa87381",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-phase4-matching.ts": {
+    "mtime": 1790534494.5080593,
+    "seen": 1790534641.685547,
+    "ast_hash": "02ca8a23ebef00b0e233c2b158d85522",
+    "semantic_hash": ""
+  },
+  "backend/src/controllers/admin.controller.ts": {
+    "mtime": 1790536185.3976748,
+    "seen": 1790536619.1565866,
+    "ast_hash": "bed547c0a1a90ce71bc2e5fb23d982b6",
+    "semantic_hash": ""
+  },
+  "backend/src/middleware/rbac.middleware.ts": {
+    "mtime": 1790535549.2879903,
+    "seen": 1790536619.1565866,
+    "ast_hash": "f07373b357d2d825396780c96c99236a",
+    "semantic_hash": ""
+  },
+  "backend/src/models/announcement.model.ts": {
+    "mtime": 1790535813.1658478,
+    "seen": 1790536619.1565866,
+    "ast_hash": "fa3ff7a2d4197f4722d53a74dcfb69bd",
+    "semantic_hash": ""
+  },
+  "backend/src/models/auditLog.model.ts": {
+    "mtime": 1790535569.9817483,
+    "seen": 1790536619.1565866,
+    "ast_hash": "497eeda9f97b4921137df19895a23e7c",
+    "semantic_hash": ""
+  },
+  "backend/src/models/supportCase.model.ts": {
+    "mtime": 1790535576.985104,
+    "seen": 1790536619.1565866,
+    "ast_hash": "00dad32509ac6d74a20ecb84c1c5255c",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-phase5-safety-admin.ts": {
+    "mtime": 1790536443.1777773,
+    "seen": 1790536619.1565866,
+    "ast_hash": "7800bd078abf0c7891a3d074ad95c26a",
+    "semantic_hash": ""
+  },
+  "backend/src/services/admin.service.ts": {
+    "mtime": 1790535869.316934,
+    "seen": 1790536619.1565866,
+    "ast_hash": "cd67d343fc9fa8d28b24defa9ad5ea69",
+    "semantic_hash": ""
+  },
+  "backend/src/services/mfa.service.ts": {
+    "mtime": 1790535542.4158428,
+    "seen": 1790536619.1565866,
+    "ast_hash": "2b2de75d0879ff25b8224c9f07e5eddc",
+    "semantic_hash": ""
+  },
+  "backend/src/scripts/test-phase6-notifications-ux.ts": {
+    "mtime": 1790586217.3459954,
+    "seen": 1790586679.1809487,
+    "ast_hash": "02690a32a11ee811992b3c2250e3510a",
+    "semantic_hash": ""
+  },
+  "backend/src/services/notification.service.ts": {
+    "mtime": 1790586017.3297794,
+    "seen": 1790586679.1809487,
+    "ast_hash": "ef628d973157711b5af0a204c175d34b",
+    "semantic_hash": ""
+  },
+  "GreenRidemainV1/src/routes/student._app.track.tsx": {
+    "mtime": 1790668128.262624,
+    "seen": 1790704238.1897094,
+    "ast_hash": "26176c4a43b375487660ebf0f123c14d",
+    "semantic_hash": ""
+  },
+  "backend/scratch/debug-find-page.ts": {
+    "mtime": 1790655106.776508,
+    "seen": 1790704238.1897094,
+    "ast_hash": "afeae30b57de56c2190caddab5a17a54",
+    "semantic_hash": ""
+  },
+  "backend/test-login-check.ts": {
+    "mtime": 1790651071.499812,
+    "seen": 1790704238.1897094,
+    "ast_hash": "45ce5537cb174626f5ed8792d18759cb",
+    "semantic_hash": ""
+  },
+  "backend/scratch/find-page-debug.png": {
+    "mtime": 1790655266.041632,
+    "seen": 1790704238.1897094,
+    "ast_hash": "0952f9a33b083ead6172f208a564f9f8",
     "semantic_hash": ""
   }
 }

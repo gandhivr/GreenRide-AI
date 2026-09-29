@@ -12,6 +12,17 @@ export enum UserRole {
 }
 
 /**
+ * AdminRole Enum
+ * Granular RBAC sub-roles for administrator accounts in GreenRide AI.
+ */
+export enum AdminRole {
+  SYSTEM_ADMIN = 'system_admin',
+  VERIFICATION_REVIEWER = 'verification_reviewer',
+  SAFETY_OPERATOR = 'safety_operator',
+  SUPPORT_OPERATOR = 'support_operator',
+}
+
+/**
  * AccountStatus Enum
  * Tracks administrative lifecycle state of a user account.
  */
@@ -35,6 +46,7 @@ export interface IUser extends Document {
   phone?: string;
   password?: string;
   role: UserRole;
+  adminRole?: AdminRole;
   isVerified: boolean;
   studentIdUploaded: boolean;
   vehicleUploaded: boolean;
@@ -55,6 +67,38 @@ export interface IUser extends Document {
   otpLastSentAt?: Date;
   otpAttempts?: number;
   otpLockoutUntil?: Date;
+  mfaEnabled?: boolean;
+  mfaSecret?: string;
+  mfaRecoveryCodes?: string[];
+  mfaAttempts?: number;
+  mfaLockoutUntil?: Date;
+  tokenVersion?: number;
+  sessionsRevokedAt?: Date;
+  bio?: string;
+  emergencyContact?: {
+    name: string;
+    phone: string;
+    relationship: string;
+    verified?: boolean;
+  };
+  notificationPreferences?: {
+    channels: {
+      inApp: boolean;
+      email: boolean;
+      sms: boolean;
+    };
+    categories: {
+      rideUpdates: boolean;
+      commuteAlerts: boolean;
+      safetyAlerts: boolean;
+      systemAnnouncements: boolean;
+    };
+  };
+  uiPreferences?: {
+    theme: 'system' | 'light' | 'dark';
+    highContrast: boolean;
+    reducedMotion: boolean;
+  };
   createdAt: Date;
   updatedAt: Date;
   comparePassword(candidatePassword: string): Promise<boolean>;
@@ -89,6 +133,12 @@ const userSchema: Schema<IUser> = new Schema(
       type: String,
       enum: Object.values(UserRole),
       default: UserRole.STUDENT,
+      index: true,
+    },
+    adminRole: {
+      type: String,
+      enum: Object.values(AdminRole),
+      default: AdminRole.SYSTEM_ADMIN,
       index: true,
     },
     isVerified: {
@@ -175,6 +225,63 @@ const userSchema: Schema<IUser> = new Schema(
     otpLockoutUntil: {
       type: Date,
       select: false,
+    },
+    mfaEnabled: {
+      type: Boolean,
+      default: false,
+    },
+    mfaSecret: {
+      type: String,
+      select: false,
+    },
+    mfaRecoveryCodes: {
+      type: [String],
+      select: false,
+    },
+    mfaAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+    mfaLockoutUntil: {
+      type: Date,
+      select: false,
+    },
+    tokenVersion: {
+      type: Number,
+      default: 0,
+    },
+    sessionsRevokedAt: {
+      type: Date,
+    },
+    bio: {
+      type: String,
+      default: '',
+      maxlength: 500,
+    },
+    emergencyContact: {
+      name: { type: String, default: '' },
+      phone: { type: String, default: '' },
+      relationship: { type: String, default: '' },
+      verified: { type: Boolean, default: false },
+    },
+    notificationPreferences: {
+      channels: {
+        inApp: { type: Boolean, default: true },
+        email: { type: Boolean, default: true },
+        sms: { type: Boolean, default: false },
+      },
+      categories: {
+        rideUpdates: { type: Boolean, default: true },
+        commuteAlerts: { type: Boolean, default: true },
+        safetyAlerts: { type: Boolean, default: true },
+        systemAnnouncements: { type: Boolean, default: true },
+      },
+    },
+    uiPreferences: {
+      theme: { type: String, enum: ['system', 'light', 'dark'], default: 'system' },
+      highContrast: { type: Boolean, default: false },
+      reducedMotion: { type: Boolean, default: false },
     },
   },
   {
