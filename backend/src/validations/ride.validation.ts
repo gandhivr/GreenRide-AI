@@ -5,7 +5,10 @@ import { RideVisibility, RideType, MusicPreference } from '../models/ride.model.
 const geoPointSchema = z.object({
   type: z.literal('Point').default('Point'),
   coordinates: z
-    .tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])
+    .tuple([
+      z.number().min(-180).max(180).refine((n) => Number.isFinite(n) && !isNaN(n), 'Longitude must be a valid number'),
+      z.number().min(-90).max(90).refine((n) => Number.isFinite(n) && !isNaN(n), 'Latitude must be a valid number'),
+    ])
     .describe('[longitude, latitude]'),
 });
 
@@ -51,6 +54,19 @@ export const createRideSchema = z.object({
     })
     .refine(
       (data) => {
+        const [sLng, sLat] = data.source.location.coordinates;
+        const [dLng, dLat] = data.destination.location.coordinates;
+        const isSameCoord = Math.abs(sLng - dLng) < 0.0001 && Math.abs(sLat - dLat) < 0.0001;
+        const isSameAddress = data.source.address.trim().toLowerCase() === data.destination.address.trim().toLowerCase();
+        return !isSameCoord && !isSameAddress;
+      },
+      {
+        message: 'Pickup and destination cannot be the same location',
+        path: ['destination'],
+      }
+    )
+    .refine(
+      (data) => {
         if (data.arrivalTime) {
           return new Date(data.arrivalTime) > new Date(data.departureTime);
         }
@@ -91,6 +107,22 @@ export const updateRideSchema = z.object({
       musicPreference: z.nativeEnum(MusicPreference).optional(),
       maxDetourDistance: z.number().min(0).optional(),
     })
+    .refine(
+      (data) => {
+        if (data.source && data.destination) {
+          const [sLng, sLat] = data.source.location.coordinates;
+          const [dLng, dLat] = data.destination.location.coordinates;
+          const isSameCoord = Math.abs(sLng - dLng) < 0.0001 && Math.abs(sLat - dLat) < 0.0001;
+          const isSameAddress = data.source.address.trim().toLowerCase() === data.destination.address.trim().toLowerCase();
+          return !isSameCoord && !isSameAddress;
+        }
+        return true;
+      },
+      {
+        message: 'Pickup and destination cannot be the same location',
+        path: ['destination'],
+      }
+    )
     .refine(
       (data) => {
         if (data.departureTime && data.arrivalTime) {

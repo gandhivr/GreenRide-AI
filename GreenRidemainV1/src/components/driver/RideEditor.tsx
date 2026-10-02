@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input";
 import { rideRequest, type DriverRide, type RideVehicle, type RideLocation } from "@/lib/ride-api";
 
 import { LOCATION_PRESETS, findMatchingPreset, getBrowserLocation } from "@/lib/location-presets";
+import { AHMEDABAD_LOCATIONS } from "@/lib/ahmedabad-locations";
+import { LocationSearchInput } from "@/components/location/LocationSearchInput";
 import { MapPin, Navigation, ChevronDown, ChevronUp } from "lucide-react";
 
 export function RideEditor({
@@ -133,7 +135,7 @@ export function RideEditor({
     )
       return "Seats must be within vehicle capacity.";
 
-    // Auto-fill coordinates from presets if user typed location names without coordinates
+    // Auto-fill coordinates from presets or Ahmedabad dataset if user typed location names
     let sLng = form.sourceLng;
     let sLat = form.sourceLat;
     let dLng = form.destinationLng;
@@ -141,15 +143,17 @@ export function RideEditor({
 
     if (!sLng || !sLat) {
       const matchS = findMatchingPreset(form.source);
-      if (!matchS) return "Select a pickup preset, use GPS, or enter coordinates.";
+      if (!matchS) return "Please select a pickup location from suggestions so we can get coordinates.";
       sLng = String(matchS.lng);
       sLat = String(matchS.lat);
+      setForm((prev) => ({ ...prev, sourceLng: sLng, sourceLat: sLat }));
     }
     if (!dLng || !dLat) {
       const matchD = findMatchingPreset(form.destination);
-      if (!matchD) return "Select a destination preset, use GPS, or enter coordinates.";
+      if (!matchD) return "Please select a destination from suggestions so we can get coordinates.";
       dLng = String(matchD.lng);
       dLat = String(matchD.lat);
+      setForm((prev) => ({ ...prev, destinationLng: dLng, destinationLat: dLat }));
     }
 
     if (
@@ -157,7 +161,7 @@ export function RideEditor({
         (v) => !v.trim() || !Number.isFinite(Number(v)),
       )
     )
-      return "Enter valid pickup and destination coordinates.";
+      return "Please select valid pickup and destination coordinates.";
     if (
       Math.abs(Number(sLng)) > 180 ||
       Math.abs(Number(dLng)) > 180 ||
@@ -192,13 +196,19 @@ export function RideEditor({
 
     if (!sLng || !sLat) {
       const matchS = findMatchingPreset(form.source);
-      if (!matchS) return;
+      if (!matchS) {
+        setError("Please select a pickup location from suggestions so we can get coordinates.");
+        return;
+      }
       sLng = String(matchS.lng);
       sLat = String(matchS.lat);
     }
     if (!dLng || !dLat) {
       const matchD = findMatchingPreset(form.destination);
-      if (!matchD) return;
+      if (!matchD) {
+        setError("Please select a destination from suggestions so we can get coordinates.");
+        return;
+      }
       dLng = String(matchD.lng);
       dLat = String(matchD.lat);
     }
@@ -246,11 +256,12 @@ export function RideEditor({
     type = "text",
     min?: number,
     max?: number,
+    isRequired = true,
   ) => (
     <label className="grid gap-2 text-sm font-medium">
       {label}
       <Input
-        required
+        required={isRequired}
         type={type}
         value={String(form[key])}
         onChange={(e) => change(key, e.target.value)}
@@ -278,96 +289,64 @@ export function RideEditor({
       ) : (
         <fieldset disabled={busy} className="space-y-6">
           <h2 className="font-semibold text-base">Route Information</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-medium flex items-center gap-1.5 text-foreground">
-                  <MapPin className="h-4 w-4 text-primary" /> Pickup Location
-                </label>
-                <button
-                  type="button"
-                  onClick={() => handleUseGps("source")}
-                  className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
-                >
-                  <Navigation className="h-3 w-3" /> {gpsLoading ? "Locating..." : "Use My GPS"}
-                </button>
-              </div>
-              <Input
-                type="text"
-                required
-                placeholder="e.g. LJ Campus Gate 1"
-                value={form.source}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const match = findMatchingPreset(val);
-                  setForm((f) => ({
-                    ...f,
-                    source: val,
-                    sourceLng: match ? String(match.lng) : "",
-                    sourceLat: match ? String(match.lat) : "",
-                  }));
-                  setReview(false);
-                  setError("");
-                }}
-              />
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {LOCATION_PRESETS.slice(0, 4).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => applyPreset("source", p.id)}
-                    className="rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium hover:border-primary hover:bg-emerald-soft transition-colors"
-                  >
-                    {p.name}
-                  </button>
-                ))}
-              </div>
-            </div>
+          <div className="grid gap-6 sm:grid-cols-2">
+            <LocationSearchInput
+              label="Pickup Location"
+              placeholder="Search pickup in Ahmedabad (e.g. LJ Campus, Bapunagar)..."
+              value={form.source}
+              coordinates={{
+                lat: form.sourceLat ? Number(form.sourceLat) : undefined,
+                lng: form.sourceLng ? Number(form.sourceLng) : undefined,
+              }}
+              onSelectLocation={({ address, latitude, longitude }) => {
+                setForm((f) => ({
+                  ...f,
+                  source: address,
+                  sourceLat: String(latitude),
+                  sourceLng: String(longitude),
+                }));
+                setReview(false);
+                setError("");
+              }}
+              onClear={() => {
+                setForm((f) => ({ ...f, source: "", sourceLat: "", sourceLng: "" }));
+                setReview(false);
+              }}
+              presetIds={["lj-main-gate", "lj-canteen", "iscon", "pakwan"]}
+              enableGpsButton={true}
+              required
+              disabled={busy}
+              accentColor="primary"
+            />
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label className="text-sm font-medium flex items-center gap-1.5 text-foreground">
-                  <MapPin className="h-4 w-4 text-emerald-600" /> Destination
-                </label>
-                <button
-                  type="button"
-                  onClick={() => handleUseGps("destination")}
-                  className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
-                >
-                  <Navigation className="h-3 w-3" /> {gpsLoading ? "Locating..." : "Use My GPS"}
-                </button>
-              </div>
-              <Input
-                type="text"
-                required
-                placeholder="e.g. Iscon Cross Roads"
-                value={form.destination}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  const match = findMatchingPreset(val);
-                  setForm((f) => ({
-                    ...f,
-                    destination: val,
-                    destinationLng: match ? String(match.lng) : "",
-                    destinationLat: match ? String(match.lat) : "",
-                  }));
-                  setReview(false);
-                  setError("");
-                }}
-              />
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {LOCATION_PRESETS.slice(2, 6).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => applyPreset("destination", p.id)}
-                    className="rounded-full border border-border bg-muted/50 px-2.5 py-0.5 text-[11px] font-medium hover:border-primary hover:bg-emerald-soft transition-colors"
-                  >
-                    {p.name}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <LocationSearchInput
+              label="Destination"
+              placeholder="Search destination in Ahmedabad (e.g. Bapunagar, Maninagar)..."
+              value={form.destination}
+              coordinates={{
+                lat: form.destinationLat ? Number(form.destinationLat) : undefined,
+                lng: form.destinationLng ? Number(form.destinationLng) : undefined,
+              }}
+              onSelectLocation={({ address, latitude, longitude }) => {
+                setForm((f) => ({
+                  ...f,
+                  destination: address,
+                  destinationLat: String(latitude),
+                  destinationLng: String(longitude),
+                }));
+                setReview(false);
+                setError("");
+              }}
+              onClear={() => {
+                setForm((f) => ({ ...f, destination: "", destinationLat: "", destinationLng: "" }));
+                setReview(false);
+              }}
+              presetIds={["iscon", "pakwan", "shivranjani", "prahlad-nagar"]}
+              enableGpsButton={true}
+              required
+              disabled={busy}
+              accentColor="emerald"
+            />
           </div>
 
           {/* Toggle for Advanced Coordinates */}
@@ -388,10 +367,10 @@ export function RideEditor({
                 Coordinates are auto-filled when selecting location presets above. You can fine-tune exact pins below if needed.
               </p>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                {field("Pickup longitude", "sourceLng", "number", -180, 180)}
-                {field("Pickup latitude", "sourceLat", "number", -90, 90)}
-                {field("Destination longitude", "destinationLng", "number", -180, 180)}
-                {field("Destination latitude", "destinationLat", "number", -90, 90)}
+                {field("Pickup longitude", "sourceLng", "number", -180, 180, false)}
+                {field("Pickup latitude", "sourceLat", "number", -90, 90, false)}
+                {field("Destination longitude", "destinationLng", "number", -180, 180, false)}
+                {field("Destination latitude", "destinationLat", "number", -90, 90, false)}
               </div>
             </div>
           )}
@@ -401,10 +380,21 @@ export function RideEditor({
             {!ride && <label className="flex gap-2 text-sm"><input type="checkbox" checked={inferStops} onChange={e => {setInferStops(e.target.checked);setReview(false);}} />Suggest campus stops along the straight-line corridor</label>}
             {inferStops ? <p className="text-sm text-muted-foreground">Suggestions use campus presets, not road routing. Review the published stops before accepting passengers.</p> : <>
               <select aria-label="Add intermediate stop" value="" className="w-full rounded-md border bg-background p-2" onChange={e => {
-                const preset = LOCATION_PRESETS.find(p=>p.id===e.target.value);
-                if(preset && stops.length<20) setStops([...stops,{name:preset.name.replace("📍 ",""),location:{type:"Point",coordinates:[preset.lng,preset.lat]},stopOrder:stops.length+1}]);
+                const preset = LOCATION_PRESETS.find(p=>p.id===e.target.value) || AHMEDABAD_LOCATIONS.find(p=>p.id===e.target.value);
+                if(preset && stops.length<20) {
+                  const lng = "lng" in preset ? preset.lng : preset.longitude;
+                  const lat = "lat" in preset ? preset.lat : preset.latitude;
+                  setStops([...stops,{name:preset.name.replace("📍 ",""),location:{type:"Point",coordinates:[lng,lat]},stopOrder:stops.length+1}]);
+                }
                 setReview(false);
-              }}><option value="">Add a campus stop in travel order</option>{LOCATION_PRESETS.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select>
+              }}><option value="">Add an intermediate stop in travel order</option>
+                <optgroup label="Campus Presets">
+                  {LOCATION_PRESETS.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+                </optgroup>
+                <optgroup label="Ahmedabad Landmarks">
+                  {AHMEDABAD_LOCATIONS.filter(l=>!l.isCampusPreset).slice(0, 30).map(l=><option key={l.id} value={l.id}>{l.name} ({l.area})</option>)}
+                </optgroup>
+              </select>
               {stops.map((stop,index)=><div key={index} className="flex justify-between gap-2"><span>{index+1}. {stop.name}</span><Button type="button" variant="outline" onClick={()=>{setStops(stops.filter((_,i)=>i!==index));setReview(false);}}>Remove stop {index+1}</Button></div>)}
               {!stops.length && <p className="text-sm text-muted-foreground">Direct ride with no intermediate stops.</p>}
             </>}
