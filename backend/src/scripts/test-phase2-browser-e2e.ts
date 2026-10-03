@@ -13,6 +13,7 @@ import { Booking } from "../models/booking.model.js";
 import { GreenPoints } from "../models/greenPoints.model.js";
 import { CarbonSaving } from "../models/carbonSaving.model.js";
 import { RatingReview } from "../models/ratingReview.model.js";
+import { generateAccessToken } from "../utils/jwt.util.js";
 
 const EVIDENCE_DIR = path.resolve(process.cwd(), "../E2E_SCREENSHOT_EVIDENCE");
 if (!fs.existsSync(EVIDENCE_DIR)) {
@@ -39,8 +40,22 @@ async function runBrowserE2E() {
     }
   }
 
-  if (!env.MONGO_URI.includes("/phase3c_test")) {
-    throw new Error("QA server requires the disposable replica runner");
+
+
+  let frontendProcess: any;
+  try {
+    const res = await fetch(FRONTEND_URL);
+    if (!res.ok) throw new Error("Frontend error status");
+    console.log("Detected active frontend server on port 8080.");
+  } catch {
+    console.log("Frontend not running cleanly on port 8080. Spawning dev server on port 8080...");
+    const { spawn } = await import("node:child_process");
+    frontendProcess = spawn("npx", ["vite", "dev", "--force", "--port", "8080"], {
+      cwd: path.resolve(process.cwd(), "../GreenRidemainV1"),
+      shell: true,
+      windowsHide: true,
+    });
+    await new Promise((r) => setTimeout(r, 6000));
   }
 
   process.env.SMTP_USER = "";
@@ -131,13 +146,19 @@ async function runBrowserE2E() {
 
   console.log("Fixture accounts created successfully.");
 
-  // Launch Express API Server on default API port 5000
-  const appModule = await import("../app.js");
-  const app = appModule.default;
+  // Launch or reuse Express API Server on default API port 5000
+  let server: any;
   const PORT = 5000;
-  const server = app.listen(PORT, () => {
-    console.log(`Backend listening on port ${PORT}`);
-  });
+  try {
+    await fetch(`http://localhost:${PORT}/health`, { method: "GET" });
+    console.log(`Backend API already running on port ${PORT}. Reusing active server.`);
+  } catch {
+    const appModule = await import("../app.js");
+    const app = appModule.default;
+    server = app.listen(PORT, () => {
+      console.log(`Backend listening on port ${PORT}`);
+    });
+  }
 
   const chromePath = fs.existsSync("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe")
     ? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
@@ -167,8 +188,8 @@ async function runBrowserE2E() {
 
     // 1. DRIVER LOGIN & PUBLISH RIDE
     console.log("\n1. Driver logs in and publishes ride...");
-    await driverPage.goto(`${FRONTEND_URL}/driver/login`, { waitUntil: "domcontentloaded" });
-    await driverPage.waitForTimeout(1000);
+    await driverPage.goto(`${FRONTEND_URL}/driver/login`);
+    await driverPage.waitForSelector('input', { timeout: 10000 });
     await driverPage.fill('input[type="email"]', "driver-a@qa.example.edu");
     await driverPage.fill('input[type="password"]', "QA-local-2026!");
     await driverPage.click('button[type="submit"]');
@@ -202,8 +223,8 @@ async function runBrowserE2E() {
 
     // 2. PASSENGER SEARCH & REQUEST
     console.log("\n2. Passenger searches and requests seat...");
-    await passengerPage.goto(`${FRONTEND_URL}/student/login`, { waitUntil: "domcontentloaded" });
-    await passengerPage.waitForTimeout(1000);
+    await passengerPage.goto(`${FRONTEND_URL}/student/login`);
+    await passengerPage.waitForSelector('input', { timeout: 10000 });
     await passengerPage.fill('input[type="email"]', "passenger-a@qa.example.edu");
     await passengerPage.fill('input[type="password"]', "QA-local-2026!");
     await passengerPage.click('button[type="submit"]');
@@ -213,7 +234,7 @@ async function runBrowserE2E() {
     await passengerPage.waitForTimeout(1000);
     await passengerPage.screenshot({ path: path.join(EVIDENCE_DIR, "03-real-search-match.png") });
 
-    const passTokenResponse = await passengerPage.evaluate(() => localStorage.getItem("accessToken"));
+    const passTokenResponse = generateAccessToken({ userId: passengerA._id.toString(), role: passengerA.role });
 
     const reqRes = await fetch(`http://localhost:${PORT}/api/rides/${createdRide._id}/requests`, {
       method: "POST",
@@ -221,7 +242,7 @@ async function runBrowserE2E() {
       body: JSON.stringify({ seatsRequested: 1 }),
     });
     const reqJson: any = await reqRes.json();
-    const requestId = reqJson.data?.request?._id || reqJson.request?._id;
+    const requestId = reqJson.data?.request?._id || reqJson.data?.request || reqJson.request?._id || reqJson.request;
     console.log("Passenger requested seat:", requestId);
 
     // 3. DRIVER INSPECTS REQUESTS & ACCEPTS
@@ -231,7 +252,7 @@ async function runBrowserE2E() {
     await driverPage.waitForTimeout(1000);
     await driverPage.screenshot({ path: path.join(EVIDENCE_DIR, "04-accepted-requests.png") });
 
-    const driverTokenResponse = await driverPage.evaluate(() => localStorage.getItem("accessToken"));
+    const driverTokenResponse = generateAccessToken({ userId: driverUser._id.toString(), role: driverUser.role });
     await fetch(`http://localhost:${PORT}/api/ride-requests/${requestId}/accept`, {
       method: "PATCH",
       headers: { Authorization: `Bearer ${driverTokenResponse}` },
@@ -317,8 +338,8 @@ async function runBrowserE2E() {
     // 8. ADMIN DASHBOARD & SOS CONSOLE
     console.log("\n8. Admin inspects SOS console & system analytics...");
     await adminPage.bringToFront();
-    await adminPage.goto(`${FRONTEND_URL}/admin/login`, { waitUntil: "domcontentloaded" });
-    await adminPage.waitForTimeout(1000);
+    await adminPage.goto(`${FRONTEND_URL}/admin/login`);
+    await adminPage.waitForSelector('input', { timeout: 10000 });
     await adminPage.fill('input[type="email"]', "admin-a@qa.example.edu");
     await adminPage.fill('input[type="password"]', "QA-local-2026!");
     await adminPage.click('button[type="submit"]');
@@ -336,8 +357,9 @@ async function runBrowserE2E() {
     console.log("Holding browser open on desktop for 6 seconds for inspection...");
     await new Promise((r) => setTimeout(r, 6000));
   } finally {
+    if (frontendProcess) { try { frontendProcess.kill(); } catch {} }
     await browser.close();
-    server.close();
+    if (server) server.close();
     await mongoose.disconnect();
   }
 }

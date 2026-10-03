@@ -9,11 +9,12 @@ import { Ride, RideStatus } from '../models/ride.model.js';
 import { Booking } from '../models/booking.model.js';
 import { RideService } from '../services/ride.service.js';
 import rideRoutes from '../routes/ride.routes.js';
+import rideExecutionRoutes from '../routes/rideExecution.routes.js';
 import { generateAccessToken } from '../utils/jwt.util.js';
 
 async function main() {
   await mongoose.connect(env.MONGO_URI);
-  const app = express(); app.use(express.json()); app.use('/api/rides', rideRoutes);
+  const app = express(); app.use(express.json()); app.use('/api/rides', rideRoutes); app.use('/api', rideExecutionRoutes);
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>(resolve => server.once('listening', resolve));
   const address = server.address() as { port: number };
@@ -24,7 +25,7 @@ async function main() {
   async function user(role = UserRole.DRIVER) { const u = await User.create({ fullName: 'Phase3 Security', email: `ride-${new mongoose.Types.ObjectId()}@example.edu`, password: 'Test-password-123', role, isVerified: true, accountStatus: AccountStatus.ACTIVE }); ids.push(u._id); return u; }
   async function profile(userId: mongoose.Types.ObjectId) { return DriverProfile.create({ userId, drivingLicenseNumber: `TEST${userId}`, licenseExpiry: new Date(Date.now()+86400000*365), verificationStatus: VS.VERIFIED }); }
   async function vehicle(userId: mongoose.Types.ObjectId, profileId: mongoose.Types.ObjectId) { return Vehicle.create({ userId, driverProfileId: profileId, vehicleType: 'four_wheeler', company: 'Test', model: 'Car', registrationNumber: `TEST${userId}`, seatCapacity: 4, fuelType: 'petrol', verificationStatus: VVS.APPROVED, rcVerificationStatus: VVS.APPROVED, rcDocumentFront: 'PRIVATE_RC', ownerName: 'PRIVATE_OWNER' }); }
-  async function request(u: any, path: string, method='GET', body?: unknown) { const response = await fetch(base+path, { method, headers: { 'Content-Type':'application/json', ...(u ? { Authorization:`Bearer ${generateAccessToken({userId:u._id.toString(), role:u.role})}` } : {}) }, ...(body ? {body:JSON.stringify(body)} : {}) }); return { status: response.status, body: await response.json() as any }; }
+  async function request(u: any, path: string, method='GET', body?: unknown) { const response = await fetch(base+path, { method, headers: { 'Content-Type':'application/json', ...(u ? { Authorization:`Bearer ${generateAccessToken({userId:u._id.toString(), role:u.role})}` } : {}) }, ...(body ? {body:JSON.stringify(body)} : {}) }); const text = await response.text(); let jsonBody: any = null; try { jsonBody = JSON.parse(text); } catch { jsonBody = text; } return { status: response.status, body: jsonBody }; }
   try {
     const a = await user(), b = await user(), passenger = await user(UserRole.STUDENT);
     const pa = await profile(a._id), pb = await profile(b._id);

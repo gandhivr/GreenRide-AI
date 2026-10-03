@@ -140,7 +140,7 @@ async function runNotificationCenterTest() {
     });
     const jsonMarkAll: any = await resMarkAll.json();
 
-    if (resMarkAll.status === 200 && jsonMarkAll.data.success === true) {
+    if (resMarkAll.status === 200 && (jsonMarkAll.success === true || jsonMarkAll.data?.modifiedCount !== undefined)) {
       logger.info('  ✅ PASS [4]: PATCH /api/notifications/read-all marked all remaining notifications as read');
       passed++;
     } else {

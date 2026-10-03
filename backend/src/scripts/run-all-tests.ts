@@ -85,6 +85,22 @@ const suites = [
     "file": "src/scripts/test-notification-center.ts"
   },
   {
+    "name": "Phase 3 Daily Commute Features",
+    "file": "src/scripts/test-phase3-commute.ts"
+  },
+  {
+    "name": "Phase 4 Matching & Location Quality",
+    "file": "src/scripts/test-phase4-matching.ts"
+  },
+  {
+    "name": "Phase 5 Safety & Campus Operations Admin",
+    "file": "src/scripts/test-phase5-safety-admin.ts"
+  },
+  {
+    "name": "Phase 6 Notifications & Product UX",
+    "file": "src/scripts/test-phase6-notifications-ux.ts"
+  },
+  {
     "name": "Phase 8 Leaderboard & Gamification",
     "file": "src/scripts/test-phase8-leaderboard.ts"
   },
