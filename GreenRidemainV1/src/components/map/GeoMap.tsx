@@ -13,7 +13,9 @@ export interface GeoMapProps {
   destination?: GeoPoint;
   driverLocation?: GeoPoint;
   passengerLocations?: GeoPoint[];
+  routeCoordinates?: [number, number][]; // [lat, lng] road polyline points from Geoapify
   className?: string;
+  zoom?: number;
 }
 
 export function GeoMap({
@@ -21,8 +23,10 @@ export function GeoMap({
   destination,
   driverLocation,
   passengerLocations,
+  routeCoordinates,
   density,
   className = "h-64 w-full rounded-2xl",
+  zoom = 13,
 }: GeoMapProps) {
   const [mounted, setMounted] = useState(false);
   const [LInstance, setLInstance] = useState<any>(null);
@@ -32,8 +36,8 @@ export function GeoMap({
   useEffect(() => {
     let live = true;
     setMounted(true);
-    Promise.all([import("leaflet"), import("react-leaflet")]).then(
-      ([leafletModule, reactLeafletModule]) => {
+    Promise.all([import("leaflet"), import("react-leaflet")])
+      .then(([leafletModule, reactLeafletModule]) => {
         if (!live) return;
         // Fix default marker icon paths in Leaflet
         delete (leafletModule.default.Icon.Default.prototype as any)._getIconUrl;
@@ -47,9 +51,13 @@ export function GeoMap({
 
         setLInstance(leafletModule.default);
         setReactLeaflet(reactLeafletModule);
-      },
-    ).catch(() => {if (live) setError("Map could not load. Route details remain available.");});
-    return () => {live = false;};
+      })
+      .catch(() => {
+        if (live) setError("Map could not load. Route details remain available.");
+      });
+    return () => {
+      live = false;
+    };
   }, []);
 
   if (!mounted || !LInstance || !ReactLeaflet) {
@@ -62,31 +70,77 @@ export function GeoMap({
     );
   }
 
-  const { MapContainer, TileLayer, Marker, Popup, CircleMarker } = ReactLeaflet;
+  const { MapContainer, TileLayer, Marker, Popup, CircleMarker, Polyline, useMap } = ReactLeaflet;
 
   // Determine center point
   const defaultCenter: [number, number] = driverLocation
     ? [driverLocation.lat, driverLocation.lng]
     : source
       ? [source.lat, source.lng]
-      : density?.length
-        ? [density[0].lat, density[0].lng]
-        : [23.0373, 72.5074]; // Default Ahmedabad SG Highway coordinates
+      : destination
+        ? [destination.lat, destination.lng]
+        : density?.length
+          ? [density[0].lat, density[0].lng]
+          : [23.0000, 72.5030]; // Default LJ Campus SG Highway coordinates
+
+  function BoundsController() {
+    const map = useMap();
+    useEffect(() => {
+      if (!map) return;
+      try {
+        if (routeCoordinates && routeCoordinates.length > 1) {
+          map.fitBounds(routeCoordinates, { padding: [35, 35], maxZoom: 16 });
+        } else {
+          const pts: [number, number][] = [];
+          if (source) pts.push([source.lat, source.lng]);
+          if (destination) pts.push([destination.lat, destination.lng]);
+          if (driverLocation) pts.push([driverLocation.lat, driverLocation.lng]);
+          if (pts.length >= 2) {
+            map.fitBounds(pts, { padding: [35, 35], maxZoom: 16 });
+          }
+        }
+      } catch {
+        // Ignore fitBounds calculation edge cases
+      }
+    }, [map]);
+    return null;
+  }
 
   return (
     <div className={`${className} overflow-hidden border border-border/60 shadow-sm relative z-0`}>
-      {error && <p role="status" className="absolute left-2 right-2 top-2 z-[500] rounded bg-background p-2 text-xs">{error}</p>}
+      {error && (
+        <p role="status" className="absolute left-2 right-2 top-2 z-[500] rounded bg-background p-2 text-xs">
+          {error}
+        </p>
+      )}
       <MapContainer
         center={defaultCenter}
-        zoom={13}
+        zoom={zoom}
         scrollWheelZoom={false}
         style={{ height: "100%", width: "100%", zIndex: 1 }}
       >
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          eventHandlers={{tileerror: () => setError("Some map tiles are unavailable. Check your connection; marker coordinates are unchanged.")}}
+          eventHandlers={{
+            tileerror: () =>
+              setError("Some map tiles are unavailable. Check your connection; marker coordinates are unchanged."),
+          }}
         />
+
+        {/* Real road route polyline from Geoapify */}
+        {routeCoordinates && routeCoordinates.length > 1 && (
+          <Polyline
+            positions={routeCoordinates}
+            pathOptions={{
+              color: "#10b981",
+              weight: 5,
+              opacity: 0.85,
+              lineCap: "round",
+              lineJoin: "round",
+            }}
+          />
+        )}
 
         {density?.map((p, i) => (
           <CircleMarker
@@ -97,11 +151,12 @@ export function GeoMap({
             <Popup>{p.count} ride(s) from this point</Popup>
           </CircleMarker>
         ))}
+
         {source && (
           <Marker position={[source.lat, source.lng]}>
             <Popup>
               <div className="text-xs font-bold text-emerald-600">
-                Pickup: {source.label || "Source"}
+                Pickup: {source.label || "Pickup Location"}
               </div>
             </Popup>
           </Marker>
@@ -136,6 +191,8 @@ export function GeoMap({
             </Popup>
           </Marker>
         )}
+
+        <BoundsController />
       </MapContainer>
     </div>
   );

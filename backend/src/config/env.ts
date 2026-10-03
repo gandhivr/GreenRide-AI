@@ -17,6 +17,7 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional().default(''),
   SMTP_PASS: z.string().optional().default(''),
   SMTP_FROM: z.string().optional().default('GreenRide AI <noreply@greenride.ai>'),
+  GEOAPIFY_API_KEY: z.string().optional().default(''),
 });
 
 const _env = envSchema.safeParse(process.env);

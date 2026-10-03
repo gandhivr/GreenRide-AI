@@ -1,0 +1,256 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { MapPin, Navigation, Check, X, Loader2, Compass } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { reverseGeocode } from '@/lib/api/geo';
+import { getBrowserLocation } from '@/lib/location-presets';
+import 'leaflet/dist/leaflet.css';
+
+export interface LocationMapPickerProps {
+  isOpen: boolean;
+  title?: string;
+  initialLat?: number;
+  initialLng?: number;
+  onConfirm: (location: { address: string; latitude: number; longitude: number; name: string }) => void;
+  onCancel: () => void;
+}
+
+export function LocationMapPicker({
+  isOpen,
+  title = 'Choose on Map',
+  initialLat,
+  initialLng,
+  onConfirm,
+  onCancel,
+}: LocationMapPickerProps) {
+  const [mounted, setMounted] = useState(false);
+  const [LInstance, setLInstance] = useState<any>(null);
+  const [ReactLeaflet, setReactLeaflet] = useState<any>(null);
+
+  // Default to Ahmedabad LJ Campus or provided coords
+  const defaultLat = initialLat && Number.isFinite(initialLat) ? initialLat : 23.0000;
+  const defaultLng = initialLng && Number.isFinite(initialLng) ? initialLng : 72.5030;
+
+  const [position, setPosition] = useState<[number, number]>([defaultLat, defaultLng]);
+  const [address, setAddress] = useState<string>('');
+  const [area, setArea] = useState<string>('Ahmedabad');
+  const [loadingAddress, setLoadingAddress] = useState(false);
+  const [gpsLocating, setGpsLocating] = useState(false);
+  const markerRef = useRef<any>(null);
+
+  // Lazy load leaflet in browser
+  useEffect(() => {
+    let live = true;
+    setMounted(true);
+    Promise.all([import('leaflet'), import('react-leaflet')])
+      .then(([leafletModule, reactLeafletModule]) => {
+        if (!live) return;
+        delete (leafletModule.default.Icon.Default.prototype as any)._getIconUrl;
+        leafletModule.default.Icon.Default.mergeOptions({
+          iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
+          iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
+          shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
+        });
+        setLInstance(leafletModule.default);
+        setReactLeaflet(reactLeafletModule);
+      })
+      .catch((err) => console.error('Failed to load Leaflet:', err));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // Update position when modal opens with initial coordinates
+  useEffect(() => {
+    if (isOpen) {
+      const lat = initialLat && Number.isFinite(initialLat) ? initialLat : 23.0000;
+      const lng = initialLng && Number.isFinite(initialLng) ? initialLng : 72.5030;
+      setPosition([lat, lng]);
+      fetchAddress(lat, lng);
+    }
+  }, [isOpen, initialLat, initialLng]);
+
+  const fetchAddress = async (lat: number, lng: number) => {
+    setLoadingAddress(true);
+    try {
+      const res = await reverseGeocode(lat, lng);
+      setAddress(res.formattedAddress);
+      setArea(res.area || res.city || 'Ahmedabad');
+    } catch {
+      setAddress(`Selected Location (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
+    } finally {
+      setLoadingAddress(false);
+    }
+  };
+
+  const handleUseGps = async () => {
+    setGpsLocating(true);
+    try {
+      const browserPos = await getBrowserLocation();
+      const newPos: [number, number] = [browserPos.lat, browserPos.lng];
+      setPosition(newPos);
+      await fetchAddress(browserPos.lat, browserPos.lng);
+    } catch (err) {
+      console.warn('GPS location acquisition error:', err);
+    } finally {
+      setGpsLocating(false);
+    }
+  };
+
+  const handleConfirm = () => {
+    onConfirm({
+      address: address || `Selected Location (${position[0].toFixed(4)}, ${position[1].toFixed(4)})`,
+      name: area || address || 'Pinned Location',
+      latitude: Number(position[0].toFixed(6)),
+      longitude: Number(position[1].toFixed(6)),
+    });
+  };
+
+  if (!isOpen) return null;
+
+  const { MapContainer, TileLayer, Marker, useMapEvents } = ReactLeaflet || {};
+
+  // Child component to listen for map clicks and flyTo
+  function MapEventsHandler() {
+    const map = useMapEvents({
+      click(e: any) {
+        const newPos: [number, number] = [e.latlng.lat, e.latlng.lng];
+        setPosition(newPos);
+        fetchAddress(e.latlng.lat, e.latlng.lng);
+      },
+    });
+
+    useEffect(() => {
+      if (map) {
+        map.flyTo(position, map.getZoom() || 15, { animate: true });
+      }
+    }, [position, map]);
+
+    return null;
+  }
+
+  const eventHandlers = {
+    dragend() {
+      const marker = markerRef.current;
+      if (marker != null) {
+        const latlng = marker.getLatLng();
+        const newPos: [number, number] = [latlng.lat, latlng.lng];
+        setPosition(newPos);
+        fetchAddress(latlng.lat, latlng.lng);
+      }
+    },
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-sm animate-in fade-in-0 duration-200">
+      <div className="relative flex flex-col w-full max-w-2xl max-h-[92vh] rounded-3xl border border-border/80 bg-card text-card-foreground shadow-2xl overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between px-5 py-4 border-b border-border bg-muted/20">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-primary/10 text-primary">
+              <MapPin className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-foreground">{title}</h2>
+              <p className="text-xs text-muted-foreground">Click map or drag the pin to set your exact location</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="p-2 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Map Container */}
+        <div className="relative flex-1 w-full min-h-[320px] sm:min-h-[400px] bg-muted/40">
+          {(!mounted || !LInstance || !ReactLeaflet) ? (
+            <div className="h-full w-full flex flex-col items-center justify-center gap-2 text-xs text-muted-foreground animate-pulse">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <span>Loading Ahmedabad Map…</span>
+            </div>
+          ) : (
+            <MapContainer
+              center={position}
+              zoom={15}
+              scrollWheelZoom={true}
+              style={{ height: '100%', width: '100%', minHeight: '320px', zIndex: 1 }}
+            >
+              <TileLayer
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              />
+              <Marker
+                draggable={true}
+                eventHandlers={eventHandlers}
+                position={position}
+                ref={markerRef}
+              />
+              <MapEventsHandler />
+            </MapContainer>
+          )}
+
+          {/* Floating GPS button on map */}
+          <button
+            type="button"
+            onClick={handleUseGps}
+            disabled={gpsLocating}
+            className="absolute top-4 right-4 z-[400] flex items-center gap-1.5 px-3 py-2 rounded-xl bg-background/95 hover:bg-background border border-border shadow-lg text-xs font-semibold text-primary transition-all active:scale-95 disabled:opacity-50"
+          >
+            <Navigation className={`h-3.5 w-3.5 ${gpsLocating ? 'animate-spin' : ''}`} />
+            <span>{gpsLocating ? 'Locating…' : 'Locate Me'}</span>
+          </button>
+
+          {/* Pin Drag Hint */}
+          <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-[400] px-3 py-1 rounded-full bg-background/90 border border-border/80 shadow-md text-[11px] font-medium text-foreground backdrop-blur flex items-center gap-1.5">
+            <Compass className="h-3 w-3 text-primary" />
+            <span>Drag pin or click map to move</span>
+          </div>
+        </div>
+
+        {/* Selected Location Information Card */}
+        <div className="p-4 bg-card border-t border-border space-y-3">
+          <div className="rounded-2xl border border-border/60 bg-muted/30 p-3 flex items-start gap-3">
+            <div className="mt-0.5 p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600">
+              <MapPin className="h-4 w-4" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Selected Address
+                </span>
+                {loadingAddress && (
+                  <span className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                    <Loader2 className="h-3 w-3 animate-spin" /> Finding address…
+                  </span>
+                )}
+              </div>
+              <p className="text-sm font-semibold text-foreground truncate mt-0.5">
+                {address || 'Fetching address details…'}
+              </p>
+              <p className="text-xs font-mono text-muted-foreground mt-0.5">
+                Lat: {position[0].toFixed(5)}, Lng: {position[1].toFixed(5)}
+              </p>
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center justify-end gap-2.5 pt-1">
+            <Button type="button" variant="outline" onClick={onCancel} className="rounded-xl text-xs h-10 px-4">
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleConfirm}
+              className="rounded-xl text-xs h-10 px-5 gap-1.5 bg-primary text-primary-foreground font-semibold shadow-md hover:opacity-90 active:scale-95"
+            >
+              <Check className="h-4 w-4" />
+              Confirm Location
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

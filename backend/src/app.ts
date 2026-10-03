@@ -20,6 +20,7 @@ import adminRoutes from './routes/admin.routes.js';
 import documentRoutes from './routes/document.routes.js';
 import readinessRoutes from './routes/readiness.routes.js';
 import commuteRoutes from './routes/commute.routes.js';
+import geoRoutes from './routes/geo.routes.js';
 
 const app: Application = express();
 
@@ -68,6 +69,7 @@ app.use('/api', notificationRoutes);
 app.use('/api', leaderboardRoutes);
 app.use('/api', adminRoutes);
 app.use('/api', commuteRoutes);
+app.use('/api/geo', geoRoutes);
 
 // Global Error Handler
 app.use(errorHandler);

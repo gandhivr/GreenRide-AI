@@ -1,41 +1,41 @@
-# Graph Report - GreenRide-AI  (2026-09-29)
+# Graph Report - GreenRide-AI  (2026-10-03)
 
 ## Corpus Check
-- 425 files · ~818,334 words
+- 427 files · ~819,971 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 2742 nodes · 7239 edges · 157 communities (126 shown, 26 thin omitted)
+- 2737 nodes · 7234 edges · 154 communities (124 shown, 25 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 66 edges (avg confidence: 0.85)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `0985466b`
+- Built from commit: `45dccde4`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
 - routeTree.gen.ts
 - cn
-- VerificationLifecycleStatus
+- AccountStatus
 - mongoose
 - react
 - dependencies
-- driver._app.history.tsx
+- stagger
 - FileRoutesByPath
 - @tanstack/react-router
-- express
+- app.ts
 - GreenRidemainV1/package.json
 - sidebar.tsx
-- chart.tsx
+- menubar.tsx
 - IUser
 - auth.routes.ts
 - pdfImport.service.ts
 - rideExecution.service.ts
 - sendResponse
 - backend/package.json
-- framer-motion
-- parts.tsx
+- lucide-react
+- badge.tsx
 - apiRequest
 - toggle-group.tsx
 - Phase 3B — Passenger discovery and deterministic matching
@@ -46,8 +46,8 @@
 - ride.model.ts
 - 🌿 GreenRide AI - Backend API Documentation (Phase 1)
 - RideChat.tsx
-- generateAccessToken
-- AchievementUnlock.tsx
+- sos.service.ts
+- drawer.tsx
 - components.json
 - compilerOptions
 - devDependencies
@@ -79,25 +79,25 @@
 - AchievementCategory
 - test-phase5-safety-admin.ts
 - RideEditor
-- dropdown-menu.tsx
-- AuthService
+- scripts
+- ApiError
 - init_skill.py
 - test-p0-fixes.ts
 - RideService
 - 2. Architecture & Key Systems Built
 - GREENRIDE.AI — UNATTENDED QA ISSUES LOG
-- MessageType
-- DriverCharts.tsx
+- RoleLayout
+- driver._app.analytics.tsx
 - run
-- app.ts
+- main
 - ride-api.ts
-- savedRoute.service.ts
+- commute.controller.ts
 - run
 - BookingStatusTimeline.tsx
 - Skeletons.tsx
 - GREENRIDE.AI — UNATTENDED FULL FUNCTIONALITY QA SESSION
 - view-users.ts
-- lucide-react
+- AISearchOverlay.tsx
 - community.model.ts
 - app.tsx
 - index.tsx
@@ -108,7 +108,7 @@
 - driver.index.tsx
 - student.tsx
 - student.index.tsx
-- ApiError
+- notification.service.ts
 - runAllTests
 - GreenRide AI — Frontend Audit & Polish Summary
 - Autonomous Execution & Decision Protocol
@@ -141,12 +141,12 @@
 - verification.controller.ts
 - AdminService
 - navigation-menu.tsx
-- User
+- driverVerification.service.ts
 - overrides
 - user.model.ts
-- EmailService
-- MfaService
-- WeeklySchedule.tsx
+- app.notifications.tsx
+- mfa.service.ts
+- resizable.tsx
 - CaseStatus
 - breadcrumb.tsx
 - Phase 6 Verification Report: Notifications and Product UX (2026-09-28)
@@ -160,13 +160,10 @@
 - DeliveryStatus
 - 2. Test Execution Breakdown
 - Phase 3: Daily Commute Features (VERIFIED & LOCKED) — September 27, 2026
-- calendar.tsx
+- sonner.tsx
 - avatar.tsx
-- radio-group.tsx
 - scroll-area.tsx
-- RideTimeline.tsx
 - RegisterPage
-- RegisterStudent
 
 ## God Nodes (most connected - your core abstractions)
 1. `cn()` - 262 edges
@@ -181,76 +178,76 @@
 10. `User` - 64 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `NavSection()` --calls--> `cn()`  [EXTRACTED]
+  GreenRidemainV1/src/components/app/AppLayout.tsx → GreenRidemainV1/src/lib/utils.ts
+- `DrawerFooter()` --calls--> `cn()`  [EXTRACTED]
+  GreenRidemainV1/src/components/ui/drawer.tsx → GreenRidemainV1/src/lib/utils.ts
+- `DrawerHeader()` --calls--> `cn()`  [EXTRACTED]
+  GreenRidemainV1/src/components/ui/drawer.tsx → GreenRidemainV1/src/lib/utils.ts
+- `MenubarShortcut()` --calls--> `cn()`  [EXTRACTED]
+  GreenRidemainV1/src/components/ui/menubar.tsx → GreenRidemainV1/src/lib/utils.ts
 - `BookingQueue()` --calls--> `cn()`  [EXTRACTED]
   GreenRidemainV1/src/components/ride/BookingQueue.tsx → GreenRidemainV1/src/lib/utils.ts
-- `act()` --calls--> `apiRequest()`  [EXTRACTED]
-  GreenRidemainV1/src/components/ride/BookingWorkspace.tsx → GreenRidemainV1/src/lib/ride-api.ts
-- `submit()` --calls--> `apiRequest()`  [EXTRACTED]
-  GreenRidemainV1/src/components/ride/RequestSeatPanel.tsx → GreenRidemainV1/src/lib/ride-api.ts
-- `RideJourneyTimeline()` --calls--> `cn()`  [EXTRACTED]
-  GreenRidemainV1/src/components/ride/RideJourneyTimeline.tsx → GreenRidemainV1/src/lib/utils.ts
-- `RideTimeline()` --calls--> `cn()`  [EXTRACTED]
-  GreenRidemainV1/src/components/ride/RideTimeline.tsx → GreenRidemainV1/src/lib/utils.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (157 total, 26 thin omitted)
+## Communities (154 total, 25 thin omitted)
 
 ### Community 0 - "routeTree.gen.ts"
 Cohesion: 0.02
 Nodes (107): AdminAppAnalyticsRoute, AdminAppAnnouncementsRoute, AdminAppCarbonRoute, AdminAppDashboardRoute, AdminAppDriversRoute, AdminAppHeatmapRoute, AdminAppReportsRoute, AdminAppRoute (+99 more)
 
 ### Community 1 - "cn"
-Cohesion: 0.04
-Nodes (63): NavSection(), GlowOrb(), BottomActionSheet(), Props, InfoCard(), ButtonProps, Card, CardContent (+55 more)
+Cohesion: 0.05
+Nodes (59): GlowOrb(), BottomActionSheet(), Props, RideTimeline(), TimelineStep, InfoCard(), AlertDialogOverlay, ButtonProps (+51 more)
 
-### Community 2 - "VerificationLifecycleStatus"
-Cohesion: 0.18
-Nodes (11): VerificationLifecycleStatus, DETAILS_CONFIRMATION, DOCUMENT_VERIFICATION_FAILED, LICENSE_EXPIRED, MANUAL_REVIEW, OCR_PROCESSING, PENDING_DOCUMENTS, REJECTED (+3 more)
+### Community 2 - "AccountStatus"
+Cohesion: 0.15
+Nodes (16): TRACKING_CONFIG, AccountStatus, ACTIVE, BLOCKED, DEACTIVATED, SUSPENDED, active, blocked (+8 more)
 
 ### Community 3 - "mongoose"
-Cohesion: 0.08
-Nodes (17): divA, divB, divC, divD, divE, IStudentMaster, StudentMaster, studentMasterSchema (+9 more)
+Cohesion: 0.09
+Nodes (19): divA, divB, divC, divD, divE, Notification, notificationSchema, IStudentMaster (+11 more)
 
 ### Community 4 - "react"
-Cohesion: 0.07
-Nodes (40): AuthShell(), StepShell(), Passenger, SocialAuth(), Button, Checkbox, Input, Label (+32 more)
+Cohesion: 0.06
+Nodes (41): AuthShell(), StepShell(), LiveSettings(), SocialAuth(), Button, Calendar(), CalendarDayButton(), Checkbox (+33 more)
 
 ### Community 5 - "dependencies"
 Cohesion: 0.04
 Nodes (57): dependencies, class-variance-authority, clsx, cmdk, date-fns, embla-carousel-react, framer-motion, @hookform/resolvers (+49 more)
 
-### Community 6 - "driver._app.history.tsx"
-Cohesion: 0.06
-Nodes (37): WeatherCard(), EarningsAreaChart(), TripsBarChart(), RequestItem, VehicleCard(), VehicleItem, Props, RideReplay() (+29 more)
+### Community 6 - "stagger"
+Cohesion: 0.08
+Nodes (28): WeatherCard(), RequestItem, VehicleCard(), VehicleItem, LiveVehicles(), QuickActions(), fadeIn, fadeUp (+20 more)
 
 ### Community 7 - "FileRoutesByPath"
 Cohesion: 0.03
-Nodes (61): Route, Route, Route, Route, Route, Route, Route, Route (+53 more)
+Nodes (60): Route, Route, Route, Route, Route, Route, Route, Route (+52 more)
 
 ### Community 8 - "@tanstack/react-router"
-Cohesion: 0.06
-Nodes (41): VerificationItem, VerificationList(), greeting(), SmartRecommendation(), CampusEvents(), Event, EVENTS, RideChat() (+33 more)
+Cohesion: 0.10
+Nodes (20): VerificationItem, VerificationList(), TrustScoreCard(), RideChat(), ComingSoon(), LiveHeatmap(), LiveUsers(), SectionPage() (+12 more)
 
-### Community 9 - "express"
-Cohesion: 0.15
-Nodes (21): AdminController, DriverVerificationController, RideController, RideTrackingController, SosController, authenticate, AuthenticatedRequest, authorize() (+13 more)
+### Community 9 - "app.ts"
+Cohesion: 0.09
+Nodes (41): AdminController, getRideMessages, DocumentController, DriverVerificationController, getAchievements, getLeaderboard, RideController, RideTrackingController (+33 more)
 
 ### Community 10 - "GreenRidemainV1/package.json"
 Cohesion: 0.04
-Nodes (50): socket.io-client, @types/node, typescript, zod, name, private, sideEffects, type (+42 more)
+Nodes (50): name, private, sideEffects, type, HoverCardContent, PopoverContent, Slider, clsx (+42 more)
 
 ### Community 11 - "sidebar.tsx"
-Cohesion: 0.06
-Nodes (41): Separator, SheetContent, SheetContentProps, SheetDescription, SheetFooter(), SheetHeader(), SheetOverlay, SheetTitle (+33 more)
+Cohesion: 0.07
+Nodes (33): Separator, Sidebar, SidebarContent, SidebarContext, SidebarContextProps, SidebarFooter, SidebarGroup, SidebarGroupAction (+25 more)
 
-### Community 12 - "chart.tsx"
-Cohesion: 0.25
-Nodes (9): ChartConfig, ChartContainer, ChartContext, ChartContextProps, ChartLegendContent, ChartTooltipContent, getPayloadConfigFromPayload(), THEMES (+1 more)
+### Community 12 - "menubar.tsx"
+Cohesion: 0.11
+Nodes (12): Menubar, MenubarCheckboxItem, MenubarContent, MenubarItem, MenubarLabel, MenubarRadioItem, MenubarSeparator, MenubarShortcut() (+4 more)
 
 ### Community 13 - "IUser"
-Cohesion: 0.13
+Cohesion: 0.14
 Nodes (13): EmergencyStatus, ACKNOWLEDGED, FALSE_ALARM, RESOLVED, RESOLVING, TRIGGERED, ISOS, IUser (+5 more)
 
 ### Community 14 - "auth.routes.ts"
@@ -262,28 +259,28 @@ Cohesion: 0.12
 Nodes (16): dumpPdfMaster(), ALL_LJ_STUDENTS, demoCustom, divA, divB, divC, divD, divE (+8 more)
 
 ### Community 16 - "rideExecution.service.ts"
-Cohesion: 0.08
-Nodes (39): BOARDING_CONFIG, checkTransactionSupport(), SUSTAINABILITY_CONFIG, CarbonSaving, carbonSavingSchema, ICarbonSaving, GreenPointReason, ACHIEVEMENT_UNLOCKED (+31 more)
+Cohesion: 0.10
+Nodes (39): BOARDING_CONFIG, SUSTAINABILITY_CONFIG, Booking, bookingSchema, BookingStatus, CANCELLED, COMPLETED, CONFIRMED (+31 more)
 
 ### Community 17 - "sendResponse"
-Cohesion: 0.10
-Nodes (27): getAdminAnalytics, cancelRecurringTemplate, createRecurringTemplate, createRideAlert, createSavedRoute, deleteRideAlert, deleteSavedRoute, getMyRecurringTemplates (+19 more)
+Cohesion: 0.14
+Nodes (18): getAdminAnalytics, cancelRecurringTemplate, createRecurringTemplate, getMyRecurringTemplates, getRecurringTemplateById, getTemplateOccurrences, pauseRecurringTemplate, resumeRecurringTemplate (+10 more)
 
 ### Community 18 - "backend/package.json"
 Cohesion: 0.07
 Nodes (29): author, description, socket.io-client, @types/node, typescript, zod, keywords, license (+21 more)
 
-### Community 19 - "framer-motion"
-Cohesion: 0.06
-Nodes (38): AdminStatTile(), AIMatchScore(), REASONS, CURVE, DemandPrediction(), HEAT, ALERTS, FraudAlert() (+30 more)
+### Community 19 - "lucide-react"
+Cohesion: 0.04
+Nodes (64): AdminStatTile(), AIMatchScore(), REASONS, CURVE, DemandPrediction(), HEAT, ALERTS, FraudAlert() (+56 more)
 
-### Community 20 - "parts.tsx"
-Cohesion: 0.07
-Nodes (19): Bars(), PageHeader(), Sparkline(), StatCard(), Progress, ACTIVITY, LEADERS, NavItem (+11 more)
+### Community 20 - "badge.tsx"
+Cohesion: 0.06
+Nodes (31): Metric, METRICS, NavSection(), Bars(), PageHeader(), Sparkline(), StatCard(), Badge() (+23 more)
 
 ### Community 21 - "apiRequest"
-Cohesion: 0.05
-Nodes (53): LiveDriverToday(), load(), pollTracking(), share(), sos(), stop(), LiveMap(), PassengerManifest() (+45 more)
+Cohesion: 0.06
+Nodes (51): LiveDriverToday(), load(), pollTracking(), share(), sos(), stop(), LiveMap(), RouteStop (+43 more)
 
 ### Community 22 - "toggle-group.tsx"
 Cohesion: 0.18
@@ -302,16 +299,16 @@ Cohesion: 0.11
 Nodes (4): AccordionContent, AccordionItem, AccordionTrigger, @radix-ui/react-accordion
 
 ### Community 26 - "command.tsx"
-Cohesion: 0.17
-Nodes (10): Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut() (+2 more)
+Cohesion: 0.10
+Nodes (18): Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut() (+10 more)
 
 ### Community 27 - "dependencies"
 Cohesion: 0.09
 Nodes (22): dependencies, bcrypt, cloudinary, cookie-parser, cors, csv-parser, dotenv, express (+14 more)
 
 ### Community 28 - "ride.model.ts"
-Cohesion: 0.06
-Nodes (46): CampusEvent, campusEventSchema, geoPointSchema, ICampusEvent, locationSchema, chatSchema, geoPointSchema, IChat (+38 more)
+Cohesion: 0.04
+Nodes (59): CampusEvent, campusEventSchema, geoPointSchema, ICampusEvent, locationSchema, Chat, chatSchema, geoPointSchema (+51 more)
 
 ### Community 29 - "🌿 GreenRide AI - Backend API Documentation (Phase 1)"
 Cohesion: 0.07
@@ -321,9 +318,13 @@ Nodes (29): 1. Student Registration, 1. Tech Stack & Dependencies, 2. Driver Reg
 Cohesion: 0.14
 Nodes (7): EmptyMessages(), EmptyNotifications(), ChatMessage, RideThread, SOCKET_URL, BackendNotification, NotificationsPage()
 
-### Community 31 - "generateAccessToken"
-Cohesion: 0.15
-Nodes (15): testFlow(), updateGpsRides(), connectDB(), Achievement, achievementSchema, IAchievement, seedTestAccounts(), runNotificationCenterTest() (+7 more)
+### Community 31 - "sos.service.ts"
+Cohesion: 0.19
+Nodes (11): RideType, CAMPUS_SHUTTLE, INSTANT, SCHEDULED, ActorRole, emergencyContactInfoSchema, geoPointSchema, IEmergencyContactInfo (+3 more)
+
+### Community 32 - "drawer.tsx"
+Cohesion: 0.22
+Nodes (7): DrawerContent, DrawerDescription, DrawerFooter(), DrawerHeader(), DrawerOverlay, DrawerTitle, vaul
 
 ### Community 33 - "components.json"
 Cohesion: 0.11
@@ -334,12 +335,12 @@ Cohesion: 0.11
 Nodes (18): compilerOptions, allowImportingTsExtensions, jsx, lib, module, moduleResolution, noEmit, noFallthroughCasesInSwitch (+10 more)
 
 ### Community 35 - "devDependencies"
-Cohesion: 0.07
-Nodes (26): devDependencies, eslint, eslint-config-prettier, @eslint/js, eslint-plugin-prettier, eslint-plugin-react-hooks, eslint-plugin-react-refresh, globals (+18 more)
+Cohesion: 0.11
+Nodes (19): devDependencies, eslint, eslint-config-prettier, @eslint/js, eslint-plugin-prettier, eslint-plugin-react-hooks, eslint-plugin-react-refresh, globals (+11 more)
 
 ### Community 36 - "RoleLayout.tsx"
-Cohesion: 0.08
-Nodes (25): AuthenticatedLayout(), Member, MemberContext, NavSection(), RoleLayout(), SidebarContent(), signOut(), useConfig() (+17 more)
+Cohesion: 0.10
+Nodes (22): AuthenticatedLayout(), Member, MemberContext, NavSection(), SidebarContent(), signOut(), useConfig(), ICONS (+14 more)
 
 ### Community 37 - "__root.tsx"
 Cohesion: 0.12
@@ -354,8 +355,8 @@ Cohesion: 0.12
 Nodes (16): compilerOptions, declaration, esModuleInterop, forceConsistentCasingInFileNames, lib, module, moduleResolution, outDir (+8 more)
 
 ### Community 40 - "api/boarding.ts"
-Cohesion: 0.18
-Nodes (24): verify(), BookingWorkspace(), act(), handleCancelPassengerBooking(), handleRatingSubmit(), handleShowOtp(), cancelBooking(), cancelRide() (+16 more)
+Cohesion: 0.17
+Nodes (25): Passenger, PassengerManifest(), verify(), BookingWorkspace(), act(), handleCancelPassengerBooking(), handleRatingSubmit(), handleShowOtp() (+17 more)
 
 ### Community 41 - "Phase 3C implementation report"
 Cohesion: 0.10
@@ -366,7 +367,7 @@ Cohesion: 0.17
 Nodes (14): Carousel, CarouselApi, CarouselContent, CarouselContext, CarouselContextProps, CarouselItem, CarouselNext, CarouselOptions (+6 more)
 
 ### Community 43 - "GreenRidemainV1/src/server.ts"
-Cohesion: 0.23
+Cohesion: 0.25
 Nodes (9): consumeLastCapturedError(), renderErrorPage(), fetch(), getServerEntry(), isH3SwallowedErrorBody(), normalizeCatastrophicSsrResponse(), ServerEntry, errorMiddleware (+1 more)
 
 ### Community 44 - "CaseCategory"
@@ -374,8 +375,8 @@ Cohesion: 0.15
 Nodes (13): CaseCategory, HARASSMENT, NO_SHOW, OTHER, PAYMENT_DISPUTE, TECHNICAL_ISSUE, UNSAFE_DRIVING, CasePriority (+5 more)
 
 ### Community 45 - "logger.ts"
-Cohesion: 0.08
-Nodes (28): app, env, envSchema, colors, format, levels, transports, AccountStatus (+20 more)
+Cohesion: 0.07
+Nodes (40): testFlow(), updateGpsRides(), app, checkTransactionSupport(), connectDB(), env, envSchema, colors (+32 more)
 
 ### Community 46 - "Phase 3A implementation report"
 Cohesion: 0.11
@@ -386,8 +387,8 @@ Cohesion: 0.19
 Nodes (12): FormControl, FormDescription, FormFieldContext, FormFieldContextValue, FormItem, FormItemContext, FormItemContextValue, FormLabel (+4 more)
 
 ### Community 48 - "RideExecutionService"
-Cohesion: 0.20
-Nodes (8): validateBoardingConfig(), IBooking, runPhase2JourneyTest(), runPhase3DTests(), setupTestData(), runFinalVerificationSuite(), setupFixtures(), RideExecutionService
+Cohesion: 0.18
+Nodes (9): validateBoardingConfig(), markDriverArrival, IBooking, runPhase2JourneyTest(), runPhase3DTests(), setupTestData(), runFinalVerificationSuite(), setupFixtures() (+1 more)
 
 ### Community 49 - "Phase 4: Matching and Location Quality (VERIFIED & LOCKED) — September 28, 2026"
 Cohesion: 0.22
@@ -430,8 +431,8 @@ Cohesion: 0.31
 Nodes (7): main(), package_skill(), Skill Packager - Creates a distributable .skill file of a skill folder Usage:…, Package a skill folder into a .skill file. Args: skill_path: Path to the skill…, Basic validation of a skill, Quick validation script for skills - minimal version, validate_skill()
 
 ### Community 59 - "driver._app.manage.tsx"
-Cohesion: 0.15
-Nodes (22): Notice, Page, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter(), AlertDialogHeader() (+14 more)
+Cohesion: 0.10
+Nodes (29): Notice, Page, Props, RideReplay(), AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription (+21 more)
 
 ### Community 60 - "Web Performance Audit"
 Cohesion: 0.11
@@ -449,13 +450,13 @@ Nodes (12): Announcement, announcementSchema, AuditLog, auditLogSchema, SupportC
 Cohesion: 0.30
 Nodes (11): RideEditor(), submit(), validate(), findMatchingPreset(), getBrowserLocation(), getNearestLocationPreset(), LocationPreset, resolveLocationName() (+3 more)
 
-### Community 64 - "dropdown-menu.tsx"
-Cohesion: 0.18
-Nodes (10): DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut(), DropdownMenuSubContent (+2 more)
+### Community 64 - "scripts"
+Cohesion: 0.29
+Nodes (7): scripts, build, build:dev, dev, format, lint, preview
 
-### Community 65 - "AuthService"
-Cohesion: 0.19
-Nodes (6): run(), runSecurityAudit(), runOnboardingTestSuite(), canOfferRides(), isAccountActive(), AuthService
+### Community 65 - "ApiError"
+Cohesion: 0.21
+Nodes (5): run(), runSecurityAudit(), runOnboardingTestSuite(), AuthService, ApiError
 
 ### Community 66 - "init_skill.py"
 Cohesion: 0.32
@@ -466,8 +467,8 @@ Cohesion: 0.14
 Nodes (11): active1, active2, active3, DriverRide, extracted1, extracted2, extracted3, MyRidesResponse (+3 more)
 
 ### Community 68 - "RideService"
-Cohesion: 0.14
-Nodes (9): IRide, runCorridorMatchingAudit(), runPhase3AQA(), main(), request(), resolveAddressName(), RideService, distanceExpression() (+1 more)
+Cohesion: 0.20
+Nodes (6): IRide, runCorridorMatchingAudit(), runPhase3AQA(), resolveAddressName(), RideService, SearchRideQuery
 
 ### Community 69 - "2. Architecture & Key Systems Built"
 Cohesion: 0.12
@@ -477,29 +478,25 @@ Nodes (15): 1. Executive Summary, 2. Architecture & Key Systems Built, 3. End-to
 Cohesion: 0.22
 Nodes (8): GREENRIDE.AI — UNATTENDED QA ISSUES LOG, Issue #001 — Console 401 Error Loop on Expired Token, Issue #002 — Navbar Links & Sign In Hidden on Mobile Viewports, Issue #003 — Tracking Interval Execution Without Token Guard, Issue Registry, Recovery run continued September 21, 2026 — verification in progress, September 23 findings, Verification Summary
 
-### Community 71 - "MessageType"
+### Community 71 - "RoleLayout"
 Cohesion: 0.29
-Nodes (7): MessageType, FILE, IMAGE, LOCATION, SYSTEM, TEXT, VOICE
+Nodes (4): RoleLayout(), Route, Route, Route
 
-### Community 72 - "DriverCharts.tsx"
-Cohesion: 0.10
-Nodes (14): CARBON, CarbonSavedChart(), COLORS, EARNINGS, MIX, PASSENGERS, PassengersLineChart(), RideMixDonut() (+6 more)
+### Community 72 - "driver._app.analytics.tsx"
+Cohesion: 0.07
+Nodes (26): CARBON, CarbonSavedChart(), COLORS, EARNINGS, EarningsAreaChart(), MIX, PASSENGERS, PassengersLineChart() (+18 more)
 
 ### Community 73 - "run"
 Cohesion: 0.32
 Nodes (4): run(), request(), calculateHaversineDistanceKm(), RideTrackingService
 
-### Community 74 - "app.ts"
-Cohesion: 0.11
-Nodes (17): getRideMessages, DocumentController, getAchievements, getLeaderboard, errorHandler(), router, router, router (+9 more)
-
 ### Community 75 - "ride-api.ts"
-Cohesion: 0.16
-Nodes (19): BookingView, RequestView, RequestSeatPanel(), submit(), LOCATION_PRESETS, campusDateTime(), DriverRide, MyRidesResponse (+11 more)
+Cohesion: 0.15
+Nodes (20): BookingView, RequestView, RequestSeatPanel(), submit(), LOCATION_PRESETS, campusDateTime(), DriverRide, MyRidesResponse (+12 more)
 
-### Community 76 - "savedRoute.service.ts"
-Cohesion: 0.23
-Nodes (7): ISavedRoute, ISavedRouteLocation, SavedRoute, savedRouteLocationSchema, savedRouteSchema, MAX_SAVED_ROUTES_PER_USER, SavedRouteService
+### Community 76 - "commute.controller.ts"
+Cohesion: 0.09
+Nodes (23): createRideAlert, createSavedRoute, deleteRideAlert, deleteSavedRoute, getMyRideAlerts, getMySavedRoutes, getSavedRouteById, reorderSavedRoutes (+15 more)
 
 ### Community 77 - "run"
 Cohesion: 0.67
@@ -513,10 +510,6 @@ Nodes (4): BookingStatus, BookingStatusTimeline(), Step, STEPS
 Cohesion: 0.29
 Nodes (6): 🧪 Complete Automated Regression Results, 🎯 Core Functionality Audit Matrix, 🏆 Final Verdict, GREENRIDE.AI — UNATTENDED FULL FUNCTIONALITY QA SESSION, 📊 High-Level Metrics & Verification Summary, 📌 Remaining Limitations & External Blockers
 
-### Community 82 - "lucide-react"
-Cohesion: 0.14
-Nodes (14): LINES, CONFIG, FeedbackKind, StatusFeedback(), InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot (+6 more)
-
 ### Community 83 - "community.model.ts"
 Cohesion: 0.33
 Nodes (5): announcementSchema, Community, communitySchema, IAnnouncement, ICommunity
@@ -525,9 +518,9 @@ Nodes (5): announcementSchema, Community, communitySchema, IAnnouncement, ICommu
 Cohesion: 0.33
 Nodes (5): runAllTests(), apiRequest(), createUser(), createVerifiedDriver(), test()
 
-### Community 94 - "ApiError"
+### Community 94 - "notification.service.ts"
 Cohesion: 0.08
-Nodes (30): deleteNotification, getMyNotifications, markAllNotificationsAsRead, markNotificationAsRead, processOutbox, INotification, NotificationCategory, COMMUTE (+22 more)
+Nodes (23): INotification, NotificationCategory, COMMUTE, RIDE, SAFETY, SUPPORT, SYSTEM, VERIFICATION (+15 more)
 
 ### Community 95 - "runAllTests"
 Cohesion: 0.33
@@ -574,7 +567,7 @@ Cohesion: 0.50
 Nodes (3): CORS Configuration, Database Connection String (MongoDB Atlas or Local MongoDB), JWT Configuration
 
 ### Community 108 - "sos.validation.ts"
-Cohesion: 0.22
+Cohesion: 0.20
 Nodes (8): EmergencyType, SOS_CONFIG, ActiveIncidentsQueryInput, activeIncidentsQuerySchema, ResolveSOSInput, resolveSOSSchema, TriggerSOSInput, triggerSOSSchema
 
 ### Community 109 - "GREENRIDE.AI — FINAL MANUAL QA & SELF-HEALING REPORT"
@@ -587,7 +580,7 @@ Nodes (4): 1. Scenario Execution Evidence, 2. Key UI Verification Highlights, 3.
 
 ### Community 116 - "ride.validation.ts"
 Cohesion: 0.11
-Nodes (16): MusicPreference, ANY, CLASSICAL, INDIE, NO_MUSIC, POP, ROCK, geoSearchFields (+8 more)
+Nodes (17): MusicPreference, ANY, CLASSICAL, INDIE, NO_MUSIC, POP, ROCK, distanceExpression() (+9 more)
 
 ### Community 117 - "GREENRIDE.AI — BUG FIX LOG"
 Cohesion: 0.50
@@ -606,8 +599,8 @@ Cohesion: 0.27
 Nodes (3): assert(), runTests(), RideBookingService
 
 ### Community 128 - "verification.controller.ts"
-Cohesion: 0.22
-Nodes (10): StudentMasterController, VerificationController, authorizeRoles(), privateUploadDir, storage, upload, validateMagicBytes(), router (+2 more)
+Cohesion: 0.31
+Nodes (7): VerificationController, privateUploadDir, storage, upload, validateMagicBytes(), router, multer
 
 ### Community 129 - "AdminService"
 Cohesion: 0.27
@@ -617,9 +610,9 @@ Nodes (3): ICampusAnnouncement, IAuditLog, AdminService
 Cohesion: 0.25
 Nodes (8): NavigationMenu, NavigationMenuContent, NavigationMenuIndicator, NavigationMenuList, NavigationMenuTrigger, navigationMenuTriggerStyle, NavigationMenuViewport, @radix-ui/react-navigation-menu
 
-### Community 131 - "User"
+### Community 131 - "driverVerification.service.ts"
 Cohesion: 0.08
-Nodes (46): DEMO_EMAILS, logger, DriverProfile, driverProfileSchema, DriverStatus, OFFLINE, ON_TRIP, ONLINE (+38 more)
+Nodes (28): DriverStudentVerificationStatus, STUDENT_MANUAL_REVIEW, STUDENT_PENDING, STUDENT_REJECTED, STUDENT_VERIFIED, IDriverProfile, LicenseVerificationStatus, EXPIRED (+20 more)
 
 ### Community 132 - "overrides"
 Cohesion: 0.50
@@ -627,15 +620,19 @@ Nodes (4): overrides, brace-expansion, minimatch, tar
 
 ### Community 133 - "user.model.ts"
 Cohesion: 0.09
-Nodes (38): TRACKING_CONFIG, Booking, bookingSchema, BookingStatus, CANCELLED, COMPLETED, CONFIRMED, NO_SHOW (+30 more)
+Nodes (36): DEMO_EMAILS, DriverProfile, driverProfileSchema, DriverStatus, OFFLINE, ON_TRIP, ONLINE, VerificationLifecycleStatus (+28 more)
 
-### Community 135 - "MfaService"
+### Community 134 - "app.notifications.tsx"
+Cohesion: 0.40
+Nodes (3): groups, Route, toneMap
+
+### Community 135 - "mfa.service.ts"
 Cohesion: 0.36
-Nodes (5): base32Decode(), base32Encode(), generateTOTP(), hashRecoveryCode(), MfaService
+Nodes (6): base32Decode(), base32Encode(), generateTOTP(), hashRecoveryCode(), MfaService, RFC-4648
 
-### Community 136 - "WeeklySchedule.tsx"
-Cohesion: 0.29
-Nodes (6): DAYS, DEFAULT_SCHEDULE, Slot, SlotKind, TONE, WeeklySchedule()
+### Community 136 - "resizable.tsx"
+Cohesion: 0.50
+Nodes (3): ResizableHandle(), ResizablePanelGroup(), react-resizable-panels
 
 ### Community 137 - "CaseStatus"
 Cohesion: 0.40
@@ -685,41 +682,33 @@ Nodes (6): 2. Test Execution Breakdown, Phase 1: Authentication & Onboarding, Ph
 Cohesion: 0.33
 Nodes (6): 1. Saved Commute Routes, 2. Recurring Ride Commute Templates, 3. Passenger Availability Alerts, 4. Arrival Coordination ("I Have Arrived"), Automated Test Evidence, Phase 3: Daily Commute Features (VERIFIED & LOCKED) — September 27, 2026
 
-### Community 150 - "calendar.tsx"
-Cohesion: 0.67
-Nodes (3): Calendar(), CalendarDayButton(), react-day-picker
-
 ### Community 151 - "avatar.tsx"
 Cohesion: 0.40
 Nodes (4): Avatar, AvatarFallback, AvatarImage, @radix-ui/react-avatar
-
-### Community 152 - "radio-group.tsx"
-Cohesion: 0.50
-Nodes (3): RadioGroup, RadioGroupItem, @radix-ui/react-radio-group
 
 ### Community 153 - "scroll-area.tsx"
 Cohesion: 0.50
 Nodes (3): ScrollArea, ScrollBar, @radix-ui/react-scroll-area
 
 ## Knowledge Gaps
-- **1059 isolated node(s):** `$schema`, `style`, `rsc`, `tsx`, `css` (+1054 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1286 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **26 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **1059 isolated node(s):** `name`, `private`, `sideEffects`, `type`, `dev` (+1054 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 1281 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **25 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `cn()` connect `cn` to `navigation-menu.tsx`, `react`, `driver._app.history.tsx`, `WeeklySchedule.tsx`, `@tanstack/react-router`, `breadcrumb.tsx`, `GreenRidemainV1/package.json`, `chart.tsx`, `sidebar.tsx`, `framer-motion`, `parts.tsx`, `toggle-group.tsx`, `calendar.tsx`, `BookingQueue.tsx`, `Landing.tsx`, `RideTimeline.tsx`, `avatar.tsx`, `command.tsx`, `radio-group.tsx`, `scroll-area.tsx`, `RegisterPage`, `RegisterStudent`, `RoleLayout.tsx`, `carousel.tsx`, `form.tsx`, `driver._app.manage.tsx`, `dropdown-menu.tsx`, `BookingStatusTimeline.tsx`, `lucide-react`, `RideJourneyTimeline.tsx`?**
-  _High betweenness centrality (0.045) - this node is a cross-community bridge._
-- **Why does `lucide-react` connect `lucide-react` to `cn`, `navigation-menu.tsx`, `react`, `driver._app.history.tsx`, `@tanstack/react-router`, `WeeklySchedule.tsx`, `GreenRidemainV1/package.json`, `breadcrumb.tsx`, `sidebar.tsx`, `framer-motion`, `parts.tsx`, `apiRequest`, `calendar.tsx`, `BookingQueue.tsx`, `Landing.tsx`, `RideTimeline.tsx`, `command.tsx`, `radio-group.tsx`, `RideChat.tsx`, `AchievementUnlock.tsx`, `RoleLayout.tsx`, `carousel.tsx`, `driver._app.manage.tsx`, `dropdown-menu.tsx`, `ride-api.ts`, `BookingStatusTimeline.tsx`, `RideJourneyTimeline.tsx`?**
-  _High betweenness centrality (0.034) - this node is a cross-community bridge._
-- **Why does `dependencies` connect `dependencies` to `GreenRidemainV1/package.json`?**
+- **Why does `cn()` connect `cn` to `navigation-menu.tsx`, `react`, `stagger`, `@tanstack/react-router`, `resizable.tsx`, `breadcrumb.tsx`, `GreenRidemainV1/package.json`, `menubar.tsx`, `sidebar.tsx`, `lucide-react`, `badge.tsx`, `apiRequest`, `toggle-group.tsx`, `avatar.tsx`, `BookingQueue.tsx`, `Landing.tsx`, `command.tsx`, `scroll-area.tsx`, `RegisterPage`, `drawer.tsx`, `RoleLayout.tsx`, `carousel.tsx`, `form.tsx`, `driver._app.manage.tsx`, `driver._app.analytics.tsx`, `BookingStatusTimeline.tsx`, `RideJourneyTimeline.tsx`?**
+  _High betweenness centrality (0.059) - this node is a cross-community bridge._
+- **Why does `mongoose` connect `mongoose` to `AccountStatus`, `driverVerification.service.ts`, `user.model.ts`, `app.ts`, `commute.controller.ts`, `logger.ts`, `pdfImport.service.ts`, `rideExecution.service.ts`, `view-users.ts`, `backend/package.json`, `community.model.ts`, `notification.service.ts`, `studentProfile.model.ts`, `ride.model.ts`, `test-phase5-safety-admin.ts`, `sos.service.ts`?**
+  _High betweenness centrality (0.032) - this node is a cross-community bridge._
+- **Why does `react` connect `react` to `cn`, `navigation-menu.tsx`, `stagger`, `@tanstack/react-router`, `GreenRidemainV1/package.json`, `breadcrumb.tsx`, `menubar.tsx`, `sidebar.tsx`, `lucide-react`, `badge.tsx`, `apiRequest`, `toggle-group.tsx`, `avatar.tsx`, `BookingQueue.tsx`, `Landing.tsx`, `command.tsx`, `scroll-area.tsx`, `RideChat.tsx`, `drawer.tsx`, `RoleLayout.tsx`, `__root.tsx`, `api/boarding.ts`, `carousel.tsx`, `form.tsx`, `driver._app.manage.tsx`, `driver._app.analytics.tsx`, `ride-api.ts`?**
   _High betweenness centrality (0.029) - this node is a cross-community bridge._
-- **What connects `$schema`, `style`, `rsc` to the rest of the system?**
+- **What connects `name`, `private`, `sideEffects` to the rest of the system?**
   _1059 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `routeTree.gen.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.018518518518518517 - nodes in this community are weakly interconnected._
 - **Should `cn` be split into smaller, more focused modules?**
-  _Cohesion score 0.04237867395762133 - nodes in this community are weakly interconnected._
-- **Should `mongoose` be split into smaller, more focused modules?**
-  _Cohesion score 0.0797872340425532 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.048287971905179985 - nodes in this community are weakly interconnected._
+- **Should `AccountStatus` be split into smaller, more focused modules?**
+  _Cohesion score 0.1471861471861472 - nodes in this community are weakly interconnected._

@@ -24,9 +24,10 @@ export interface DriverRide {
   helmetAvailable: boolean;
 }
 
-const rawApiUrl = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "");
+const envObj = typeof import.meta !== "undefined" ? (import.meta as any).env : undefined;
+const rawApiUrl = (envObj?.VITE_API_URL as string | undefined)?.replace(/\/+$/, "");
 export const API_BASE_URL: string =
-  rawApiUrl || (import.meta.env.PROD ? "/api" : "http://localhost:5000/api");
+  rawApiUrl || (envObj?.PROD ? "/api" : "http://localhost:5000/api");
 
 export interface MyRidesResponse {
   rides: DriverRide[];

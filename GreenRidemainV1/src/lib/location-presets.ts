@@ -20,22 +20,41 @@ export const LOCATION_PRESETS: LocationPreset[] = [
   { id: "gota", name: "📍 Gota Bridge / SG Highway North", address: "Gota Cross Roads, SG Highway", lng: 72.5380, lat: 23.1020 },
 ];
 
+import { findMatchingAhmedabadLocation, snapOrFormatGpsLocation, getNearestAhmedabadLocation } from "./ahmedabad-locations";
+
 /**
  * Finds a matching location preset by name or keyword.
+ * Checks fixed presets first, then seamlessly checks the full Ahmedabad dataset.
  */
 export function findMatchingPreset(text: string): LocationPreset | undefined {
   if (!text || !text.trim()) return undefined;
   const q = text.toLowerCase().trim();
   if (q.includes("gota") || q.includes("vasant")) {
-    return LOCATION_PRESETS.find((p) => p.id === "gota-vasantnagar") || LOCATION_PRESETS.find((p) => p.id === "gota");
+    const gotaMatch = LOCATION_PRESETS.find((p) => p.id === "gota-vasantnagar") || LOCATION_PRESETS.find((p) => p.id === "gota");
+    if (gotaMatch) return gotaMatch;
   }
-  return LOCATION_PRESETS.find(
+  const presetMatch = LOCATION_PRESETS.find(
     (p) =>
       p.name.toLowerCase().includes(q) ||
       p.address.toLowerCase().includes(q) ||
       q.includes(p.id) ||
-      q.includes("lj") && p.id.includes("lj")
+      (q.includes("lj") && p.id.includes("lj"))
   );
+  if (presetMatch) return presetMatch;
+
+  // Fallback to broader Ahmedabad city dataset
+  const ahmedabadMatch = findMatchingAhmedabadLocation(text);
+  if (ahmedabadMatch) {
+    return {
+      id: ahmedabadMatch.id,
+      name: `📍 ${ahmedabadMatch.name}`,
+      address: ahmedabadMatch.fullAddress,
+      lng: ahmedabadMatch.longitude,
+      lat: ahmedabadMatch.latitude,
+    };
+  }
+
+  return undefined;
 }
 
 /**
@@ -68,10 +87,8 @@ export function resolveLocationName(address?: string, lng?: number, lat?: number
   }
 
   if (lng !== undefined && lat !== undefined && !isNaN(lng) && !isNaN(lat)) {
-    const nearest = getNearestLocationPreset(lng, lat);
-    return Math.hypot(nearest.lng - lng, nearest.lat - lat) <= 0.003
-      ? nearest.name.replace("📍 ", "")
-      : `Location (${lat.toFixed(5)}, ${lng.toFixed(5)})`;
+    const snapped = snapOrFormatGpsLocation(lat, lng, 400);
+    return snapped.label.replace(", Ahmedabad", "");
   }
 
   return cleanAddr || "Location not specified";
