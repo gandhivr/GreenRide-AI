@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { rideRequest, campusDateTime, type RideSearchResult, type SearchSuggestion } from "@/lib/ride-api";
 import { LOCATION_PRESETS, findMatchingPreset, getBrowserLocation } from "@/lib/location-presets";
 import { LocationSearchInput } from "@/components/location/LocationSearchInput";
+import { RoadRoutePreview } from "@/components/ride/RoadRoutePreview";
 import { MapPin, Navigation, ChevronDown, ChevronUp } from "lucide-react";
 
 export const Route = createFileRoute("/student/_app/find")({
@@ -287,6 +288,20 @@ function FindRide() {
               accentColor="emerald"
             />
           </div>
+
+          {/* Real road route preview */}
+          <RoadRoutePreview
+            source={{
+              lat: form.sourceLat,
+              lng: form.sourceLng,
+              address: form.source,
+            }}
+            destination={{
+              lat: form.destinationLat,
+              lng: form.destinationLng,
+              address: form.destination,
+            }}
+          />
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 pt-2">
             {field("Date", "departureDate", "date")}

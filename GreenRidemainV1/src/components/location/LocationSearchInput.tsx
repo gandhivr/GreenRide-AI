@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { MapPin, Navigation, Search, X, Check, Loader2, Sparkles } from "lucide-react";
+import { MapPin, Navigation, Search, X, Check, Loader2, Map } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -9,6 +9,7 @@ import {
   snapOrFormatGpsLocation,
 } from "@/lib/location-search";
 import { LOCATION_PRESETS, getBrowserLocation } from "@/lib/location-presets";
+import { LocationMapPicker } from "./LocationMapPicker";
 
 export interface SelectedLocationData {
   address: string;
@@ -29,6 +30,7 @@ interface LocationSearchInputProps {
   onClear?: () => void;
   presetIds?: string[];
   enableGpsButton?: boolean;
+  enableMapPicker?: boolean;
   required?: boolean;
   disabled?: boolean;
   className?: string;
@@ -46,6 +48,7 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
   onClear,
   presetIds = [],
   enableGpsButton = true,
+  enableMapPicker = true,
   required = false,
   disabled = false,
   className = "",
@@ -59,6 +62,7 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
   const [loading, setLoading] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState<number>(-1);
   const [gpsLoading, setGpsLoading] = useState(false);
+  const [mapPickerOpen, setMapPickerOpen] = useState(false);
   const [localError, setLocalError] = useState<string>("");
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -84,7 +88,7 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [query, coordinates]);
 
-  // Debounced search
+  // Debounced search with quota protection (350ms debounce)
   useEffect(() => {
     if (!isOpen) return;
 
@@ -92,7 +96,7 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        const results = await searchLocations(query, { enableOnline: true, limit: 7 });
+        const results = await searchLocations(query, { enableOnline: true, limit: 8 });
         if (active) {
           setSuggestions(results);
           setSelectedIndex(-1);
@@ -100,7 +104,7 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
       } finally {
         if (active) setLoading(false);
       }
-    }, 150);
+    }, 350);
 
     return () => {
       active = false;
@@ -109,7 +113,7 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
   }, [query, isOpen]);
 
   const handleSelect = (loc: LocationSearchResult) => {
-    const address = `${loc.name}, ${loc.area ? loc.area + ", " : ""}${loc.city}`;
+    const address = loc.fullAddress || `${loc.name}, ${loc.area ? loc.area + ", " : ""}${loc.city}`;
     setQuery(address);
     setIsOpen(false);
     setLocalError("");
@@ -176,6 +180,19 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
     }
   };
 
+  const handleMapPickerConfirm = (loc: { address: string; latitude: number; longitude: number; name: string }) => {
+    setQuery(loc.address);
+    setIsOpen(false);
+    setLocalError("");
+    setMapPickerOpen(false);
+    onSelectLocation({
+      address: loc.address,
+      name: loc.name,
+      latitude: loc.latitude,
+      longitude: loc.longitude,
+    });
+  };
+
   const handlePresetClick = (presetId: string) => {
     const preset = LOCATION_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
@@ -198,8 +215,8 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
 
   return (
     <div ref={containerRef} className={`space-y-1.5 relative ${className}`}>
-      {/* Header with Label and Optional GPS Button */}
-      {(label || enableGpsButton) && (
+      {/* Header with Label and Action Buttons (GPS & Choose on Map) */}
+      {(label || enableGpsButton || enableMapPicker) && (
         <div className="flex items-center justify-between text-sm">
           {label && (
             <label className="font-semibold flex items-center gap-1.5 text-foreground">
@@ -208,17 +225,30 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
               {required && <span className="text-destructive">*</span>}
             </label>
           )}
-          {enableGpsButton && (
-            <button
-              type="button"
-              disabled={disabled || gpsLoading}
-              onClick={handleGps}
-              className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 ml-auto transition-colors disabled:opacity-50"
-            >
-              <Navigation className={`h-3 w-3 ${gpsLoading ? "animate-spin" : ""}`} />
-              {gpsLoading ? "Locating..." : "Use My GPS"}
-            </button>
-          )}
+          <div className="flex items-center gap-2.5 ml-auto">
+            {enableGpsButton && (
+              <button
+                type="button"
+                disabled={disabled || gpsLoading}
+                onClick={handleGps}
+                className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 transition-colors disabled:opacity-50"
+              >
+                <Navigation className={`h-3 w-3 ${gpsLoading ? "animate-spin" : ""}`} />
+                {gpsLoading ? "Locating..." : "Use My GPS"}
+              </button>
+            )}
+            {enableMapPicker && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setMapPickerOpen(true)}
+                className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1 transition-colors disabled:opacity-50"
+              >
+                <Map className="h-3 w-3" />
+                Choose on Map
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -279,8 +309,8 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
         <div className="absolute z-50 left-0 right-0 mt-1 max-h-72 overflow-y-auto rounded-xl border border-border bg-popover text-popover-foreground shadow-2xl animate-in fade-in-0 zoom-in-95">
           <div className="p-1.5 space-y-0.5">
             <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
-              <span>Ahmedabad Locations</span>
-              <span className="text-[10px] lowercase font-normal opacity-70">Rapido / Uber search</span>
+              <span>Ahmedabad Suggestions</span>
+              {loading && <span className="text-[10px] normal-case opacity-70">Searching locations…</span>}
             </div>
 
             {suggestions.map((loc, idx) => {
@@ -298,20 +328,41 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
                   }`}
                 >
                   <div className="mt-0.5 flex-shrink-0">
-                    <MapPin className={`h-4 w-4 ${loc.isCampusPreset ? "text-primary" : "text-muted-foreground"}`} />
+                    <MapPin
+                      className={`h-4 w-4 ${
+                        loc.isCampusPreset
+                          ? "text-primary"
+                          : loc.source === "geoapify"
+                            ? "text-sky-600 dark:text-sky-400"
+                            : "text-muted-foreground"
+                      }`}
+                    />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-sm font-semibold truncate text-foreground">{loc.name}</span>
-                      {loc.isCampusPreset && (
-                        <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4 bg-primary/10 text-primary border-primary/20">
-                          Campus Hub
+                      {loc.isCampusPreset ? (
+                        <Badge
+                          variant="secondary"
+                          className="text-[10px] px-1.5 py-0 h-4 bg-primary/10 text-primary border-primary/20"
+                        >
+                          Campus preset
+                        </Badge>
+                      ) : loc.source === "geoapify" ? (
+                        <Badge
+                          variant="secondary"
+                          className="text-[10px] px-1.5 py-0 h-4 bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/20"
+                        >
+                          Geoapify
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 text-muted-foreground border-border">
+                          Local
                         </Badge>
                       )}
                     </div>
                     <p className="text-xs text-muted-foreground truncate">
-                      {loc.area ? `${loc.area}, ` : ""}
-                      {loc.city}
+                      {loc.fullAddress || `${loc.area ? loc.area + ", " : ""}${loc.city}`}
                     </p>
                   </div>
                 </div>
@@ -320,7 +371,21 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
 
             {suggestions.length === 0 && !loading && (
               <div className="px-3 py-4 text-center text-xs text-muted-foreground">
-                No matching locations found in Ahmedabad. Try typing an area like <span className="font-semibold text-foreground">Bapunagar</span>, <span className="font-semibold text-foreground">Maninagar</span>, or <span className="font-semibold text-foreground">Vastrapur</span>.
+                No matching locations found in Ahmedabad. Try typing an area like{" "}
+                <span className="font-semibold text-foreground">Bapunagar</span>,{" "}
+                <span className="font-semibold text-foreground">Maninagar</span>, or{" "}
+                <span className="font-semibold text-foreground">Vastrapur</span>, or use{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOpen(false);
+                    setMapPickerOpen(true);
+                  }}
+                  className="font-semibold text-primary underline"
+                >
+                  Choose on Map
+                </button>
+                .
               </div>
             )}
           </div>
@@ -354,6 +419,16 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
           <span>⚠️</span> {displayError}
         </p>
       )}
+
+      {/* Interactive Map Picker Modal */}
+      <LocationMapPicker
+        isOpen={mapPickerOpen}
+        title={`Choose ${label || "Location"} on Map`}
+        initialLat={coordinates?.lat}
+        initialLng={coordinates?.lng}
+        onConfirm={handleMapPickerConfirm}
+        onCancel={() => setMapPickerOpen(false)}
+      />
     </div>
   );
 };

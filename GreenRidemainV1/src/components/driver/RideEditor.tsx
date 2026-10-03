@@ -7,6 +7,7 @@ import { rideRequest, type DriverRide, type RideVehicle, type RideLocation } fro
 import { LOCATION_PRESETS, findMatchingPreset, getBrowserLocation } from "@/lib/location-presets";
 import { AHMEDABAD_LOCATIONS } from "@/lib/ahmedabad-locations";
 import { LocationSearchInput } from "@/components/location/LocationSearchInput";
+import { RoadRoutePreview } from "@/components/ride/RoadRoutePreview";
 import { MapPin, Navigation, ChevronDown, ChevronUp } from "lucide-react";
 
 export function RideEditor({
@@ -348,6 +349,20 @@ export function RideEditor({
               accentColor="emerald"
             />
           </div>
+
+          {/* Road Route Preview (Geoapify Real Route & Distance/ETA) */}
+          <RoadRoutePreview
+            source={{
+              lat: form.sourceLat,
+              lng: form.sourceLng,
+              address: form.source,
+            }}
+            destination={{
+              lat: form.destinationLat,
+              lng: form.destinationLng,
+              address: form.destination,
+            }}
+          />
 
           {/* Toggle for Advanced Coordinates */}
           <div className="pt-1">

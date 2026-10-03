@@ -4,6 +4,7 @@ import {
   searchAhmedabadLocations,
   snapOrFormatGpsLocation,
 } from "./ahmedabad-locations";
+import { searchGeoLocations, reverseGeocode, getRoadRoute } from "./api/geo";
 
 export interface LocationSearchResult {
   id: string;
@@ -15,7 +16,7 @@ export interface LocationSearchResult {
   longitude: number;
   fullAddress: string;
   isCampusPreset?: boolean;
-  source: "local" | "nominatim" | "gps";
+  source: "local" | "geoapify" | "nominatim" | "gps";
 }
 
 export interface LocationProvider {
@@ -29,7 +30,7 @@ export interface LocationProvider {
 export class LocalAhmedabadProvider implements LocationProvider {
   async search(query: string, limit = 8): Promise<LocationSearchResult[]> {
     const raw = searchAhmedabadLocations(query, limit);
-    return raw.map((loc) => ({
+    return raw.map((loc: AhmedabadLocation) => ({
       id: loc.id,
       name: loc.name,
       area: loc.area,
@@ -45,18 +46,42 @@ export class LocalAhmedabadProvider implements LocationProvider {
 }
 
 /**
- * Optional OpenStreetMap / Nominatim Provider
- * Bounded strictly to the greater Ahmedabad metropolitan area.
- * Falls back gracefully to local results without throwing.
+ * Backend Geoapify Provider
+ * Accesses Geoapify Autocomplete API via secure backend endpoint.
+ * Normalized to internal GreenRide location format.
+ */
+export class GeoapifyProvider implements LocationProvider {
+  async search(query: string, limit = 6): Promise<LocationSearchResult[]> {
+    if (!query || query.trim().length < 3) return [];
+    try {
+      const geoResults = await searchGeoLocations(query, limit);
+      return geoResults.map((loc: any) => ({
+        id: loc.id,
+        name: loc.name,
+        area: loc.area || "Ahmedabad",
+        city: loc.city || "Ahmedabad",
+        state: loc.state || "Gujarat",
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+        fullAddress: loc.formattedAddress,
+        source: "geoapify" as const,
+      }));
+    } catch {
+      return [];
+    }
+  }
+}
+
+/**
+ * Optional OpenStreetMap / Nominatim Provider fallback
  */
 export class NominatimProvider implements LocationProvider {
-  async search(query: string, limit = 5): Promise<LocationSearchResult[]> {
+  async search(query: string, limit = 4): Promise<LocationSearchResult[]> {
     if (!query || query.trim().length < 3) return [];
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 1800); // Strict timeout
+      const timeoutId = setTimeout(() => controller.abort(), 1800);
 
-      // Bounded to Ahmedabad: minLon=72.3, minLat=22.8, maxLon=72.8, maxLat=23.3
       const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
         query + ", Ahmedabad"
       )}&format=json&addressdetails=1&limit=${limit}&viewbox=72.3,23.3,72.8,22.8&bounded=1`;
@@ -90,54 +115,109 @@ export class NominatimProvider implements LocationProvider {
           latitude: Number(parseFloat(item.lat).toFixed(6)),
           longitude: Number(parseFloat(item.lon).toFixed(6)),
           fullAddress: `${placeName}, ${areaName}, Ahmedabad`,
-          source: "nominatim",
+          source: "nominatim" as const,
         };
       });
     } catch {
-      // Quiet failover to local results
       return [];
     }
   }
 }
 
 const localProvider = new LocalAhmedabadProvider();
+const geoapifyProvider = new GeoapifyProvider();
 const nominatimProvider = new NominatimProvider();
+
+function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
 
 /**
  * Unified Location Search
- * Searches local dataset first, blending optional online results if few matches.
+ * Architecture:
+ * User query -> Local GreenRide dataset (FIRST) -> Geoapify online search -> Deduplicate -> Rank -> Display
+ * Campus presets and local matches rank highest.
  */
 export async function searchLocations(
   query: string,
   options: { enableOnline?: boolean; limit?: number } = {}
 ): Promise<LocationSearchResult[]> {
   const q = query.trim();
+  const maxResults = options.limit || 8;
+
   if (!q) {
-    return localProvider.search("", options.limit || 6);
+    return localProvider.search("", Math.min(maxResults, 6));
   }
 
-  const localResults = await localProvider.search(q, options.limit || 8);
+  // 1. Search local dataset first (instant, 0 quota)
+  const localResults = await localProvider.search(q, maxResults);
 
-  // If local dataset already has sufficient good matches or online disabled, return immediately
-  if (localResults.length >= 3 || !options.enableOnline) {
-    return localResults;
+  // If online search is disabled or query is too short for online APIs (< 3 chars)
+  if (options.enableOnline === false || q.length < 3) {
+    return localResults.slice(0, maxResults);
   }
 
-  // Attempt online augmentation bounded to Ahmedabad
+  // 2. Fetch Geoapify online results through backend proxy
+  let onlineResults: LocationSearchResult[] = [];
   try {
-    const onlineResults = await nominatimProvider.search(q, 3);
-    const existingIds = new Set(localResults.map((r) => r.id));
-    const combined = [...localResults];
-
-    for (const res of onlineResults) {
-      if (!existingIds.has(res.id)) {
-        combined.push(res);
-      }
+    onlineResults = await geoapifyProvider.search(q, 5);
+    // If Geoapify returns nothing, fallback to Nominatim
+    if (onlineResults.length === 0) {
+      onlineResults = await nominatimProvider.search(q, 3);
     }
-    return combined.slice(0, options.limit || 8);
   } catch {
-    return localResults;
+    // Failover gracefully to local results
+    return localResults.slice(0, maxResults);
   }
+
+  // 3. Deduplicate and merge results
+  // Local campus presets and exact matches always take precedence
+  const combined: LocationSearchResult[] = [...localResults];
+  const seenNames = new Set(localResults.map((r) => r.name.toLowerCase().trim()));
+
+  for (const onlineItem of onlineResults) {
+    const onlineName = onlineItem.name.toLowerCase().trim();
+
+    // Check duplicate by name
+    if (seenNames.has(onlineName)) continue;
+
+    // Check duplicate by proximity (< 200m to an existing result)
+    const isNearbyDuplicate = localResults.some((localItem) => {
+      const distKm = calculateDistanceKm(
+        localItem.latitude,
+        localItem.longitude,
+        onlineItem.latitude,
+        onlineItem.longitude
+      );
+      return distKm < 0.2; // 200 meters
+    });
+
+    if (!isNearbyDuplicate) {
+      combined.push(onlineItem);
+      seenNames.add(onlineName);
+    }
+  }
+
+  // 4. Rank: Campus presets first, then local spots, then online
+  combined.sort((a, b) => {
+    if (a.isCampusPreset && !b.isCampusPreset) return -1;
+    if (!a.isCampusPreset && b.isCampusPreset) return 1;
+    if (a.source === "local" && b.source !== "local") return -1;
+    if (a.source !== "local" && b.source === "local") return 1;
+    return 0;
+  });
+
+  return combined.slice(0, maxResults);
 }
 
 /**
@@ -174,4 +254,4 @@ export function isValidCoordinate(lat?: number | string, lng?: number | string):
   return nLat >= -90 && nLat <= 90 && nLng >= -180 && nLng <= 180;
 }
 
-export { snapOrFormatGpsLocation };
+export { snapOrFormatGpsLocation, reverseGeocode, getRoadRoute };

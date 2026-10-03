@@ -16,6 +16,7 @@ import { RIDES } from "@/lib/greenride-data";
 import { toast } from "sonner";
 import { getRideTracking, RideTrackingStatus } from "@/lib/api/tracking";
 import { triggerEmergencySOS, SOSIncident } from "@/lib/api/sos";
+import { getRoadRoute } from "@/lib/api/geo";
 
 export const Route = createFileRoute("/student/_app/track/$id")({
   component: TrackPage,
@@ -29,6 +30,27 @@ function TrackPage() {
   const [tracking, setTracking] = useState<RideTrackingStatus | null>(null);
   const [trackingError, setTrackingError] = useState<string | null>(null);
   const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Live road routing state (Geoapify)
+  const [routePolyline, setRoutePolyline] = useState<[number, number][]>([]);
+  const [remainingDistanceKm, setRemainingDistanceKm] = useState<number | null>(null);
+  const [etaMinutes, setEtaMinutes] = useState<number | null>(null);
+  const [routeCalculating, setRouteCalculating] = useState(false);
+  const lastRouteCalcRef = useRef<{ time: number; lat: number; lng: number } | null>(null);
+
+  function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371000;
+    const dLat = ((lat2 - lat1) * Math.PI) / 180;
+    const dLon = ((lon2 - lon1) * Math.PI) / 180;
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos((lat1 * Math.PI) / 180) *
+        Math.cos((lat2 * Math.PI) / 180) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return R * c;
+  }
 
   const fetchTracking = useCallback(async () => {
     const token = localStorage.getItem("accessToken");
@@ -77,6 +99,57 @@ function TrackPage() {
       }
     };
   }, [fetchTracking]);
+
+  // Periodic quota-protected road route & ETA recalculation (approx every 30s or on >200m movement)
+  useEffect(() => {
+    // If ride is terminal or cancelled/expired, stop routing
+    if (tracking?.rideStatus && ["completed", "cancelled", "expired"].includes(tracking.rideStatus)) {
+      if (tracking.rideStatus === "completed") {
+        setRemainingDistanceKm(0);
+        setEtaMinutes(0);
+      }
+      return;
+    }
+
+    const dLat = tracking?.route?.destination?.location?.coordinates?.[1] || 22.9961;
+    const dLng = tracking?.route?.destination?.location?.coordinates?.[0] || 72.4862;
+
+    // Origin is live driver coordinates if active, otherwise source coordinates
+    const curLat = tracking?.location?.latitude || tracking?.route?.source?.location?.coordinates?.[1] || 23.0373;
+    const curLng = tracking?.location?.longitude || tracking?.route?.source?.location?.coordinates?.[0] || 72.5074;
+
+    const now = Date.now();
+    const last = lastRouteCalcRef.current;
+
+    // Quota Protection Policy:
+    // Update road route:
+    // 1. On initial load
+    // 2. >= 30 seconds since last route calculation
+    // 3. Driver moved >= 200 meters from last calculation point
+    const shouldRecalc =
+      !last ||
+      now - last.time >= 30000 ||
+      haversineMeters(curLat, curLng, last.lat, last.lng) >= 200;
+
+    if (shouldRecalc) {
+      lastRouteCalcRef.current = { time: now, lat: curLat, lng: curLng };
+      setRouteCalculating(true);
+      getRoadRoute(curLat, curLng, dLat, dLng)
+        .then((data) => {
+          if (data) {
+            setRoutePolyline(data.geometry.coordinates);
+            setRemainingDistanceKm(data.distanceKm);
+            setEtaMinutes(data.durationMinutes);
+          }
+        })
+        .catch((err) => {
+          console.warn("Live route update error:", err);
+        })
+        .finally(() => {
+          setRouteCalculating(false);
+        });
+    }
+  }, [tracking?.location?.latitude, tracking?.location?.longitude, tracking?.rideStatus]);
 
   const sourceAddress = tracking?.route?.source?.address || ride.from;
   const destinationAddress = tracking?.route?.destination?.address || ride.to;
@@ -208,6 +281,7 @@ function TrackPage() {
                   source={sourceCoords}
                   destination={destCoords}
                   driverLocation={driverCoords}
+                  routeCoordinates={routePolyline}
                   className="h-full rounded-3xl"
                 />
               </motion.div>
@@ -262,6 +336,63 @@ function TrackPage() {
               </span>
             </div>
           )}
+
+          {/* Live Road Status & ETA Information Panel (Stage 14) */}
+          <div className="rounded-3xl border border-border/70 bg-card p-4 sm:p-5 shadow-elegant space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Live Road Status
+                </span>
+                {tracking?.trackingActive && !tracking?.isStale ? (
+                  <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 flex items-center gap-1 font-semibold">
+                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                    LIVE
+                  </Badge>
+                ) : tracking?.trackingActive && tracking?.isStale ? (
+                  <Badge className="bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20 font-semibold">
+                    UPDATING…
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-muted-foreground font-semibold">
+                    {tracking?.rideStatus?.toUpperCase() || "INACTIVE"}
+                  </Badge>
+                )}
+              </div>
+              {routeCalculating && (
+                <span className="flex items-center gap-1 text-[11px] text-muted-foreground animate-pulse">
+                  <Loader2 className="h-3 w-3 animate-spin text-primary" /> Updating road route…
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
+              <div className="rounded-2xl border border-border/50 bg-secondary/30 p-3">
+                <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground uppercase">Remaining</span>
+                <p className="text-sm sm:text-base font-bold text-foreground mt-0.5">
+                  {remainingDistanceKm !== null ? `${remainingDistanceKm} km` : "—"}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-border/50 bg-secondary/30 p-3">
+                <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground uppercase">ETA</span>
+                <p className="text-sm sm:text-base font-bold text-sky-600 dark:text-sky-400 mt-0.5">
+                  {etaMinutes !== null ? `${etaMinutes} min` : "—"}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-border/50 bg-secondary/30 p-3">
+                <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground uppercase">Last Updated</span>
+                <p className="text-sm sm:text-base font-bold text-foreground mt-0.5">
+                  {tracking?.secondsSinceUpdate !== undefined ? `${tracking.secondsSinceUpdate}s ago` : "Waiting"}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-border/50 bg-secondary/30 p-3">
+                <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground uppercase">Destination</span>
+                <p className="text-xs font-semibold text-foreground truncate mt-1" title={destinationAddress}>
+                  {destinationAddress}
+                </p>
+              </div>
+            </div>
+          </div>
 
           {/* Metrics */}
           <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
