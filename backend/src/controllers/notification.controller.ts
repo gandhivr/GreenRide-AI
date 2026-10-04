@@ -54,7 +54,7 @@ export const markAllNotificationsAsRead = catchAsync(async (req: AuthenticatedRe
   if (!user) throw new ApiError(401, 'User is not authenticated');
 
   const result = await NotificationService.markAllAsRead(user._id.toString());
-  sendResponse(res, 200, 'All notifications marked as read', result);
+  sendResponse(res, 200, 'All notifications marked as read', { success: true, ...result });
 });
 
 /**

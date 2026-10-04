@@ -171,11 +171,38 @@ export function RoleLayout({ role }: { role: Role }) {
     </MemberContext.Provider>
   );
 }
+const BOTTOM_NAV_DESTINATIONS: Record<Role, { title: string; url: string; icon: string }[]> = {
+  student: [
+    { title: "Home", url: "/student/dashboard", icon: "Home" },
+    { title: "Find", url: "/student/find", icon: "Search" },
+    { title: "My Rides", url: "/student/bookings", icon: "Car" },
+    { title: "Rewards", url: "/student/green", icon: "Leaf" },
+    { title: "Profile", url: "/student/profile", icon: "User" },
+  ],
+  driver: [
+    { title: "Home", url: "/driver/dashboard", icon: "Home" },
+    { title: "Offer", url: "/driver/offer", icon: "PlusCircle" },
+    { title: "Today", url: "/driver/today", icon: "Navigation" },
+    { title: "Requests", url: "/driver/requests", icon: "Users" },
+    { title: "Profile", url: "/driver/profile", icon: "User" },
+  ],
+  admin: [
+    { title: "Dashboard", url: "/admin/dashboard", icon: "LayoutDashboard" },
+    { title: "SOS Alerts", url: "/admin/sos", icon: "AlertTriangle" },
+    { title: "Drivers", url: "/admin/drivers", icon: "ShieldCheck" },
+    { title: "Students", url: "/admin/students", icon: "GraduationCap" },
+    { title: "Analytics", url: "/admin/analytics", icon: "BarChart3" },
+  ],
+};
+
 function AuthenticatedLayout({ role }: { role: Role }) {
   const cfg = useConfig(role);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [dark, setDark] = useState<boolean | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const isFullBleedMapPage = pathname.includes('/track/') || pathname.endsWith('/track');
+  const bottomNavItems = BOTTOM_NAV_DESTINATIONS[role] || [];
+
   useEffect(() => {
     setDark(localStorage.getItem("greenride-theme") === "dark");
   }, []);
@@ -192,7 +219,7 @@ function AuthenticatedLayout({ role }: { role: Role }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background px-4 py-2 shadow-xs md:px-8">
+        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background/95 px-4 py-2 backdrop-blur-md shadow-xs md:px-8">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
               <Button size="icon" variant="ghost" className="md:hidden" aria-label="Open menu">
@@ -259,9 +286,48 @@ function AuthenticatedLayout({ role }: { role: Role }) {
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-6 md:px-8 md:py-8">
+        <main className={cn(
+          "flex-1",
+          isFullBleedMapPage
+            ? "p-0 pb-safe-nav md:p-0"
+            : "px-4 py-4 pb-safe-nav md:px-8 md:py-8"
+        )}>
           <Outlet />
         </main>
+
+        {/* Mobile App Shell Bottom Navigation */}
+        <nav
+          aria-label="Mobile Navigation"
+          className="fixed bottom-0 left-0 right-0 z-40 flex h-16 items-center justify-around border-t border-border/80 bg-background/95 px-1 backdrop-blur-lg supports-[backdrop-filter]:bg-background/80 pb-[env(safe-area-inset-bottom)] md:hidden shadow-lg"
+        >
+          {bottomNavItems.map((item) => {
+            const isActive =
+              pathname === item.url ||
+              (item.url !== `/${role}/dashboard` && pathname.startsWith(item.url));
+            return (
+              <Link
+                key={item.url}
+                to={item.url}
+                className={cn(
+                  "flex flex-1 flex-col items-center justify-center gap-1 py-1 min-h-[48px] rounded-xl transition-all select-none active:scale-95",
+                  isActive
+                    ? "text-primary font-semibold"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <div
+                  className={cn(
+                    "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+                    isActive && "bg-primary/15 text-primary"
+                  )}
+                >
+                  <Icon name={item.icon} className="h-5 w-5" />
+                </div>
+                <span className="text-[10px] tracking-tight leading-none">{item.title}</span>
+              </Link>
+            );
+          })}
+        </nav>
       </div>
     </div>
   );

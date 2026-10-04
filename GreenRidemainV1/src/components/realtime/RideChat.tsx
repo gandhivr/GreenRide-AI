@@ -210,22 +210,29 @@ export function RideChat({ roleFilter }: { roleFilter?: "driver" | "passenger" }
     );
   }
 
+  const [mobileShowThread, setMobileShowThread] = useState(false);
+
   return (
-    <div className="grid gap-0 overflow-hidden rounded-3xl border border-border/60 bg-card shadow-elegant md:grid-cols-[300px_1fr]">
-      {/* Sidebar: Thread List */}
-      <aside className="border-b border-border/60 md:border-b-0 md:border-r">
+    <div className="overflow-hidden rounded-3xl border border-border/60 bg-card shadow-elegant md:grid md:grid-cols-[300px_1fr]">
+      {/* Sidebar: Thread List (Hidden on mobile if a thread is open) */}
+      <aside className={`border-b border-border/60 md:border-b-0 md:border-r ${mobileShowThread ? "hidden md:block" : "block"}`}>
         <div className="p-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Search active rides…" className="pl-9" />
+            <Input placeholder="Search active rides…" className="pl-9 text-xs rounded-xl" />
           </div>
         </div>
         <div className="max-h-[520px] divide-y divide-border overflow-y-auto">
           {threads.map((t) => (
             <button
               key={t.id}
-              onClick={() => setActiveThread(t)}
-              className={`flex w-full items-center gap-3 p-3 text-left transition-colors ${activeThread?.id === t.id ? "bg-emerald-soft" : "hover:bg-secondary/40"}`}
+              onClick={() => {
+                setActiveThread(t);
+                setMobileShowThread(true);
+              }}
+              className={`flex w-full items-center gap-3 p-3 text-left transition-colors min-h-[48px] ${
+                activeThread?.id === t.id ? "bg-emerald-soft" : "hover:bg-secondary/40"
+              }`}
             >
               <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-gradient text-xs font-bold text-white uppercase">
                 {t.title.slice(0, 2)}
@@ -242,17 +249,27 @@ export function RideChat({ roleFilter }: { roleFilter?: "driver" | "passenger" }
         </div>
       </aside>
 
-      {/* Main Chat Panel */}
-      <div className="flex min-h-[560px] flex-col">
+      {/* Main Chat Panel (Shown on mobile if thread active) */}
+      <div className={`flex min-h-[500px] flex-col ${!mobileShowThread ? "hidden md:flex" : "flex"}`}>
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border/60 p-4">
-          <div>
-            <div className="text-sm font-semibold">{activeThread?.title}</div>
-            <div className="text-xs text-muted-foreground">{activeThread?.subtitle}</div>
+        <div className="flex items-center justify-between border-b border-border/60 p-3 sm:p-4 bg-muted/20">
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setMobileShowThread(false)}
+              className="md:hidden h-8 px-2 text-xs"
+            >
+              ← All Chats
+            </Button>
+            <div>
+              <div className="text-sm font-semibold truncate max-w-[200px] sm:max-w-md">{activeThread?.title}</div>
+              <div className="text-[11px] text-muted-foreground">{activeThread?.subtitle}</div>
+            </div>
           </div>
           {isReadOnly && (
             <Badge variant="secondary" className="gap-1 text-xs">
-              <Lock className="h-3 w-3" /> Read-Only (Completed)
+              <Lock className="h-3 w-3" /> Read-Only
             </Badge>
           )}
         </div>

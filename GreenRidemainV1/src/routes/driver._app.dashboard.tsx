@@ -206,7 +206,9 @@ export function DriverDashboard() {
               </div>
               <div className="mt-2 pt-2">
                 <Link to="/driver/today">
-                  <Button className="w-full bg-brand-gradient text-brand-foreground shadow-glow">Manage Active Ride</Button>
+                  <Button className="w-full h-12 rounded-2xl bg-brand-gradient text-brand-foreground font-black text-sm shadow-glow flex items-center justify-center gap-2">
+                    OPEN ACTIVE RIDE <ArrowRight className="h-4 w-4" />
+                  </Button>
                 </Link>
               </div>
             </div>
