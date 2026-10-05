@@ -11,7 +11,7 @@
 
 As of this final release audit:
 - **Phases 1 through 9 (Phases 1, 2, 2B, 3A, 3B, 3C, 3D, 6A, 6B, 6C, 8, 9)** are **100% IMPLEMENTED**, integrated, and verified end-to-end.
-- **Automated Test Suite**: **434 out of 434 automated test assertions PASS (100% pass rate)** across 26 backend regression suites.
+- **Automated Test Suite**: **436 out of 436 automated test assertions PASS (100% pass rate)** across 26 backend regression suites.
 - **Frontend & Backend Production Validation**:
   - Backend TypeScript compilation (`npm run lint`): **0 errors**.
   - Frontend Vite production build (`npm run build`): **0 errors**.
@@ -37,7 +37,7 @@ As of this final release audit:
 | **Phase 4 & 5** | Matching Heuristics & Safety | `matching.service.ts`, `accessPolicy.service.ts` | `/student/find`, `/admin/sos` | **COMPLETED** | 59 passing (20 phase4 + 39 phase5) |
 | **Phase 6A** | Emergency SOS Security | `sos.service.ts`, `sos.controller.ts`, `sos.model.ts` | `/student/sos`, `/admin/sos` | **COMPLETED** | 46 passing |
 | **Phase 6B** | Live GPS Telemetry & Tracking | `rideTracking.service.ts`, `LiveRideMap.tsx` Leaflet GIS | `/student/track/$id` | **COMPLETED** | 47 passing |
-| **Phase 6C** | In-Ride Real-Time Chat | `socket.ts`, `chat.controller.ts`, `RideChat.tsx` | `/student/messages`, `/driver/messages` | **COMPLETED** | 20 passing |
+| **Phase 6C** | In-Ride Real-Time Chat | `socket.ts`, `chat.controller.ts`, `RideChat.tsx` | `/student/messages`, `/driver/messages` | **COMPLETED** | 22 passing (inc. break-glass SOS audit) |
 | **Phase 8** | Campus Leaderboard & Achievements | `leaderboard.controller.ts`, `achievement.model.ts` | `/student/leaderboard` | **COMPLETED** | 4 passing |
 | **Phase 9** | Admin Analytics & ESG Reporting | `analytics.controller.ts`, `admin.routes.ts` | `/admin/analytics` | **COMPLETED** | 3 passing |
 
