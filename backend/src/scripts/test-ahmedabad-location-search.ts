@@ -190,7 +190,7 @@ async function runTests() {
 
     // Test 8: Passenger search works with Ahmedabad-wide selected places
     console.log('\n--- 4. Testing Passenger Search with Ahmedabad-Wide Places ---');
-    const rideDate = departureTime.slice(0, 10);
+    const rideDate = new Date(new Date(departureTime).getTime() + 330 * 60000).toISOString().split('T')[0];
     const searchRes = await RideService.searchRides({
       sourceLng: '72.503',
       sourceLat: '23.000',

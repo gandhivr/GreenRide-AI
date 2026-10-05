@@ -33,7 +33,9 @@
     "test:notifications": "tsx src/scripts/test-notification-center.ts",
     "test:phase8": "tsx src/scripts/test-phase8-leaderboard.ts",
     "test:phase9": "tsx src/scripts/test-phase9-analytics.ts",
-    "test:corridor": "tsx src/scripts/test-corridor-matching.ts"
+    "test:corridor": "tsx src/scripts/test-corridor-matching.ts",
+    "test:geo": "tsx src/scripts/test-geo-service.ts",
+    "test:ahmedabad-search": "tsx src/scripts/test-ahmedabad-location-search.ts"
   },
   "keywords": [],
   "author": "",

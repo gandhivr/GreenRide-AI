@@ -107,6 +107,14 @@ const suites = [
   {
     "name": "Phase 9 Admin Analytics & ESG Metrics",
     "file": "src/scripts/test-phase9-analytics.ts"
+  },
+  {
+    "name": "Geoapify & Routing Integration",
+    "file": "src/scripts/test-geo-service.ts"
+  },
+  {
+    "name": "Ahmedabad Location Search & Corridor Matching",
+    "file": "src/scripts/test-ahmedabad-location-search.ts"
   }
 ];
 await mkdir('logs/recovery', {recursive:true});
