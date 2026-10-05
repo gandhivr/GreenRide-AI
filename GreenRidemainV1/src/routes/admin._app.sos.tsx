@@ -14,6 +14,9 @@ import {
   RefreshCw,
   Eye,
   Phone,
+  MessageSquare,
+  Lock,
+  X,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -23,6 +26,7 @@ import {
   resolveSOSIncident,
   SOSIncident,
 } from "@/lib/api/sos";
+import { apiRequest } from "@/lib/ride-api";
 
 export const Route = createFileRoute("/admin/_app/sos")({
   component: AdminSOSPage,
@@ -37,6 +41,26 @@ function AdminSOSPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+
+  // Emergency in-ride chat audit state
+  const [viewingChatRideId, setViewingChatRideId] = useState<string | null>(null);
+  const [chatLoading, setChatLoading] = useState(false);
+  const [chatMessages, setChatMessages] = useState<any[]>([]);
+  const [chatError, setChatError] = useState<string | null>(null);
+
+  const openChatLog = async (rideId: string) => {
+    setViewingChatRideId(rideId);
+    setChatLoading(true);
+    setChatError(null);
+    try {
+      const data = await apiRequest<{ messages: any[] }>(`/rides/${rideId}/messages`);
+      setChatMessages(data?.messages || []);
+    } catch (err: any) {
+      setChatError(err.message || "Failed to load chat history");
+    } finally {
+      setChatLoading(false);
+    }
+  };
 
   const fetchIncidents = async () => {
     const token = localStorage.getItem("accessToken");
@@ -273,6 +297,20 @@ function AdminSOSPage() {
                       </Button>
                     )}
 
+                    {incident.rideId && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          const rId = typeof incident.rideId === "string" ? incident.rideId : (incident.rideId as any)._id;
+                          if (rId) openChatLog(rId);
+                        }}
+                        className="rounded-xl border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
+                      >
+                        <MessageSquare className="mr-1 h-3.5 w-3.5" /> View Chat Log
+                      </Button>
+                    )}
+
                     <Button
                       size="sm"
                       disabled={actionInProgress}
@@ -322,6 +360,80 @@ function AdminSOSPage() {
           ))
         )}
       </div>
+
+      {/* Emergency In-Ride Chat Audit Modal */}
+      <AnimatePresence>
+        {viewingChatRideId && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="w-full max-w-lg rounded-3xl border border-border/80 bg-card p-6 shadow-2xl space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-border/60 pb-3">
+                <div className="flex items-center gap-2">
+                  <div className="p-2 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                    <Shield className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-foreground">In-Ride Emergency Chat Audit</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Authorized emergency inspection for Ride #{viewingChatRideId.slice(-6).toUpperCase()}
+                    </p>
+                  </div>
+                </div>
+                <Button size="icon" variant="ghost" className="rounded-full h-8 w-8" onClick={() => setViewingChatRideId(null)}>
+                  <X className="h-4 w-4" />
+                </Button>
+              </div>
+
+              <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-2.5 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2">
+                <Lock className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  Break-glass access enabled: Chat transcripts are unsealed strictly for safety investigation of this emergency incident.
+                </span>
+              </div>
+
+              <div className="max-h-80 overflow-y-auto space-y-2 p-2 rounded-2xl bg-secondary/20 border border-border/40">
+                {chatLoading ? (
+                  <div className="p-8 text-center text-xs text-muted-foreground animate-pulse">
+                    Decrypting and loading ride messages…
+                  </div>
+                ) : chatError ? (
+                  <div className="p-6 text-center text-xs text-destructive">
+                    {chatError}
+                  </div>
+                ) : chatMessages.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-muted-foreground">
+                    No messages were recorded in this ride prior to the emergency.
+                  </div>
+                ) : (
+                  chatMessages.map((m) => (
+                    <div key={m._id} className="p-3 rounded-xl bg-background border border-border/40 space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-semibold text-foreground">
+                          {m.sender?.fullName || "User"} <Badge variant="outline" className="text-[9px] uppercase ml-1">{m.sender?.role || "Passenger"}</Badge>
+                        </span>
+                        <span className="text-muted-foreground">
+                          {new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                        </span>
+                      </div>
+                      <p className="text-xs text-foreground font-medium">{m.message}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="flex justify-end pt-2">
+                <Button variant="secondary" size="sm" className="rounded-xl" onClick={() => setViewingChatRideId(null)}>
+                  Close Audit View
+                </Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </SectionPage>
   );
 }

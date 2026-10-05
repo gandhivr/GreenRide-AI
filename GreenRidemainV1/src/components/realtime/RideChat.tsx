@@ -31,9 +31,15 @@ export interface RideThread {
   role: "driver" | "passenger";
 }
 
+export interface RideChatProps {
+  roleFilter?: "driver" | "passenger" | "admin";
+  initialRideId?: string;
+  readOnlyOverride?: boolean;
+}
+
 const SOCKET_URL = API_BASE_URL.replace(/\/api\/?$/, "");
 
-export function RideChat({ roleFilter }: { roleFilter?: "driver" | "passenger" }) {
+export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideChatProps) {
   const [threads, setThreads] = useState<RideThread[]>([]);
   const [activeThread, setActiveThread] = useState<RideThread | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -42,6 +48,7 @@ export function RideChat({ roleFilter }: { roleFilter?: "driver" | "passenger" }
   const [isReadOnly, setIsReadOnly] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [typingUser, setTypingUser] = useState<string | null>(null);
+  const [mobileShowThread, setMobileShowThread] = useState(Boolean(initialRideId));
 
   const socketRef = useRef<Socket | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -63,12 +70,40 @@ export function RideChat({ roleFilter }: { roleFilter?: "driver" | "passenger" }
 
         const loadedThreads: RideThread[] = [];
 
-        // 1. Fetch hosted rides (for driver role)
+        // If specific ride requested directly (e.g. from live tracking or SOS audit)
+        if (initialRideId) {
+          try {
+            const rideRes = await apiRequest<{ ride: any }>(`/rides/${initialRideId}`);
+            const r = rideRes?.ride;
+            if (r) {
+              const directThread: RideThread = {
+                id: r._id,
+                title: `${r.source?.address || "Pickup"} → ${r.destination?.address || "Drop"}`,
+                subtitle: `Ride #${r._id.slice(-6).toUpperCase()} · ${r.rideStatus}`,
+                status: r.rideStatus,
+                role: roleFilter === "driver" ? "driver" : "passenger",
+              };
+              loadedThreads.push(directThread);
+              setActiveThread(directThread);
+              setMobileShowThread(true);
+            }
+          } catch (e) {
+            // direct ride fetch fallback
+          }
+        }
+
+        // 1. Fetch hosted rides (for driver role or general)
         if (!roleFilter || roleFilter === "driver") {
           try {
-            const rides = await apiRequest<any[]>("/rides/my");
-            if (Array.isArray(rides)) {
-              rides.forEach((r) => {
+            const ridesRes = await apiRequest<any>("/rides/my");
+            const ridesList = Array.isArray(ridesRes)
+              ? ridesRes
+              : Array.isArray(ridesRes?.rides)
+              ? ridesRes.rides
+              : [];
+
+            ridesList.forEach((r: any) => {
+              if (!loadedThreads.some((t) => t.id === r._id)) {
                 loadedThreads.push({
                   id: r._id,
                   title: `${r.source?.address || "Pickup"} → ${r.destination?.address || "Drop"}`,
@@ -76,14 +111,14 @@ export function RideChat({ roleFilter }: { roleFilter?: "driver" | "passenger" }
                   status: r.rideStatus,
                   role: "driver",
                 });
-              });
-            }
+              }
+            });
           } catch (e) {
             // ignore if not a driver
           }
         }
 
-        // 2. Fetch bookings (for passenger role)
+        // 2. Fetch bookings (for passenger role or general)
         if (!roleFilter || roleFilter === "passenger") {
           try {
             const bookingsData = await apiRequest<any>("/bookings/my");
@@ -112,7 +147,7 @@ export function RideChat({ roleFilter }: { roleFilter?: "driver" | "passenger" }
         }
 
         setThreads(loadedThreads);
-        if (loadedThreads.length > 0) {
+        if (loadedThreads.length > 0 && !activeThread) {
           setActiveThread(loadedThreads[0]);
         }
       } catch (err: any) {
@@ -123,7 +158,7 @@ export function RideChat({ roleFilter }: { roleFilter?: "driver" | "passenger" }
     }
 
     loadData();
-  }, [roleFilter]);
+  }, [roleFilter, initialRideId]);
 
   // Handle active thread selection, fetching history & Socket connection
   useEffect(() => {
@@ -139,7 +174,7 @@ export function RideChat({ roleFilter }: { roleFilter?: "driver" | "passenger" }
     apiRequest<{ messages: ChatMessage[]; isReadOnly: boolean }>(`/rides/${activeThread.id}/messages`)
       .then((data) => {
         setMessages(data.messages || []);
-        setIsReadOnly(data.isReadOnly || false);
+        setIsReadOnly(readOnlyOverride || data.isReadOnly || false);
       })
       .catch((err) => {
         setErrorMsg(err.message || "Could not load messages for this ride.");
@@ -171,7 +206,7 @@ export function RideChat({ roleFilter }: { roleFilter?: "driver" | "passenger" }
     return () => {
       socket.disconnect();
     };
-  }, [activeThread]);
+  }, [activeThread, readOnlyOverride]);
 
   // Scroll to bottom on new messages
   useEffect(() => {
@@ -180,7 +215,7 @@ export function RideChat({ roleFilter }: { roleFilter?: "driver" | "passenger" }
 
   const sendMessage = () => {
     if (!draft.trim() || !activeThread || !socketRef.current) return;
-    if (isReadOnly) {
+    if (isReadOnly || readOnlyOverride) {
       setErrorMsg("Chat is closed for this ride.");
       return;
     }
@@ -205,12 +240,20 @@ export function RideChat({ roleFilter }: { roleFilter?: "driver" | "passenger" }
     return (
       <div className="rounded-3xl border border-border/60 bg-card p-12 text-center">
         <EmptyMessages />
-        <p className="mt-4 text-xs text-muted-foreground">Book or offer a ride to start real-time messaging with your driver/passengers.</p>
+        <h4 className="mt-4 text-base font-semibold text-foreground">No Active Ride Chats</h4>
+        <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
+          Private in-ride chat activates when you book a seat or offer a ride on campus. Messages are end-to-end isolated for ride participants.
+        </p>
+        <div className="mt-6 flex justify-center gap-3">
+          <a href="/student/find">
+            <Button size="sm" className="bg-brand-gradient text-brand-foreground rounded-xl">
+              Find a Ride
+            </Button>
+          </a>
+        </div>
       </div>
     );
   }
-
-  const [mobileShowThread, setMobileShowThread] = useState(false);
 
   return (
     <div className="overflow-hidden rounded-3xl border border-border/60 bg-card shadow-elegant md:grid md:grid-cols-[300px_1fr]">

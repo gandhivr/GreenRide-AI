@@ -1,11 +1,12 @@
 import { Server as HttpServer } from 'http';
 import { Server, Socket } from 'socket.io';
 import { verifyAccessToken } from './utils/jwt.util.js';
-import { User, IUser } from './models/user.model.js';
+import { User, IUser, UserRole } from './models/user.model.js';
 import { isAccountActive } from './services/accessPolicy.service.js';
 import { Ride, RideStatus } from './models/ride.model.js';
 import { Booking, BookingStatus } from './models/booking.model.js';
 import { Chat, MessageType } from './models/chat.model.js';
+import { SOS } from './models/sos.model.js';
 import { logger } from './config/logger.js';
 
 export interface AuthenticatedSocket extends Socket {
@@ -79,7 +80,21 @@ export function initializeSocket(httpServer: HttpServer): Server {
           bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING, BookingStatus.COMPLETED] },
         });
 
-        if (!isDriver && !booking) {
+        // Admin break-glass rule: only allowed if an active or historical SOS incident exists for this ride
+        let isAdminWithEmergencyAccess = false;
+        if (socket.user.role === UserRole.ADMIN) {
+          const sosIncident = await SOS.findOne({ rideId });
+          if (sosIncident) {
+            isAdminWithEmergencyAccess = true;
+          } else {
+            socket.emit('chat_error', {
+              message: 'Admins may only join ride chat when an emergency SOS has been reported for this ride',
+            });
+            return;
+          }
+        }
+
+        if (!isDriver && !booking && !isAdminWithEmergencyAccess) {
           socket.emit('chat_error', { message: 'Not authorized to join this ride chat' });
           return;
         }
@@ -143,7 +158,15 @@ export function initializeSocket(httpServer: HttpServer): Server {
           bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
         });
 
-        if (!isDriver && !booking) {
+        let isAdminWithEmergencyAccess = false;
+        if (socket.user.role === UserRole.ADMIN) {
+          const sosIncident = await SOS.findOne({ rideId });
+          if (sosIncident) {
+            isAdminWithEmergencyAccess = true;
+          }
+        }
+
+        if (!isDriver && !booking && !isAdminWithEmergencyAccess) {
           socket.emit('chat_error', { message: 'Not authorized to send messages in this ride' });
           return;
         }

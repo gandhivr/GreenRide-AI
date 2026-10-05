@@ -10,6 +10,7 @@ import { Vehicle, VehicleType, FuelType, VehicleVerificationStatus } from '../mo
 import { Ride, RideStatus, RideType, RideVisibility } from '../models/ride.model.js';
 import { Booking, BookingStatus } from '../models/booking.model.js';
 import { Chat } from '../models/chat.model.js';
+import { SOS, EmergencyStatus } from '../models/sos.model.js';
 import { generateAccessToken } from '../utils/jwt.util.js';
 import { logger } from '../config/logger.js';
 
@@ -91,6 +92,17 @@ async function runPhase6CChatTest() {
       isVerified: true,
       accountStatus: AccountStatus.BLOCKED,
     });
+
+    const adminUser = await User.create({
+      fullName: 'Chat Safety Admin',
+      email: `chat_admin_${timestamp}@ljuniversity.edu.in`,
+      password: 'TestPassword123!',
+      phone: '9555555555',
+      role: UserRole.ADMIN,
+      isVerified: true,
+      accountStatus: AccountStatus.ACTIVE,
+    });
+    const adminToken = generateAccessToken({ userId: adminUser._id.toString(), role: UserRole.ADMIN });
 
     const driverProfile = await DriverProfile.create({
       userId: driverUser._id,
@@ -567,6 +579,45 @@ async function runPhase6CChatTest() {
       failed++;
     }
 
+    // -------------------------------------------------------------
+    // TEST 23: Admin privacy check - access without SOS strictly rejected (403)
+    // -------------------------------------------------------------
+    const resAdminNoSos = await fetch(`${serverUrl}/api/rides/${ride1._id}/messages`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    if (resAdminNoSos.status === 403) {
+      logger.info('  ✅ PASS [23]: Admin access without SOS strictly rejected with HTTP 403 (Commuter privacy preserved)');
+      passed++;
+    } else {
+      logger.error(`  ❌ FAIL [23]: Admin without SOS received HTTP ${resAdminNoSos.status}`);
+      failed++;
+    }
+
+    // -------------------------------------------------------------
+    // TEST 24: Admin emergency break-glass check - access with SOS granted (200)
+    // -------------------------------------------------------------
+    const sosRecord = await SOS.create({
+      userId: passengerUser._id,
+      rideId: ride1._id,
+      actorRole: 'passenger',
+      emergencyType: 'medical',
+      emergencyMessage: 'Need medical assistance urgently',
+      emergencyStatus: EmergencyStatus.TRIGGERED,
+      responderIds: [],
+    });
+
+    const resAdminWithSos = await fetch(`${serverUrl}/api/rides/${ride1._id}/messages`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    const adminWithSosJson: any = await resAdminWithSos.json();
+    if (resAdminWithSos.status === 200 && adminWithSosJson.data?.isEmergencyAudit === true) {
+      logger.info('  ✅ PASS [24]: Admin emergency break-glass granted with HTTP 200 & isEmergencyAudit=true when SOS active');
+      passed++;
+    } else {
+      logger.error(`  ❌ FAIL [24]: Admin with SOS failed: HTTP ${resAdminWithSos.status}`);
+      failed++;
+    }
+
     // Disconnect sockets
     passengerSocket.disconnect();
     driverSocket.disconnect();
@@ -575,12 +626,13 @@ async function runPhase6CChatTest() {
 
     // Clean up DB records
     await Promise.all([
-      User.deleteMany({ _id: { $in: [driverUser._id, wrongDriverUser._id, passengerUser._id, intruderUser._id, blockedUser._id] } }),
+      User.deleteMany({ _id: { $in: [driverUser._id, wrongDriverUser._id, passengerUser._id, intruderUser._id, blockedUser._id, adminUser._id] } }),
       DriverProfile.deleteMany({ _id: { $in: [driverProfile._id, wrongDriverProfile._id] } }),
       Vehicle.deleteMany({ _id: { $in: [vehicle._id, wrongVehicle._id] } }),
       Ride.deleteMany({ _id: { $in: [ride1._id, ride2._id] } }),
       Booking.deleteOne({ _id: booking1._id }),
       Chat.deleteMany({ rideId: { $in: [ride1._id, ride2._id] } }),
+      SOS.deleteOne({ _id: sosRecord._id }),
     ]);
 
     await new Promise<void>((res) => io.close(() => res()));
