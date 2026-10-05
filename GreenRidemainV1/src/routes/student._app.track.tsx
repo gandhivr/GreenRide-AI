@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, Outlet, useParams } from "@tanstack/react-router";
 import { useEffect, useState, useCallback } from "react";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
@@ -39,8 +39,16 @@ interface RequestItem {
 }
 
 export const Route = createFileRoute("/student/_app/track")({
-  component: StudentTrackLandingPage,
+  component: StudentTrackParentComponent,
 });
+
+function StudentTrackParentComponent() {
+  const params = useParams({ strict: false }) as any;
+  if (params?.id) {
+    return <Outlet />;
+  }
+  return <StudentTrackLandingPage />;
+}
 
 function StudentTrackLandingPage() {
   const navigate = useNavigate();

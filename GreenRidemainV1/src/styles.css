@@ -236,3 +236,37 @@
 }
 .animate-float { animation: float-slow 6s ease-in-out infinite; }
 .animate-pulse-ring { animation: pulse-ring 2.4s ease-out infinite; }
+
+/* Mobile First Responsive Utilities & Safe Areas */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+}
+
+.min-h-screen-dvh {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.h-screen-dvh {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.pb-safe-nav {
+  padding-bottom: calc(var(--sab) + 5rem);
+}
+
+.pt-safe {
+  padding-top: var(--sat);
+}
+
+/* Ensure mobile form inputs don't zoom on iOS (font-size >= 16px) */
+@media screen and (max-width: 768px) {
+  input, select, textarea {
+    font-size: 16px !important;
+  }
+}
+

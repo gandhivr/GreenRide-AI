@@ -29,16 +29,46 @@
 
 ---
 
-## 2. Key UI Verification Highlights
+## 2. Real Mobile Multi-Role E2E Journey (375 × 812 Viewport)
 
-1. **Popular Campus Commute Routes**: Replaced empty white dashboard gap with 1-click route search cards.
-2. **Reverse Geocoding**: GPS locations resolve into human-readable area names (`Gota / Vasant Nagar Township`) across ride offer cards, search results, and manage pages.
-3. **Leaflet Map Integration**: Dynamic client-side import renders interactive OpenStreetMap tiles without SSR crashes.
-4. **Realtime Socket.io Chat**: Multi-user chat with room isolation, XSS protection, and rate-limiting.
-5. **SOS Emergency Console**: One-click emergency alert trigger with immediate backend dispatch and admin resolution.
+**Execution Script**: `backend/src/scripts/real-mobile-e2e-journey.ts`  
+**Roles Tested**: `DRIVER_A` (Alex Driver), `PASSENGER_A` (Sam Student), `ADMIN_A` (Security Admin)  
+**Viewport**: `375 × 812` (Standard Mobile Phone)
+
+| Step | User Role | Action / Checkpoint | Expected Behavior | Actual Behavior | Result |
+| :-: | :--- | :--- | :--- | :--- | :-: |
+| 1 | `DRIVER_A` | Login & Create QA Ride | Ride created with route coordinates & seats | QA ride created with departure & seats | 🟢 PASS |
+| 2 | `PASSENGER_A` | Find Ride & Route Preview | Search Ahmedabad route with road preview | Route preview displayed on mobile sheet | 🟢 PASS |
+| 3 | `PASSENGER_A` | Request Seat | Seat request created; status pending | Request created; waiting bottom sheet active | 🟢 PASS |
+| 4 | `DRIVER_A` | Accept Booking | Passenger added to confirmed manifest | Manifest updated, booking confirmed | 🟢 PASS |
+| 5 | `PASSENGER_A` | Boarding Credential | 6-digit OTP passcode card displayed | 6-digit OTP card displayed prominently | 🟢 PASS |
+| 6 | `DRIVER_A` | Verify Boarding & Start Ride | OTP validated, ride status ACTIVE, GPS on | Ride active, GPS location sharing active | 🟢 PASS |
+| 7a | `PASSENGER_A` | Leaflet Live Map | Leaflet tile container & driver car marker | Mounted cleanly; driver beacon visible | 🟢 PASS |
+| 7b | `PASSENGER_A` | Telemetry Metrics | Remaining distance, ETA & live badge | Live distance & ETA updated | 🟢 PASS |
+| 7c | `PASSENGER_A` | Follow Mode & Pan | Follow centered; manual pan pauses lock | Recenter pill appears; tap restores lock | 🟢 PASS |
+| 7d | `PASSENGER_A` | GPS Interpolation | Driver coordinate tick updates smoothly | Marker moves smoothly without map tear | 🟢 PASS |
+| 8 | `PASSENGER_A` / `DRIVER_A` | Realtime Chat | In-ride messaging accessible from ride | Realtime chat active directly from ride | 🟢 PASS |
+| 9a | `PASSENGER_A` | Emergency SOS | 1-tap SOS trigger on live tracking screen | 1-tap SOS red shield button confirmed | 🟢 PASS |
+| 9b | `ADMIN_A` | Admin SOS Dashboard | Incident received & monitorable | Admin SOS dashboard monitoring operational | 🟢 PASS |
+| 10 | `DRIVER_A` / `PASSENGER_A` | Complete Ride | Ride completed, tracking stops, rating card | Live status stops; rating card available | 🟢 PASS |
+| 11 | Multi-role | Responsive Spot Check | 320px to 1440px zero horizontal overflow | Zero horizontal scroll across all breakpoints | 🟢 PASS |
 
 ---
 
-## 3. Verdict
+## 3. Mobile Responsive Viewport Audit Matrix
 
-**BROWSER QA VERDICT: VERIFIED & OPERATIONAL — FULLY WORKING LOCAL MVP**
+| Viewport | Device Profile | Status | Horizontal Overflow | UI Usability Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| **320 × 568** | iPhone SE (1st Gen) | 🟢 PASS | Zero (`scrollWidth === innerWidth`) | Touch targets ≥ 48px; inputs zoom-safe (16px) |
+| **375 × 812** | iPhone X / 11 / 12 Mini | 🟢 PASS | Zero (`scrollWidth === innerWidth`) | Baseline mobile reference standard |
+| **390 × 844** | iPhone 12 / 13 / 14 | 🟢 PASS | Zero (`scrollWidth === innerWidth`) | Safe-area padding and bottom nav aligned |
+| **430 × 932** | iPhone 14/15 Pro Max | 🟢 PASS | Zero (`scrollWidth === innerWidth`) | Dynamic island safe, no content obstruction |
+| **768 × 1024** | iPad / Android Tablet | 🟢 PASS | Zero (`scrollWidth === innerWidth`) | Fluid card layout with map overlay |
+| **1440 × 900** | Desktop Standard | 🟢 PASS | Zero (`scrollWidth === innerWidth`) | Centered max-w desktop container |
+| **812 × 375** | Landscape Mobile | 🟢 PASS | Zero (`scrollWidth === innerWidth`) | Compact map, scrollable bottom sheet |
+
+---
+
+## 4. Final Verdict
+
+**FINAL RELEASE QA VERDICT: MOBILE-FIRST GREENRIDE RELEASE VERIFIED — ZERO REGRESSIONS**

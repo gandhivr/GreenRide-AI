@@ -1,64 +1,113 @@
-import {LivePassengerTracking} from '@/components/ride/LivePassengerTracking';
 import { createFileRoute, useParams, Link } from "@tanstack/react-router";
 import { useEffect, useState, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { SmartRouteMap } from "@/components/ride/SmartRouteMap";
-import { GeoMap } from "@/components/map/GeoMap";
-import { SkeletonMap } from "@/components/realtime/Skeletons";
+import { LiveRideMap } from "@/components/map/LiveRideMap";
+import { RideStatusTimeline } from "@/components/ride/RideStatusTimeline";
 import {
-  Phone, Share2, ShieldAlert, Clock, Gauge, Route as RouteIcon,
-  MessageSquare, Star, Car, CheckCircle2, Copy, Radio, Compass, AlertTriangle, Loader2
+  Phone, Share2, ShieldAlert, Clock, Route as RouteIcon,
+  MessageSquare, Star, Car, CheckCircle2, Copy, Radio, Compass,
+  AlertTriangle, Navigation, ArrowLeft, RefreshCw, XCircle, KeyRound, ChevronUp, ChevronDown
 } from "lucide-react";
-import { RIDES } from "@/lib/greenride-data";
 import { toast } from "sonner";
-import { getRideTracking, RideTrackingStatus } from "@/lib/api/tracking";
-import { triggerEmergencySOS, SOSIncident } from "@/lib/api/sos";
+import { getRideTracking, type RideTrackingStatus } from "@/lib/api/tracking";
+import { getBoardingCredential, cancelBooking, submitRideRating } from "@/lib/api/boarding";
+import { triggerEmergencySOS, type SOSIncident } from "@/lib/api/sos";
 import { getRoadRoute } from "@/lib/api/geo";
+import { apiRequest } from "@/lib/ride-api";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from "@/components/ui/alert-dialog";
 
 export const Route = createFileRoute("/student/_app/track/$id")({
   component: TrackPage,
 });
 
+function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371000;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
 function TrackPage() {
   const { id } = useParams({ from: "/student/_app/track/$id" });
-  const ride = RIDES.find((r) => r.id === id) ?? RIDES[0];
 
   const [loaded, setLoaded] = useState(false);
   const [tracking, setTracking] = useState<RideTrackingStatus | null>(null);
   const [trackingError, setTrackingError] = useState<string | null>(null);
   const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Live road routing state (Geoapify)
+  // Road route and ETA (Geoapify)
   const [routePolyline, setRoutePolyline] = useState<[number, number][]>([]);
   const [remainingDistanceKm, setRemainingDistanceKm] = useState<number | null>(null);
   const [etaMinutes, setEtaMinutes] = useState<number | null>(null);
   const [routeCalculating, setRouteCalculating] = useState(false);
   const lastRouteCalcRef = useRef<{ time: number; lat: number; lng: number } | null>(null);
 
-  function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
-    const R = 6371000;
-    const dLat = ((lat2 - lat1) * Math.PI) / 180;
-    const dLon = ((lon2 - lon1) * Math.PI) / 180;
-    const a =
-      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos((lat1 * Math.PI) / 180) *
-        Math.cos((lat2 * Math.PI) / 180) *
-        Math.sin(dLon / 2) *
-        Math.sin(dLon / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
-  }
+  // Passenger's own location (permission-gated)
+  const [passengerGps, setPassengerGps] = useState<{ latitude: number; longitude: number; accuracyMeters?: number } | null>(null);
 
+  // Boarding OTP
+  const [boardingOtp, setBoardingOtp] = useState<string | null>(null);
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [associatedBookingId, setAssociatedBookingId] = useState<string | null>(null);
+
+  // Bottom Sheet expansion on mobile (collapsed, half, expanded)
+  const [sheetExpanded, setSheetExpanded] = useState(false);
+
+  // Cancellation modal
+  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+
+  // SOS state
+  const [isSubmittingSOS, setIsSubmittingSOS] = useState(false);
+  const [sosIncident, setSosIncident] = useState<SOSIncident | null>(null);
+
+  // Rating modal
+  const [ratingStars, setRatingStars] = useState(5);
+  const [ratingComment, setRatingComment] = useState("");
+  const [isSubmittingRating, setIsSubmittingRating] = useState(false);
+  const [ratingDone, setRatingDone] = useState(false);
+
+  // 1. Fetch Passenger GPS with permission
+  useEffect(() => {
+    if (typeof navigator !== "undefined" && "geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setPassengerGps({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracyMeters: pos.coords.accuracy,
+          });
+        },
+        () => {
+          // Graceful fallback: passenger location remains optional
+        },
+        { enableHighAccuracy: true, timeout: 8000 }
+      );
+    }
+  }, []);
+
+  // 2. Fetch Live Tracking Data
   const fetchTracking = useCallback(async () => {
-    const token = localStorage.getItem("accessToken");
+    const token = localStorage.getItem("accessToken") || localStorage.getItem("token");
     if (!token) {
-      if (pollTimerRef.current) {
-        clearInterval(pollTimerRef.current);
-        pollTimerRef.current = null;
-      }
       setLoaded(true);
       return;
     }
@@ -67,7 +116,7 @@ function TrackPage() {
       setTracking(data);
       setTrackingError(null);
 
-      // Stop polling when ride reaches terminal state
+      // If ride is terminal, stop polling
       if (!data.trackingActive && ["completed", "cancelled", "expired"].includes(data.rideStatus)) {
         if (pollTimerRef.current) {
           clearInterval(pollTimerRef.current);
@@ -75,7 +124,7 @@ function TrackPage() {
         }
       }
     } catch (err: any) {
-      setTrackingError(err?.message || "Unable to fetch live tracking");
+      setTrackingError(err?.message || "Unable to fetch live tracking telemetry");
       if (err?.statusCode === 401 || err?.statusCode === 403) {
         if (pollTimerRef.current) {
           clearInterval(pollTimerRef.current);
@@ -89,7 +138,6 @@ function TrackPage() {
 
   useEffect(() => {
     fetchTracking();
-    // Controlled polling: 4000ms
     pollTimerRef.current = setInterval(fetchTracking, 4000);
 
     return () => {
@@ -100,9 +148,41 @@ function TrackPage() {
     };
   }, [fetchTracking]);
 
-  // Periodic quota-protected road route & ETA recalculation (approx every 30s or on >200m movement)
+  // 3. Find booking for Boarding OTP
   useEffect(() => {
-    // If ride is terminal or cancelled/expired, stop routing
+    async function loadBooking() {
+      try {
+        const bookingsRes = await apiRequest<any>("/bookings/my");
+        const list = Array.isArray(bookingsRes) ? bookingsRes : bookingsRes?.bookings || [];
+        const match = list.find((b: any) => {
+          const rId = b.rideId?._id || b.rideId;
+          return rId === id && ["pending", "confirmed", "ongoing", "completed"].includes(b.bookingStatus);
+        });
+
+        if (match) {
+          setAssociatedBookingId(match._id);
+          // If confirmed and no OTP yet, fetch OTP credential
+          if (["confirmed", "ongoing"].includes(match.bookingStatus)) {
+            setOtpLoading(true);
+            try {
+              const cred = await getBoardingCredential(match._id);
+              if (cred?.otp) setBoardingOtp(cred.otp);
+            } catch {
+              // OTP endpoint might already be verified
+            } finally {
+              setOtpLoading(false);
+            }
+          }
+        }
+      } catch {
+        // Safe
+      }
+    }
+    loadBooking();
+  }, [id, tracking?.rideStatus]);
+
+  // 4. Periodic Quota-Protected Road Routing (every 30s or >200m movement)
+  useEffect(() => {
     if (tracking?.rideStatus && ["completed", "cancelled", "expired"].includes(tracking.rideStatus)) {
       if (tracking.rideStatus === "completed") {
         setRemainingDistanceKm(0);
@@ -114,18 +194,12 @@ function TrackPage() {
     const dLat = tracking?.route?.destination?.location?.coordinates?.[1] || 22.9961;
     const dLng = tracking?.route?.destination?.location?.coordinates?.[0] || 72.4862;
 
-    // Origin is live driver coordinates if active, otherwise source coordinates
     const curLat = tracking?.location?.latitude || tracking?.route?.source?.location?.coordinates?.[1] || 23.0373;
     const curLng = tracking?.location?.longitude || tracking?.route?.source?.location?.coordinates?.[0] || 72.5074;
 
     const now = Date.now();
     const last = lastRouteCalcRef.current;
 
-    // Quota Protection Policy:
-    // Update road route:
-    // 1. On initial load
-    // 2. >= 30 seconds since last route calculation
-    // 3. Driver moved >= 200 meters from last calculation point
     const shouldRecalc =
       !last ||
       now - last.time >= 30000 ||
@@ -151,59 +225,34 @@ function TrackPage() {
     }
   }, [tracking?.location?.latitude, tracking?.location?.longitude, tracking?.rideStatus]);
 
-  const sourceAddress = tracking?.route?.source?.address || ride.from;
-  const destinationAddress = tracking?.route?.destination?.address || ride.to;
-  const driverName = tracking?.driver?.fullName || ride.driver;
-  const driverPhone = tracking?.driver?.phone;
-  const driverInitials = driverName
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-
-  const progress = tracking?.rideStatus === "completed" ? 1.0 : (tracking?.location ? 0.45 : 0.1);
-  const speed = tracking?.location?.speed !== undefined ? tracking.location.speed : 0;
-
-  const share = () => {
-    const url = typeof window !== "undefined" ? window.location.href : "";
-    if (navigator?.clipboard) navigator.clipboard.writeText(url);
-    toast.success("Ride link copied", { description: "Share it with someone you trust." });
-  };
-
-  const call = () => {
-    if (driverPhone) {
-      window.location.href = `tel:${driverPhone}`;
-    } else {
-      toast("Calling driver…", { description: `${driverName} · secure line` });
+  // Handlers
+  const handleCopyLink = () => {
+    if (typeof window !== "undefined" && navigator?.clipboard) {
+      navigator.clipboard.writeText(window.location.href);
+      toast.success("Ride tracking link copied", { description: "Share with family or emergency contacts." });
     }
   };
 
-  const [isSubmittingSOS, setIsSubmittingSOS] = useState(false);
-  const [sosIncident, setSosIncident] = useState<SOSIncident | null>(null);
+  const handleCallDriver = () => {
+    const phone = tracking?.driver?.phone;
+    if (phone) {
+      window.location.href = `tel:${phone}`;
+    } else {
+      toast("Calling driver…", { description: `${tracking?.driver?.fullName || "Driver"} · secure campus line` });
+    }
+  };
 
   const handleSOS = async () => {
     if (isSubmittingSOS) return;
-
-    const token = typeof window !== "undefined"
-      ? localStorage.getItem("token") || localStorage.getItem("accessToken")
-      : null;
-    if (!token) {
-      toast.error("Authentication required", {
-        description: "Please log in to trigger an emergency SOS alert.",
-      });
-      return;
-    }
-
     try {
       setIsSubmittingSOS(true);
       toast.info("Transmitting emergency alert…", {
-        description: "Acquiring GPS snapshot and contacting campus dispatch.",
+        description: "Acquiring GPS snapshot and contacting campus security dispatch.",
       });
 
       const result = await triggerEmergencySOS(id, {
         emergencyType: "other",
-        message: "Emergency triggered from Live Tracking screen",
+        message: "Emergency SOS triggered from Live Tracking screen",
       });
 
       setSosIncident(result.incident);
@@ -213,403 +262,414 @@ function TrackPage() {
         });
       } else {
         toast.success("EMERGENCY SOS TRANSMITTED", {
-          description: `Campus security & emergency contacts alerted. Ref: #${result.incident?._id ? result.incident._id.slice(-6).toUpperCase() : "NEW"}`,
+          description: `Campus security & emergency dispatch notified. Ref: #${result.incident?._id ? result.incident._id.slice(-6).toUpperCase() : "NEW"}`,
           duration: 8000,
         });
       }
     } catch (err: any) {
       toast.error("SOS Alert Failed", {
-        description: err?.message || "Failed to transmit emergency SOS. Please contact campus security directly.",
+        description: err?.message || "Failed to transmit emergency SOS. Contact campus security directly.",
       });
     } finally {
       setIsSubmittingSOS(false);
     }
   };
 
+  const handleCancelBooking = async () => {
+    if (!associatedBookingId || isCancelling) return;
+    setIsCancelling(true);
+    try {
+      await cancelBooking(associatedBookingId, "Cancelled by passenger from live tracking");
+      toast.success("Booking cancelled successfully", { description: "Seats restored to campus pool." });
+      setShowCancelModal(false);
+      fetchTracking();
+    } catch (err: any) {
+      toast.error("Cancellation failed", { description: err?.message || "Unable to cancel booking." });
+    } finally {
+      setIsCancelling(false);
+    }
+  };
+
+  const handleSubmitRating = async () => {
+    if (!associatedBookingId || isSubmittingRating) return;
+    setIsSubmittingRating(true);
+    try {
+      await submitRideRating(associatedBookingId, ratingStars, ratingComment);
+      toast.success("Thank you for your rating!", { description: "Your feedback helps keep campus rides safe." });
+      setRatingDone(true);
+    } catch (err: any) {
+      toast.error("Rating submission error", { description: err?.message || "Could not submit rating." });
+    } finally {
+      setIsSubmittingRating(false);
+    }
+  };
+
+  // Coordinates formatting
   const sourceCoords = tracking?.route?.source?.location?.coordinates
     ? {
         lat: tracking.route.source.location.coordinates[1],
         lng: tracking.route.source.location.coordinates[0],
-        label: sourceAddress,
+        label: tracking.route.source.address,
       }
-    : { lat: 23.0373, lng: 72.5074, label: sourceAddress };
+    : { lat: 23.0373, lng: 72.5074, label: "Pickup Point" };
 
   const destCoords = tracking?.route?.destination?.location?.coordinates
     ? {
         lat: tracking.route.destination.location.coordinates[1],
         lng: tracking.route.destination.location.coordinates[0],
-        label: destinationAddress,
+        label: tracking.route.destination.address,
       }
-    : { lat: 22.9961, lng: 72.4862, label: destinationAddress };
+    : { lat: 22.9961, lng: 72.4862, label: "Destination" };
 
   const driverCoords = tracking?.location
     ? {
-        lat: tracking.location.latitude,
-        lng: tracking.location.longitude,
-        label: `${driverName} (Driver)`,
+        latitude: tracking.location.latitude,
+        longitude: tracking.location.longitude,
+        speed: tracking.location.speed,
+        heading: tracking.location.heading,
+        label: tracking.driver?.fullName || "Driver",
       }
-    : undefined;
+    : null;
+
+  const currentStatus = tracking?.rideStatus || "scheduled";
+  const isOngoing = currentStatus === "ongoing" || currentStatus === "in_progress";
+  const isCompleted = currentStatus === "completed";
+  const isCancelled = currentStatus === "cancelled";
+  const isConfirmed = currentStatus === "confirmed" || currentStatus === "accepted";
+  const isPending = currentStatus === "pending" || currentStatus === "requested";
 
   return (
-    <SectionPage
-      title="Live Tracking"
-      subtitle={`Ride #${id.slice(-6).toUpperCase()} · en route to ${destinationAddress}`}
-      action={
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => fetchTracking()}>
-            Refresh GPS
+    <div className="relative flex flex-col h-[calc(100dvh-4rem)] md:h-[calc(100vh-4rem)] w-full overflow-hidden bg-background">
+      {/* Top Floating App Bar */}
+      <div className="absolute top-3 left-3 right-3 z-30 flex items-center justify-between pointer-events-none">
+        <Link to="/student/bookings" className="pointer-events-auto">
+          <Button
+            size="icon"
+            variant="outline"
+            className="h-10 w-10 rounded-full bg-background/90 backdrop-blur-md shadow-md border-border/80"
+            aria-label="Back to bookings"
+          >
+            <ArrowLeft className="h-5 w-5" />
           </Button>
-          <Link to="/student/bookings">
-            <Button variant="outline" size="sm">My Bookings</Button>
-          </Link>
+        </Link>
+
+        <div className="pointer-events-auto flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleCopyLink}
+            className="h-9 rounded-full bg-background/90 backdrop-blur-md text-xs font-semibold shadow-md border-border/80 flex items-center gap-1.5 px-3"
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Share</span>
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => fetchTracking()}
+            variant="outline"
+            className="h-9 w-9 p-0 rounded-full bg-background/90 backdrop-blur-md shadow-md border-border/80"
+            aria-label="Refresh telemetry"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+          </Button>
         </div>
-      }
-    >
-      <div className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
-        <div className="space-y-6">
-          <div className="relative">
-            {!loaded ? (
-              <div className="h-[420px]"><SkeletonMap /></div>
-            ) : (
-              <motion.div
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.4 }}
-                className="h-[420px]"
-              >
-                <GeoMap
-                  source={sourceCoords}
-                  destination={destCoords}
-                  driverLocation={driverCoords}
-                  routeCoordinates={routePolyline}
-                  className="h-full rounded-3xl"
-                />
-              </motion.div>
+      </div>
+
+      {/* Main Base Layer: Live Map */}
+      <div className="flex-1 w-full relative z-0">
+        <LiveRideMap
+          source={sourceCoords}
+          destination={destCoords}
+          driverLocation={driverCoords}
+          passengerLocation={passengerGps}
+          routeCoordinates={routePolyline}
+          isStale={tracking?.isStale}
+          secondsSinceUpdate={tracking?.secondsSinceUpdate}
+          trackingActive={tracking?.trackingActive}
+          bottomOffsetPx={sheetExpanded ? 420 : 250}
+          className="h-full w-full"
+        />
+      </div>
+
+      {/* Flagship Mobile Bottom Sheet / Persistent Ride Overlay */}
+      <div className="relative z-20 w-full max-w-2xl mx-auto px-3 pb-3 -mt-6">
+        <div className="rounded-3xl border border-border/80 bg-card/95 backdrop-blur-xl shadow-2xl overflow-hidden transition-all duration-300">
+          {/* Drag Handle / Tap to Expand Header */}
+          <div
+            onClick={() => setSheetExpanded(!sheetExpanded)}
+            className="flex flex-col items-center justify-center pt-2 pb-1 cursor-pointer select-none border-b border-border/40 hover:bg-muted/30 transition-colors"
+          >
+            <div className="w-10 h-1 rounded-full bg-muted-foreground/30 mb-1" />
+            <div className="flex items-center justify-between w-full px-5 text-xs text-muted-foreground">
+              <span className="font-semibold text-foreground uppercase tracking-wider text-[11px]">
+                Ride #{id.slice(-6).toUpperCase()}
+              </span>
+              <div className="flex items-center gap-1 text-[11px]">
+                <span>{sheetExpanded ? "Collapse sheet" : "Ride details"}</span>
+                {sheetExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
+              </div>
+            </div>
+          </div>
+
+          <div className="p-4 sm:p-5 space-y-4">
+            {/* Status Timeline */}
+            <RideStatusTimeline currentStatus={currentStatus} />
+
+            {/* Error banner if any */}
+            {trackingError && (
+              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+                <span>{trackingError}</span>
+              </div>
             )}
 
-            {/* Floating live badge */}
-            <div className="pointer-events-none absolute right-4 bottom-4 flex items-center gap-2 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold shadow-elegant backdrop-blur dark:bg-slate-900/90">
-              {tracking?.trackingActive && !tracking?.isStale ? (
-                <>
-                  <span className="relative flex h-2 w-2">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-                  </span>
-                  <span className="text-emerald-700 dark:text-emerald-400">LIVE GPS</span>
-                </>
-              ) : tracking?.trackingActive && tracking?.isStale ? (
-                <>
-                  <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                  <span className="text-amber-700 dark:text-amber-400">UPDATING…</span>
-                </>
-              ) : (
-                <>
-                  <span className="h-2 w-2 rounded-full bg-slate-400" />
-                  <span className="text-muted-foreground">{tracking?.rideStatus?.toUpperCase() || "INACTIVE"}</span>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Tracking Error Notice if any */}
-          {trackingError && (
-            <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
-              <span>{trackingError}</span>
-            </div>
-          )}
-
-          {/* Real GPS Coordinate Ribbon */}
-          {tracking?.location && (
-            <div className="flex items-center justify-between rounded-2xl border border-border/60 bg-secondary/30 px-4 py-2.5 text-xs">
-              <div className="flex items-center gap-2">
-                <Compass className="h-3.5 w-3.5 text-primary" />
-                <span className="font-semibold">Driver Position:</span>
-                <span className="font-mono text-muted-foreground">
-                  {tracking.location.latitude.toFixed(5)}, {tracking.location.longitude.toFixed(5)}
-                </span>
-              </div>
-              <span className="text-[11px] text-muted-foreground">
-                {tracking.secondsSinceUpdate !== undefined
-                  ? `Updated ${tracking.secondsSinceUpdate}s ago`
-                  : "Live tracking active"}
-              </span>
-            </div>
-          )}
-
-          {/* Live Road Status & ETA Information Panel (Stage 14) */}
-          <div className="rounded-3xl border border-border/70 bg-card p-4 sm:p-5 shadow-elegant space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  Live Road Status
-                </span>
-                {tracking?.trackingActive && !tracking?.isStale ? (
-                  <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 flex items-center gap-1 font-semibold">
-                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                    LIVE
-                  </Badge>
-                ) : tracking?.trackingActive && tracking?.isStale ? (
-                  <Badge className="bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20 font-semibold">
-                    UPDATING…
-                  </Badge>
-                ) : (
-                  <Badge variant="outline" className="text-muted-foreground font-semibold">
-                    {tracking?.rideStatus?.toUpperCase() || "INACTIVE"}
-                  </Badge>
+            {/* 1. STATE: PENDING / WAITING FOR DRIVER */}
+            {isPending && (
+              <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 text-center space-y-3">
+                <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/15 text-amber-600">
+                  <Clock className="h-5 w-5 animate-pulse" />
+                </div>
+                <div>
+                  <h4 className="font-bold text-sm text-foreground">Waiting for Driver Confirmation</h4>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Your request was received by {tracking?.driver?.fullName || "the driver"}. Seats will be reserved once accepted.
+                  </p>
+                </div>
+                {associatedBookingId && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowCancelModal(true)}
+                    className="text-xs text-destructive hover:bg-destructive/10 border-destructive/30"
+                  >
+                    Cancel Request
+                  </Button>
                 )}
               </div>
-              {routeCalculating && (
-                <span className="flex items-center gap-1 text-[11px] text-muted-foreground animate-pulse">
-                  <Loader2 className="h-3 w-3 animate-spin text-primary" /> Updating road route…
-                </span>
-              )}
-            </div>
+            )}
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-              <div className="rounded-2xl border border-border/50 bg-secondary/30 p-3">
-                <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground uppercase">Remaining</span>
-                <p className="text-sm sm:text-base font-bold text-foreground mt-0.5">
-                  {remainingDistanceKm !== null ? `${remainingDistanceKm} km` : "—"}
+            {/* 2. STATE: CONFIRMED / BOARDING OTP CARD */}
+            {isConfirmed && (
+              <div className="rounded-2xl border border-primary/30 bg-emerald-soft/40 p-4 space-y-3 text-center">
+                <div className="flex items-center justify-between">
+                  <Badge className="bg-emerald-600 text-white font-bold text-[10px]">
+                    READY FOR BOARDING
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">Show code to driver</span>
+                </div>
+
+                <div className="py-2">
+                  <div className="text-xs font-semibold text-muted-foreground mb-1 uppercase tracking-wider">
+                    Your Boarding Code
+                  </div>
+                  {otpLoading ? (
+                    <div className="text-2xl font-mono font-bold tracking-widest text-muted-foreground animate-pulse">
+                      ••••••
+                    </div>
+                  ) : boardingOtp ? (
+                    <div className="flex items-center justify-center gap-2 text-3xl sm:text-4xl font-mono font-extrabold tracking-widest text-primary drop-shadow-sm">
+                      {boardingOtp.split("").map((digit, i) => (
+                        <span key={i} className="inline-block bg-background border border-primary/20 rounded-xl px-2.5 py-1 shadow-xs">
+                          {digit}
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-sm font-semibold text-primary">
+                      Ready at pickup point
+                    </div>
+                  )}
+                </div>
+
+                <p className="text-[11px] text-muted-foreground">
+                  The driver will verify this code to start your trip. Keep it ready!
                 </p>
               </div>
-              <div className="rounded-2xl border border-border/50 bg-secondary/30 p-3">
-                <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground uppercase">ETA</span>
-                <p className="text-sm sm:text-base font-bold text-sky-600 dark:text-sky-400 mt-0.5">
-                  {etaMinutes !== null ? `${etaMinutes} min` : "—"}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-border/50 bg-secondary/30 p-3">
-                <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground uppercase">Last Updated</span>
-                <p className="text-sm sm:text-base font-bold text-foreground mt-0.5">
-                  {tracking?.secondsSinceUpdate !== undefined ? `${tracking.secondsSinceUpdate}s ago` : "Waiting"}
-                </p>
-              </div>
-              <div className="rounded-2xl border border-border/50 bg-secondary/30 p-3">
-                <span className="text-[10px] sm:text-[11px] font-semibold text-muted-foreground uppercase">Destination</span>
-                <p className="text-xs font-semibold text-foreground truncate mt-1" title={destinationAddress}>
-                  {destinationAddress}
-                </p>
-              </div>
-            </div>
-          </div>
+            )}
 
-          {/* Metrics */}
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-            <Metric
-              icon={Radio}
-              label="Live Status"
-              value={tracking?.trackingActive ? (tracking.isStale ? "Stale" : "Tracking") : (tracking?.rideStatus?.toUpperCase() || "Inactive")}
-              tone="brand"
-            />
-            <Metric
-              icon={Clock}
-              label="Freshness"
-              value={tracking?.secondsSinceUpdate !== undefined ? `${tracking.secondsSinceUpdate}s ago` : "Waiting"}
-            />
-            <Metric
-              icon={Gauge}
-              label="Speed"
-              value={speed > 0 ? `${speed} km/h` : "—"}
-            />
-            <Metric
-              icon={Compass}
-              label="Accuracy"
-              value={tracking?.location?.accuracyMeters !== undefined ? `±${Math.round(tracking.location.accuracyMeters)}m` : "Good"}
-            />
-          </div>
+            {/* 3. STATE: ONGOING COMMUTE — LIVE ETA & TELEMETRY */}
+            {isOngoing && (
+              <div className="flex items-center justify-between rounded-2xl bg-secondary/40 border border-border/60 p-3.5">
+                <div className="space-y-0.5">
+                  <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                    <Navigation className="h-3.5 w-3.5 text-primary" /> Remaining Distance
+                  </div>
+                  <div className="text-xl font-black text-foreground">
+                    {remainingDistanceKm !== null ? `${remainingDistanceKm.toFixed(1)} km` : "Tracking active"}
+                  </div>
+                </div>
 
-          {/* Progress bar */}
-          <div className="rounded-3xl border border-border/60 bg-card p-5 shadow-elegant">
-            <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-              <span>{sourceAddress}</span>
-              <span>{destinationAddress}</span>
-            </div>
-            <div className="relative h-2 overflow-hidden rounded-full bg-secondary">
-              <motion.div
-                className="absolute inset-y-0 left-0 rounded-full bg-brand-gradient"
-                animate={{ width: `${progress * 100}%` }}
-                transition={{ ease: "easeOut", duration: 0.8 }}
-              />
-              <motion.div
-                animate={{ left: `calc(${progress * 100}% - 8px)` }}
-                transition={{ ease: "easeOut", duration: 0.8 }}
-                className="absolute top-1/2 grid h-4 w-4 -translate-y-1/2 place-items-center rounded-full bg-white shadow-glow"
-              >
-                <Car className="h-2.5 w-2.5 text-primary" />
-              </motion.div>
-            </div>
-            <div className="mt-3 flex items-center justify-between text-[11px] uppercase tracking-widest text-muted-foreground">
-              <span>Picked up</span>
-              <span>En route</span>
-              <span>Arriving</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Right column */}
-        <div className="space-y-4">
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="rounded-3xl border border-border/60 bg-card p-5 shadow-elegant"
-          >
-            <div className="flex items-center gap-3">
-              <div className="grid h-12 w-12 place-items-center rounded-full bg-brand-gradient text-sm font-bold text-white shadow-glow">
-                {driverInitials}
-              </div>
-              <div className="flex-1">
-                <div className="text-sm font-semibold">{driverName}</div>
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Star className="h-3 w-3 fill-amber-400 text-amber-400" /> 4.9
-                  <span>·</span> Verified Campus EV/Vehicle
+                <div className="text-right space-y-0.5">
+                  <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-end gap-1.5">
+                    <Clock className="h-3.5 w-3.5 text-emerald-600" /> Estimated Time
+                  </div>
+                  <div className="text-xl font-black text-emerald-600 dark:text-emerald-400">
+                    {etaMinutes !== null ? `~${Math.round(etaMinutes)} mins` : "Calculating…"}
+                  </div>
                 </div>
               </div>
-              <Badge className="bg-emerald-soft text-primary">
-                {tracking?.trackingActive ? "On the way" : (tracking?.rideStatus?.toUpperCase() || "Scheduled")}
-              </Badge>
+            )}
+
+            {/* 4. STATE: COMPLETED SUMMARY & RATING */}
+            {isCompleted && (
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-3">
+                <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-bold text-sm">
+                  <CheckCircle2 className="h-5 w-5" /> Ride Completed Successfully!
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Your eco-friendly commute has finished. Green Points and carbon savings have been credited to your campus account.
+                </p>
+
+                {!ratingDone ? (
+                  <div className="pt-2 border-t border-emerald-500/20 space-y-2.5">
+                    <div className="text-xs font-semibold">Rate your driver:</div>
+                    <div className="flex items-center gap-2">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setRatingStars(star)}
+                          className="p-1 text-amber-400 hover:scale-110 transition-transform"
+                          aria-label={`${star} star`}
+                        >
+                          <Star className={`h-6 w-6 ${star <= ratingStars ? "fill-amber-400" : "text-muted-foreground"}`} />
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Add an optional review comment…"
+                      value={ratingComment}
+                      onChange={(e) => setRatingComment(e.target.value)}
+                      className="w-full h-9 rounded-xl border border-border bg-background px-3 text-xs"
+                    />
+                    <Button
+                      size="sm"
+                      onClick={handleSubmitRating}
+                      disabled={isSubmittingRating}
+                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold"
+                    >
+                      {isSubmittingRating ? "Submitting…" : "Submit Review & Finish"}
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="text-xs font-semibold text-emerald-600 flex items-center gap-1.5 pt-1">
+                    <CheckCircle2 className="h-4 w-4" /> Thank you for rating this commute!
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Driver Card & Route Preview */}
+            <div className="flex items-center justify-between border-t border-border/60 pt-3">
+              <div className="flex items-center gap-3">
+                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-gradient text-xs font-bold text-white uppercase shadow-sm">
+                  {tracking?.driver?.fullName ? tracking.driver.fullName.slice(0, 2) : "DR"}
+                </div>
+                <div>
+                  <div className="font-bold text-sm text-foreground">
+                    {tracking?.driver?.fullName || "Campus Driver"}
+                  </div>
+                  <div className="text-xs text-muted-foreground truncate max-w-[200px]">
+                    To: {tracking?.route?.destination?.address || "Destination"}
+                  </div>
+                </div>
+              </div>
+
+              {/* Call driver */}
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleCallDriver}
+                className="rounded-full h-9 px-3 gap-1.5 text-xs font-semibold border-border/80"
+              >
+                <Phone className="h-3.5 w-3.5 text-primary" />
+                <span className="hidden sm:inline">Call</span>
+              </Button>
             </div>
 
-            <div className="mt-4 grid grid-cols-3 gap-2">
-              <Button onClick={call} variant="outline" className="rounded-2xl">
-                <Phone className="mr-2 h-4 w-4" /> Call
-              </Button>
-              <Link to="/student/messages" className="col-span-1">
-                <Button variant="outline" className="w-full rounded-2xl">
-                  <MessageSquare className="mr-2 h-4 w-4" /> Chat
+            {/* Action Bar: Chat & SOS */}
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <Link to="/student/messages" className="w-full">
+                <Button
+                  variant="outline"
+                  className="w-full h-11 rounded-2xl font-semibold text-xs border-border/80 flex items-center justify-center gap-2"
+                >
+                  <MessageSquare className="h-4 w-4 text-primary" />
+                  Ride Chat
                 </Button>
               </Link>
-              <Button onClick={share} className="rounded-2xl bg-brand-gradient text-brand-foreground">
-                <Share2 className="mr-2 h-4 w-4" /> Share
+
+              <Button
+                variant="destructive"
+                onClick={handleSOS}
+                disabled={isSubmittingSOS}
+                className="w-full h-11 rounded-2xl font-bold text-xs bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center gap-2 shadow-sm"
+              >
+                <ShieldAlert className="h-4 w-4" />
+                {isSubmittingSOS ? "Transmitting…" : "Emergency SOS"}
               </Button>
             </div>
-          </motion.div>
 
-          {/* Share ride card */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
-            className="rounded-3xl border border-border/60 bg-card p-5 shadow-elegant"
-          >
-            <div className="text-sm font-semibold">Share your ride</div>
-            <div className="mt-1 text-xs text-muted-foreground">Trusted contacts get a live link & auto SOS if you go off-route.</div>
-            <div className="mt-3 flex items-center gap-2 rounded-2xl bg-secondary/60 p-2">
-              <div className="flex-1 truncate px-2 text-xs text-muted-foreground">greenride.ai/t/{id.slice(-6).toUpperCase()}</div>
-              <Button size="sm" variant="ghost" onClick={share}><Copy className="h-4 w-4" /></Button>
-            </div>
-          </motion.div>
-
-          {/* SOS Incident Banner if active */}
-          {sosIncident && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="rounded-3xl border border-destructive/60 bg-destructive/15 p-4 text-xs shadow-elegant space-y-2"
-            >
-              <div className="flex items-center justify-between font-bold text-destructive">
-                <div className="flex items-center gap-2">
-                  <ShieldAlert className="h-4 w-4 animate-pulse" />
-                  <span>EMERGENCY DISPATCH ACTIVE</span>
+            {/* Expandable Details (when user expands sheet) */}
+            {sheetExpanded && (
+              <div className="pt-3 border-t border-border/60 space-y-3 text-xs text-muted-foreground animate-in fade-in duration-200">
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <span className="font-semibold text-foreground">Pickup:</span>
+                    <p className="truncate">{tracking?.route?.source?.address || "Pickup Point"}</p>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-foreground">Destination:</span>
+                    <p className="truncate">{tracking?.route?.destination?.address || "Destination"}</p>
+                  </div>
                 </div>
-                <Badge variant="destructive" className="uppercase font-mono text-[10px]">
-                  {sosIncident.emergencyStatus || "TRIGGERED"}
-                </Badge>
-              </div>
-              <p className="text-muted-foreground">
-                Incident Ref: <span className="font-mono text-foreground font-semibold">#{sosIncident._id ? sosIncident._id.slice(-6).toUpperCase() : "ACTIVE"}</span>
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Campus security, safety admins, and emergency contacts have been notified with your ride details.
-              </p>
-            </motion.div>
-          )}
-
-          {/* SOS */}
-          <motion.button
-            whileTap={{ scale: isSubmittingSOS ? 1 : 0.97 }}
-            onClick={handleSOS}
-            disabled={isSubmittingSOS}
-            className={`group relative w-full overflow-hidden rounded-3xl border border-destructive/40 bg-gradient-to-br from-red-500 to-rose-600 p-5 text-left text-white shadow-[0_20px_60px_-20px_rgba(239,68,68,0.6)] ${
-              isSubmittingSOS ? "opacity-75 cursor-not-allowed" : ""
-            }`}
-          >
-            <motion.span
-              animate={{ opacity: [0.25, 0.6, 0.25] }}
-              transition={{ duration: 1.6, repeat: Infinity }}
-              className="pointer-events-none absolute inset-0 bg-white/10"
-            />
-            <div className="relative flex items-center gap-3">
-              <div className="grid h-10 w-10 place-items-center rounded-2xl bg-white/20">
-                {isSubmittingSOS ? (
-                  <Loader2 className="h-5 w-5 animate-spin" />
-                ) : (
-                  <ShieldAlert className="h-5 w-5" />
+                {tracking?.location && (
+                  <div className="flex items-center justify-between text-[11px] bg-secondary/30 rounded-xl p-2">
+                    <span>GPS: {tracking.location.latitude.toFixed(5)}, {tracking.location.longitude.toFixed(5)}</span>
+                    <span>Speed: {Math.round(tracking.location.speed || 0)} km/h</span>
+                  </div>
+                )}
+                {isConfirmed && associatedBookingId && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowCancelModal(true)}
+                    className="w-full text-xs text-destructive hover:bg-destructive/10"
+                  >
+                    Cancel Booking
+                  </Button>
                 )}
               </div>
-              <div>
-                <div className="text-sm font-bold">
-                  {isSubmittingSOS ? "Transmitting SOS…" : "Emergency SOS"}
-                </div>
-                <div className="text-xs text-white/80">
-                  {isSubmittingSOS
-                    ? "Acquiring GPS & alerting authorities…"
-                    : "Tap to notify security, police & contacts."}
-                </div>
-              </div>
-            </div>
-          </motion.button>
-
-          {/* Timeline mini */}
-          <AnimatePresence>
-            <motion.div
-              key="timeline"
-              initial={{ opacity: 0 }} animate={{ opacity: 1 }}
-              className="rounded-3xl border border-border/60 bg-card p-5 shadow-elegant"
-            >
-              <div className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Ride progress</div>
-              <ol className="mt-3 space-y-3 text-sm">
-                {[
-                  { label: "Ride accepted", done: true },
-                  { label: "Driver arriving", done: progress > 0.05 },
-                  { label: "On the way", done: progress > 0.2 },
-                  { label: "Arriving soon", done: progress > 0.8 },
-                  { label: "Completed", done: progress >= 0.98 },
-                ].map((s, i) => (
-                  <li key={i} className="flex items-center gap-3">
-                    <motion.span
-                      animate={{ scale: s.done ? [1, 1.2, 1] : 1 }}
-                      transition={{ duration: 0.5 }}
-                      className={`grid h-6 w-6 place-items-center rounded-full ${s.done ? "bg-brand-gradient text-white" : "bg-secondary text-muted-foreground"}`}
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                    </motion.span>
-                    <span className={s.done ? "font-medium" : "text-muted-foreground"}>{s.label}</span>
-                  </li>
-                ))}
-              </ol>
-            </motion.div>
-          </AnimatePresence>
+            )}
+          </div>
         </div>
       </div>
-    </SectionPage>
-  );
-}
 
-function Metric({ icon: Icon, label, value, tone }: { icon: any; label: string; value: string; tone?: "brand" }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-      className={`rounded-3xl border border-border/60 p-4 shadow-elegant ${tone === "brand" ? "bg-brand-gradient text-brand-foreground" : "bg-card"}`}
-    >
-      <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-widest opacity-80">
-        <Icon className="h-3.5 w-3.5" /> {label}
-      </div>
-      <motion.div
-        key={value}
-        initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}
-        className="mt-1 text-2xl font-bold"
-      >
-        {value}
-      </motion.div>
-    </motion.div>
+      {/* Cancellation Confirmation Dialog */}
+      <AlertDialog open={showCancelModal} onOpenChange={setShowCancelModal}>
+        <AlertDialogContent className="rounded-3xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel this ride booking?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to cancel? Your reserved seat will be restored to the campus pool for other students.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isCancelling}>Keep Booking</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                handleCancelBooking();
+              }}
+              disabled={isCancelling}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isCancelling ? "Cancelling…" : "Yes, Cancel Booking"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
   );
 }
