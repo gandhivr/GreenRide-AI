@@ -4,12 +4,12 @@ Write-Host "          GREENRIDE.AI — STARTING ALL APPLICATION SERVERS" -Foregr
 Write-Host "======================================================================" -ForegroundColor Green
 Write-Host ""
 Write-Host "Starting Backend API Server on http://localhost:5000 ..." -ForegroundColor Cyan
-Start-Process cmd -ArgumentList "/k cd /d `"$PSScriptRoot\backend`" && npm run dev"
+Start-Process cmd.exe -ArgumentList '/k npm run dev' -WorkingDirectory "$PSScriptRoot\backend"
 
 Start-Sleep -Seconds 3
 
 Write-Host "Starting Frontend Web App on http://localhost:8080 ..." -ForegroundColor Cyan
-Start-Process cmd -ArgumentList "/k cd /d `"$PSScriptRoot\GreenRidemainV1`" && npm run dev"
+Start-Process cmd.exe -ArgumentList '/k npm run dev' -WorkingDirectory "$PSScriptRoot\GreenRidemainV1"
 
 Write-Host ""
 Write-Host "======================================================================" -ForegroundColor Green

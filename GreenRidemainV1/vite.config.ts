@@ -11,6 +11,10 @@ export default defineConfig({
     server: {
       port: 8080,
       strictPort: true,
+      allowedHosts: [".trycloudflare.com", "satisfactory-stopping-jon-ethernet.trycloudflare.com"],
+    },
+    preview: {
+      allowedHosts: [".trycloudflare.com", "satisfactory-stopping-jon-ethernet.trycloudflare.com"],
     },
     optimizeDeps: {
       include: [

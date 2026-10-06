@@ -34,7 +34,8 @@ app.use(
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || /^http:\/\/localhost:\d+$/.test(origin) || origin === env.CLIENT_URL) {
+      if (!origin || /^http:\/\/localhost:\d+$/.test(origin) || origin === env.CLIENT_URL ||
+  /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(origin)) {
         callback(null, true);
       } else {
         callback(new Error('Not allowed by CORS'));
