@@ -4,7 +4,7 @@ import { apiRequest, campusDateTime, type PassengerRide } from "@/lib/ride-api";
 import { getBoardingCredential, cancelBooking, submitRideRating } from "@/lib/api/boarding";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Radio } from "lucide-react";
+import { Radio, Compass, Car } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -306,7 +306,22 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
           {!driver && (
             <section className="space-y-4">
               <h2 className="font-semibold text-lg">My confirmed bookings</h2>
-              {!bookings.length && <p className="text-muted-foreground">No confirmed bookings yet.</p>}
+              {!bookings.length && (
+                <div className="rounded-3xl border border-border/70 bg-card p-6 text-center space-y-3">
+                  <div className="h-10 w-10 mx-auto rounded-full bg-secondary flex items-center justify-center text-muted-foreground">
+                    <Compass className="h-5 w-5 text-primary" />
+                  </div>
+                  <div className="font-bold text-sm">No confirmed bookings yet</div>
+                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                    When you search and book a ride, your confirmed trips, boarding codes, and live tracking will appear here.
+                  </p>
+                  <Link to="/student/find">
+                    <Button size="sm" className="rounded-2xl bg-brand-gradient text-brand-foreground font-semibold text-xs mt-1 shadow-glow">
+                      Find a Ride Now
+                    </Button>
+                  </Link>
+                </div>
+              )}
               {bookings.map((b) => {
                 const isConfirmed = b.bookingStatus === "confirmed";
                 const isCompleted = b.bookingStatus === "completed";

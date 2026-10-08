@@ -287,7 +287,7 @@ function AuthenticatedLayout({ role }: { role: Role }) {
         </header>
 
         <main className={cn(
-          "flex-1",
+          "flex-1 min-w-0 max-w-full overflow-x-hidden",
           isFullBleedMapPage
             ? "p-0 pb-safe-nav md:p-0"
             : "px-4 py-4 pb-safe-nav md:px-8 md:py-8"

@@ -1,0 +1,375 @@
+[
+  {
+    "id": "01_landing",
+    "category": "Public",
+    "name": "Landing Page (Hero & Campus Mission)",
+    "url": "http://localhost:8080/",
+    "role": "public",
+    "laptopScreenshot": "01_landing_laptop.png",
+    "mobileScreenshot": "01_landing_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": [
+      "3 interactive elements have tap target under recommended 32px height/width."
+    ]
+  },
+  {
+    "id": "02_login",
+    "category": "Public",
+    "name": "Unified Login Page",
+    "url": "http://localhost:8080/login",
+    "role": "public",
+    "laptopScreenshot": "02_login_laptop.png",
+    "mobileScreenshot": "02_login_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": [
+      "6 interactive elements have tap target under recommended 32px height/width."
+    ]
+  },
+  {
+    "id": "03_register",
+    "category": "Public",
+    "name": "Student Registration Portal",
+    "url": "http://localhost:8080/register",
+    "role": "public",
+    "laptopScreenshot": "03_register_laptop.png",
+    "mobileScreenshot": "03_register_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": [
+      "4 interactive elements have tap target under recommended 32px height/width."
+    ]
+  },
+  {
+    "id": "04_admin_login",
+    "category": "Public",
+    "name": "Admin Security Login",
+    "url": "http://localhost:8080/admin/login",
+    "role": "public",
+    "laptopScreenshot": "04_admin_login_laptop.png",
+    "mobileScreenshot": "04_admin_login_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "05_student_dashboard",
+    "category": "Student / Passenger",
+    "name": "Student Main Dashboard",
+    "url": "http://localhost:8080/student/dashboard",
+    "role": "student",
+    "laptopScreenshot": "05_student_dashboard_laptop.png",
+    "mobileScreenshot": "05_student_dashboard_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "06_student_find",
+    "category": "Student / Passenger",
+    "name": "Find / Search Rides (Spatial Matching)",
+    "url": "http://localhost:8080/student/find",
+    "role": "student",
+    "laptopScreenshot": "06_student_find_laptop.png",
+    "mobileScreenshot": "06_student_find_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": [
+      "8 interactive elements have tap target under recommended 32px height/width."
+    ]
+  },
+  {
+    "id": "07_student_bookings",
+    "category": "Student / Passenger",
+    "name": "My Bookings (Boarding Pass & OTP)",
+    "url": "http://localhost:8080/student/bookings",
+    "role": "student",
+    "laptopScreenshot": "07_student_bookings_laptop.png",
+    "mobileScreenshot": "07_student_bookings_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "08_student_track",
+    "category": "Student / Passenger",
+    "name": "Live GPS Ride Tracking Map",
+    "url": "http://localhost:8080/student/track",
+    "role": "student",
+    "laptopScreenshot": "08_student_track_laptop.png",
+    "mobileScreenshot": "08_student_track_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "09_student_history",
+    "category": "Student / Passenger",
+    "name": "Ride History & Ratings",
+    "url": "http://localhost:8080/student/history",
+    "role": "student",
+    "laptopScreenshot": "09_student_history_laptop.png",
+    "mobileScreenshot": "09_student_history_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "10_student_messages",
+    "category": "Student / Passenger",
+    "name": "In-Ride Realtime Chat",
+    "url": "http://localhost:8080/student/messages",
+    "role": "student",
+    "laptopScreenshot": "10_student_messages_laptop.png",
+    "mobileScreenshot": "10_student_messages_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "11_student_carbon",
+    "category": "Student / Passenger",
+    "name": "Carbon Dashboard (CO2 Avoided)",
+    "url": "http://localhost:8080/student/carbon",
+    "role": "student",
+    "laptopScreenshot": "11_student_carbon_laptop.png",
+    "mobileScreenshot": "11_student_carbon_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "12_student_green",
+    "category": "Student / Passenger",
+    "name": "Green Rewards & Eco Points",
+    "url": "http://localhost:8080/student/green",
+    "role": "student",
+    "laptopScreenshot": "12_student_green_laptop.png",
+    "mobileScreenshot": "12_student_green_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "13_student_leaderboard",
+    "category": "Student / Passenger",
+    "name": "Campus Eco Leaderboard",
+    "url": "http://localhost:8080/student/leaderboard",
+    "role": "student",
+    "laptopScreenshot": "13_student_leaderboard_laptop.png",
+    "mobileScreenshot": "13_student_leaderboard_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "14_student_sos",
+    "category": "Student / Passenger",
+    "name": "Emergency SOS Safety Screen",
+    "url": "http://localhost:8080/student/sos",
+    "role": "student",
+    "laptopScreenshot": "14_student_sos_laptop.png",
+    "mobileScreenshot": "14_student_sos_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "15_student_profile",
+    "category": "Student / Passenger",
+    "name": "Student Profile & University ID Card",
+    "url": "http://localhost:8080/student/profile",
+    "role": "student",
+    "laptopScreenshot": "15_student_profile_laptop.png",
+    "mobileScreenshot": "15_student_profile_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "16_student_settings",
+    "category": "Student / Passenger",
+    "name": "Student Account Settings",
+    "url": "http://localhost:8080/student/settings",
+    "role": "student",
+    "laptopScreenshot": "16_student_settings_laptop.png",
+    "mobileScreenshot": "16_student_settings_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "17_driver_dashboard",
+    "category": "Driver",
+    "name": "Driver Dashboard & Quick Stats",
+    "url": "http://localhost:8080/driver/dashboard",
+    "role": "driver",
+    "laptopScreenshot": "17_driver_dashboard_laptop.png",
+    "mobileScreenshot": "17_driver_dashboard_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "18_driver_offer",
+    "category": "Driver",
+    "name": "Offer / Host Ride Console",
+    "url": "http://localhost:8080/driver/offer",
+    "role": "driver",
+    "laptopScreenshot": "18_driver_offer_laptop.png",
+    "mobileScreenshot": "18_driver_offer_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": [
+      "9 interactive elements have tap target under recommended 32px height/width."
+    ]
+  },
+  {
+    "id": "19_driver_manage",
+    "category": "Driver",
+    "name": "Manage Scheduled Rides & Requests",
+    "url": "http://localhost:8080/driver/manage",
+    "role": "driver",
+    "laptopScreenshot": "19_driver_manage_laptop.png",
+    "mobileScreenshot": "19_driver_manage_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "20_driver_today",
+    "category": "Driver",
+    "name": "Today Active Ride Console (Live Execution)",
+    "url": "http://localhost:8080/driver/today",
+    "role": "driver",
+    "laptopScreenshot": "20_driver_today_laptop.png",
+    "mobileScreenshot": "20_driver_today_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "21_driver_vehicles",
+    "category": "Driver",
+    "name": "Vehicle & RC Management (EV Fleet)",
+    "url": "http://localhost:8080/driver/vehicles",
+    "role": "driver",
+    "laptopScreenshot": "21_driver_vehicles_laptop.png",
+    "mobileScreenshot": "21_driver_vehicles_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "22_driver_history",
+    "category": "Driver",
+    "name": "Driver Trip History & Earnings",
+    "url": "http://localhost:8080/driver/history",
+    "role": "driver",
+    "laptopScreenshot": "22_driver_history_laptop.png",
+    "mobileScreenshot": "22_driver_history_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "23_driver_messages",
+    "category": "Driver",
+    "name": "Driver In-Ride Communications",
+    "url": "http://localhost:8080/driver/messages",
+    "role": "driver",
+    "laptopScreenshot": "23_driver_messages_laptop.png",
+    "mobileScreenshot": "23_driver_messages_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "24_driver_profile",
+    "category": "Driver",
+    "name": "Driver Profile & Verified DL Badge",
+    "url": "http://localhost:8080/driver/profile",
+    "role": "driver",
+    "laptopScreenshot": "24_driver_profile_laptop.png",
+    "mobileScreenshot": "24_driver_profile_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "25_driver_settings",
+    "category": "Driver",
+    "name": "Driver Vehicle Settings",
+    "url": "http://localhost:8080/driver/settings",
+    "role": "driver",
+    "laptopScreenshot": "25_driver_settings_laptop.png",
+    "mobileScreenshot": "25_driver_settings_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "26_admin_dashboard",
+    "category": "Admin / Operator",
+    "name": "Admin Command Dashboard",
+    "url": "http://localhost:8080/admin/dashboard",
+    "role": "admin",
+    "laptopScreenshot": "26_admin_dashboard_laptop.png",
+    "mobileScreenshot": "26_admin_dashboard_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "27_admin_drivers",
+    "category": "Admin / Operator",
+    "name": "Driver Verification Queue & OCR Review",
+    "url": "http://localhost:8080/admin/drivers",
+    "role": "admin",
+    "laptopScreenshot": "27_admin_drivers_laptop.png",
+    "mobileScreenshot": "27_admin_drivers_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "28_admin_students",
+    "category": "Admin / Operator",
+    "name": "Student Directory & Ground-Truth Records",
+    "url": "http://localhost:8080/admin/students",
+    "role": "admin",
+    "laptopScreenshot": "28_admin_students_laptop.png",
+    "mobileScreenshot": "28_admin_students_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "29_admin_users",
+    "category": "Admin / Operator",
+    "name": "User Management & Access Control",
+    "url": "http://localhost:8080/admin/users",
+    "role": "admin",
+    "laptopScreenshot": "29_admin_users_laptop.png",
+    "mobileScreenshot": "29_admin_users_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "30_admin_sos",
+    "category": "Admin / Operator",
+    "name": "Emergency SOS Dispatch Console",
+    "url": "http://localhost:8080/admin/sos",
+    "role": "admin",
+    "laptopScreenshot": "30_admin_sos_laptop.png",
+    "mobileScreenshot": "30_admin_sos_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "31_admin_heatmap",
+    "category": "Admin / Operator",
+    "name": "Ahmedabad Pickup Density Heatmap",
+    "url": "http://localhost:8080/admin/heatmap",
+    "role": "admin",
+    "laptopScreenshot": "31_admin_heatmap_laptop.png",
+    "mobileScreenshot": "31_admin_heatmap_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "32_admin_announcements",
+    "category": "Admin / Operator",
+    "name": "Campus Announcements Dispatcher",
+    "url": "http://localhost:8080/admin/announcements",
+    "role": "admin",
+    "laptopScreenshot": "32_admin_announcements_laptop.png",
+    "mobileScreenshot": "32_admin_announcements_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  },
+  {
+    "id": "33_admin_analytics",
+    "category": "Admin / Operator",
+    "name": "Platform Sustainability & Mobility Analytics",
+    "url": "http://localhost:8080/admin/analytics",
+    "role": "admin",
+    "laptopScreenshot": "33_admin_analytics_laptop.png",
+    "mobileScreenshot": "33_admin_analytics_mobile.png",
+    "laptopIssues": [],
+    "mobileIssues": []
+  }
+]

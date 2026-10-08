@@ -270,14 +270,32 @@ export function LiveDriverToday() {
     >
       <div className="space-y-6 max-w-4xl mx-auto">
         {error && (
-          <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
+          <div className="rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-xs text-destructive flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void load()}
+              className="text-xs h-8 border-destructive/30 hover:bg-destructive/10 text-destructive shrink-0"
+            >
+              Retry
+            </Button>
           </div>
         )}
 
         {loading ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">Loading active rides…</div>
+          <div className="rounded-3xl border border-border/70 bg-card p-10 text-center space-y-3 shadow-sm">
+            <div className="flex justify-center">
+              <RefreshCw className="h-7 w-7 animate-spin text-primary" />
+            </div>
+            <div className="text-sm font-bold text-foreground">Loading today's workspace…</div>
+            <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+              Syncing scheduled rides, boarding passes, and live telemetry channels.
+            </p>
+          </div>
         ) : !rides.length ? (
           <div className="rounded-3xl border border-border/80 bg-card p-8 text-center space-y-3">
             <Car className="h-10 w-10 mx-auto text-muted-foreground" />

@@ -608,7 +608,8 @@ function FindRide() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="h-8 w-8 p-0 rounded-full"
+                        className="h-10 w-10 min-h-[40px] min-w-[40px] p-0 rounded-full font-bold text-base"
+                        aria-label="Decrease seat count"
                         disabled={requestSeats <= 1}
                         onClick={() => setRequestSeats((s) => Math.max(1, s - 1))}
                       >
@@ -619,7 +620,8 @@ function FindRide() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="h-8 w-8 p-0 rounded-full"
+                        className="h-10 w-10 min-h-[40px] min-w-[40px] p-0 rounded-full font-bold text-base"
+                        aria-label="Increase seat count"
                         disabled={requestSeats >= Math.min(8, selectedRide.remainingSeats)}
                         onClick={() => setRequestSeats((s) => s + 1)}
                       >

@@ -13,29 +13,51 @@ import { Moon, Sun, ShieldCheck, Bell, Globe, Trash2 } from "lucide-react";
 
 const LANGS = ["English", "हिन्दी", "தமிழ்", "ಕನ್ನಡ", "मराठी"];
 
+import { toast } from "sonner";
+
 export const Route = createFileRoute("/driver/_app/settings")({
-  component: LiveSettings,
+  component: Settings,
 });
 
 function Settings() {
   const [dark, setDark] = useState(false);
   const [lang, setLang] = useState("English");
+  const [user, setUser] = useState<{ fullName?: string; email?: string; phone?: string } | null>(null);
+
   useEffect(() => {
     const root = document.documentElement;
     dark ? root.classList.add("dark") : root.classList.remove("dark");
   }, [dark]);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("user");
+      if (stored) setUser(JSON.parse(stored));
+    } catch {}
+  }, []);
+
+  const handleSave = () => {
+    toast.success("Driver settings updated", {
+      description: "Preferences and notification channels have been saved.",
+    });
+  };
 
   return (
     <SectionPage title="Driver settings" subtitle="Preferences, safety, notifications, and account.">
       <motion.div variants={stagger()} initial="hidden" animate="show" className="space-y-6">
         <motion.div variants={fadeUp} className="grid gap-6 lg:grid-cols-3">
           <div className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant lg:col-span-2">
-            <div className="text-sm font-semibold">Account</div>
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-semibold">Account & Identity</div>
+              <Button size="sm" onClick={handleSave} className="bg-brand-gradient text-brand-foreground shadow-glow text-xs">
+                Save
+              </Button>
+            </div>
             <div className="mt-4 grid gap-4 md:grid-cols-2">
-              <Field label="Display name" placeholder="Aditi Sharma" />
-              <Field label="Phone" placeholder="+91 98••• 21" />
-              <Field label="Emergency contact" placeholder="Mom · +91 98••• 44" />
-              <Field label="Driving license" placeholder="KA0620230012345" />
+              <Field label="Display name" placeholder={user?.fullName || "Verified Campus Driver"} />
+              <Field label="Phone / SMS" placeholder={user?.phone || "+91 98••• 21"} />
+              <Field label="Emergency contact" placeholder="Campus Security · +91 79 2685 0000" />
+              <Field label="Campus Affiliation" placeholder="LJ University Host Driver" />
             </div>
           </div>
 

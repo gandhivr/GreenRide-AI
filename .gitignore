@@ -17,6 +17,8 @@ tmp/
 *.tmp
 brain/
 *.zip
+*.exe
+cloudflared.exe
 
 # Environment Variables
 .env
