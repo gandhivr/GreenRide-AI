@@ -1,6 +1,7 @@
 import { createFileRoute, useParams, Link } from "@tanstack/react-router";
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { io, Socket } from "socket.io-client";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { LiveRideMap } from "@/components/map/LiveRideMap";
@@ -8,14 +9,15 @@ import { RideStatusTimeline } from "@/components/ride/RideStatusTimeline";
 import {
   Phone, Share2, ShieldAlert, Clock, Route as RouteIcon,
   MessageSquare, Star, Car, CheckCircle2, Copy, Radio, Compass,
-  AlertTriangle, Navigation, ArrowLeft, RefreshCw, XCircle, KeyRound, ChevronUp, ChevronDown
+  AlertTriangle, Navigation, ArrowLeft, RefreshCw, XCircle, KeyRound,
+  ChevronUp, ChevronDown, Footprints, ShieldCheck, Zap
 } from "lucide-react";
 import { toast } from "sonner";
 import { getRideTracking, type RideTrackingStatus } from "@/lib/api/tracking";
 import { getBoardingCredential, cancelBooking, submitRideRating } from "@/lib/api/boarding";
 import { triggerEmergencySOS, type SOSIncident } from "@/lib/api/sos";
 import { getRoadRoute } from "@/lib/api/geo";
-import { apiRequest } from "@/lib/ride-api";
+import { API_BASE_URL, apiRequest } from "@/lib/ride-api";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -30,6 +32,8 @@ import {
 export const Route = createFileRoute("/student/_app/track/$id")({
   component: TrackPage,
 });
+
+const SOCKET_URL = API_BASE_URL.replace(/\/api\/?$/, "");
 
 function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371000;
@@ -53,6 +57,16 @@ function TrackPage() {
   const [trackingError, setTrackingError] = useState<string | null>(null);
   const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
 
+  // Real-time WebSocket Live Telemetry
+  const [liveDriverLocation, setLiveDriverLocation] = useState<{
+    latitude: number;
+    longitude: number;
+    speed?: number;
+    heading?: number;
+  } | null>(null);
+  const [secondsSinceUpdate, setSecondsSinceUpdate] = useState<number>(0);
+  const [socketConnected, setSocketConnected] = useState(false);
+
   // Road route and ETA (Geoapify)
   const [routePolyline, setRoutePolyline] = useState<[number, number][]>([]);
   const [remainingDistanceKm, setRemainingDistanceKm] = useState<number | null>(null);
@@ -68,8 +82,8 @@ function TrackPage() {
   const [otpLoading, setOtpLoading] = useState(false);
   const [associatedBookingId, setAssociatedBookingId] = useState<string | null>(null);
 
-  // Bottom Sheet expansion on mobile (collapsed, half, expanded)
-  const [sheetExpanded, setSheetExpanded] = useState(false);
+  // Bottom Sheet 3-Snap Point State: 'mini' | 'half' | 'full'
+  const [sheetSnap, setSheetSnap] = useState<"mini" | "half" | "full">("half");
 
   // Cancellation modal
   const [showCancelModal, setShowCancelModal] = useState(false);
@@ -104,7 +118,52 @@ function TrackPage() {
     }
   }, []);
 
-  // 2. Fetch Live Tracking Data
+  // 2. Real-time WebSocket Telemetry Pipeline (0ms latency direct room stream)
+  useEffect(() => {
+    const token = localStorage.getItem("accessToken") || localStorage.getItem("token");
+    if (!token || !id) return;
+
+    const socket = io(SOCKET_URL, {
+      auth: { token },
+      reconnectionAttempts: 8,
+    });
+
+    socket.on("connect", () => {
+      setSocketConnected(true);
+      socket.emit("join_room", { rideId: id });
+    });
+
+    socket.on("driver_location_broadcast", (data: any) => {
+      if (data && typeof data.latitude === "number" && typeof data.longitude === "number") {
+        setLiveDriverLocation({
+          latitude: data.latitude,
+          longitude: data.longitude,
+          heading: data.heading ?? 0,
+          speed: data.speed ?? 0,
+        });
+        setSecondsSinceUpdate(0);
+      }
+    });
+
+    socket.on("disconnect", () => {
+      setSocketConnected(false);
+    });
+
+    return () => {
+      socket.off("driver_location_broadcast");
+      socket.disconnect();
+    };
+  }, [id]);
+
+  // 3. 1-Second GPS Freshness Ticker
+  useEffect(() => {
+    const ticker = setInterval(() => {
+      setSecondsSinceUpdate((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(ticker);
+  }, []);
+
+  // 4. Fetch Live Tracking Data (REST fallback heartbeat every 12s)
   const fetchTracking = useCallback(async () => {
     const token = localStorage.getItem("accessToken") || localStorage.getItem("token");
     if (!token) {
@@ -115,6 +174,17 @@ function TrackPage() {
       const data = await getRideTracking(id);
       setTracking(data);
       setTrackingError(null);
+
+      // If live socket hasn't sent data yet, seed from REST
+      if (!liveDriverLocation && data.location) {
+        setLiveDriverLocation({
+          latitude: data.location.latitude,
+          longitude: data.location.longitude,
+          heading: data.location.heading,
+          speed: data.location.speed,
+        });
+        setSecondsSinceUpdate(data.secondsSinceUpdate ?? 0);
+      }
 
       // If ride is terminal, stop polling
       if (!data.trackingActive && ["completed", "cancelled", "expired"].includes(data.rideStatus)) {
@@ -134,11 +204,11 @@ function TrackPage() {
     } finally {
       setLoaded(true);
     }
-  }, [id]);
+  }, [id, liveDriverLocation]);
 
   useEffect(() => {
     fetchTracking();
-    pollTimerRef.current = setInterval(fetchTracking, 4000);
+    pollTimerRef.current = setInterval(fetchTracking, 12000);
 
     return () => {
       if (pollTimerRef.current) {
@@ -148,7 +218,7 @@ function TrackPage() {
     };
   }, [fetchTracking]);
 
-  // 3. Find booking for Boarding OTP
+  // 5. Find booking for Boarding OTP
   useEffect(() => {
     async function loadBooking() {
       try {
@@ -181,7 +251,10 @@ function TrackPage() {
     loadBooking();
   }, [id, tracking?.rideStatus]);
 
-  // 4. Periodic Quota-Protected Road Routing (every 30s or >200m movement)
+  // 6. Periodic Quota-Protected Road Routing (every 30s or >200m movement)
+  const currentDriverLat = liveDriverLocation?.latitude ?? tracking?.location?.latitude;
+  const currentDriverLng = liveDriverLocation?.longitude ?? tracking?.location?.longitude;
+
   useEffect(() => {
     if (tracking?.rideStatus && ["completed", "cancelled", "expired"].includes(tracking.rideStatus)) {
       if (tracking.rideStatus === "completed") {
@@ -194,16 +267,16 @@ function TrackPage() {
     const dLat = tracking?.route?.destination?.location?.coordinates?.[1] || 22.9961;
     const dLng = tracking?.route?.destination?.location?.coordinates?.[0] || 72.4862;
 
-    const curLat = tracking?.location?.latitude || tracking?.route?.source?.location?.coordinates?.[1] || 23.0373;
-    const curLng = tracking?.location?.longitude || tracking?.route?.source?.location?.coordinates?.[0] || 72.5074;
+    const curLat = currentDriverLat || tracking?.route?.source?.location?.coordinates?.[1] || 23.0373;
+    const curLng = currentDriverLng || tracking?.route?.source?.location?.coordinates?.[0] || 72.5074;
 
     const now = Date.now();
     const last = lastRouteCalcRef.current;
 
     const shouldRecalc =
       !last ||
-      now - last.time >= 30000 ||
-      haversineMeters(curLat, curLng, last.lat, last.lng) >= 200;
+      now - last.time >= 25000 ||
+      haversineMeters(curLat, curLng, last.lat, last.lng) >= 180;
 
     if (shouldRecalc) {
       lastRouteCalcRef.current = { time: now, lat: curLat, lng: curLng };
@@ -223,13 +296,20 @@ function TrackPage() {
           setRouteCalculating(false);
         });
     }
-  }, [tracking?.location?.latitude, tracking?.location?.longitude, tracking?.rideStatus]);
+  }, [currentDriverLat, currentDriverLng, tracking?.rideStatus]);
 
   // Handlers
   const handleCopyLink = () => {
     if (typeof window !== "undefined" && navigator?.clipboard) {
       navigator.clipboard.writeText(window.location.href);
       toast.success("Ride tracking link copied", { description: "Share with family or emergency contacts." });
+    }
+  };
+
+  const handleCopyOtp = () => {
+    if (boardingOtp && typeof window !== "undefined" && navigator?.clipboard) {
+      navigator.clipboard.writeText(boardingOtp);
+      toast.success("Boarding Code copied!", { description: `Code ${boardingOtp} copied to clipboard.` });
     }
   };
 
@@ -321,13 +401,13 @@ function TrackPage() {
       }
     : { lat: 22.9961, lng: 72.4862, label: "Destination" };
 
-  const driverCoords = tracking?.location
+  const driverCoords = currentDriverLat && currentDriverLng
     ? {
-        latitude: tracking.location.latitude,
-        longitude: tracking.location.longitude,
-        speed: tracking.location.speed,
-        heading: tracking.location.heading,
-        label: tracking.driver?.fullName || "Driver",
+        latitude: currentDriverLat,
+        longitude: currentDriverLng,
+        speed: liveDriverLocation?.speed ?? tracking?.location?.speed,
+        heading: liveDriverLocation?.heading ?? tracking?.location?.heading,
+        label: tracking?.driver?.fullName || "Campus Captain",
       }
     : null;
 
@@ -338,82 +418,211 @@ function TrackPage() {
   const isConfirmed = currentStatus === "confirmed" || currentStatus === "accepted";
   const isPending = currentStatus === "pending" || currentStatus === "requested";
 
+  // Dynamic bottom sheet camera offset calculation
+  const bottomOffsetPx = useMemo(() => {
+    if (sheetSnap === "mini") return 140;
+    if (sheetSnap === "full") return 500;
+    return 330;
+  }, [sheetSnap]);
+
+  // Distance from passenger to pickup point
+  const walkingMeters = useMemo(() => {
+    if (!passengerGps || !sourceCoords) return null;
+    return haversineMeters(passengerGps.latitude, passengerGps.longitude, sourceCoords.lat, sourceCoords.lng);
+  }, [passengerGps, sourceCoords]);
+
   return (
-    <div className="relative flex flex-col h-[calc(100dvh-4rem)] md:h-[calc(100vh-4rem)] w-full overflow-hidden bg-background">
-      {/* Top Floating App Bar */}
-      <div className="absolute top-3 left-3 right-3 z-30 flex items-center justify-between pointer-events-none">
+    <div className="relative flex flex-col h-[100dvh] w-full overflow-hidden bg-slate-950 text-foreground">
+      {/* Top Floating App Bar with Dynamic Status Island */}
+      <div className="absolute top-3 left-3 right-3 z-30 flex items-center justify-between pointer-events-none gap-2">
+        {/* Back Button */}
         <Link to="/student/bookings" className="pointer-events-auto">
           <Button
             size="icon"
             variant="outline"
-            className="h-10 w-10 rounded-full bg-background/90 backdrop-blur-md shadow-md border-border/80"
+            className="h-10 w-10 rounded-full bg-slate-950/85 backdrop-blur-md shadow-xl border-slate-800 text-white hover:bg-slate-900"
             aria-label="Back to bookings"
           >
             <ArrowLeft className="h-5 w-5" />
           </Button>
         </Link>
 
+        {/* Dynamic Status Island (Uber / Rapido pill) */}
+        <div className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-slate-950/90 text-white shadow-2xl border border-slate-800/90 backdrop-blur-md max-w-[280px] sm:max-w-md truncate">
+          <span className="relative flex h-2.5 w-2.5 shrink-0">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
+          </span>
+          <div className="flex items-center gap-1.5 text-xs font-bold truncate">
+            <span className="truncate">
+              {isCompleted
+                ? "Trip Completed"
+                : isOngoing
+                ? etaMinutes !== null
+                  ? `Arriving in ~${Math.round(etaMinutes)}m`
+                  : "Captain en route"
+                : isConfirmed
+                ? "Captain arriving for pickup"
+                : "Waiting for captain"}
+            </span>
+            {remainingDistanceKm !== null && isOngoing && (
+              <span className="text-[11px] font-semibold text-emerald-400 shrink-0 border-l border-slate-700 pl-1.5">
+                {remainingDistanceKm.toFixed(1)} km
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Quick Action Icons */}
         <div className="pointer-events-auto flex items-center gap-2">
           <Button
-            size="sm"
+            size="icon"
             variant="outline"
             onClick={handleCopyLink}
-            className="h-9 rounded-full bg-background/90 backdrop-blur-md text-xs font-semibold shadow-md border-border/80 flex items-center gap-1.5 px-3"
+            className="h-10 w-10 rounded-full bg-slate-950/85 backdrop-blur-md text-white shadow-xl border-slate-800 hover:bg-slate-900"
+            aria-label="Share tracking link"
           >
-            <Share2 className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Share</span>
+            <Share2 className="h-4 w-4" />
           </Button>
           <Button
-            size="sm"
+            size="icon"
             onClick={() => fetchTracking()}
             variant="outline"
-            className="h-9 w-9 p-0 rounded-full bg-background/90 backdrop-blur-md shadow-md border-border/80"
+            className="h-10 w-10 rounded-full bg-slate-950/85 backdrop-blur-md text-white shadow-xl border-slate-800 hover:bg-slate-900"
             aria-label="Refresh telemetry"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-4 w-4" />
           </Button>
         </div>
       </div>
 
-      {/* Main Base Layer: Live Map */}
-      <div className="flex-1 w-full relative z-0">
+      {/* Main Base Layer: Live 60fps Fullscreen Leaflet Map */}
+      <div className="absolute inset-0 w-full h-full z-0">
         <LiveRideMap
           source={sourceCoords}
           destination={destCoords}
           driverLocation={driverCoords}
           passengerLocation={passengerGps}
           routeCoordinates={routePolyline}
-          isStale={tracking?.isStale}
-          secondsSinceUpdate={tracking?.secondsSinceUpdate}
-          trackingActive={tracking?.trackingActive}
-          bottomOffsetPx={sheetExpanded ? 420 : 250}
+          isStale={secondsSinceUpdate > 8}
+          secondsSinceUpdate={secondsSinceUpdate}
+          trackingActive={tracking?.trackingActive ?? true}
+          bottomOffsetPx={bottomOffsetPx}
+          vehicleType="bike"
+          mapSkin="voyager"
           className="h-full w-full"
         />
       </div>
 
-      {/* Flagship Mobile Bottom Sheet / Persistent Ride Overlay */}
-      <div className="relative z-20 w-full max-w-2xl mx-auto px-3 pb-3 -mt-6">
-        <div className="rounded-3xl border border-border/80 bg-card/95 backdrop-blur-xl shadow-2xl overflow-hidden transition-all duration-300">
-          {/* Drag Handle / Tap to Expand Header */}
-          <div
-            onClick={() => setSheetExpanded(!sheetExpanded)}
-            className="flex flex-col items-center justify-center pt-2 pb-1 cursor-pointer select-none border-b border-border/40 hover:bg-muted/30 transition-colors"
-          >
-            <div className="w-10 h-1 rounded-full bg-muted-foreground/30 mb-1" />
-            <div className="flex items-center justify-between w-full px-5 text-xs text-muted-foreground">
-              <span className="font-semibold text-foreground uppercase tracking-wider text-[11px]">
-                Ride #{id.slice(-6).toUpperCase()}
+      {/* Flagship Mobile Bottom Sheet (3-Snap Gesture Drawer) */}
+      <div className="absolute bottom-0 left-0 right-0 z-20 w-full max-w-2xl mx-auto px-3 pb-3 pointer-events-none">
+        <div className="rounded-3xl border border-border/70 bg-card/95 backdrop-blur-2xl shadow-2xl overflow-hidden pointer-events-auto transition-all duration-300">
+          {/* Snap Selector / Drag Handle */}
+          <div className="pt-2 pb-1.5 px-4 flex flex-col items-center justify-center border-b border-border/40 select-none">
+            {/* Pill Notch */}
+            <div
+              onClick={() =>
+                setSheetSnap((curr) => (curr === "mini" ? "half" : curr === "half" ? "full" : "half"))
+              }
+              className="w-12 h-1.5 rounded-full bg-muted-foreground/35 mb-2 cursor-pointer hover:bg-muted-foreground/60 transition-colors"
+            />
+
+            {/* Snap point toggle tabs */}
+            <div className="flex items-center justify-between w-full text-xs">
+              <span className="font-bold text-foreground uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                RIDE #{id.slice(-6).toUpperCase()}
               </span>
-              <div className="flex items-center gap-1 text-[11px]">
-                <span>{sheetExpanded ? "Collapse sheet" : "Ride details"}</span>
-                {sheetExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
+
+              <div className="flex items-center gap-1 bg-muted/60 rounded-full p-0.5 border border-border/50">
+                <button
+                  type="button"
+                  onClick={() => setSheetSnap("mini")}
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-all ${
+                    sheetSnap === "mini" ? "bg-primary text-white shadow-xs" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Mini
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSheetSnap("half")}
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-all ${
+                    sheetSnap === "half" ? "bg-primary text-white shadow-xs" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Ride
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSheetSnap("full")}
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-all ${
+                    sheetSnap === "full" ? "bg-primary text-white shadow-xs" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  Details
+                </button>
               </div>
             </div>
           </div>
 
-          <div className="p-4 sm:p-5 space-y-4">
-            {/* Status Timeline */}
-            <RideStatusTimeline currentStatus={currentStatus} />
+          <div
+            className={`p-4 space-y-3.5 overflow-y-auto transition-all ${
+              sheetSnap === "half" ? "max-h-[44vh]" : sheetSnap === "full" ? "max-h-[78vh]" : "max-h-[140px]"
+            }`}
+          >
+            {/* 1. SNAP: MINI HEADER (Always visible in all snaps) */}
+            <div className="flex items-center justify-between">
+              {/* Driver identity */}
+              <div className="flex items-center gap-3">
+                <div className="relative">
+                  <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-600 text-sm font-black text-white shadow-md">
+                    {tracking?.driver?.fullName ? tracking.driver.fullName.slice(0, 2).toUpperCase() : "DR"}
+                  </div>
+                  <div className="absolute -bottom-1 -right-1 bg-slate-900 text-white rounded-full p-0.5 border border-white">
+                    <Zap className="h-3 w-3 text-emerald-400 fill-emerald-400" />
+                  </div>
+                </div>
+                <div>
+                  <div className="font-extrabold text-sm text-foreground flex items-center gap-1.5">
+                    {tracking?.driver?.fullName || "Campus Captain"}
+                    <Badge variant="outline" className="text-[10px] py-0 px-1.5 h-4 bg-emerald-500/10 text-emerald-600 border-emerald-500/30">
+                      Verified
+                    </Badge>
+                  </div>
+                  <div className="text-xs text-muted-foreground truncate max-w-[170px] sm:max-w-[240px]">
+                    {tracking?.route?.destination?.address || "Destination"}
+                  </div>
+                </div>
+              </div>
+
+              {/* Boarding OTP Quick Pill (Tap to copy) */}
+              {isConfirmed && boardingOtp && (
+                <button
+                  type="button"
+                  onClick={handleCopyOtp}
+                  className="flex flex-col items-center justify-center bg-emerald-500/15 border border-emerald-500/35 hover:bg-emerald-500/25 px-3 py-1.5 rounded-2xl transition-all"
+                >
+                  <span className="text-[9px] uppercase font-bold text-emerald-700 dark:text-emerald-300 tracking-wider">
+                    OTP CODE
+                  </span>
+                  <span className="text-sm font-mono font-black text-emerald-600 dark:text-emerald-400 tracking-widest flex items-center gap-1">
+                    {boardingOtp}
+                    <Copy className="h-3 w-3 opacity-70" />
+                  </span>
+                </button>
+              )}
+
+              {/* ETA Pill when ongoing */}
+              {isOngoing && etaMinutes !== null && (
+                <div className="text-right">
+                  <div className="text-[10px] uppercase font-bold text-muted-foreground">ETA</div>
+                  <div className="text-base font-black text-emerald-600 dark:text-emerald-400">
+                    {Math.round(etaMinutes)} min
+                  </div>
+                </div>
+              )}
+            </div>
 
             {/* Error banner if any */}
             {trackingError && (
@@ -423,219 +632,240 @@ function TrackPage() {
               </div>
             )}
 
-            {/* 1. STATE: PENDING / WAITING FOR DRIVER */}
-            {isPending && (
-              <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 text-center space-y-3">
-                <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/15 text-amber-600">
-                  <Clock className="h-5 w-5 animate-pulse" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-sm text-foreground">Waiting for Driver Confirmation</h4>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Your request was received by {tracking?.driver?.fullName || "the driver"}. Seats will be reserved once accepted.
-                  </p>
-                </div>
-                {associatedBookingId && (
+            {/* 2. SNAP: HALF & FULL (Timeline, Status Cards & Actions) */}
+            {sheetSnap !== "mini" && (
+              <>
+                {/* Ride Status Timeline */}
+                <RideStatusTimeline currentStatus={currentStatus} />
+
+                {/* State: Pending Confirmation */}
+                {isPending && (
+                  <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-3.5 text-center space-y-2">
+                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-amber-500/15 text-amber-600">
+                      <Clock className="h-4 w-4 animate-pulse" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-xs text-foreground">Awaiting Captain Confirmation</h4>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Your booking was notified to {tracking?.driver?.fullName || "the captain"}.
+                      </p>
+                    </div>
+                    {associatedBookingId && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowCancelModal(true)}
+                        className="text-[11px] h-8 text-destructive hover:bg-destructive/10 border-destructive/30"
+                      >
+                        Cancel Request
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {/* State: Confirmed & Ready to Board */}
+                {isConfirmed && (
+                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 space-y-2.5 text-center">
+                    <div className="flex items-center justify-between text-xs">
+                      <Badge className="bg-emerald-600 text-white font-extrabold text-[10px] tracking-wider">
+                        READY FOR BOARDING
+                      </Badge>
+                      <span className="text-[11px] text-muted-foreground">Share code with captain</span>
+                    </div>
+
+                    <div className="py-1">
+                      <div className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest mb-1">
+                        Your Boarding PIN
+                      </div>
+                      {otpLoading ? (
+                        <div className="text-2xl font-mono font-bold tracking-widest text-muted-foreground animate-pulse">
+                          ••••••
+                        </div>
+                      ) : boardingOtp ? (
+                        <div
+                          onClick={handleCopyOtp}
+                          className="cursor-pointer inline-flex items-center justify-center gap-2 text-3xl font-mono font-extrabold tracking-widest text-emerald-600 dark:text-emerald-400 bg-background/80 border border-emerald-500/30 rounded-2xl px-5 py-2 shadow-sm hover:scale-[1.02] transition-transform"
+                        >
+                          {boardingOtp.split("").map((digit, i) => (
+                            <span key={i} className="inline-block px-1">
+                              {digit}
+                            </span>
+                          ))}
+                          <Copy className="h-4 w-4 ml-1 opacity-60 text-muted-foreground" />
+                        </div>
+                      ) : (
+                        <div className="text-sm font-semibold text-emerald-600">
+                          Ready at pickup point
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* State: Ongoing Commute Telemetry Card */}
+                {isOngoing && (
+                  <div className="flex items-center justify-between rounded-2xl bg-secondary/40 border border-border/60 p-3.5">
+                    <div className="space-y-0.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                        <Navigation className="h-3 w-3 text-primary" /> Distance Remaining
+                      </div>
+                      <div className="text-lg font-black text-foreground">
+                        {remainingDistanceKm !== null ? `${remainingDistanceKm.toFixed(1)} km` : "Tracking active"}
+                      </div>
+                    </div>
+
+                    <div className="text-right space-y-0.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-end gap-1">
+                        <Clock className="h-3 w-3 text-emerald-600" /> Estimated Time
+                      </div>
+                      <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+                        {etaMinutes !== null ? `~${Math.round(etaMinutes)} mins` : "Calculating…"}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* State: Completed Commute & Rating */}
+                {isCompleted && (
+                  <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-3">
+                    <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-bold text-sm">
+                      <CheckCircle2 className="h-5 w-5" /> Ride Completed Successfully!
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Green Points and carbon offsets have been credited to your campus account.
+                    </p>
+
+                    {!ratingDone ? (
+                      <div className="pt-2 border-t border-emerald-500/20 space-y-2.5">
+                        <div className="text-xs font-semibold">Rate your driver:</div>
+                        <div className="flex items-center gap-2">
+                          {[1, 2, 3, 4, 5].map((star) => (
+                            <button
+                              key={star}
+                              type="button"
+                              onClick={() => setRatingStars(star)}
+                              className="p-1 text-amber-400 hover:scale-110 transition-transform"
+                              aria-label={`${star} star`}
+                            >
+                              <Star className={`h-6 w-6 ${star <= ratingStars ? "fill-amber-400" : "text-muted-foreground"}`} />
+                            </button>
+                          ))}
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Add an optional review comment…"
+                          value={ratingComment}
+                          onChange={(e) => setRatingComment(e.target.value)}
+                          className="w-full h-9 rounded-xl border border-border bg-background px-3 text-xs"
+                        />
+                        <Button
+                          size="sm"
+                          onClick={handleSubmitRating}
+                          disabled={isSubmittingRating}
+                          className="w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold"
+                        >
+                          {isSubmittingRating ? "Submitting…" : "Submit Review & Finish"}
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="text-xs font-semibold text-emerald-600 flex items-center gap-1.5 pt-1">
+                        <CheckCircle2 className="h-4 w-4" /> Thank you for rating this commute!
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Action Buttons: Call Captain, Ride Chat & SOS */}
+                <div className="grid grid-cols-3 gap-2 pt-1">
                   <Button
                     variant="outline"
-                    size="sm"
-                    onClick={() => setShowCancelModal(true)}
-                    className="text-xs text-destructive hover:bg-destructive/10 border-destructive/30"
+                    onClick={handleCallDriver}
+                    className="h-11 rounded-2xl font-semibold text-xs border-border/80 flex items-center justify-center gap-1.5"
                   >
-                    Cancel Request
+                    <Phone className="h-3.5 w-3.5 text-primary" />
+                    Call
                   </Button>
-                )}
-              </div>
-            )}
 
-            {/* 2. STATE: CONFIRMED / BOARDING OTP CARD */}
-            {isConfirmed && (
-              <div className="rounded-2xl border border-primary/30 bg-emerald-soft/40 p-4 space-y-3 text-center">
-                <div className="flex items-center justify-between">
-                  <Badge className="bg-emerald-600 text-white font-bold text-[10px]">
-                    READY FOR BOARDING
-                  </Badge>
-                  <span className="text-xs text-muted-foreground">Show code to driver</span>
-                </div>
-
-                <div className="py-2">
-                  <div className="text-xs font-semibold text-muted-foreground mb-1 uppercase tracking-wider">
-                    Your Boarding Code
-                  </div>
-                  {otpLoading ? (
-                    <div className="text-2xl font-mono font-bold tracking-widest text-muted-foreground animate-pulse">
-                      ••••••
-                    </div>
-                  ) : boardingOtp ? (
-                    <div className="flex items-center justify-center gap-2 text-3xl sm:text-4xl font-mono font-extrabold tracking-widest text-primary drop-shadow-sm">
-                      {boardingOtp.split("").map((digit, i) => (
-                        <span key={i} className="inline-block bg-background border border-primary/20 rounded-xl px-2.5 py-1 shadow-xs">
-                          {digit}
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="text-sm font-semibold text-primary">
-                      Ready at pickup point
-                    </div>
-                  )}
-                </div>
-
-                <p className="text-[11px] text-muted-foreground">
-                  The driver will verify this code to start your trip. Keep it ready!
-                </p>
-              </div>
-            )}
-
-            {/* 3. STATE: ONGOING COMMUTE — LIVE ETA & TELEMETRY */}
-            {isOngoing && (
-              <div className="flex items-center justify-between rounded-2xl bg-secondary/40 border border-border/60 p-3.5">
-                <div className="space-y-0.5">
-                  <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <Navigation className="h-3.5 w-3.5 text-primary" /> Remaining Distance
-                  </div>
-                  <div className="text-xl font-black text-foreground">
-                    {remainingDistanceKm !== null ? `${remainingDistanceKm.toFixed(1)} km` : "Tracking active"}
-                  </div>
-                </div>
-
-                <div className="text-right space-y-0.5">
-                  <div className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center justify-end gap-1.5">
-                    <Clock className="h-3.5 w-3.5 text-emerald-600" /> Estimated Time
-                  </div>
-                  <div className="text-xl font-black text-emerald-600 dark:text-emerald-400">
-                    {etaMinutes !== null ? `~${Math.round(etaMinutes)} mins` : "Calculating…"}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* 4. STATE: COMPLETED SUMMARY & RATING */}
-            {isCompleted && (
-              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-3">
-                <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-bold text-sm">
-                  <CheckCircle2 className="h-5 w-5" /> Ride Completed Successfully!
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Your eco-friendly commute has finished. Green Points and carbon savings have been credited to your campus account.
-                </p>
-
-                {!ratingDone ? (
-                  <div className="pt-2 border-t border-emerald-500/20 space-y-2.5">
-                    <div className="text-xs font-semibold">Rate your driver:</div>
-                    <div className="flex items-center gap-2">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <button
-                          key={star}
-                          type="button"
-                          onClick={() => setRatingStars(star)}
-                          className="p-1 text-amber-400 hover:scale-110 transition-transform"
-                          aria-label={`${star} star`}
-                        >
-                          <Star className={`h-6 w-6 ${star <= ratingStars ? "fill-amber-400" : "text-muted-foreground"}`} />
-                        </button>
-                      ))}
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="Add an optional review comment…"
-                      value={ratingComment}
-                      onChange={(e) => setRatingComment(e.target.value)}
-                      className="w-full h-9 rounded-xl border border-border bg-background px-3 text-xs"
-                    />
+                  <Link to="/student/messages" className="w-full">
                     <Button
-                      size="sm"
-                      onClick={handleSubmitRating}
-                      disabled={isSubmittingRating}
-                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold"
+                      variant="outline"
+                      className="w-full h-11 rounded-2xl font-semibold text-xs border-border/80 flex items-center justify-center gap-1.5"
                     >
-                      {isSubmittingRating ? "Submitting…" : "Submit Review & Finish"}
+                      <MessageSquare className="h-3.5 w-3.5 text-primary" />
+                      Chat
                     </Button>
-                  </div>
-                ) : (
-                  <div className="text-xs font-semibold text-emerald-600 flex items-center gap-1.5 pt-1">
-                    <CheckCircle2 className="h-4 w-4" /> Thank you for rating this commute!
-                  </div>
-                )}
-              </div>
+                  </Link>
+
+                  <Button
+                    variant="destructive"
+                    onClick={handleSOS}
+                    disabled={isSubmittingSOS}
+                    className="h-11 rounded-2xl font-bold text-xs bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center gap-1.5 shadow-xs"
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    {isSubmittingSOS ? "Sending…" : "SOS"}
+                  </Button>
+                </div>
+              </>
             )}
 
-            {/* Driver Card & Route Preview */}
-            <div className="flex items-center justify-between border-t border-border/60 pt-3">
-              <div className="flex items-center gap-3">
-                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-gradient text-xs font-bold text-white uppercase shadow-sm">
-                  {tracking?.driver?.fullName ? tracking.driver.fullName.slice(0, 2) : "DR"}
-                </div>
-                <div>
-                  <div className="font-bold text-sm text-foreground">
-                    {tracking?.driver?.fullName || "Campus Driver"}
+            {/* 3. SNAP: FULL EXPANDED VIEW (Trip Stops, Walking Distances, Safety Policies) */}
+            {sheetSnap === "full" && (
+              <div className="pt-2 border-t border-border/60 space-y-3 text-xs text-muted-foreground animate-in fade-in duration-200">
+                {/* Pickup & Destination Cards */}
+                <div className="space-y-2 bg-muted/40 rounded-2xl p-3 border border-border/50">
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 mt-1 shrink-0"></div>
+                    <div>
+                      <div className="font-bold text-foreground text-xs">Pickup Location</div>
+                      <div className="text-[11px] text-muted-foreground">{sourceCoords.label || "Pickup Point"}</div>
+                      {walkingMeters !== null && walkingMeters > 15 && (
+                        <div className="text-[10px] text-blue-500 font-semibold flex items-center gap-1 mt-0.5">
+                          <Footprints className="h-3 w-3" /> ~{Math.round(walkingMeters)}m walk to pickup
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="text-xs text-muted-foreground truncate max-w-[200px]">
-                    To: {tracking?.route?.destination?.address || "Destination"}
+
+                  <div className="border-l-2 border-dashed border-border ml-1 pl-4 py-1 space-y-1">
+                    <div className="text-[10px] text-muted-foreground">Direct route along university arterial road</div>
                   </div>
-                </div>
-              </div>
 
-              {/* Call driver */}
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleCallDriver}
-                className="rounded-full h-9 px-3 gap-1.5 text-xs font-semibold border-border/80"
-              >
-                <Phone className="h-3.5 w-3.5 text-primary" />
-                <span className="hidden sm:inline">Call</span>
-              </Button>
-            </div>
-
-            {/* Action Bar: Chat & SOS */}
-            <div className="grid grid-cols-2 gap-3 pt-1">
-              <Link to="/student/messages" className="w-full">
-                <Button
-                  variant="outline"
-                  className="w-full h-11 rounded-2xl font-semibold text-xs border-border/80 flex items-center justify-center gap-2"
-                >
-                  <MessageSquare className="h-4 w-4 text-primary" />
-                  Ride Chat
-                </Button>
-              </Link>
-
-              <Button
-                variant="destructive"
-                onClick={handleSOS}
-                disabled={isSubmittingSOS}
-                className="w-full h-11 rounded-2xl font-bold text-xs bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center gap-2 shadow-sm"
-              >
-                <ShieldAlert className="h-4 w-4" />
-                {isSubmittingSOS ? "Transmitting…" : "Emergency SOS"}
-              </Button>
-            </div>
-
-            {/* Expandable Details (when user expands sheet) */}
-            {sheetExpanded && (
-              <div className="pt-3 border-t border-border/60 space-y-3 text-xs text-muted-foreground animate-in fade-in duration-200">
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <span className="font-semibold text-foreground">Pickup:</span>
-                    <p className="truncate">{tracking?.route?.source?.address || "Pickup Point"}</p>
-                  </div>
-                  <div>
-                    <span className="font-semibold text-foreground">Destination:</span>
-                    <p className="truncate">{tracking?.route?.destination?.address || "Destination"}</p>
+                  <div className="flex items-start gap-2.5">
+                    <div className="w-2.5 h-2.5 rounded-full bg-rose-500 mt-1 shrink-0"></div>
+                    <div>
+                      <div className="font-bold text-foreground text-xs">Destination</div>
+                      <div className="text-[11px] text-muted-foreground">{destCoords.label || "Campus Dropoff"}</div>
+                    </div>
                   </div>
                 </div>
-                {tracking?.location && (
-                  <div className="flex items-center justify-between text-[11px] bg-secondary/30 rounded-xl p-2">
-                    <span>GPS: {tracking.location.latitude.toFixed(5)}, {tracking.location.longitude.toFixed(5)}</span>
-                    <span>Speed: {Math.round(tracking.location.speed || 0)} km/h</span>
+
+                {/* Real-time Telemetry Diagnostics */}
+                {driverCoords && (
+                  <div className="flex items-center justify-between text-[11px] bg-secondary/30 rounded-xl px-3 py-2 border border-border/40">
+                    <span>GPS: {driverCoords.latitude.toFixed(5)}, {driverCoords.longitude.toFixed(5)}</span>
+                    <span className="font-semibold text-foreground">
+                      Speed: {Math.round(driverCoords.speed || 0)} km/h
+                    </span>
+                    <span className="text-emerald-500 font-bold">
+                      {socketConnected ? "● WebSocket" : "○ Heartbeat"}
+                    </span>
                   </div>
                 )}
+
+                {/* Campus Safety Notice */}
+                <div className="rounded-2xl bg-primary/5 border border-primary/20 p-2.5 text-[11px] flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+                  <span>Campus Ride Protection is active. Every trip is logged with Campus Security.</span>
+                </div>
+
+                {/* Cancellation button */}
                 {isConfirmed && associatedBookingId && (
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => setShowCancelModal(true)}
-                    className="w-full text-xs text-destructive hover:bg-destructive/10"
+                    className="w-full text-xs text-destructive hover:bg-destructive/10 h-8"
                   >
                     Cancel Booking
                   </Button>

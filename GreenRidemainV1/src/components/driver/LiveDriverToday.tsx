@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Link } from "@tanstack/react-router";
-import { getDriverRides, apiRequest, type DriverRide } from "@/lib/ride-api";
+import { io, Socket } from "socket.io-client";
+import { getDriverRides, apiRequest, API_BASE_URL, type DriverRide } from "@/lib/ride-api";
 import { updateDriverLocation, getRideTracking } from "@/lib/api/tracking";
 import { triggerRideSOS } from "@/lib/api/sos";
 import { startRide, completeRide } from "@/lib/api/boarding";
 import { GeoMap, type GeoPoint } from "@/components/map/GeoMap";
+import { getRoadRoute, type GeoRouteResult } from "@/lib/api/geo";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PassengerManifest } from "./PassengerManifest";
 import {
   Car, Navigation, Users, Clock, ShieldAlert, MessageSquare,
-  Play, CheckCircle2, Radio, AlertTriangle, RefreshCw, Phone
+  Play, CheckCircle2, Radio, AlertTriangle, RefreshCw, Phone, MapPin
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -25,6 +27,8 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 
+const SOCKET_URL = API_BASE_URL.replace(/\/api\/?$/, "");
+
 export function LiveDriverToday() {
   const [rides, setRides] = useState<DriverRide[]>([]);
   const [selected, setSelected] = useState("");
@@ -35,7 +39,15 @@ export function LiveDriverToday() {
   const [busy, setBusy] = useState(false);
   const [point, setPoint] = useState<GeoPoint | undefined>();
   const [passengerPoints, setPassengerPoints] = useState<GeoPoint[]>([]);
+  const [passengersList, setPassengersList] = useState<any[]>([]);
+  const [viewMode, setViewMode] = useState<"cockpit" | "manifest">("cockpit");
+  const [showManifestDrawer, setShowManifestDrawer] = useState(false);
   const [lastUpdateSecAgo, setLastUpdateSecAgo] = useState<number | null>(null);
+
+  // Active navigation route state
+  const [routePolyline, setRoutePolyline] = useState<[number, number][] | undefined>();
+  const [routeStats, setRouteStats] = useState<{ distanceKm: number; durationMinutes: number } | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
 
   // Complete Ride confirmation modal
   const [showCompleteModal, setShowCompleteModal] = useState(false);
@@ -44,8 +56,31 @@ export function LiveDriverToday() {
   const last = useRef(0);
   const sending = useRef(false);
   const generation = useRef(0);
+  const socketRef = useRef<Socket | null>(null);
+  const lastRestSync = useRef(0);
 
   const ride = rides.find((r) => r._id === selected);
+
+  // Maintain real-time WebSocket connection to ride room
+  useEffect(() => {
+    const token = localStorage.getItem("accessToken") || localStorage.getItem("token");
+    if (!token || !selected) return;
+
+    const socket = io(SOCKET_URL, {
+      auth: { token },
+      reconnectionAttempts: 6,
+    });
+    socketRef.current = socket;
+
+    socket.on("connect", () => {
+      socket.emit("join_room", { rideId: selected });
+    });
+
+    return () => {
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [selected]);
 
   const stopSharing = useCallback(() => {
     generation.current++;
@@ -118,8 +153,9 @@ export function LiveDriverToday() {
       if (!selected) return;
       try {
         const res = await apiRequest<{ bookings: any[] }>(`/rides/${selected}/bookings`);
-        if (!live) return;
-        const pts: GeoPoint[] = (res.bookings || [])
+        const bookings = res.bookings || [];
+        setPassengersList(bookings);
+        const pts: GeoPoint[] = bookings
           .filter((b) => b.bookingStatus === "confirmed" || b.bookingStatus === "ongoing")
           .map((b, idx) => {
             const name = b.passengerId?.fullName || `Passenger ${idx + 1}`;
@@ -142,6 +178,48 @@ export function LiveDriverToday() {
     };
   }, [selected, ride?.source.location.coordinates, stopSharing]);
 
+  // Calculate road route polyline connecting driver GPS, pickup, and destination
+  useEffect(() => {
+    if (!ride) {
+      setRoutePolyline(undefined);
+      setRouteStats(null);
+      return;
+    }
+
+    const sLat = ride.source.location.coordinates[1];
+    const sLng = ride.source.location.coordinates[0];
+    const dLat = ride.destination.location.coordinates[1];
+    const dLng = ride.destination.location.coordinates[0];
+
+    const startLat = point?.lat ?? sLat;
+    const startLng = point?.lng ?? sLng;
+
+    let active = true;
+    setRouteLoading(true);
+
+    getRoadRoute(startLat, startLng, dLat, dLng)
+      .then((data) => {
+        if (!active) return;
+        if (data && data.geometry?.coordinates?.length) {
+          setRoutePolyline(data.geometry.coordinates);
+          setRouteStats({
+            distanceKm: data.distanceKm,
+            durationMinutes: data.durationMinutes,
+          });
+        }
+      })
+      .catch(() => {
+        // Safe fallback
+      })
+      .finally(() => {
+        if (active) setRouteLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [ride?._id, ride?.source.location.coordinates, ride?.destination.location.coordinates, point?.lat, point?.lng]);
+
   function startSharing() {
     if (!ride) return;
     setError("");
@@ -155,43 +233,63 @@ export function LiveDriverToday() {
     setSharing(true);
 
     watcher.current = navigator.geolocation.watchPosition(
-      async (p) => {
-        if (
-          activeGeneration !== generation.current ||
-          sending.current ||
-          Date.now() - last.current < 3500
-        )
+      (p) => {
+        if (activeGeneration !== generation.current) return;
+
+        // 1.5-second interval throttling
+        const now = Date.now();
+        if (now - last.current < 1500) {
           return;
-        sending.current = true;
-        last.current = Date.now();
-        try {
-          await updateDriverLocation(ride._id, {
-            latitude: p.coords.latitude,
-            longitude: p.coords.longitude,
-            accuracyMeters: p.coords.accuracy,
-            heading: p.coords.heading ?? undefined,
-            speed: p.coords.speed ? p.coords.speed * 3.6 : undefined,
-            clientTimestamp: p.timestamp,
+        }
+        last.current = now;
+
+        const lat = p.coords.latitude;
+        const lng = p.coords.longitude;
+        const heading = p.coords.heading ?? 0;
+        const speed = p.coords.speed ? +(p.coords.speed * 3.6).toFixed(1) : 0;
+        const accuracy = p.coords.accuracy;
+
+        // 1. Instant WebSocket broadcast directly to passengers in ride room (0ms delay)
+        if (socketRef.current?.connected) {
+          socketRef.current.emit("driver_location_emit", {
+            rideId: ride._id,
+            latitude: lat,
+            longitude: lng,
+            heading,
+            speed,
+            accuracyMeters: accuracy,
           });
-          if (activeGeneration === generation.current) {
-            setPoint({ lat: p.coords.latitude, lng: p.coords.longitude, label: "Live GPS Broadcast" });
-            setLastUpdateSecAgo(0);
-            setMessage("Broadcasting live GPS coordinates to passengers.");
-          }
-        } catch (e) {
-          if (activeGeneration === generation.current) {
-            setError(e instanceof Error ? e.message : "Unable to broadcast GPS telemetry");
-            stopSharing();
-          }
-        } finally {
-          sending.current = false;
+        }
+
+        // Local UI feedback update
+        if (activeGeneration === generation.current) {
+          setPoint({ lat, lng, label: "Live GPS Broadcast" });
+          setLastUpdateSecAgo(0);
+          setMessage("Broadcasting live GPS telemetry directly to passengers via WebSocket.");
+        }
+
+        // 2. Periodic REST fallback / database heartbeat sync (every 10s)
+        if (!socketRef.current?.connected || now - lastRestSync.current >= 10000) {
+          lastRestSync.current = now;
+          updateDriverLocation(ride._id, {
+            latitude: lat,
+            longitude: lng,
+            accuracyMeters: accuracy,
+            heading: heading || undefined,
+            speed: speed || undefined,
+            clientTimestamp: p.timestamp,
+          }).catch((err: any) => {
+            if (err?.statusCode !== 429) {
+              console.warn("[DriverLocation] Sync notice:", err?.message);
+            }
+          });
         }
       },
       (e) => {
         setError(e.code === 1 ? "Location permission denied. Please allow GPS access in browser settings to share location." : "GPS signal lost.");
         stopSharing();
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 3000 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 1000 }
     );
   }
 
@@ -333,139 +431,307 @@ export function LiveDriverToday() {
             )}
 
             {ride && (
-              <div className="space-y-5">
-                {/* Active Ride Overview Card */}
-                <div className="rounded-3xl border border-border/80 bg-card p-5 sm:p-6 shadow-sm space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Badge className="bg-emerald-soft text-primary border-primary/30 font-bold uppercase text-xs">
-                      {ride.rideStatus}
-                    </Badge>
-                    <div className="text-xs text-muted-foreground">
-                      <Clock className="inline mr-1 h-3.5 w-3.5 text-primary" />
-                      Departure: {new Date(ride.departureTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="text-base sm:text-lg font-bold text-foreground">
-                      {ride.source.address} → {ride.destination.address}
-                    </h3>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {ride.bookedSeats} passenger(s) booked · {ride.availableSeats - ride.bookedSeats} seats remaining · ₹{ride.pricePerSeat}/seat
-                    </p>
-                  </div>
-
-                  {/* Primary Ride Action Bar */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border/60">
-                    {/* 1. Start Ride CTA */}
-                    {isScheduled && (
-                      <Button
-                        onClick={handleStartRide}
-                        disabled={busy}
-                        className="h-12 rounded-2xl bg-brand-gradient text-brand-foreground font-bold text-sm shadow-glow flex items-center justify-center gap-2"
-                      >
-                        <Play className="h-4 w-4 fill-white" />
-                        {busy ? "Starting ride…" : "Start Ride Now"}
-                      </Button>
-                    )}
-
-                    {/* 2. Ongoing State: Location Sharing & Complete */}
-                    {isOngoing && (
-                      <>
-                        <Button
-                          onClick={sharing ? stopSharing : startSharing}
-                          className={`h-12 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 ${
-                            sharing
-                              ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                              : "bg-primary text-primary-foreground"
-                          }`}
-                        >
-                          <Radio className={`h-4 w-4 ${sharing ? "animate-pulse" : ""}`} />
-                          {sharing ? "Stop GPS Sharing" : "Start Live GPS Sharing"}
-                        </Button>
-
-                        <Button
-                          onClick={() => setShowCompleteModal(true)}
-                          disabled={busy}
-                          className="h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
-                        >
-                          <CheckCircle2 className="h-4 w-4" />
-                          Complete Ride
-                        </Button>
-                      </>
-                    )}
-
-                    {/* Telemetry Status Indicator */}
-                    <div className="flex items-center justify-between sm:justify-start gap-2 text-xs bg-secondary/30 rounded-2xl p-3 border border-border/50">
-                      <div className="flex items-center gap-2">
-                        <span className={`h-2.5 w-2.5 rounded-full ${sharing ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
-                        <span className="font-semibold">
-                          {sharing ? "Location Sharing Active" : "Location Sharing Paused"}
-                        </span>
-                      </div>
-                      {lastUpdateSecAgo !== null && (
-                        <span className="text-[11px] text-muted-foreground ml-auto">
-                          Updated {lastUpdateSecAgo}s ago
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Chat & Emergency SOS Actions */}
-                    <div className="flex gap-2">
-                      <Link to="/driver/messages" className="flex-1">
-                        <Button variant="outline" className="w-full h-11 rounded-2xl text-xs font-semibold gap-1.5">
-                          <MessageSquare className="h-4 w-4 text-primary" /> Chat
-                        </Button>
-                      </Link>
-                      <Button
-                        variant="destructive"
-                        onClick={handleSOS}
-                        disabled={busy}
-                        className="flex-1 h-11 rounded-2xl text-xs font-bold gap-1.5"
-                      >
-                        <ShieldAlert className="h-4 w-4" /> Driver SOS
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Map Display */}
-                <div className="rounded-3xl border border-border/80 bg-card overflow-hidden shadow-sm">
-                  <div className="p-3 border-b border-border/60 bg-muted/20 flex items-center justify-between text-xs">
-                    <span className="font-bold text-foreground">Route & Passenger Pickups</span>
+              <div className="space-y-4">
+                {/* Mobile-Friendly View Mode Switcher */}
+                <div className="flex items-center justify-between gap-1.5 bg-muted/40 p-1.5 rounded-2xl border border-border/60">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("cockpit")}
+                    className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+                      viewMode === "cockpit"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Navigation className="h-3.5 w-3.5" />
+                    <span>Navigation Cockpit</span>
+                    <span className="text-[10px] py-0 px-1.5 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-extrabold uppercase">
+                      Live
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("manifest")}
+                    className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 ${
+                      viewMode === "manifest"
+                        ? "bg-primary text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    <Users className="h-3.5 w-3.5" />
+                    <span>Manifest & Details</span>
                     {passengerPoints.length > 0 && (
-                      <span className="text-emerald-600 font-semibold">
-                        👤 {passengerPoints.length} Passenger Pickup(s)
+                      <span className="text-[10px] py-0 px-1.5 rounded-full bg-secondary text-secondary-foreground font-bold">
+                        {passengerPoints.length}
                       </span>
                     )}
-                  </div>
-                  <GeoMap
-                    source={{
-                      lat: ride.source.location.coordinates[1],
-                      lng: ride.source.location.coordinates[0],
-                      label: ride.source.address,
-                    }}
-                    destination={{
-                      lat: ride.destination.location.coordinates[1],
-                      lng: ride.destination.location.coordinates[0],
-                      label: ride.destination.address,
-                    }}
-                    driverLocation={point}
-                    passengerLocations={passengerPoints}
-                    className="h-72 w-full"
-                  />
+                  </button>
                 </div>
 
-                {/* Passenger Manifest & Boarding OTP Verification */}
-                <div className="rounded-3xl border border-border/80 bg-card p-5 sm:p-6 shadow-sm">
-                  <div className="mb-4">
-                    <h3 className="font-bold text-base text-foreground">Passenger Manifest & Boarding Check</h3>
-                    <p className="text-xs text-muted-foreground">
-                      Verify each student's 6-digit boarding code before departure to record their verified presence.
-                    </p>
+                {/* 1. NAVIGATION COCKPIT (Mobile-First Hero Map & Floating Navigation HUD) */}
+                {viewMode === "cockpit" && (
+                  <div className="relative rounded-3xl border border-border/80 bg-card overflow-hidden shadow-xl">
+                    {/* Top Floating Cockpit HUD */}
+                    <div className="absolute top-3 left-3 right-3 z-[400] flex flex-col gap-2 pointer-events-none">
+                      <div className="flex items-center justify-between gap-2">
+                        {/* Destination Pill */}
+                        <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-slate-950/90 text-white px-3.5 py-1.5 shadow-xl border border-slate-800/90 backdrop-blur-md max-w-[calc(100%-120px)] truncate">
+                          <span className="relative flex h-2 w-2 shrink-0">
+                            <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${sharing ? "bg-emerald-400" : "bg-slate-400"} opacity-75`}></span>
+                            <span className={`relative inline-flex rounded-full h-2 w-2 ${sharing ? "bg-emerald-500" : "bg-slate-400"}`}></span>
+                          </span>
+                          <div className="text-xs font-bold truncate">
+                            <span>{ride.destination.address}</span>
+                          </div>
+                        </div>
+
+                        {/* 1-Tap Google Maps Voice & Driving Directions */}
+                        <Button
+                          size="sm"
+                          onClick={() => {
+                            const sLat = point?.lat ?? ride.source.location.coordinates[1];
+                            const sLng = point?.lng ?? ride.source.location.coordinates[0];
+                            const dLat = ride.destination.location.coordinates[1];
+                            const dLng = ride.destination.location.coordinates[0];
+                            window.open(
+                              `https://www.google.com/maps/dir/?api=1&origin=${sLat},${sLng}&destination=${dLat},${dLng}&travelmode=driving`,
+                              "_blank"
+                            );
+                          }}
+                          className="pointer-events-auto h-8 px-3 rounded-full text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xl border border-emerald-400/30 active:scale-95 transition-all"
+                        >
+                          <Navigation className="h-3 w-3 fill-white" />
+                          <span>Google Maps</span>
+                        </Button>
+                      </div>
+
+                      {/* Distance & Telemetry Status Badges */}
+                      <div className="flex items-center gap-2 pointer-events-auto flex-wrap">
+                        {routeStats && (
+                          <span className="flex items-center gap-1.5 text-[11px] font-bold text-white bg-slate-950/85 px-3 py-1 rounded-full border border-slate-800/80 backdrop-blur-md shadow-md">
+                            <span className="text-emerald-400">{routeStats.distanceKm} km</span>
+                            <span className="text-slate-500">·</span>
+                            <span>~{routeStats.durationMinutes} min</span>
+                          </span>
+                        )}
+                        <span className="flex items-center gap-1.5 text-[11px] font-medium text-slate-300 bg-slate-950/85 px-2.5 py-1 rounded-full border border-slate-800/80 backdrop-blur-md shadow-md">
+                          {sharing ? (
+                            <>
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                              <span className="text-emerald-300 font-semibold">Broadcasting Live GPS</span>
+                            </>
+                          ) : (
+                            <>
+                              <span className="h-1.5 w-1.5 rounded-full bg-slate-400"></span>
+                              <span>GPS Paused</span>
+                            </>
+                          )}
+                          {lastUpdateSecAgo !== null && (
+                            <span className="text-slate-500">({lastUpdateSecAgo}s)</span>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Cockpit Map Canvas */}
+                    <GeoMap
+                      source={{
+                        lat: ride.source.location.coordinates[1],
+                        lng: ride.source.location.coordinates[0],
+                        label: ride.source.address,
+                      }}
+                      destination={{
+                        lat: ride.destination.location.coordinates[1],
+                        lng: ride.destination.location.coordinates[0],
+                        label: ride.destination.address,
+                      }}
+                      driverLocation={point}
+                      passengerLocations={passengerPoints}
+                      routeCoordinates={routePolyline}
+                      className="h-[52vh] sm:h-[62vh] w-full"
+                    />
+
+                    {/* Cockpit Floating Bottom Controls */}
+                    <div className="p-3.5 bg-card/95 backdrop-blur-md border-t border-border/80 space-y-2.5">
+                      {/* Primary Action Button */}
+                      <div className="grid grid-cols-2 gap-2">
+                        {isScheduled ? (
+                          <Button
+                            onClick={handleStartRide}
+                            disabled={busy}
+                            className="col-span-2 h-11 rounded-2xl bg-brand-gradient text-brand-foreground font-bold text-xs shadow-glow flex items-center justify-center gap-2"
+                          >
+                            <Play className="h-4 w-4 fill-white" />
+                            {busy ? "Starting ride…" : "Start Ride Now"}
+                          </Button>
+                        ) : isOngoing ? (
+                          <>
+                            <Button
+                              onClick={sharing ? stopSharing : startSharing}
+                              className={`h-11 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 ${
+                                sharing
+                                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                                  : "bg-primary text-primary-foreground"
+                              }`}
+                            >
+                              <Radio className={`h-4 w-4 ${sharing ? "animate-pulse" : ""}`} />
+                              {sharing ? "Stop GPS" : "Share GPS Live"}
+                            </Button>
+
+                            <Button
+                              onClick={() => setShowCompleteModal(true)}
+                              disabled={busy}
+                              className="h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
+                            >
+                              <CheckCircle2 className="h-4 w-4" />
+                              Complete Ride
+                            </Button>
+                          </>
+                        ) : null}
+                      </div>
+
+                      {/* Quick Passenger Manifest Drawer Toggle & Emergency Tools */}
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          onClick={() => setShowManifestDrawer(!showManifestDrawer)}
+                          className={`flex-1 h-9 rounded-xl text-xs font-bold gap-1.5 border-border/80 transition-colors ${
+                            showManifestDrawer ? "bg-primary/10 border-primary text-primary" : ""
+                          }`}
+                        >
+                          <Users className="h-3.5 w-3.5 text-primary" />
+                          <span>
+                            {passengersList.length > 0
+                              ? `${passengersList.length} Riders (${passengersList.filter((p) => p.OTPVerified).length} Boarded)`
+                              : "Verify Boarding OTP"}
+                          </span>
+                        </Button>
+
+                        <Link to="/driver/messages">
+                          <Button variant="outline" size="sm" className="h-9 px-3 rounded-xl text-xs font-semibold gap-1">
+                            <MessageSquare className="h-3.5 w-3.5 text-primary" />
+                            Chat
+                          </Button>
+                        </Link>
+
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          onClick={handleSOS}
+                          disabled={busy}
+                          className="h-9 px-3 rounded-xl text-xs font-bold gap-1"
+                        >
+                          <ShieldAlert className="h-3.5 w-3.5" />
+                          SOS
+                        </Button>
+                      </div>
+
+                      {/* Inline Boarding Manifest Drawer */}
+                      {showManifestDrawer && (
+                        <div className="pt-2 border-t border-border/60 animate-in fade-in-0 duration-200">
+                          <div className="mb-2">
+                            <h4 className="text-xs font-bold text-foreground">Passenger Boarding Verification</h4>
+                            <p className="text-[11px] text-muted-foreground">Enter student 6-digit OTP code to verify boarding.</p>
+                          </div>
+                          <PassengerManifest rideId={ride._id} />
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <PassengerManifest rideId={ride._id} />
-                </div>
+                )}
+
+                {/* 2. MANIFEST & DETAILS VIEW */}
+                {viewMode === "manifest" && (
+                  <div className="space-y-4">
+                    {/* Active Ride Overview Card */}
+                    <div className="rounded-3xl border border-border/80 bg-card p-5 sm:p-6 shadow-sm space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <Badge className="bg-emerald-soft text-primary border-primary/30 font-bold uppercase text-xs">
+                          {ride.rideStatus}
+                        </Badge>
+                        <div className="text-xs text-muted-foreground">
+                          <Clock className="inline mr-1 h-3.5 w-3.5 text-primary" />
+                          Departure: {new Date(ride.departureTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                        </div>
+                      </div>
+
+                      <div>
+                        <h3 className="text-base sm:text-lg font-bold text-foreground">
+                          {ride.source.address} → {ride.destination.address}
+                        </h3>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {ride.bookedSeats} passenger(s) booked · {ride.availableSeats - ride.bookedSeats} seats remaining · ₹{ride.pricePerSeat}/seat
+                        </p>
+                      </div>
+
+                      {/* Action Bar */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-border/60">
+                        {isScheduled && (
+                          <Button
+                            onClick={handleStartRide}
+                            disabled={busy}
+                            className="h-12 rounded-2xl bg-brand-gradient text-brand-foreground font-bold text-sm shadow-glow flex items-center justify-center gap-2"
+                          >
+                            <Play className="h-4 w-4 fill-white" />
+                            {busy ? "Starting ride…" : "Start Ride Now"}
+                          </Button>
+                        )}
+
+                        {isOngoing && (
+                          <>
+                            <Button
+                              onClick={sharing ? stopSharing : startSharing}
+                              className={`h-12 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 ${
+                                sharing
+                                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                                  : "bg-primary text-primary-foreground"
+                              }`}
+                            >
+                              <Radio className={`h-4 w-4 ${sharing ? "animate-pulse" : ""}`} />
+                              {sharing ? "Stop GPS Sharing" : "Start Live GPS Sharing"}
+                            </Button>
+
+                            <Button
+                              onClick={() => setShowCompleteModal(true)}
+                              disabled={busy}
+                              className="h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm"
+                            >
+                              <CheckCircle2 className="h-4 w-4" />
+                              Complete Ride
+                            </Button>
+                          </>
+                        )}
+
+                        <div className="flex gap-2 sm:col-span-2">
+                          <Link to="/driver/messages" className="flex-1">
+                            <Button variant="outline" className="w-full h-11 rounded-2xl text-xs font-semibold gap-1.5">
+                              <MessageSquare className="h-4 w-4 text-primary" /> Chat
+                            </Button>
+                          </Link>
+                          <Button
+                            variant="destructive"
+                            onClick={handleSOS}
+                            disabled={busy}
+                            className="flex-1 h-11 rounded-2xl text-xs font-bold gap-1.5"
+                          >
+                            <ShieldAlert className="h-4 w-4" /> Driver SOS
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Full Passenger Manifest */}
+                    <div className="rounded-3xl border border-border/80 bg-card p-5 sm:p-6 shadow-sm">
+                      <div className="mb-4">
+                        <h3 className="font-bold text-base text-foreground">Passenger Manifest & Boarding Check</h3>
+                        <p className="text-xs text-muted-foreground">
+                          Verify each student's 6-digit boarding code before departure to record their verified presence.
+                        </p>
+                      </div>
+                      <PassengerManifest rideId={ride._id} />
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </>

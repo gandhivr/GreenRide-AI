@@ -26,8 +26,21 @@ export interface DriverRide {
 
 const envObj = typeof import.meta !== "undefined" ? (import.meta as any).env : undefined;
 const rawApiUrl = (envObj?.VITE_API_URL as string | undefined)?.replace(/\/+$/, "");
+
+const isBrowserLocalhost =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1" ||
+    window.location.hostname.startsWith("192.168."));
+
 export const API_BASE_URL: string =
-  rawApiUrl || (envObj?.PROD ? "/api" : "http://localhost:5000/api");
+  rawApiUrl ||
+  (isBrowserLocalhost
+    ? "http://localhost:5000/api"
+    : envObj?.PROD
+    ? "/api"
+    : "http://localhost:5000/api");
+
 
 export interface MyRidesResponse {
   rides: DriverRide[];

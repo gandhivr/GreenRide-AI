@@ -270,3 +270,13 @@
   }
 }
 
+/* Live Map Marker Styles (Transparent Leaflet divIcon containers) */
+.vehicle-marker-wrapper,
+.passenger-location-pulse,
+.passenger-marker-container,
+.pickup-marker-container,
+.dest-marker-container {
+  background: transparent !important;
+  border: none !important;
+}
+

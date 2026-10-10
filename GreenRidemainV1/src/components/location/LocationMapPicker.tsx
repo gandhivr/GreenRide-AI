@@ -27,8 +27,8 @@ export function LocationMapPicker({
   const [ReactLeaflet, setReactLeaflet] = useState<any>(null);
 
   // Default to Ahmedabad LJ Campus or provided coords
-  const defaultLat = initialLat && Number.isFinite(initialLat) ? initialLat : 23.0000;
-  const defaultLng = initialLng && Number.isFinite(initialLng) ? initialLng : 72.5030;
+  const defaultLat = initialLat && Number.isFinite(initialLat) ? initialLat : 22.9975;
+  const defaultLng = initialLng && Number.isFinite(initialLng) ? initialLng : 72.4888;
 
   const [position, setPosition] = useState<[number, number]>([defaultLat, defaultLng]);
   const [address, setAddress] = useState<string>('');
@@ -62,8 +62,8 @@ export function LocationMapPicker({
   // Update position when modal opens with initial coordinates
   useEffect(() => {
     if (isOpen) {
-      const lat = initialLat && Number.isFinite(initialLat) ? initialLat : 23.0000;
-      const lng = initialLng && Number.isFinite(initialLng) ? initialLng : 72.5030;
+      const lat = initialLat && Number.isFinite(initialLat) ? initialLat : 22.9975;
+      const lng = initialLng && Number.isFinite(initialLng) ? initialLng : 72.4888;
       setPosition([lat, lng]);
       fetchAddress(lat, lng);
     }
@@ -178,14 +178,30 @@ export function LocationMapPicker({
               style={{ height: '100%', width: '100%', minHeight: '320px', zIndex: 1 }}
             >
               <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                url="https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png"
+                maxZoom={19}
               />
               <Marker
                 draggable={true}
                 eventHandlers={eventHandlers}
                 position={position}
                 ref={markerRef}
+                icon={LInstance.divIcon({
+                  className: "custom-picker-pin",
+                  html: `
+                    <div style="display:flex;flex-direction:column;align-items:center;user-select:none;cursor:grab;">
+                      <div style="background:#059669;color:#ffffff;padding:3px 9px;border-radius:9999px;font-size:10px;font-weight:800;letter-spacing:0.04em;display:flex;align-items:center;gap:4px;box-shadow:0 4px 14px rgba(5,150,105,0.45);border:1.5px solid #ffffff;white-space:nowrap;">
+                        <span style="width:6px;height:6px;border-radius:50%;background:#6ee7b7;display:inline-block;"></span>
+                        PIN LOCATION
+                      </div>
+                      <div style="width:12px;height:12px;border-radius:50%;background:#059669;border:2.5px solid #ffffff;box-shadow:0 2px 6px rgba(0,0,0,0.3);margin-top:-2px;"></div>
+                      <div style="width:2px;height:7px;background:#059669;"></div>
+                    </div>
+                  `,
+                  iconSize: [100, 46],
+                  iconAnchor: [50, 44],
+                })}
               />
               <MapEventsHandler />
             </MapContainer>

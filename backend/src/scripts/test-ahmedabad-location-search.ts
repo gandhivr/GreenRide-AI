@@ -20,7 +20,7 @@ interface AhmedabadLoc {
 const TEST_LOCATIONS: AhmedabadLoc[] = [
   { id: 'bapunagar', name: 'Bapunagar', area: 'Bapunagar', city: 'Ahmedabad', latitude: 23.042, longitude: 72.631, aliases: ['Bapunagar Cross Roads'] },
   { id: 'maninagar', name: 'Maninagar', area: 'Maninagar', city: 'Ahmedabad', latitude: 22.998, longitude: 72.602, aliases: ['Maninagar Railway Station'] },
-  { id: 'lj-campus', name: 'LJ Campus Main Gate', area: 'Sarkhej', city: 'Ahmedabad', latitude: 23.000, longitude: 72.503, aliases: ['LJ University', 'LJ Campus'] },
+  { id: 'lj-campus', name: 'LJ Campus Main Gate', area: 'Sarkhej', city: 'Ahmedabad', latitude: 22.9975, longitude: 72.4888, aliases: ['LJ University', 'LJ Campus'] },
   { id: 'iscon', name: 'Iscon Cross Roads', area: 'SG Highway', city: 'Ahmedabad', latitude: 23.027, longitude: 72.512, aliases: ['Iscon Circle'] },
   { id: 'vastrapur', name: 'Vastrapur', area: 'Vastrapur', city: 'Ahmedabad', latitude: 23.035, longitude: 72.529, aliases: ['Vastrapur Lake'] },
   { id: 'naroda', name: 'Naroda', area: 'Naroda', city: 'Ahmedabad', latitude: 23.067, longitude: 72.658, aliases: ['Naroda Patiya'] },
@@ -166,7 +166,7 @@ async function runTests() {
       vehicleId: vehicle._id.toString(),
       source: {
         address: 'LJ Campus Main Gate, Ahmedabad',
-        location: { type: 'Point' as const, coordinates: [72.503, 23.000] as [number, number] },
+        location: { type: 'Point' as const, coordinates: [72.4888, 22.9975] as [number, number] },
       },
       destination: {
         address: 'Bapunagar, Ahmedabad',
@@ -192,8 +192,8 @@ async function runTests() {
     console.log('\n--- 4. Testing Passenger Search with Ahmedabad-Wide Places ---');
     const rideDate = new Date(new Date(departureTime).getTime() + 330 * 60000).toISOString().split('T')[0];
     const searchRes = await RideService.searchRides({
-      sourceLng: '72.503',
-      sourceLat: '23.000',
+      sourceLng: '72.4888',
+      sourceLat: '22.9975',
       destinationLng: '72.631',
       destinationLat: '23.042',
       departureDate: rideDate,
@@ -213,8 +213,8 @@ async function runTests() {
     const reverseSearch = await RideService.searchRides({
       sourceLng: '72.631', // Bapunagar pickup
       sourceLat: '23.042',
-      destinationLng: '72.503', // LJ destination
-      destinationLat: '23.000',
+      destinationLng: '72.4888', // LJ destination
+      destinationLat: '22.9975',
       departureDate: rideDate,
       pickupRadius: '2000',
       destinationRadius: '2000',

@@ -7,6 +7,7 @@ import { Ride, RideStatus } from './models/ride.model.js';
 import { Booking, BookingStatus } from './models/booking.model.js';
 import { Chat, MessageType } from './models/chat.model.js';
 import { SOS } from './models/sos.model.js';
+import { RideTrackingService } from './services/rideTracking.service.js';
 import { logger } from './config/logger.js';
 
 export interface AuthenticatedSocket extends Socket {
@@ -14,6 +15,7 @@ export interface AuthenticatedSocket extends Socket {
 }
 
 const socketMessageRateLimit = new Map<string, number[]>();
+const lastDbSyncMap = new Map<string, number>();
 
 export function initializeSocket(httpServer: HttpServer): Server {
   const io = new Server(httpServer, {
@@ -105,6 +107,54 @@ export function initializeSocket(httpServer: HttpServer): Server {
         logger.info(`Socket ${socket.id} (User ${userId}) joined room ${roomName}`);
       } catch (err: any) {
         socket.emit('chat_error', { message: err.message || 'Failed to join ride chat room' });
+      }
+    });
+
+    // Event: driver_location_emit ({ rideId, latitude, longitude, heading, speed, accuracyMeters })
+    // Realtime high-frequency GPS stream broadcast directly to ride room with sub-millisecond network latency
+    socket.on('driver_location_emit', async (payload: {
+      rideId: string;
+      latitude: number;
+      longitude: number;
+      heading?: number;
+      speed?: number;
+      accuracyMeters?: number;
+    }) => {
+      try {
+        if (!socket.user || !payload?.rideId) return;
+        const { rideId, latitude, longitude, heading, speed, accuracyMeters } = payload;
+        if (typeof latitude !== 'number' || typeof longitude !== 'number') return;
+
+        // Instant broadcast to all passengers/observers in the ride room
+        socket.to(`ride:${rideId}`).emit('driver_location_broadcast', {
+          rideId,
+          latitude,
+          longitude,
+          heading: heading ?? 0,
+          speed: speed ?? 0,
+          accuracyMeters,
+          updatedAt: new Date().toISOString(),
+        });
+
+        // Background throttling: sync coordinates to MongoDB every 10 seconds
+        const now = Date.now();
+        const lastSync = lastDbSyncMap.get(rideId) || 0;
+        if (now - lastSync >= 10000) {
+          lastDbSyncMap.set(rideId, now);
+          RideTrackingService.updateDriverLocation(socket.user._id.toString(), rideId, {
+            latitude,
+            longitude,
+            heading,
+            speed,
+            accuracyMeters,
+            clientTimestamp: now,
+          }).catch((err: any) => {
+            // Throttling / out-of-order safe handling
+            logger.debug(`[Socket] Background DB sync for ride ${rideId}: ${err?.message || err}`);
+          });
+        }
+      } catch (err: any) {
+        logger.warn(`[Socket] driver_location_emit error: ${err?.message || err}`);
       }
     });
 

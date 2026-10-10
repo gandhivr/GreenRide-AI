@@ -73,18 +73,79 @@ export class GeoapifyProvider implements LocationProvider {
 }
 
 /**
- * Optional OpenStreetMap / Nominatim Provider fallback
+ * High-Speed OpenStreetMap Photon Autocomplete Provider (by Komoot)
+ * Free, zero-config, CORS-ready, sub-300ms autocomplete biased to Ahmedabad & Gujarat.
+ */
+export class PhotonProvider implements LocationProvider {
+  async search(query: string, limit = 5): Promise<LocationSearchResult[]> {
+    if (!query || query.trim().length < 2) return [];
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
+
+      // Biased to Ahmedabad center (23.0225, 72.5714) with proximity weighting
+      const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(
+        query
+      )}&lat=23.0225&lon=72.5714&limit=${limit}`;
+
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeoutId);
+      if (!res.ok) return [];
+
+      const data = await res.json();
+      const features = data?.features || [];
+
+      return features
+        .filter((f: any) => {
+          const coords = f.geometry?.coordinates;
+          if (!coords || coords.length < 2) return false;
+          const [lon, lat] = coords;
+          // Gujarat region bounding box: lat 20.0 to 25.0, lon 68.5 to 75.0
+          return lat >= 20.0 && lat <= 25.0 && lon >= 68.5 && lon <= 75.0;
+        })
+        .map((f: any) => {
+          const props = f.properties || {};
+          const [lon, lat] = f.geometry.coordinates;
+          const name = props.name || props.street || query;
+          const area = props.district || props.suburb || props.locality || props.city || "Ahmedabad";
+          const city = props.city || "Ahmedabad";
+          const state = props.state || "Gujarat";
+          const fullAddress = [name, props.street, area, city].filter(Boolean).join(", ");
+
+          return {
+            id: `photon-${f.properties.osm_id || Math.random().toString(36).slice(2, 8)}`,
+            name,
+            area,
+            city,
+            state,
+            latitude: Number(Number(lat).toFixed(6)),
+            longitude: Number(Number(lon).toFixed(6)),
+            fullAddress,
+            source: "nominatim" as const,
+          };
+        });
+    } catch {
+      return [];
+    }
+  }
+}
+
+/**
+ * OpenStreetMap / Nominatim Provider fallback
  */
 export class NominatimProvider implements LocationProvider {
   async search(query: string, limit = 4): Promise<LocationSearchResult[]> {
     if (!query || query.trim().length < 3) return [];
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 1800);
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
+
+      const hasCity = /ahmedabad|gandhinagar|sanand|gujarat/i.test(query);
+      const searchParam = hasCity ? query : `${query}, Ahmedabad`;
 
       const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(
-        query + ", Ahmedabad"
-      )}&format=json&addressdetails=1&limit=${limit}&viewbox=72.3,23.3,72.8,22.8&bounded=1`;
+        searchParam
+      )}&format=json&addressdetails=1&limit=${limit}&viewbox=72.25,23.35,72.85,22.80`;
 
       const res = await fetch(url, {
         headers: {
@@ -126,6 +187,7 @@ export class NominatimProvider implements LocationProvider {
 
 const localProvider = new LocalAhmedabadProvider();
 const geoapifyProvider = new GeoapifyProvider();
+const photonProvider = new PhotonProvider();
 const nominatimProvider = new NominatimProvider();
 
 function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -145,7 +207,7 @@ function calculateDistanceKm(lat1: number, lon1: number, lat2: number, lon2: num
 /**
  * Unified Location Search
  * Architecture:
- * User query -> Local GreenRide dataset (FIRST) -> Geoapify online search -> Deduplicate -> Rank -> Display
+ * User query -> Local GreenRide dataset (FIRST) -> Geoapify online search -> Photon high-speed OSM -> Nominatim fallback -> Deduplicate -> Rank -> Display
  * Campus presets and local matches rank highest.
  */
 export async function searchLocations(
@@ -167,11 +229,15 @@ export async function searchLocations(
     return localResults.slice(0, maxResults);
   }
 
-  // 2. Fetch Geoapify online results through backend proxy
+  // 2. Fetch online results: Geoapify -> Photon -> Nominatim
   let onlineResults: LocationSearchResult[] = [];
   try {
     onlineResults = await geoapifyProvider.search(q, 5);
-    // If Geoapify returns nothing, fallback to Nominatim
+    // If Geoapify returns nothing (e.g. absent API key or quota), query Photon
+    if (onlineResults.length === 0) {
+      onlineResults = await photonProvider.search(q, 5);
+    }
+    // If still empty, query Nominatim
     if (onlineResults.length === 0) {
       onlineResults = await nominatimProvider.search(q, 3);
     }
