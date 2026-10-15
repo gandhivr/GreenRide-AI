@@ -482,18 +482,6 @@ function TrackPage() {
     return haversineMeters(passengerGps.latitude, passengerGps.longitude, sourceCoords.lat, sourceCoords.lng);
   }, [passengerGps, sourceCoords]);
 
-  // Dynamic bottom sheet camera offset calculation
-  const bottomOffsetPx = useMemo(() => {
-    if (sheetSnap === "mini") return 140;
-    if (sheetSnap === "full") return 500;
-    return 330;
-  }, [sheetSnap]);
-
-  // Distance from passenger to pickup point
-  const walkingMeters = useMemo(() => {
-    if (!passengerGps || !sourceCoords) return null;
-    return haversineMeters(passengerGps.latitude, passengerGps.longitude, sourceCoords.lat, sourceCoords.lng);
-  }, [passengerGps, sourceCoords]);
 
   return (
     <div className="relative flex flex-col h-[100dvh] w-full overflow-hidden bg-slate-950 text-foreground">
@@ -690,6 +678,43 @@ function TrackPage() {
                   </span>
                 </div>
               )}
+            </div>
+
+            {/* Error banner if any */}
+            {trackingError && (
+              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
+                <span>{trackingError}</span>
+              </div>
+            )}
+
+            {/* 2. SNAP: HALF & FULL (Timeline, Status Cards & Actions) */}
+            {sheetSnap !== "mini" && (
+              <>
+                {/* Ride Status Timeline */}
+                <RideStatusTimeline currentStatus={currentStatus} />
+
+                {/* State: Pending Confirmation */}
+                {isPending && (
+                  <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-3.5 text-center space-y-2">
+                    <div className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-amber-500/15 text-amber-600">
+                      <Clock className="h-4 w-4 animate-pulse" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-xs text-foreground">Awaiting Captain Confirmation</h4>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">
+                        Your booking was notified to {tracking?.driver?.fullName || "the captain"}.
+                      </p>
+                    </div>
+                    {associatedBookingId && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowCancelModal(true)}
+                        className="text-[11px] h-8 text-destructive hover:bg-destructive/10 border-destructive/30"
+                      >
+                        Cancel Request
+                      </Button>
                     )}
                   </div>
                 )}

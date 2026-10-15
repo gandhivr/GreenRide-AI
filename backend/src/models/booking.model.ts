@@ -26,6 +26,7 @@ export interface IBooking extends Document {
   seatsBooked: number;
   rideOTP?: string; // DEPRECATED: Plaintext OTP field retained only for legacy type compatibility
   rideOTPHash?: string;
+  rideOTPEncrypted?: string;
   otpExpiresAt?: Date;
   otpFailedAttempts?: number;
   lastOtpGeneratedAt?: Date;
@@ -87,6 +88,10 @@ const bookingSchema: Schema<IBooking> = new Schema(
       trim: true,
     },
     rideOTPHash: {
+      type: String,
+      select: false,
+    },
+    rideOTPEncrypted: {
       type: String,
       select: false,
     },

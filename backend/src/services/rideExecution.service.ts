@@ -17,6 +17,32 @@ import { logger } from '../config/logger.js';
 import { checkTransactionSupport } from '../config/db.js';
 import { env } from '../config/env.js';
 
+function encryptOtp(otp: string, secret: string): string {
+  const key = crypto.createHash('sha256').update(secret).digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(otp, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`;
+}
+
+function decryptOtp(payload: string, secret: string): string | null {
+  try {
+    const parts = payload.split(':');
+    if (parts.length !== 3) return null;
+    const [ivHex, tagHex, dataHex] = parts;
+    const key = crypto.createHash('sha256').update(secret).digest();
+    const iv = Buffer.from(ivHex, 'hex');
+    const tag = Buffer.from(tagHex, 'hex');
+    const encrypted = Buffer.from(dataHex, 'hex');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    return decipher.update(encrypted) + decipher.final('utf8');
+  } catch {
+    return null;
+  }
+}
+
 export class RideExecutionService {
   /**
    * Helper: Require verified driver
@@ -42,7 +68,7 @@ export class RideExecutionService {
       throw new ApiError(400, 'Invalid booking ID');
     }
 
-    const booking = await Booking.findOne({ _id: bookingId, passengerId, bookingStatus: BookingStatus.CONFIRMED }).select('+rideOTPHash +rideOTP');
+    const booking = await Booking.findOne({ _id: bookingId, passengerId, bookingStatus: BookingStatus.CONFIRMED }).select('+rideOTPHash +rideOTP +rideOTPEncrypted');
     if (!booking) {
       throw new ApiError(404, 'Eligible confirmed booking not found for this passenger');
     }
@@ -59,30 +85,35 @@ export class RideExecutionService {
       throw new ApiError(400, 'Boarding window for this ride has closed.');
     }
 
-    // 1. If an unexpired OTP already exists and forceRegenerate is false, return it immediately without error
-    if (!options.forceRegenerate && booking.rideOTP && booking.otpExpiresAt && new Date(booking.otpExpiresAt).getTime() > now) {
-      return { otp: booking.rideOTP, expiresAt: booking.otpExpiresAt };
+    const secret = BOARDING_CONFIG.BOARDING_OTP_SECRET;
+
+    // 1. If options.forceRegenerate === false, return active unexpired OTP without error
+    if (options.forceRegenerate === false && booking.rideOTPEncrypted && booking.otpExpiresAt && new Date(booking.otpExpiresAt).getTime() > now) {
+      const existing = decryptOtp(booking.rideOTPEncrypted, secret);
+      if (existing) {
+        return { otp: existing, expiresAt: booking.otpExpiresAt };
+      }
     }
 
-    // 2. Cooldown check only if forceRegenerate is true
-    if (booking.lastOtpGeneratedAt && options.forceRegenerate && booking.rideOTP) {
+    // 2. Cooldown check: when forceRegenerate is true or default (new generation)
+    if (booking.lastOtpGeneratedAt) {
       const timeSinceLast = (now - new Date(booking.lastOtpGeneratedAt).getTime()) / 1000;
-      if (timeSinceLast < 10) {
-        // Return existing active OTP gracefully instead of throwing 429
-        return { otp: booking.rideOTP, expiresAt: booking.otpExpiresAt || new Date(now + 600000) };
+      if (timeSinceLast < BOARDING_CONFIG.OTP_REGENERATION_COOLDOWN_SECONDS) {
+        const remaining = Math.ceil(BOARDING_CONFIG.OTP_REGENERATION_COOLDOWN_SECONDS - timeSinceLast);
+        throw new ApiError(429, `Please wait ${remaining} seconds before regenerating a boarding code.`);
       }
     }
 
     // Generate 6-digit cryptographic OTP (max 1000000 is exclusive)
     const rawOtp = crypto.randomInt(100000, 1000000).toString();
-    const secret = BOARDING_CONFIG.BOARDING_OTP_SECRET;
 
     const hash = crypto.createHmac('sha256', secret).update(`${booking._id}:${rawOtp}`).digest('hex');
 
     const expiresAtMs = Math.min(now + BOARDING_CONFIG.OTP_VALIDITY_MINUTES * 60 * 1000, finalAllowedBoardingTime);
     const expiresAt = new Date(expiresAtMs);
 
-    booking.rideOTP = rawOtp;
+    booking.rideOTP = undefined; // CRITICAL: Plaintext is NEVER stored in DB
+    booking.rideOTPEncrypted = encryptOtp(rawOtp, secret);
     booking.rideOTPHash = hash;
     booking.otpExpiresAt = expiresAt;
     booking.otpFailedAttempts = 0;
@@ -149,6 +180,7 @@ export class RideExecutionService {
     booking.boardedAt = new Date();
     booking.rideOTPHash = undefined; // Single-use consumption
     booking.rideOTP = undefined;
+    booking.rideOTPEncrypted = undefined;
     await booking.save();
 
     // Dispatch Notification
