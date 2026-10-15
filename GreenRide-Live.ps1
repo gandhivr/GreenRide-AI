@@ -9,6 +9,7 @@
 # Press Ctrl+C in those windows when finished.
 
 $ErrorActionPreference = "Stop"
+try { $Host.UI.RawUI.WindowTitle = "GreenRide.AI - Live Demo Launcher" } catch {}
 
 $Root    = if ($PSScriptRoot) { $PSScriptRoot } else { "d:\Green_Campus_Ride" }
 $Backend = Join-Path $Root "backend"
@@ -55,7 +56,7 @@ Write-Host "[1/4] Starting backend..." -ForegroundColor Yellow
 Start-Process powershell.exe -ArgumentList @(
     "-NoExit",
     "-Command",
-    "Set-Location -LiteralPath '$Backend'; npm run dev"
+    "`$Host.UI.RawUI.WindowTitle = 'GreenRide.AI - Backend (Port 5000)'; Set-Location -LiteralPath '$Backend'; npm run dev"
 )
 
 Start-Sleep -Seconds 5
@@ -101,7 +102,7 @@ $ApiUrl = "$BackendUrl/api"
 Start-Process powershell.exe -ArgumentList @(
     "-NoExit",
     "-Command",
-    "`$env:VITE_API_URL='$ApiUrl'; Set-Location -LiteralPath '$Frontend'; npm run dev -- --host 0.0.0.0"
+    "`$Host.UI.RawUI.WindowTitle = 'GreenRide.AI - Frontend (Port 8080)'; `$env:VITE_API_URL='$ApiUrl'; Set-Location -LiteralPath '$Frontend'; npm run dev -- --host 0.0.0.0"
 )
 
 Start-Sleep -Seconds 5

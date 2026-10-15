@@ -482,6 +482,19 @@ function TrackPage() {
     return haversineMeters(passengerGps.latitude, passengerGps.longitude, sourceCoords.lat, sourceCoords.lng);
   }, [passengerGps, sourceCoords]);
 
+  // Dynamic bottom sheet camera offset calculation
+  const bottomOffsetPx = useMemo(() => {
+    if (sheetSnap === "mini") return 140;
+    if (sheetSnap === "full") return 500;
+    return 330;
+  }, [sheetSnap]);
+
+  // Distance from passenger to pickup point
+  const walkingMeters = useMemo(() => {
+    if (!passengerGps || !sourceCoords) return null;
+    return haversineMeters(passengerGps.latitude, passengerGps.longitude, sourceCoords.lat, sourceCoords.lng);
+  }, [passengerGps, sourceCoords]);
+
   return (
     <div className="relative flex flex-col h-[100dvh] w-full overflow-hidden bg-slate-950 text-foreground">
       {/* Top Floating App Bar with Dynamic Status Island */}
@@ -677,58 +690,6 @@ function TrackPage() {
                   </span>
                 </div>
               )}
-
-              {/* ETA Pill when ongoing */}
-              {isOngoing && etaMinutes !== null && (
-                <div className="text-right">
-                  <div className="text-[10px] uppercase font-bold text-muted-foreground">ETA</div>
-                  <div className="text-base font-black text-emerald-600 dark:text-emerald-400">
-                    {Math.round(etaMinutes)} min
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Error banner if any */}
-            {trackingError && (
-              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
-                <span>{trackingError}</span>
-              </div>
-            )}
-
-            {/* 2. SNAP: HALF & FULL (Timeline, Status Cards & Actions) */}
-            {sheetSnap !== "mini" && (
-              <>
-                {/* Ride Status Timeline */}
-                <RideStatusTimeline currentStatus={currentStatus} />
-
-                {/* State: Pending Confirmation */}
-                {isPending && (
-                  <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 text-center space-y-2.5">
-                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/15 text-amber-600">
-                      <Clock className="h-5 w-5 animate-pulse" />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-sm text-foreground">Waiting for Captain Acceptance</h4>
-                      <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-                        Your request was notified to {tracking?.driver?.fullName || "Captain"}. Once accepted, your 6-digit Boarding Code will appear instantly on this screen!
-                      </p>
-                    </div>
-                    <div className="inline-block text-[11px] font-semibold text-amber-600 bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/20">
-                      Auto-refreshing status...
-                    </div>
-                    {associatedBookingId && (
-                      <div className="pt-1">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setShowCancelModal(true)}
-                          className="text-[11px] h-8 text-destructive hover:bg-destructive/10 border-destructive/30"
-                        >
-                          Cancel Request
-                        </Button>
-                      </div>
                     )}
                   </div>
                 )}
