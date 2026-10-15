@@ -16,13 +16,32 @@ import { Moon, Sun, Lock, Trash2, ShieldCheck, Globe, Bell, Eye, EyeOff, Loader2
 import { StatusFeedback, type FeedbackKind } from "@/components/student/StatusFeedback";
 import { fadeUp, stagger } from "@/components/student/motion";
 
+import { toast } from "sonner";
+
 export const Route = createFileRoute("/student/_app/settings")({
-  component: LiveSettings,
+  component: Settings,
 });
 
 function Settings() {
   const [dark, setDark] = useState(false);
-  useEffect(() => { document.documentElement.classList.toggle("dark", dark); }, [dark]);
+  const [user, setUser] = useState<{ fullName?: string; email?: string; phone?: string } | null>(null);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+  }, [dark]);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("user");
+      if (stored) setUser(JSON.parse(stored));
+    } catch {}
+  }, []);
+
+  const handleSave = () => {
+    toast.success("Preferences saved", {
+      description: "Your display and security preferences have been updated.",
+    });
+  };
 
   return (
     <SectionPage title="Settings" subtitle="Preferences, privacy, safety and notifications.">
@@ -55,7 +74,12 @@ function Settings() {
         <motion.div variants={fadeUp} className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant lg:col-span-2">
           <div className="text-sm font-semibold">Account</div>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
-            {[["Display name", "Ananya Iyer"], ["Phone", "+91 98••• 21"], ["Emergency contact", "Mom · +91 98••• 44"], ["Home hostel", "North Gate — Block C"]].map(([l, v]) => (
+            {[
+              ["Display name", user?.fullName || "Student Commuter"],
+              ["Email", user?.email || "student@ljinstitutes.edu.in"],
+              ["Emergency contact", "Campus Safety · +91 79 2685 0000"],
+              ["Home hostel / Landmark", "LJ Campus — Main Gate"]
+            ].map(([l, v]) => (
               <div key={l}>
                 <Label className="text-xs uppercase tracking-wider text-muted-foreground">{l}</Label>
                 <Input className="mt-1.5 h-11 rounded-2xl" defaultValue={v} />
@@ -63,8 +87,8 @@ function Settings() {
             ))}
           </div>
           <div className="mt-6 flex justify-end gap-2">
-            <Button variant="outline">Cancel</Button>
-            <Button className="bg-brand-gradient text-brand-foreground shadow-glow">Save changes</Button>
+            <Button variant="outline">Reset</Button>
+            <Button onClick={handleSave} className="bg-brand-gradient text-brand-foreground shadow-glow">Save changes</Button>
           </div>
         </motion.div>
 

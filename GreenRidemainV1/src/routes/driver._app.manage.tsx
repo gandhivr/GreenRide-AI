@@ -197,12 +197,12 @@ function ManageRides() {
                   const upcoming = ["upcoming", "scheduled"].includes(r.rideStatus);
                   const ongoing = ["ongoing", "active"].includes(r.rideStatus);
                   return (
-                    <article key={r._id} className="space-y-4 rounded-3xl border bg-card p-6 shadow-sm">
+                    <article key={r._id} className="space-y-4 rounded-3xl border bg-card p-6 shadow-sm overflow-hidden">
                       <div className="flex items-center justify-between">
                         <Badge>{rideStatusLabel(r.rideStatus)}</Badge>
                         <span className="text-sm font-semibold text-emerald-600">₹{r.pricePerSeat}/seat</span>
                       </div>
-                      <h2 className="font-semibold text-lg">
+                      <h2 className="font-semibold text-lg break-words">
                         {r.source.address} → {r.destination.address}
                       </h2>
                       <p className="text-sm text-muted-foreground">{new Date(r.departureTime).toLocaleString()}</p>

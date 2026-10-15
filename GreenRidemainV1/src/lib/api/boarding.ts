@@ -28,10 +28,11 @@ function handle401(res: Response) {
 /**
  * Passenger: Request / Regenerate 6-digit Boarding OTP Credential
  */
-export async function getBoardingCredential(bookingId: string) {
+export async function getBoardingCredential(bookingId: string, force = false) {
   const res = await fetch(`${API_BASE_URL}/bookings/${bookingId}/boarding-credential`, {
     method: 'POST',
     headers: getAuthHeaders(),
+    body: JSON.stringify({ force }),
   });
   handle401(res);
   const data = await res.json().catch(() => ({}));

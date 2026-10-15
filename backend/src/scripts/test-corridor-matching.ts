@@ -74,7 +74,7 @@ async function runCorridorMatchingAudit() {
     await Ride.deleteMany({ driverId: driver._id });
 
     // Scenario A: Create ride A -> B -> C -> D
-    // A: LJ Campus Main Gate (72.5030, 23.0000)
+    // A: LJ Campus Main Gate (72.4888, 22.9975)
     // B: Iscon Cross Roads (72.5120, 23.0270)
     // C: Pakwan Cross Roads (72.5180, 23.0380)
     // D: Gota / Vasant Nagar Township (72.5360, 23.1050)
@@ -82,7 +82,7 @@ async function runCorridorMatchingAudit() {
 
     const rideA = await RideService.createRide(driver._id.toString(), {
       vehicleId: vehicle._id.toString(),
-      source: { address: 'LJ Campus Main Gate', location: { type: 'Point', coordinates: [72.5030, 23.0000] } },
+      source: { address: 'LJ Campus Main Gate', location: { type: 'Point', coordinates: [72.4888, 22.9975] } },
       destination: { address: 'Gota / Vasant Nagar Township', location: { type: 'Point', coordinates: [72.5360, 23.1050] } },
       intermediateStops: [
         { name: 'Iscon Cross Roads', location: { type: 'Point', coordinates: [72.5120, 23.0270] }, stopOrder: 1 },
@@ -129,7 +129,7 @@ async function runCorridorMatchingAudit() {
 
     console.log('\n--- 3. Edge Cases & Preset Inferences ---');
     const locations = [
-      { name: 'LJ Campus Main Gate', coordinates: [72.5030, 23.0000] },
+      { name: 'LJ Campus Main Gate', coordinates: [72.4888, 22.9975] },
       { name: 'Iscon Cross Roads', coordinates: [72.5120, 23.0270] },
       { name: 'Pakwan Cross Roads', coordinates: [72.5180, 23.0380] },
       { name: 'Gota / Vasant Nagar Township', coordinates: [72.5360, 23.1050] },
@@ -162,7 +162,7 @@ async function runCorridorMatchingAudit() {
     // Test Auto-inferred stops
     const rideAuto = await RideService.createRide(driver._id.toString(), {
       vehicleId: vehicle._id.toString(),
-      source: { address: 'LJ Campus Main Gate', location: { type: 'Point', coordinates: [72.5030, 23.0000] } },
+      source: { address: 'LJ Campus Main Gate', location: { type: 'Point', coordinates: [72.4888, 22.9975] } },
       destination: { address: 'Gota Bridge', location: { type: 'Point', coordinates: [72.5380, 23.1020] } },
       departureTime,
       availableSeats: 3,

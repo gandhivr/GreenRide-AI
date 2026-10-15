@@ -89,12 +89,12 @@ async function run() {
     const departureDate = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
     const departureTime = new Date(`${departureDate}T09:00:00+05:30`);
 
-    // Corridor: LJ Campus (72.5030, 23.0000) -> Pakwan (72.5180, 23.0380) -> Gota (72.5360, 23.1050)
+    // Corridor: LJ Campus (72.4888, 22.9975) -> Pakwan (72.5180, 23.0380) -> Gota (72.5360, 23.1050)
     const baseRidePayload = {
       vehicleId: vehicle._id.toString(),
       source: {
         address: 'LJ Campus Main Gate',
-        location: { type: 'Point' as const, coordinates: [72.503, 23.0] as [number, number] },
+        location: { type: 'Point' as const, coordinates: [72.4888, 22.9975] as [number, number] },
       },
       intermediateStops: [
         {
@@ -121,8 +121,8 @@ async function run() {
       const q: Record<string, string> = {
         source: 'LJ Campus',
         destination: 'Gota',
-        sourceLng: '72.503',
-        sourceLat: '23.0',
+        sourceLng: '72.4888',
+        sourceLat: '22.9975',
         destinationLng: '72.536',
         destinationLat: '23.105',
         departureDate,
@@ -184,8 +184,8 @@ async function run() {
         destination: 'LJ Campus',
         sourceLng: '72.536',
         sourceLat: '23.105',
-        destinationLng: '72.503',
-        destinationLat: '23.0',
+        destinationLng: '72.4888',
+        destinationLat: '22.9975',
         pickupRadius: '5000',
         destinationRadius: '5000',
       });
@@ -240,7 +240,7 @@ async function run() {
       const invalidRadius = await search({ pickupRadius: '50' }); // min is 100
       assert.equal(invalidRadius.status, 400);
 
-      const sameOriginDest = await search({ destinationLng: '72.503', destinationLat: '23.0' });
+      const sameOriginDest = await search({ destinationLng: '72.4888', destinationLat: '22.9975' });
       assert.equal(sameOriginDest.status, 400);
       assert(sameOriginDest.body.message.includes('Pickup and destination must be different'));
     });

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { GeoMap } from "@/components/map/GeoMap";
 import { getRoadRoute, GeoRouteResult } from "@/lib/api/geo";
-import { Loader2, Navigation, Clock, AlertCircle } from "lucide-react";
+import { Loader2, Navigation, Clock, AlertCircle, Maximize2, Minimize2, X, ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 interface RoadRoutePreviewProps {
   source?: {
@@ -22,6 +23,7 @@ export function RoadRoutePreview({ source, destination, className = "" }: RoadRo
   const [route, setRoute] = useState<GeoRouteResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const sLat = source?.lat !== undefined && source.lat !== "" ? Number(source.lat) : NaN;
   const sLng = source?.lng !== undefined && source.lng !== "" ? Number(source.lng) : NaN;
@@ -88,52 +90,170 @@ export function RoadRoutePreview({ source, destination, className = "" }: RoadRo
     label: destination?.address || "Destination",
   };
 
+  const openInGoogleMaps = () => {
+    window.open(
+      `https://www.google.com/maps/dir/?api=1&origin=${sLat},${sLng}&destination=${dLat},${dLng}&travelmode=driving`,
+      "_blank"
+    );
+  };
+
   return (
-    <div className={`space-y-3 rounded-3xl border border-border/70 bg-card p-4 shadow-sm ${className}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Road Route Preview
-          </span>
-          {route && (
-            <Badge variant="secondary" className="text-[10px] px-2 py-0 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 font-semibold">
-              Live Geoapify Route
-            </Badge>
-          )}
+    <>
+      <div className={`space-y-3 rounded-3xl border border-border/70 bg-card p-4 shadow-sm ${className}`}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Road Route Preview
+            </span>
+            {route && (
+              <Badge variant="secondary" className="text-[10px] px-2 py-0 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20 font-semibold">
+                Real-Road GPS Route
+              </Badge>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {/* Distance & Time stats badge */}
+            {loading ? (
+              <span className="flex items-center gap-1.5 text-xs text-muted-foreground animate-pulse">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                Calculating…
+              </span>
+            ) : route ? (
+              <div className="flex items-center gap-2.5 text-xs font-semibold">
+                <span className="flex items-center gap-1 text-foreground">
+                  <Navigation className="h-3.5 w-3.5 text-primary" />
+                  {route.distanceKm} km
+                </span>
+                <span className="flex items-center gap-1 text-muted-foreground">
+                  <Clock className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                  ~{route.durationMinutes} min
+                </span>
+              </div>
+            ) : error ? (
+              <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                <AlertCircle className="h-3.5 w-3.5 text-amber-500" />
+                Route unavailable
+              </span>
+            ) : null}
+
+            {/* Expand / Full View Button */}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setIsExpanded(true)}
+              className="h-7 px-2 rounded-xl text-[11px] font-bold gap-1 border-border/80 hover:bg-secondary/80"
+              title="Expand to Fullscreen Map"
+            >
+              <Maximize2 className="h-3 w-3 text-primary" />
+              <span className="hidden sm:inline">Expand</span>
+            </Button>
+          </div>
         </div>
 
-        {/* Distance & Time stats badge */}
-        {loading ? (
-          <span className="flex items-center gap-1.5 text-xs text-muted-foreground animate-pulse">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-            Calculating route…
-          </span>
-        ) : route ? (
-          <div className="flex items-center gap-3 text-xs font-semibold">
-            <span className="flex items-center gap-1 text-foreground">
-              <Navigation className="h-3.5 w-3.5 text-primary" />
-              {route.distanceKm} km
-            </span>
-            <span className="flex items-center gap-1 text-muted-foreground">
-              <Clock className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-              Est. {route.durationMinutes} min
-            </span>
-          </div>
-        ) : error ? (
-          <span className="flex items-center gap-1 text-xs text-muted-foreground">
-            <AlertCircle className="h-3.5 w-3.5 text-amber-500" />
-            Route estimate temporarily unavailable
-          </span>
-        ) : null}
+        {/* Map rendering */}
+        <div className="relative group">
+          <GeoMap
+            source={sourceGeo}
+            destination={destGeo}
+            routeCoordinates={route?.geometry?.coordinates}
+            className="h-64 sm:h-72 w-full rounded-2xl"
+          />
+
+          {/* Mobile Quick Tap Overlay Hint */}
+          <button
+            type="button"
+            onClick={() => setIsExpanded(true)}
+            className="absolute top-2.5 left-2.5 z-[400] flex items-center gap-1 px-2.5 py-1 rounded-full bg-background/85 hover:bg-background text-[10px] font-bold text-foreground shadow-md backdrop-blur-sm border border-border/60 transition-all sm:hidden"
+          >
+            <Maximize2 className="h-3 w-3 text-primary" />
+            <span>Full Map View</span>
+          </button>
+        </div>
       </div>
 
-      {/* Map rendering */}
-      <GeoMap
-        source={sourceGeo}
-        destination={destGeo}
-        routeCoordinates={route?.geometry?.coordinates}
-        className="h-56 sm:h-64 w-full rounded-2xl"
-      />
-    </div>
+      {/* Fullscreen Mobile Interactive Route Modal */}
+      {isExpanded && (
+        <div className="fixed inset-0 z-50 flex flex-col bg-slate-950 animate-in fade-in-0 duration-200">
+          {/* Top Floating App Bar */}
+          <div className="absolute top-3 left-3 right-3 z-[1000] flex items-center justify-between pointer-events-none gap-2">
+            <div className="pointer-events-auto flex items-center gap-2 bg-slate-950/90 text-white px-3.5 py-2 rounded-full border border-slate-800 shadow-2xl backdrop-blur-md max-w-[calc(100vw-110px)] truncate">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0"></span>
+              <div className="text-xs font-bold truncate">
+                <span className="text-emerald-400">{sourceGeo.label}</span>
+                <span className="text-slate-400 mx-1.5">→</span>
+                <span>{destGeo.label}</span>
+              </div>
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => setIsExpanded(false)}
+              className="pointer-events-auto h-10 w-10 rounded-full bg-slate-950/90 text-white border-slate-800 shadow-2xl hover:bg-slate-900 backdrop-blur-md shrink-0"
+              aria-label="Close full view"
+            >
+              <X className="h-5 w-5" />
+            </Button>
+          </div>
+
+          {/* Full-Height Base Map */}
+          <div className="flex-1 w-full h-full relative z-0">
+            <GeoMap
+              source={sourceGeo}
+              destination={destGeo}
+              routeCoordinates={route?.geometry?.coordinates}
+              className="h-full w-full rounded-none border-0"
+            />
+          </div>
+
+          {/* Bottom Floating Control Bar */}
+          <div className="absolute bottom-4 left-3 right-3 z-[1000] max-w-md mx-auto">
+            <div className="rounded-3xl border border-slate-800 bg-slate-950/95 backdrop-blur-xl p-4 shadow-2xl space-y-3">
+              <div className="flex items-center justify-between text-xs text-slate-200">
+                <div className="flex items-center gap-2">
+                  <Badge className="bg-emerald-500/20 text-emerald-400 border-emerald-500/30 text-[10px] uppercase font-bold">
+                    Real-Road GPS
+                  </Badge>
+                  {route && (
+                    <span className="font-semibold text-white">
+                      {route.distanceKm} km · ~{route.durationMinutes} min drive
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsExpanded(false)}
+                  className="text-xs font-semibold text-slate-400 hover:text-white"
+                >
+                  Close
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  onClick={openInGoogleMaps}
+                  className="h-10 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold gap-1.5 shadow-md"
+                >
+                  <Navigation className="h-3.5 w-3.5" />
+                  Google Maps
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setIsExpanded(false)}
+                  className="h-10 rounded-2xl bg-slate-900 border-slate-800 text-slate-200 hover:bg-slate-800 text-xs font-bold"
+                >
+                  Back to Form
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

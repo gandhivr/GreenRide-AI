@@ -20,8 +20,8 @@ function resolveAddressName(addr: string, coords?: [number, number]): string {
   if (!isGeneric && clean) return clean;
 
   const presets = [
-    { name: "LJ Campus Main Gate", lng: 72.5030, lat: 23.0000 },
-    { name: "LJ Canteen & Central Hub", lng: 72.5035, lat: 23.0010 },
+    { name: "LJ Campus Main Gate", lng: 72.4888, lat: 22.9975 },
+    { name: "LJ Canteen & Central Hub", lng: 72.4895, lat: 22.9965 },
     { name: "Iscon Cross Roads", lng: 72.5120, lat: 23.0270 },
     { name: "Pakwan Cross Roads", lng: 72.5180, lat: 23.0380 },
     { name: "Satellite / Shivranjani", lng: 72.5320, lat: 23.0240 },
@@ -121,8 +121,8 @@ export class RideService {
       const lenSq = dx * dx + dy * dy;
       if (lenSq > 0) {
         const presets = [
-          { name: "LJ Campus Main Gate", lng: 72.5030, lat: 23.0000 },
-          { name: "LJ Canteen & Central Hub", lng: 72.5035, lat: 23.0010 },
+          { name: "LJ Campus Main Gate", lng: 72.4888, lat: 22.9975 },
+          { name: "LJ Canteen & Central Hub", lng: 72.4895, lat: 22.9965 },
           { name: "Iscon Cross Roads", lng: 72.5120, lat: 23.0270 },
           { name: "Pakwan Cross Roads", lng: 72.5180, lat: 23.0380 },
           { name: "Satellite / Shivranjani", lng: 72.5320, lat: 23.0240 },

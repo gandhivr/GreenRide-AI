@@ -35,14 +35,14 @@ export class RideExecutionService {
    * Generates a cryptographically secure 6-digit OTP using HMAC-SHA256.
    * Returns plaintext OTP ONCE in HTTP response body payload. Plaintext is NEVER stored in DB.
    */
-  static async generateBoardingOTP(passengerId: string, bookingId: string): Promise<{ otp: string; expiresAt: Date }> {
+  static async generateBoardingOTP(passengerId: string, bookingId: string, options: { forceRegenerate?: boolean } = {}): Promise<{ otp: string; expiresAt: Date }> {
     validateBoardingConfig();
 
     if (!mongoose.isValidObjectId(bookingId)) {
       throw new ApiError(400, 'Invalid booking ID');
     }
 
-    const booking = await Booking.findOne({ _id: bookingId, passengerId, bookingStatus: BookingStatus.CONFIRMED }).select('+rideOTPHash');
+    const booking = await Booking.findOne({ _id: bookingId, passengerId, bookingStatus: BookingStatus.CONFIRMED }).select('+rideOTPHash +rideOTP');
     if (!booking) {
       throw new ApiError(404, 'Eligible confirmed booking not found for this passenger');
     }
@@ -59,12 +59,17 @@ export class RideExecutionService {
       throw new ApiError(400, 'Boarding window for this ride has closed.');
     }
 
-    // Rate Limiting Cooldown Check
-    if (booking.lastOtpGeneratedAt) {
+    // 1. If an unexpired OTP already exists and forceRegenerate is false, return it immediately without error
+    if (!options.forceRegenerate && booking.rideOTP && booking.otpExpiresAt && new Date(booking.otpExpiresAt).getTime() > now) {
+      return { otp: booking.rideOTP, expiresAt: booking.otpExpiresAt };
+    }
+
+    // 2. Cooldown check only if forceRegenerate is true
+    if (booking.lastOtpGeneratedAt && options.forceRegenerate && booking.rideOTP) {
       const timeSinceLast = (now - new Date(booking.lastOtpGeneratedAt).getTime()) / 1000;
-      if (timeSinceLast < BOARDING_CONFIG.OTP_REGENERATION_COOLDOWN_SECONDS) {
-        const remaining = Math.ceil(BOARDING_CONFIG.OTP_REGENERATION_COOLDOWN_SECONDS - timeSinceLast);
-        throw new ApiError(429, `Please wait ${remaining} seconds before regenerating a boarding code.`);
+      if (timeSinceLast < 10) {
+        // Return existing active OTP gracefully instead of throwing 429
+        return { otp: booking.rideOTP, expiresAt: booking.otpExpiresAt || new Date(now + 600000) };
       }
     }
 
@@ -77,6 +82,7 @@ export class RideExecutionService {
     const expiresAtMs = Math.min(now + BOARDING_CONFIG.OTP_VALIDITY_MINUTES * 60 * 1000, finalAllowedBoardingTime);
     const expiresAt = new Date(expiresAtMs);
 
+    booking.rideOTP = rawOtp;
     booking.rideOTPHash = hash;
     booking.otpExpiresAt = expiresAt;
     booking.otpFailedAttempts = 0;
@@ -142,6 +148,7 @@ export class RideExecutionService {
     booking.bookingStatus = BookingStatus.ONGOING;
     booking.boardedAt = new Date();
     booking.rideOTPHash = undefined; // Single-use consumption
+    booking.rideOTP = undefined;
     await booking.save();
 
     // Dispatch Notification

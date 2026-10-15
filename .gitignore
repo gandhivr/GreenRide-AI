@@ -17,6 +17,8 @@ tmp/
 *.tmp
 brain/
 *.zip
+*.exe
+cloudflared.exe
 
 # Environment Variables
 .env
@@ -34,6 +36,8 @@ brain/
 # Database Data & Media Artifacts
 backend/data/
 *.webp
+*.mp4
+ScreenRecording/
 
 # Scratch & Debug Files
 scratch/

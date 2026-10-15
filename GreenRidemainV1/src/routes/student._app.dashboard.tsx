@@ -129,9 +129,9 @@ function StudentDashboard() {
 
             <div className="mt-4 grid gap-2.5 sm:grid-cols-3">
               {[
-                { from: "LJ Main Gate", to: "Iscon Cross Roads", tag: "SG Hwy North" },
-                { from: "LJ Canteen", to: "Pakwan Cross Roads", tag: "Express Route" },
-                { from: "LJ Main Gate", to: "Satellite / Shivranjani", tag: "Hostel Loop" },
+                { from: "LJ Campus Main Gate, Ahmedabad", to: "Iscon Cross Roads, Ahmedabad", tag: "SG Hwy North", display: "LJ Main Gate → Iscon" },
+                { from: "LJ Canteen & Central Hub, Ahmedabad", to: "Pakwan Cross Roads, Ahmedabad", tag: "Express Route", display: "LJ Canteen → Pakwan" },
+                { from: "LJ Campus Main Gate, Ahmedabad", to: "Satellite / Shivranjani, Ahmedabad", tag: "Hostel Loop", display: "LJ Main Gate → Shivranjani" },
               ].map((route, i) => (
                 <Link key={i} to="/student/find" search={{ source: route.from, destination: route.to }} className="group">
                   <div className="rounded-2xl border border-border/60 bg-secondary/30 p-3 transition-all group-hover:border-primary/50 group-hover:bg-emerald-soft/50 group-hover:shadow-sm">
@@ -139,8 +139,9 @@ function StudentDashboard() {
                       <span>{route.tag}</span>
                       <ArrowRight className="h-3 w-3 text-primary opacity-0 group-hover:opacity-100 transition-opacity" />
                     </div>
-                    <div className="mt-1.5 text-xs font-bold text-foreground group-hover:text-primary transition-colors">
-                      {route.from} → {route.to}
+                    <div className="mt-1.5 text-xs font-bold text-foreground group-hover:text-primary transition-colors flex items-center justify-between">
+                      <span>{route.display}</span>
+                      <span className="text-[10px] font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded-full">1-Click</span>
                     </div>
                   </div>
                 </Link>
@@ -210,8 +211,8 @@ function StudentDashboard() {
               <div className="text-xs text-muted-foreground">
                 <Clock className="inline mr-1 h-3.5 w-3.5 text-primary" /> Departure: {nextRide.rideId?.departureTime ? new Date(nextRide.rideId.departureTime).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Scheduled"}
               </div>
-              <Link to="/student/ride/$id" params={{ id: nextRide.rideId?._id || nextRide.rideId }}>
-                <Button size="sm" className="bg-brand-gradient text-brand-foreground rounded-xl">View Details & Track</Button>
+              <Link to="/student/track/$id" params={{ id: nextRide.rideId?._id || nextRide.rideId }}>
+                <Button size="sm" className="bg-brand-gradient text-brand-foreground rounded-xl font-bold shadow-glow">⚡ Track Live Ride</Button>
               </Link>
             </div>
           </div>

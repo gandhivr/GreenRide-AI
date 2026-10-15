@@ -11,10 +11,25 @@ const router = Router();
 router.post('/bookings/:id/boarding-credential', authenticate, async (req: any, res, next) => {
   try {
     const passengerId = req.user._id || req.user.userId || req.user.id;
-    const result = await RideExecutionService.generateBoardingOTP(passengerId, req.params.id);
+    const force = Boolean(req.body?.force || req.query?.force);
+    const result = await RideExecutionService.generateBoardingOTP(passengerId, req.params.id, { forceRegenerate: force });
     res.json({
       success: true,
-      message: 'Boarding code generated successfully. Show this code to your driver.',
+      message: 'Boarding code retrieved successfully. Show this code to your driver.',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/bookings/:id/boarding-credential', authenticate, async (req: any, res, next) => {
+  try {
+    const passengerId = req.user._id || req.user.userId || req.user.id;
+    const result = await RideExecutionService.generateBoardingOTP(passengerId, req.params.id, { forceRegenerate: false });
+    res.json({
+      success: true,
+      message: 'Boarding code retrieved successfully. Show this code to your driver.',
       data: result,
     });
   } catch (error) {

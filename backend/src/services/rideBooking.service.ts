@@ -20,7 +20,7 @@ const published = [RideStatus.UPCOMING, RideStatus.SCHEDULED];
 const requestFields =
   "rideId passengerId requestStatus pickupPoint dropPoint seatsRequested requestTime acceptedAt expiresAt";
 const bookingFields =
-  "rideId passengerId driverId rideRequestId bookingStatus seatsBooked bookingTime";
+  "rideId passengerId driverId rideRequestId bookingStatus seatsBooked bookingTime otpVerified boardedAt";
 const rideFields =
   "source destination departureTime rideStatus availableSeats bookedSeats driverId vehicleId";
 const notificationTypes = [
@@ -442,13 +442,26 @@ export class RideBookingService {
           (!ride ||
             !published.includes(ride.rideStatus) ||
             new Date(ride.departureTime).getTime() <= Date.now());
+
+        let effectiveStatus: string = request.requestStatus;
+        if (stale) {
+          effectiveStatus =
+            ride?.rideStatus === RideStatus.CANCELLED
+              ? RequestStatus.CANCELLED
+              : RequestStatus.EXPIRED;
+        } else if (request.requestStatus === RequestStatus.ACCEPTED) {
+          if (ride?.rideStatus === RideStatus.COMPLETED) {
+            effectiveStatus = "completed";
+          } else if (ride?.rideStatus === RideStatus.CANCELLED) {
+            effectiveStatus = RequestStatus.CANCELLED;
+          } else if (ride?.rideStatus === RideStatus.ONGOING) {
+            effectiveStatus = "ongoing";
+          }
+        }
+
         return {
           ...request,
-          effectiveStatus: stale
-            ? ride?.rideStatus === RideStatus.CANCELLED
-              ? RequestStatus.CANCELLED
-              : RequestStatus.EXPIRED
-            : request.requestStatus,
+          effectiveStatus,
         };
       }),
       total,
@@ -472,7 +485,19 @@ export class RideBookingService {
       .skip((page - 1) * limit)
       .limit(limit);
     const total = await Booking.countDocuments(filter);
-    return { bookings, total, page, pages: Math.ceil(total / limit) };
+    const mappedBookings = bookings.map((b: any) => {
+      const doc = b.toObject ? b.toObject() : b;
+      const ride = doc.rideId;
+      let bookingStatus = doc.bookingStatus;
+      if (ride?.rideStatus === RideStatus.COMPLETED && bookingStatus !== BookingStatus.CANCELLED) {
+        bookingStatus = BookingStatus.COMPLETED;
+      }
+      return {
+        ...doc,
+        bookingStatus,
+      };
+    });
+    return { bookings: mappedBookings, total, page, pages: Math.ceil(total / limit) };
   }
   static async notifications(userId: string) {
     await this.account(userId);

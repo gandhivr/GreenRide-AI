@@ -30,6 +30,26 @@ Write-Host "       GreenRide.AI Temporary Demo        " -ForegroundColor Cyan
 Write-Host "==========================================" -ForegroundColor Cyan
 Write-Host ""
 
+# Locate cloudflared binary
+$CloudflaredBin = if (Test-Path (Join-Path $Root "cloudflared.exe")) {
+    Join-Path $Root "cloudflared.exe"
+} elseif (Get-Command cloudflared.exe -ErrorAction SilentlyContinue) {
+    "cloudflared.exe"
+} elseif (Get-Command cloudflared -ErrorAction SilentlyContinue) {
+    "cloudflared"
+} else {
+    $null
+}
+
+if (-not $CloudflaredBin) {
+    Write-Host "cloudflared not detected. Downloading portable binary to project root..." -ForegroundColor Yellow
+    $dest = Join-Path $Root "cloudflared.exe"
+    Invoke-WebRequest -Uri "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe" -OutFile $dest
+    $CloudflaredBin = $dest
+}
+
+Write-Host "Using cloudflared from: $CloudflaredBin" -ForegroundColor Cyan
+
 # Start backend
 Write-Host "[1/4] Starting backend..." -ForegroundColor Yellow
 Start-Process powershell.exe -ArgumentList @(
@@ -42,7 +62,7 @@ Start-Sleep -Seconds 5
 
 # Start backend quick tunnel
 Write-Host "[2/4] Starting backend Cloudflare tunnel..." -ForegroundColor Yellow
-Start-Process cloudflared.exe `
+Start-Process $CloudflaredBin `
     -ArgumentList "tunnel --url http://localhost:5000" `
     -RedirectStandardOutput $BackendTunnelOut `
     -RedirectStandardError $BackendTunnelErr `
@@ -88,7 +108,7 @@ Start-Sleep -Seconds 5
 
 # Start frontend quick tunnel
 Write-Host "[4/4] Starting frontend Cloudflare tunnel..." -ForegroundColor Yellow
-Start-Process cloudflared.exe `
+Start-Process $CloudflaredBin `
     -ArgumentList "tunnel --url http://localhost:8080" `
     -RedirectStandardOutput $FrontendTunnelOut `
     -RedirectStandardError $FrontendTunnelErr `

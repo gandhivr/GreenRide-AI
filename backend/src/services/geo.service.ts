@@ -300,75 +300,137 @@ class GeoService {
     }
 
     const apiKey = this.getApiKey();
-    if (!apiKey) {
-      throw new ApiError(503, 'Routing service is temporarily unavailable.');
+    if (apiKey) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+        const url = `https://api.geoapify.com/v1/routing?waypoints=${sLat},${sLng}|${dLat},${dLng}&mode=drive&apiKey=${apiKey}`;
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timeoutId);
+
+        if (res.ok) {
+          const data = (await res.json()) as any;
+          const features: any[] = data.features || [];
+          if (features.length) {
+            const feature = features[0];
+            const props = feature.properties || {};
+            const distanceMeters = Math.round(Number(props.distance || 0));
+            const distanceKm = Number((distanceMeters / 1000).toFixed(2));
+            const durationSeconds = Math.round(Number(props.time || 0));
+            const durationMinutes = Math.max(1, Math.ceil(durationSeconds / 60));
+
+            // Extract geometry coordinates and convert from GeoJSON [lon, lat] to Leaflet [lat, lon]
+            const rawGeometry = feature.geometry || {};
+            let leafletCoordinates: [number, number][] = [];
+
+            if (rawGeometry.type === 'MultiLineString' && Array.isArray(rawGeometry.coordinates)) {
+              leafletCoordinates = rawGeometry.coordinates.flatMap((line: number[][]) =>
+                line.map(([lon, lat]: number[]) => [Number(lat.toFixed(6)), Number(lon.toFixed(6))] as [number, number])
+              );
+            } else if (rawGeometry.type === 'LineString' && Array.isArray(rawGeometry.coordinates)) {
+              leafletCoordinates = rawGeometry.coordinates.map(
+                ([lon, lat]: number[]) => [Number(lat.toFixed(6)), Number(lon.toFixed(6))] as [number, number]
+              );
+            } else {
+              leafletCoordinates = [
+                [sLat, sLng],
+                [dLat, dLng],
+              ];
+            }
+
+            const normalized: NormalizedRoute = {
+              distanceMeters,
+              distanceKm,
+              durationSeconds,
+              durationMinutes,
+              geometry: {
+                type: 'LineString',
+                coordinates: leafletCoordinates,
+              },
+            };
+
+            this.setCached(this.routeCache, cacheKey, normalized, 5 * 60 * 1000);
+            return normalized;
+          }
+        } else {
+          logger.warn(`Geoapify routing returned status ${res.status}, engaging OSRM fallback.`);
+        }
+      } catch (err: any) {
+        logger.warn(`Geoapify routing failed: ${err?.message || 'Network error'}, engaging OSRM fallback.`);
+      }
     }
 
+    // Free OpenStreetMap / OSRM fallback routing (Zero API key required)
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 6000);
-
-      const url = `https://api.geoapify.com/v1/routing?waypoints=${sLat},${sLng}|${dLat},${dLng}&mode=drive&apiKey=${apiKey}`;
-      const res = await fetch(url, { signal: controller.signal });
+      const osrmUrl = `https://router.project-osrm.org/route/v1/driving/${sLng},${sLat};${dLng},${dLat}?overview=full&geometries=geojson`;
+      const res = await fetch(osrmUrl, { signal: controller.signal });
       clearTimeout(timeoutId);
 
-      if (!res.ok) {
-        logger.warn(`Geoapify routing response status: ${res.status}`);
-        throw new ApiError(503, 'Route calculation temporarily unavailable.');
+      if (res.ok) {
+        const data = (await res.json()) as any;
+        const route = data.routes?.[0];
+        if (route && route.geometry?.coordinates) {
+          const distanceMeters = Math.round(Number(route.distance || 0));
+          const distanceKm = Number((distanceMeters / 1000).toFixed(2));
+          const durationSeconds = Math.round(Number(route.duration || 0));
+          const durationMinutes = Math.max(1, Math.ceil(durationSeconds / 60));
+          const leafletCoordinates: [number, number][] = route.geometry.coordinates.map(
+            ([lon, lat]: [number, number]) => [Number(lat.toFixed(6)), Number(lon.toFixed(6))] as [number, number]
+          );
+
+          const normalized: NormalizedRoute = {
+            distanceMeters,
+            distanceKm,
+            durationSeconds,
+            durationMinutes,
+            geometry: {
+              type: 'LineString',
+              coordinates: leafletCoordinates,
+            },
+          };
+
+          this.setCached(this.routeCache, cacheKey, normalized, 5 * 60 * 1000);
+          return normalized;
+        }
       }
+    } catch (osrmErr: any) {
+      logger.warn(`OSRM routing fallback error: ${osrmErr?.message || 'Network error'}`);
+    }
 
-      const data = await res.json() as any;
-      const features: any[] = data.features || [];
-      if (!features.length) {
-        throw new ApiError(404, 'No road route found between selected points.');
-      }
+    // Resilient Haversine road-distance approximation fallback
+    const R = 6371000;
+    const dLatRad = ((dLat - sLat) * Math.PI) / 180;
+    const dLonRad = ((dLng - sLng) * Math.PI) / 180;
+    const a =
+      Math.sin(dLatRad / 2) * Math.sin(dLatRad / 2) +
+      Math.cos((sLat * Math.PI) / 180) *
+        Math.cos((dLat * Math.PI) / 180) *
+        Math.sin(dLonRad / 2) *
+        Math.sin(dLonRad / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const directMeters = Math.round(R * c * 1.3); // 1.3x road network winding factor
+    const distanceKm = Number((directMeters / 1000).toFixed(2));
+    const durationMinutes = Math.max(2, Math.ceil((distanceKm / 35) * 60)); // ~35 km/h urban speed
 
-      const feature = features[0];
-      const props = feature.properties || {};
-      const distanceMeters = Math.round(Number(props.distance || 0));
-      const distanceKm = Number((distanceMeters / 1000).toFixed(2));
-      const durationSeconds = Math.round(Number(props.time || 0));
-      const durationMinutes = Math.max(1, Math.ceil(durationSeconds / 60));
-
-      // Extract geometry coordinates and convert from GeoJSON [lon, lat] to Leaflet [lat, lon]
-      const rawGeometry = feature.geometry || {};
-      let leafletCoordinates: [number, number][] = [];
-
-      if (rawGeometry.type === 'MultiLineString' && Array.isArray(rawGeometry.coordinates)) {
-        leafletCoordinates = rawGeometry.coordinates.flatMap((line: number[][]) =>
-          line.map(([lon, lat]: number[]) => [Number(lat.toFixed(6)), Number(lon.toFixed(6))] as [number, number])
-        );
-      } else if (rawGeometry.type === 'LineString' && Array.isArray(rawGeometry.coordinates)) {
-        leafletCoordinates = rawGeometry.coordinates.map(
-          ([lon, lat]: number[]) => [Number(lat.toFixed(6)), Number(lon.toFixed(6))] as [number, number]
-        );
-      } else {
-        // Fallback straight line coordinates if geometry format is unknown
-        leafletCoordinates = [
+    const fallbackRoute: NormalizedRoute = {
+      distanceMeters: directMeters,
+      distanceKm,
+      durationSeconds: durationMinutes * 60,
+      durationMinutes,
+      geometry: {
+        type: 'LineString',
+        coordinates: [
           [sLat, sLng],
           [dLat, dLng],
-        ];
-      }
+        ],
+      },
+    };
 
-      const normalized: NormalizedRoute = {
-        distanceMeters,
-        distanceKm,
-        durationSeconds,
-        durationMinutes,
-        geometry: {
-          type: 'LineString',
-          coordinates: leafletCoordinates,
-        },
-      };
-
-      // Cache for 5 minutes
-      this.setCached(this.routeCache, cacheKey, normalized, 5 * 60 * 1000);
-      return normalized;
-    } catch (err: any) {
-      if (err instanceof ApiError) throw err;
-      logger.warn(`Geoapify routing error: ${err?.message || 'Network error'}`);
-      throw new ApiError(503, 'Route calculation temporarily unavailable.');
-    }
+    this.setCached(this.routeCache, cacheKey, fallbackRoute, 2 * 60 * 1000);
+    return fallbackRoute;
   }
 }
 

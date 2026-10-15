@@ -30,11 +30,13 @@ export function PassengerManifest({ rideId }: { rideId: string }) {
       live = false;
     };
   }, [rideId, version]);
-  async function verify() {
+  async function verify(targetCode?: string) {
+    const codeToVerify = targetCode || code;
+    if (!selected || !/^\d{6}$/.test(codeToVerify)) return;
     setBusy(true);
     setError("");
     try {
-      await verifyBoardingCode(selected, code);
+      await verifyBoardingCode(selected, codeToVerify);
       setSelected("");
       setCode("");
       setVersion((v) => v + 1);
@@ -73,23 +75,35 @@ export function PassengerManifest({ rideId }: { rideId: string }) {
         </div>
       ))}
       {selected && (
-        <div className="space-y-2">
-          <label>
-            Passenger boarding code
+        <div className="space-y-2 rounded-2xl border border-primary/20 bg-secondary/30 p-3">
+          <label className="text-xs font-semibold text-foreground block">
+            Passenger boarding code (6 digits)
             <Input
               aria-label="Passenger boarding code"
               inputMode="numeric"
               maxLength={6}
               value={code}
-              onChange={(e) => setCode(e.target.value)}
+              placeholder="e.g. 123456"
+              autoFocus
+              className="text-center font-mono text-lg tracking-widest font-bold mt-1"
+              onChange={(e) => {
+                const val = e.target.value.replace(/\D/g, "").slice(0, 6);
+                setCode(val);
+                if (val.length === 6) {
+                  void verify(val);
+                }
+              }}
             />
           </label>
-          <Button disabled={busy || !/^\d{6}$/.test(code)} onClick={() => void verify()}>
-            {busy ? "Verifying…" : "Confirm boarding"}
-          </Button>
-          <Button variant="outline" disabled={busy} onClick={() => setSelected("")}>
-            Close
-          </Button>
+          <p className="text-[10px] text-muted-foreground">⚡ Auto-verifies instantly when 6 digits are entered</p>
+          <div className="flex gap-2">
+            <Button disabled={busy || !/^\d{6}$/.test(code)} onClick={() => void verify()}>
+              {busy ? "Verifying…" : "Confirm boarding"}
+            </Button>
+            <Button variant="outline" disabled={busy} onClick={() => setSelected("")}>
+              Close
+            </Button>
+          </div>
         </div>
       )}
     </section>

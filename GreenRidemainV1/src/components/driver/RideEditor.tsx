@@ -8,7 +8,7 @@ import { LOCATION_PRESETS, findMatchingPreset, getBrowserLocation } from "@/lib/
 import { AHMEDABAD_LOCATIONS } from "@/lib/ahmedabad-locations";
 import { LocationSearchInput } from "@/components/location/LocationSearchInput";
 import { RoadRoutePreview } from "@/components/ride/RoadRoutePreview";
-import { MapPin, Navigation, ChevronDown, ChevronUp } from "lucide-react";
+import { MapPin, Navigation, ChevronDown, ChevronUp, Zap, Clock, Sparkles } from "lucide-react";
 
 export function RideEditor({
   ride,
@@ -33,6 +33,10 @@ export function RideEditor({
     const d = new Date(value);
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   };
+  const getDefaultDeparture = () => {
+    const d = new Date(Date.now() + 30 * 60000);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  };
   const [form, setForm] = useState({
     source: ride?.source.address || "",
     destination: ride?.destination.address || "",
@@ -40,13 +44,48 @@ export function RideEditor({
     sourceLat: String(ride?.source.location.coordinates[1] ?? ""),
     destinationLng: String(ride?.destination.location.coordinates[0] ?? ""),
     destinationLat: String(ride?.destination.location.coordinates[1] ?? ""),
-    departure: ride ? localTime(ride.departureTime) : "",
+    departure: ride ? localTime(ride.departureTime) : getDefaultDeparture(),
     seats: String(ride?.availableSeats || 1),
     vehicle: ride?.vehicleId?._id || "",
-    price: String(ride?.pricePerSeat || 0),
+    price: String(ride?.pricePerSeat || 10),
     luggage: ride?.allowLuggage ?? true,
     helmet: ride?.helmetAvailable ?? false,
   });
+
+  const applyRoutePreset = (presetSourceId: string, presetDestId: string, defaultPrice = 10) => {
+    const matchS = LOCATION_PRESETS.find((p) => p.id === presetSourceId);
+    const matchD = LOCATION_PRESETS.find((p) => p.id === presetDestId);
+    if (!matchS || !matchD) return;
+
+    setForm((f) => ({
+      ...f,
+      source: `${matchS.name.replace("📍 ", "")}, Ahmedabad`,
+      sourceLng: String(matchS.lng),
+      sourceLat: String(matchS.lat),
+      destination: `${matchD.name.replace("📍 ", "")}, Ahmedabad`,
+      destinationLng: String(matchD.lng),
+      destinationLat: String(matchD.lat),
+      price: String(defaultPrice),
+    }));
+    setReview(false);
+    setError("");
+  };
+
+  const setQuickDepartureMins = (mins: number) => {
+    const d = new Date(Date.now() + mins * 60000);
+    const formatted = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    setForm((f) => ({ ...f, departure: formatted }));
+    setError("");
+  };
+
+  const setTomorrowMorning = () => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    d.setHours(8, 30, 0, 0);
+    const formatted = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    setForm((f) => ({ ...f, departure: formatted }));
+    setError("");
+  };
 
   const applyPreset = (type: "source" | "destination", presetId: string) => {
     setReview(false);
@@ -185,10 +224,6 @@ export function RideEditor({
       setError(message);
       return;
     }
-    if (!review) {
-      setReview(true);
-      return;
-    }
 
     let sLng = form.sourceLng;
     let sLat = form.sourceLat;
@@ -289,6 +324,51 @@ export function RideEditor({
         </p>
       ) : (
         <fieldset disabled={busy} className="space-y-6">
+          {/* 1-Click Campus Route Templates (Pre-fills pickup, dropoff & price in 1 click) */}
+          <div className="rounded-2xl border border-primary/20 bg-emerald-soft/40 p-3 space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-primary flex items-center gap-1.5">
+                <Zap className="h-3.5 w-3.5 fill-primary text-primary" />
+                1-Click Campus Route Presets
+              </span>
+              <span className="text-[10px] text-muted-foreground font-medium">Auto-fills route & price</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                key="route-iscon"
+                type="button"
+                onClick={() => applyRoutePreset("lj-main-gate", "iscon", 10)}
+                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95"
+              >
+                🏫 Main Gate ➔ 🛍️ Iscon (₹10)
+              </button>
+              <button
+                key="route-pakwan"
+                type="button"
+                onClick={() => applyRoutePreset("lj-canteen", "pakwan", 15)}
+                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95"
+              >
+                ☕ Canteen ➔ 🛣️ Pakwan (₹15)
+              </button>
+              <button
+                key="route-shivranjani"
+                type="button"
+                onClick={() => applyRoutePreset("lj-main-gate", "shivranjani", 20)}
+                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95"
+              >
+                🏫 Main Gate ➔ 🏢 Shivranjani (₹20)
+              </button>
+              <button
+                key="route-prahlad"
+                type="button"
+                onClick={() => applyRoutePreset("prahlad-nagar", "lj-main-gate", 10)}
+                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95"
+              >
+                🏡 Prahlad Nagar ➔ 🏫 Main Gate (₹10)
+              </button>
+            </div>
+          </div>
+
           <h2 className="font-semibold text-base">Route Information</h2>
           <div className="grid gap-6 sm:grid-cols-2">
             <LocationSearchInput
@@ -416,7 +496,16 @@ export function RideEditor({
           </section>
           <h2 className="font-semibold text-base">Schedule and ride details</h2>
           <div className="grid gap-4 sm:grid-cols-2">
-            {field("Departure date and time", "departure", "datetime-local")}
+            <div>
+              {field("Departure date and time", "departure", "datetime-local")}
+              <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
+                <span className="text-[10px] font-semibold text-muted-foreground uppercase">Quick:</span>
+                <button type="button" onClick={() => setQuickDepartureMins(15)} className="text-[11px] px-2 py-0.5 rounded-lg border bg-secondary/40 hover:bg-primary/10 hover:text-primary transition-colors">+15m</button>
+                <button type="button" onClick={() => setQuickDepartureMins(30)} className="text-[11px] px-2 py-0.5 rounded-lg border bg-secondary/40 hover:bg-primary/10 hover:text-primary transition-colors">+30m</button>
+                <button type="button" onClick={() => setQuickDepartureMins(60)} className="text-[11px] px-2 py-0.5 rounded-lg border bg-secondary/40 hover:bg-primary/10 hover:text-primary transition-colors">+1h</button>
+                <button type="button" onClick={setTomorrowMorning} className="text-[11px] px-2 py-0.5 rounded-lg border bg-secondary/40 hover:bg-primary/10 hover:text-primary transition-colors">Tomorrow 8:30 AM</button>
+              </div>
+            </div>
             <label className="grid gap-2 text-sm">
               Vehicle
               <select
@@ -452,33 +541,28 @@ export function RideEditor({
               Helmet available
             </label>
           </div>
-          {review && (
-            <div role="status" className="rounded-2xl bg-secondary p-4">
-              <h2 className="font-semibold">Review your ride</h2>
-              <p>
-                {form.source} → {form.destination}
-              </p>
-              <p>
-                {new Date(form.departure).toLocaleString()} · {form.seats} seats · ₹{form.price}
-                /seat
-              </p>
-              <p>
-                {selected?.company} {selected?.model}
-              </p>
+          {/* Live Route Summary Card */}
+          {form.source && form.destination && (
+            <div role="status" className="rounded-2xl border border-primary/20 bg-emerald-soft/30 p-3.5 text-xs space-y-1">
+              <div className="font-bold text-foreground flex items-center justify-between">
+                <span>{form.source} → {form.destination}</span>
+                <span className="text-primary font-extrabold">₹{form.price}/seat</span>
+              </div>
+              <div className="text-muted-foreground">
+                {form.departure ? new Date(form.departure).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Scheduled"} · {form.seats} seat(s) · {selected?.company} {selected?.model}
+              </div>
             </div>
           )}
           <div className="flex gap-3">
-            <Button type="submit" disabled={busy}>
-              {busy
-                ? "Saving…"
-                : review
-                  ? ride
-                    ? "Confirm changes"
-                    : "Confirm & publish"
-                  : "Review ride"}
+            <Button
+              type="submit"
+              disabled={busy}
+              className="rounded-2xl bg-brand-gradient text-brand-foreground font-bold px-6 py-2 shadow-glow hover:opacity-95 active:scale-95 transition-all"
+            >
+              {busy ? "Publishing…" : ride ? "Save Changes 🚀" : "Publish Ride 🚀 (1-Click)"}
             </Button>
             {onClose && (
-              <Button type="button" variant="outline" onClick={onClose}>
+              <Button type="button" variant="outline" onClick={onClose} className="rounded-2xl">
                 Close editor
               </Button>
             )}

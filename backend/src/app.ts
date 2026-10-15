@@ -31,19 +31,53 @@ app.use(
   })
 );
 
+const isAllowedOrigin = (origin?: string): boolean => {
+  if (!origin || origin === 'null') return true;
+
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  const cleanClientUrl = env.CLIENT_URL?.replace(/\/+$/, '');
+
+  if (cleanClientUrl && cleanOrigin === cleanClientUrl) return true;
+
+  // Localhost on any port (HTTP & HTTPS)
+  if (/^https?:\/\/localhost(:\d+)?$/i.test(cleanOrigin)) return true;
+
+  // 127.0.0.1 loopback on any port (HTTP & HTTPS)
+  if (/^https?:\/\/127\.0\.0\.1(:\d+)?$/i.test(cleanOrigin)) return true;
+
+  // Local network IPs (e.g. mobile testing over Wi-Fi / LAN)
+  if (/^https?:\/\/(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/i.test(cleanOrigin)) {
+    return true;
+  }
+
+  // Cloudflare tunnels (*.trycloudflare.com)
+  if (/^https?:\/\/([a-z0-9-]+\.)*trycloudflare\.com(:\d+)?$/i.test(cleanOrigin)) {
+    return true;
+  }
+
+  // In non-production environments, allow origins to facilitate local testing & live demos
+  if (env.NODE_ENV !== 'production') {
+    return true;
+  }
+
+  return false;
+};
+
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || /^http:\/\/localhost:\d+$/.test(origin) || origin === env.CLIENT_URL ||
-  /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i.test(origin)) {
+      if (isAllowedOrigin(origin)) {
         callback(null, true);
       } else {
-        callback(new Error('Not allowed by CORS'));
+        callback(null, false);
       }
     },
     credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
   })
 );
+app.options('*', cors());
 
 // Standard Body Parsers & Cookie Parser
 app.use(express.json());

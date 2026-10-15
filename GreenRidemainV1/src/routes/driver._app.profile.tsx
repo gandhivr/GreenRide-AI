@@ -91,7 +91,8 @@ function DriverProfilePage() {
   }, []);
 
   const name = profile.user.fullName || "Campus Driver";
-  const initials = name.split(" ").map((n) => n[0]).join("").toUpperCase();
+  const cleanName = name.replace(/\(.*?\)/g, "").replace(/[^a-zA-Z\s]/g, "").trim();
+  const initials = (cleanName.split(/\s+/).map((n) => n[0]).join("").slice(0, 2) || "DR").toUpperCase();
 
   return (
     <SectionPage title="Driver Profile" subtitle="Your identity, verified vehicle, and ride reputation.">

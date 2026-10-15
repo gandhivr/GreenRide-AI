@@ -4,7 +4,8 @@ import { apiRequest, campusDateTime, type PassengerRide } from "@/lib/ride-api";
 import { getBoardingCredential, cancelBooking, submitRideRating } from "@/lib/api/boarding";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Radio } from "lucide-react";
+import { toast } from "sonner";
+import { Radio, Compass, Car, CheckCircle2, KeyRound, Copy } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -77,6 +78,8 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
   const [currentOtp, setCurrentOtp] = useState<string | null>(null);
   const [otpExpiresAt, setOtpExpiresAt] = useState<string | null>(null);
   const [otpLoading, setOtpLoading] = useState(false);
+  const [otpError, setOtpError] = useState("");
+  const [cachedOtps, setCachedOtps] = useState<Record<string, string>>({});
 
   // Cancellation Modal
   const [cancelBookingTarget, setCancelBookingTarget] = useState<BookingView | null>(null);
@@ -138,17 +141,20 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
     }
   }
 
-  async function handleShowOtp(bookingId: string) {
+  async function handleShowOtp(bookingId: string, force = false) {
     setOtpBookingId(bookingId);
     setOtpLoading(true);
+    setOtpError("");
     setError("");
     try {
-      const data = await getBoardingCredential(bookingId);
+      const data = await getBoardingCredential(bookingId, force);
       setCurrentOtp(data.otp);
       setOtpExpiresAt(data.expiresAt);
+      setCachedOtps((prev) => ({ ...prev, [bookingId]: data.otp }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to generate boarding code.");
-      setOtpBookingId(null);
+      const msg = e instanceof Error ? e.message : "Unable to retrieve boarding code.";
+      setOtpError(msg);
+      // Keep modal open so the user sees clear feedback and can retry!
     } finally {
       setOtpLoading(false);
     }
@@ -238,83 +244,115 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
           <section className="space-y-4">
             <h2 className="font-semibold text-lg">{driver ? "Incoming requests" : "My requests"}</h2>
             {!requests.length && <p className="text-muted-foreground">No requests yet.</p>}
-            {requests.map((r) => (
-              <article className="space-y-3 rounded-3xl border bg-card p-5 shadow-sm" key={r._id}>
-                <Badge>{r.effectiveStatus}</Badge>
-                <h3 className="font-semibold text-base">
-                  {r.rideId
-                    ? `${r.rideId.source.address} → ${r.rideId.destination.address}`
-                    : "Ride unavailable"}
-                </h3>
-                <p className="text-sm">
-                  {driver ? r.passengerId?.fullName : r.rideId?.driverId?.fullName} ·{" "}
-                  {r.seatsRequested} seat(s)
-                </p>
-                <p className="text-xs text-muted-foreground">Requested {campusDateTime(r.requestTime)} IST</p>
-                {r.rideId && <p className="text-xs text-muted-foreground">Departure {campusDateTime(r.rideId.departureTime)} IST</p>}
-                {r.effectiveStatus === "pending" && (
-                  <div className="flex gap-3 pt-2">
-                    {driver ? (
-                      <>
-                        <Button
-                          disabled={
-                            !!busy ||
-                            !r.rideId ||
-                            r.rideId.availableSeats - r.rideId.bookedSeats < r.seatsRequested
-                          }
-                          onClick={() => void act(r._id, "accept")}
-                        >
-                          {busy === r._id ? "Processing…" : "Accept"}
-                        </Button>
+            {requests.map((r) => {
+              const isRideCompleted = r.effectiveStatus === "completed" || r.rideId?.rideStatus === "completed";
+              const isRideCancelled = r.effectiveStatus === "cancelled" || r.rideId?.rideStatus === "cancelled";
+              const canTrack = r.effectiveStatus === "accepted" && !driver && r.rideId && !isRideCompleted && !isRideCancelled;
+
+              return (
+                <article className="space-y-3 rounded-3xl border bg-card p-5 shadow-sm" key={r._id}>
+                  <Badge variant={isRideCompleted ? "secondary" : "default"}>
+                    {isRideCompleted ? "completed" : r.effectiveStatus}
+                  </Badge>
+                  <h3 className="font-semibold text-base">
+                    {r.rideId
+                      ? `${r.rideId.source.address} → ${r.rideId.destination.address}`
+                      : "Ride unavailable"}
+                  </h3>
+                  <p className="text-sm">
+                    {driver ? r.passengerId?.fullName : r.rideId?.driverId?.fullName} ·{" "}
+                    {r.seatsRequested} seat(s)
+                  </p>
+                  <p className="text-xs text-muted-foreground">Requested {campusDateTime(r.requestTime)} IST</p>
+                  {r.rideId && <p className="text-xs text-muted-foreground">Departure {campusDateTime(r.rideId.departureTime)} IST</p>}
+                  {r.effectiveStatus === "pending" && (
+                    <div className="flex gap-3 pt-2">
+                      {driver ? (
+                        <>
+                          <Button
+                            disabled={
+                              !!busy ||
+                              !r.rideId ||
+                              r.rideId.availableSeats - r.rideId.bookedSeats < r.seatsRequested
+                            }
+                            onClick={() => void act(r._id, "accept")}
+                          >
+                            {busy === r._id ? "Processing…" : "Accept"}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            disabled={!!busy}
+                            onClick={() => void act(r._id, "reject")}
+                          >
+                            Reject
+                          </Button>
+                        </>
+                      ) : (
                         <Button
                           variant="outline"
                           disabled={!!busy}
-                          onClick={() => void act(r._id, "reject")}
+                          onClick={() => void act(r._id, "cancel")}
                         >
-                          Reject
+                          Cancel pending request
                         </Button>
-                      </>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        disabled={!!busy}
-                        onClick={() => void act(r._id, "cancel")}
-                      >
-                        Cancel pending request
-                      </Button>
-                    )}
-                  </div>
-                )}
-                {r.effectiveStatus === "accepted" && !driver && r.rideId && (
-                  <div className="pt-2">
-                    <Link to="/student/track/$id" params={{ id: r.rideId._id }}>
-                      <Button className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm">
-                        <Radio className="h-4 w-4 animate-pulse" /> Live Tracking 🛰️
-                      </Button>
+                      )}
+                    </div>
+                  )}
+                  {canTrack && (
+                    <div className="pt-2">
+                      <Link to="/student/track/$id" params={{ id: r.rideId!._id }}>
+                        <Button className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm">
+                          <Radio className="h-4 w-4 animate-pulse" /> Live Tracking 🛰️
+                        </Button>
+                      </Link>
+                    </div>
+                  )}
+                  {isRideCompleted && !driver && (
+                    <div className="pt-2 flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-3 py-2 rounded-xl border border-emerald-500/20">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" /> Trip Completed · Archived in Past Rides
+                    </div>
+                  )}
+                  {r.effectiveStatus === "rejected" && !driver && (
+                    <Link to="/student/find" className="text-primary underline text-sm font-medium">
+                      Find another ride
                     </Link>
-                  </div>
-                )}
-                {r.effectiveStatus === "rejected" && !driver && (
-                  <Link to="/student/find" className="text-primary underline text-sm font-medium">
-                    Find another ride
-                  </Link>
-                )}
-              </article>
-            ))}
+                  )}
+                </article>
+              );
+            })}
             {pages > 1 && pager(page, pages, setPage)}
           </section>
           {!driver && (
             <section className="space-y-4">
               <h2 className="font-semibold text-lg">My confirmed bookings</h2>
-              {!bookings.length && <p className="text-muted-foreground">No confirmed bookings yet.</p>}
+              {!bookings.length && (
+                <div className="rounded-3xl border border-border/70 bg-card p-6 text-center space-y-3">
+                  <div className="h-10 w-10 mx-auto rounded-full bg-secondary flex items-center justify-center text-muted-foreground">
+                    <Compass className="h-5 w-5 text-primary" />
+                  </div>
+                  <div className="font-bold text-sm">No confirmed bookings yet</div>
+                  <p className="text-xs text-muted-foreground max-w-sm mx-auto">
+                    When you search and book a ride, your confirmed trips, boarding codes, and live tracking will appear here.
+                  </p>
+                  <Link to="/student/find">
+                    <Button size="sm" className="rounded-2xl bg-brand-gradient text-brand-foreground font-semibold text-xs mt-1 shadow-glow">
+                      Find a Ride Now
+                    </Button>
+                  </Link>
+                </div>
+              )}
               {bookings.map((b) => {
-                const isConfirmed = b.bookingStatus === "confirmed";
-                const isCompleted = b.bookingStatus === "completed";
-                const isOngoing = b.bookingStatus === "ongoing";
+                const isCompleted = b.bookingStatus === "completed" || b.rideId?.rideStatus === "completed";
+                const isOngoing = (b.bookingStatus === "ongoing" || b.rideId?.rideStatus === "ongoing") && !isCompleted;
+                const isConfirmed = (b.bookingStatus === "confirmed" || b.rideId?.rideStatus === "scheduled" || b.rideId?.rideStatus === "upcoming") && !isCompleted && !isOngoing;
+                const boardingCode = cachedOtps[b._id];
+
                 return (
                   <article key={b._id} className="space-y-3 rounded-3xl border bg-card p-5 shadow-sm">
                     <div className="flex items-center justify-between">
-                      <Badge>{b.bookingStatus}</Badge>
+                      <Badge variant={isCompleted ? "secondary" : "default"}>
+                        {isCompleted ? "completed" : b.bookingStatus}
+                      </Badge>
                       {isCompleted && (
                         <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-full">
                           +20 Green Points · Estimated ~1.2 kg CO₂ saved
@@ -331,11 +369,39 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                     </p>
                     {b.rideId && <p className="text-xs text-muted-foreground">{campusDateTime(b.rideId.departureTime)} IST</p>}
 
+                    {/* Prominent Boarding Pass Banner if confirmed */}
+                    {isConfirmed && boardingCode && (
+                      <div className="flex items-center justify-between p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25">
+                        <div>
+                          <span className="text-[10px] uppercase font-black tracking-widest text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                            <KeyRound className="h-3.5 w-3.5" /> Boarding Pass OTP
+                          </span>
+                          <p className="text-xs text-muted-foreground">Show code to Captain {b.driverId?.fullName} to board</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-2xl font-mono font-black tracking-widest text-emerald-600 dark:text-emerald-400">
+                            {boardingCode}
+                          </span>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8 text-emerald-600"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(boardingCode);
+                              toast.success("Boarding code copied!");
+                            }}
+                          >
+                            <Copy className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
                     <div className="flex flex-wrap items-center gap-2 pt-2">
                       {isConfirmed && (
                         <>
                           <Button className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => void handleShowOtp(b._id)}>
-                            Boarding Code 🔑
+                            {boardingCode ? "Boarding Pass 🔑" : "Show Boarding Code 🔑"}
                           </Button>
                           {b.rideId && (
                             <Link to="/student/track/$id" params={{ id: b.rideId._id }}>
@@ -364,9 +430,14 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                         </>
                       )}
                       {isCompleted && (
-                        <Button variant="outline" onClick={() => setRateBookingTarget(b)}>
-                          Rate Driver ⭐
-                        </Button>
+                        <div className="flex items-center gap-3 w-full justify-between pt-1">
+                          <div className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 font-medium">
+                            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" /> Completed Ride · Trip Archived
+                          </div>
+                          <Button variant="outline" size="sm" onClick={() => setRateBookingTarget(b)}>
+                            Rate Driver ⭐
+                          </Button>
+                        </div>
                       )}
                     </div>
                   </article>
@@ -399,7 +470,19 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
           </DialogHeader>
           <div className="py-6 space-y-4">
             {otpLoading ? (
-              <p className="text-muted-foreground animate-pulse">Generating boarding code…</p>
+              <p className="text-muted-foreground animate-pulse">Retrieving boarding code…</p>
+            ) : otpError ? (
+              <div className="p-4 rounded-2xl bg-destructive/10 border border-destructive/20 space-y-3">
+                <p className="text-sm font-semibold text-destructive">{otpError}</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => otpBookingId && void handleShowOtp(otpBookingId, true)}
+                  className="text-xs"
+                >
+                  Retry Code Retrieval
+                </Button>
+              </div>
             ) : (
               <>
                 <div className="mx-auto w-fit rounded-2xl bg-emerald-500/10 border-2 border-emerald-500/30 px-8 py-4">
@@ -407,19 +490,36 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                     {currentOtp || "******"}
                   </span>
                 </div>
+                {currentOtp && (
+                  <div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(currentOtp);
+                        toast.success("Boarding code copied to clipboard!");
+                      }}
+                      className="text-xs gap-1.5 mx-auto"
+                    >
+                      <Copy className="h-3.5 w-3.5" /> Copy Code
+                    </Button>
+                  </div>
+                )}
                 {otpExpiresAt && (
                   <p className="text-xs text-muted-foreground">
                     Code expires at: {new Date(otpExpiresAt).toLocaleTimeString()}
                   </p>
                 )}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => otpBookingId && void handleShowOtp(otpBookingId)}
-                  className="text-xs text-muted-foreground underline"
-                >
-                  Regenerate Code
-                </Button>
+                <div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => otpBookingId && void handleShowOtp(otpBookingId, true)}
+                    className="text-xs text-muted-foreground underline"
+                  >
+                    Regenerate Code
+                  </Button>
+                </div>
               </>
             )}
           </div>

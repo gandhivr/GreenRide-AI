@@ -76,7 +76,8 @@ function Profile() {
   }, []);
 
   const name = profile.user.fullName || "GreenRide Student";
-  const initials = name.split(" ").map((n) => n[0]).join("").toUpperCase();
+  const cleanName = name.replace(/\(.*?\)/g, "").replace(/[^a-zA-Z\s]/g, "").trim();
+  const initials = (cleanName.split(/\s+/).map((n) => n[0]).join("").slice(0, 2) || "ST").toUpperCase();
 
   return (
     <SectionPage

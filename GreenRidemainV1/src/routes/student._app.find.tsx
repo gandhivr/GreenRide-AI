@@ -16,7 +16,8 @@ import { LocationSearchInput } from "@/components/location/LocationSearchInput";
 import { RoadRoutePreview } from "@/components/ride/RoadRoutePreview";
 import {
   MapPin, Navigation, ChevronDown, ChevronUp, Search, Car, Clock,
-  ShieldCheck, ArrowRight, Star, Users, CheckCircle2, AlertTriangle, X
+  ShieldCheck, ArrowRight, Star, Users, CheckCircle2, AlertTriangle, X,
+  Zap, Loader2
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -95,15 +96,37 @@ function FindRide() {
       const d = searchParams.destination || "";
       const matchS = findMatchingPreset(s);
       const matchD = findMatchingPreset(d);
+      const sLng = matchS ? String(matchS.lng) : "";
+      const sLat = matchS ? String(matchS.lat) : "";
+      const dLng = matchD ? String(matchD.lng) : "";
+      const dLat = matchD ? String(matchD.lat) : "";
+
       setForm((prev) => ({
         ...prev,
         source: s || prev.source,
         destination: d || prev.destination,
-        sourceLng: matchS ? String(matchS.lng) : prev.sourceLng,
-        sourceLat: matchS ? String(matchS.lat) : prev.sourceLat,
-        destinationLng: matchD ? String(matchD.lng) : prev.destinationLng,
-        destinationLat: matchD ? String(matchD.lat) : prev.destinationLat,
+        sourceLng: sLng || prev.sourceLng,
+        sourceLat: sLat || prev.sourceLat,
+        destinationLng: dLng || prev.destinationLng,
+        destinationLat: dLat || prev.destinationLat,
       }));
+
+      // Automatically execute search if both pickup and destination are supplied!
+      if (sLng && sLat && dLng && dLat) {
+        const query: Record<string, string> = {
+          source: s,
+          destination: d,
+          sourceLng: sLng,
+          sourceLat: sLat,
+          destinationLng: dLng,
+          destinationLat: dLat,
+          departureDate: new Date().toISOString().slice(0, 10),
+          availableSeats: "1",
+          pickupRadius: "2000",
+          destinationRadius: "2000",
+        };
+        void search(query);
+      }
     }
   }, [searchParams?.source, searchParams?.destination]);
 
@@ -118,6 +141,67 @@ function FindRide() {
   const [requestBusy, setRequestBusy] = useState(false);
   const [requestSuccess, setRequestSuccess] = useState(false);
   const [requestError, setRequestError] = useState("");
+  const [instantBookingId, setInstantBookingId] = useState<string | null>(null);
+
+  // 1-Click Quick Corridor Search: Sets route and searches immediately (Click 1)
+  const handleQuickCorridorSearch = (presetSourceId: string, presetDestId: string) => {
+    const matchS = LOCATION_PRESETS.find((p) => p.id === presetSourceId);
+    const matchD = LOCATION_PRESETS.find((p) => p.id === presetDestId);
+    if (!matchS || !matchD) return;
+
+    const sourceName = `${matchS.name.replace("📍 ", "")}, Ahmedabad`;
+    const destName = `${matchD.name.replace("📍 ", "")}, Ahmedabad`;
+    const sLng = String(matchS.lng);
+    const sLat = String(matchS.lat);
+    const dLng = String(matchD.lng);
+    const dLat = String(matchD.lat);
+
+    setForm((prev) => ({
+      ...prev,
+      source: sourceName,
+      sourceLng: sLng,
+      sourceLat: sLat,
+      destination: destName,
+      destinationLng: dLng,
+      destinationLat: dLat,
+      time: "",
+    }));
+    setError("");
+
+    const query: Record<string, string> = {
+      source: sourceName,
+      destination: destName,
+      sourceLng: sLng,
+      sourceLat: sLat,
+      destinationLng: dLng,
+      destinationLat: dLat,
+      departureDate: form.departureDate || new Date().toISOString().slice(0, 10),
+      availableSeats: form.availableSeats || "1",
+      pickupRadius: form.pickupRadius || "2000",
+      destinationRadius: form.destinationRadius || "2000",
+    };
+    void search(query);
+  };
+
+  // Instant 1-Click Ride Request: Requests 1 seat and automatically redirects to Live Track (Click 2)
+  const handleInstantRequest = async (ride: PassengerRide) => {
+    setInstantBookingId(ride._id);
+    try {
+      await apiRequest(`/rides/${ride._id}/requests`, "POST", {
+        seatsRequested: 1,
+      });
+      toast.success("1-Click Ride Request Sent!", {
+        description: `Requested 1 seat from ${ride.driverId.fullName}. Redirecting to Live Tracking...`,
+      });
+      setTimeout(() => {
+        void navigate({ to: "/student/track/$id", params: { id: ride._id } });
+      }, 700);
+    } catch (e: any) {
+      toast.error("Request Failed", { description: e?.message || "Unable to request ride." });
+    } finally {
+      setInstantBookingId(null);
+    }
+  };
 
   async function search(query: Record<string, string>, page = 1) {
     setBusy(true);
@@ -229,8 +313,11 @@ function FindRide() {
       });
       setRequestSuccess(true);
       toast.success("Ride request submitted!", {
-        description: `Waiting for ${selectedRide.driverId.fullName} to confirm.`,
+        description: `Waiting for ${selectedRide.driverId.fullName} to confirm. Redirecting to Live Track...`,
       });
+      setTimeout(() => {
+        void navigate({ to: "/student/track/$id", params: { id: selectedRide._id } });
+      }, 800);
     } catch (e: any) {
       setRequestError(e?.message || "Unable to submit ride request.");
       toast.error("Request Failed", { description: e?.message });
@@ -253,6 +340,35 @@ function FindRide() {
           <Badge variant="outline" className="border-primary/30 text-primary bg-emerald-soft text-xs font-semibold">
             Real Match Score
           </Badge>
+        </div>
+
+        {/* 1-Click Campus Corridor Quick Search Bar (Strictly 1-Click to Results) */}
+        <div className="rounded-2xl border border-primary/20 bg-emerald-soft/40 p-3 space-y-2">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-bold text-primary flex items-center gap-1.5">
+              <Zap className="h-3.5 w-3.5 fill-primary text-primary" />
+              1-Click Campus Corridors
+            </span>
+            <span className="text-[10px] text-muted-foreground font-medium">Instant search · 0 extra clicks</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {[
+              { label: "🏫 Main Gate ➔ 🛍️ Iscon", from: "lj-main-gate", to: "iscon" },
+              { label: "☕ Canteen ➔ 🛣️ Pakwan", from: "lj-canteen", to: "pakwan" },
+              { label: "🏫 Main Gate ➔ 🏢 Shivranjani", from: "lj-main-gate", to: "shivranjani" },
+              { label: "🏡 Prahlad Nagar ➔ 🏫 Main Gate", from: "prahlad-nagar", to: "lj-main-gate" },
+            ].map((route) => (
+              <button
+                key={`${route.from}-${route.to}`}
+                type="button"
+                onClick={() => handleQuickCorridorSearch(route.from, route.to)}
+                disabled={busy}
+                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95 flex items-center gap-1"
+              >
+                {route.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <form onSubmit={submit} className="space-y-4">
@@ -498,11 +614,31 @@ function FindRide() {
                     </div>
                   </div>
 
-                  <div className="text-right">
-                    <div className="font-semibold text-primary">{ride.remainingSeats} seats left</div>
-                    <div className="text-[10px] text-muted-foreground">
-                      {campusDateTime(ride.departureTime)} IST
+                  <div className="flex items-center gap-3">
+                    <div className="text-right">
+                      <div className="font-semibold text-primary">{ride.remainingSeats} seats left</div>
+                      <div className="text-[10px] text-muted-foreground">
+                        {campusDateTime(ride.departureTime)} IST
+                      </div>
                     </div>
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={instantBookingId === ride._id || (ride.remainingSeats ?? 0) < 1}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void handleInstantRequest(ride);
+                      }}
+                      className="rounded-xl bg-brand-gradient text-brand-foreground text-xs font-bold px-3 py-1.5 shadow-glow hover:opacity-95 flex items-center gap-1 shrink-0 active:scale-95 transition-all"
+                    >
+                      {instantBookingId === ride._id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Zap className="h-3.5 w-3.5 fill-current" />
+                      )}
+                      1-Click Book (₹{ride.pricePerSeat})
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -608,7 +744,8 @@ function FindRide() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="h-8 w-8 p-0 rounded-full"
+                        className="h-10 w-10 min-h-[40px] min-w-[40px] p-0 rounded-full font-bold text-base"
+                        aria-label="Decrease seat count"
                         disabled={requestSeats <= 1}
                         onClick={() => setRequestSeats((s) => Math.max(1, s - 1))}
                       >
@@ -619,7 +756,8 @@ function FindRide() {
                         type="button"
                         size="sm"
                         variant="outline"
-                        className="h-8 w-8 p-0 rounded-full"
+                        className="h-10 w-10 min-h-[40px] min-w-[40px] p-0 rounded-full font-bold text-base"
+                        aria-label="Increase seat count"
                         disabled={requestSeats >= Math.min(8, selectedRide.remainingSeats)}
                         onClick={() => setRequestSeats((s) => s + 1)}
                       >
