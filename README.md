@@ -186,3 +186,4 @@ SMTP_FROM="GreenRide AI <greenrideai@gmail.com>"
 This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
 
 Developed with ❤️ for **L. J. University Campus Electric Mobility**.
+ 
