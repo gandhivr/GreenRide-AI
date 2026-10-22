@@ -55,6 +55,11 @@ const isAllowedOrigin = (origin?: string): boolean => {
     return true;
   }
 
+  // Vercel production and preview deployment domains (*.vercel.app)
+  if (/^https?:\/\/([a-z0-9-]+\.)*vercel\.app$/i.test(cleanOrigin)) {
+    return true;
+  }
+
   // In non-production environments, allow origins to facilitate local testing & live demos
   if (env.NODE_ENV !== 'production') {
     return true;
