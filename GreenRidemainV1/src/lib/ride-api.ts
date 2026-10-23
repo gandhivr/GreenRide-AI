@@ -27,19 +27,29 @@ export interface DriverRide {
 const envObj = typeof import.meta !== "undefined" ? (import.meta as any).env : undefined;
 const rawApiUrl = (envObj?.VITE_API_URL as string | undefined)?.replace(/\/+$/, "");
 
-const isBrowserLocalhost =
-  typeof window !== "undefined" &&
-  (window.location.hostname === "localhost" ||
-    window.location.hostname === "127.0.0.1" ||
-    window.location.hostname.startsWith("192.168."));
+function getDynamicApiBase(): string {
+  if (rawApiUrl) return rawApiUrl;
 
-export const API_BASE_URL: string =
-  rawApiUrl ||
-  (isBrowserLocalhost
-    ? "http://localhost:5000/api"
-    : envObj?.PROD
-    ? "/api"
-    : "http://localhost:5000/api");
+  if (typeof window !== "undefined") {
+    const host = window.location.hostname;
+    // When loaded on mobile via Wi-Fi IP or emulator host (e.g. 192.168.x.x, 10.0.2.2)
+    if (host && host !== "localhost" && host !== "127.0.0.1") {
+      return `http://${host}:5000/api`;
+    }
+    // When running inside Capacitor native container where hostname might default to localhost
+    const isCapacitorNative =
+      (window as any).Capacitor?.isNativePlatform?.() ||
+      window.location.protocol === "capacitor:" ||
+      window.location.protocol === "content:";
+    if (isCapacitorNative) {
+      return "http://192.168.29.53:5000/api";
+    }
+  }
+
+  return "http://localhost:5000/api";
+}
+
+export const API_BASE_URL: string = getDynamicApiBase();
 
 
 export interface MyRidesResponse {
