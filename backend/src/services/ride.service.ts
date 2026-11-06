@@ -150,6 +150,10 @@ export class RideService {
       }
     }
 
+    if (data.pricePerSeat && data.pricePerSeat > 0) {
+      throw new ApiError(400, 'GreenRide is a free-only carpool platform. Positive fares are strictly prohibited.');
+    }
+
     // 3. Construct Ride Document
     const rideData = {
       driverId: new mongoose.Types.ObjectId(driverId),
@@ -162,7 +166,7 @@ export class RideService {
       arrivalTime: data.arrivalTime ? new Date(data.arrivalTime) : undefined,
       availableSeats: data.availableSeats,
       bookedSeats: 0,
-      pricePerSeat: data.pricePerSeat || 0,
+      pricePerSeat: 0, // Strict zero-cost university carpooling mandate
       rideVisibility: data.rideVisibility,
       rideType: data.rideType,
       recurringRide: data.recurringRide || false,
@@ -228,7 +232,12 @@ export class RideService {
     if (data.departureTime) ride.departureTime = new Date(data.departureTime);
     if (data.arrivalTime) ride.arrivalTime = new Date(data.arrivalTime);
     if (data.availableSeats !== undefined) ride.availableSeats = data.availableSeats;
-    if (data.pricePerSeat !== undefined) ride.pricePerSeat = data.pricePerSeat;
+    if (data.pricePerSeat !== undefined) {
+      if (data.pricePerSeat > 0) {
+        throw new ApiError(400, 'GreenRide is a free-only carpool platform. Positive fares are strictly prohibited.');
+      }
+      ride.pricePerSeat = 0;
+    }
     if (data.rideVisibility) ride.rideVisibility = data.rideVisibility;
     if (data.rideType) ride.rideType = data.rideType;
     if (data.recurringRide !== undefined) ride.recurringRide = data.recurringRide;

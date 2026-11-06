@@ -9,7 +9,7 @@ import { StatCard } from "@/components/app/parts";
 import { TripsBarChart, EarningsAreaChart } from "@/components/driver/DriverCharts";
 import { RIDES } from "@/lib/greenride-data";
 import { fadeUp, stagger } from "@/components/student/motion";
-import { Wallet, Car, XCircle, Clock, Star, MapPin, Navigation, TrendingUp } from "lucide-react";
+import { Wallet, Car, XCircle, Clock, Star, MapPin, Navigation, TrendingUp, Users } from "lucide-react";
 
 type Ride = (typeof RIDES)[number] & { status: "completed" | "cancelled" | "upcoming"; earned?: number };
 
@@ -32,20 +32,20 @@ export const Route = createFileRoute("/driver/_app/history")({
 
 function History() {
   return (
-    <SectionPage title="Ride history" subtitle="Every trip you've driven and what you earned.">
+    <SectionPage title="Ride history" subtitle="Every trip you've driven and your campus mobility impact.">
       <motion.div variants={stagger()} initial="hidden" animate="show" className="space-y-6">
         <motion.div variants={fadeUp} className="grid gap-4 md:grid-cols-4">
           <StatCard label="Completed" value={String(completed.length)} delta="+18 this month" icon={<Car className="h-4 w-4" />} />
           <StatCard label="Cancelled" value={String(cancelled.length)} delta="Under 3% rate" icon={<XCircle className="h-4 w-4" />} />
           <StatCard label="Upcoming" value={String(upcoming.length)} delta="Scheduled" icon={<Clock className="h-4 w-4" />} />
-          <StatCard label="Total earned" value={`₹${completed.reduce((a, r) => a + (r.earned ?? 0), 0).toLocaleString()}`} delta="+22% MoM" icon={<Wallet className="h-4 w-4" />} tone="brand" />
+          <StatCard label="Students Carpooled" value={String(completed.reduce((a, r) => a + (r.seats ?? 1), 0))} delta="+22% MoM" icon={<Users className="h-4 w-4" />} tone="brand" />
         </motion.div>
 
         <motion.div variants={fadeUp} className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant">
           <div className="flex items-center justify-between">
             <div>
               <div className="text-sm font-semibold">Ride analytics</div>
-              <div className="text-xs text-muted-foreground">Earnings and trips per day</div>
+              <div className="text-xs text-muted-foreground">Students carpooled and trips per day</div>
             </div>
             <Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary"><TrendingUp className="mr-1 h-3 w-3" /> +22%</Badge>
           </div>
@@ -89,8 +89,8 @@ function RideList({ rides }: { rides: Ride[] }) {
           </div>
           <div className="flex items-center gap-3">
             <div className="text-right">
-              <div className="text-xs text-muted-foreground">Earned</div>
-              <div className="text-sm font-bold">₹{r.earned ?? 0}</div>
+              <div className="text-xs text-muted-foreground">Fare</div>
+              <div className="text-sm font-bold text-emerald-600">Free (₹0)</div>
             </div>
             <Button size="sm" variant="outline">Details</Button>
           </div>

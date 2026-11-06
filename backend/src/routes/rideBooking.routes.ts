@@ -43,6 +43,22 @@ router.get(
     );
   }),
 );
+router.post(
+  "/ride-requests/broadcast",
+  authenticate,
+  catchAsync(async (req, res) => {
+    const request = await RideBookingService.submitBroadcastRequest(
+      req.user!._id.toString(),
+      req.body,
+    );
+    sendResponse(
+      res,
+      201,
+      "Broadcast ride request created and sent to nearby eligible drivers",
+      { request },
+    );
+  }),
+);
 router.get(
   "/ride-requests/my",
   authenticate,
@@ -99,6 +115,7 @@ for (const action of ["accept", "reject"] as const)
           req.params.id as string,
           req.user!._id.toString(),
           action,
+          req.body?.rideId,
         ),
       );
     }),

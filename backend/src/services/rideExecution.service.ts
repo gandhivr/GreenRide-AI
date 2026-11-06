@@ -16,6 +16,7 @@ import { ApiError } from '../utils/ApiError.util.js';
 import { logger } from '../config/logger.js';
 import { checkTransactionSupport } from '../config/db.js';
 import { env } from '../config/env.js';
+import { getIO } from '../socket.js';
 
 function encryptOtp(otp: string, secret: string): string {
   const key = crypto.createHash('sha256').update(secret).digest();
@@ -197,6 +198,68 @@ export class RideExecutionService {
   }
 
   /**
+   * Driver Marks "On The Way" to Pickup Point (DRIVER_EN_ROUTE)
+   */
+  static async notifyDriverEnRoute(driverId: string, rideId: string): Promise<IRide> {
+    await this.requireVerifiedDriver(driverId);
+
+    if (!mongoose.isValidObjectId(rideId)) {
+      throw new ApiError(400, 'Invalid ride ID');
+    }
+
+    const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false });
+    if (!ride) {
+      throw new ApiError(404, 'Ride not found or ownership invalid');
+    }
+
+    if (
+      ride.rideStatus !== RideStatus.SCHEDULED &&
+      ride.rideStatus !== RideStatus.UPCOMING &&
+      ride.rideStatus !== RideStatus.DRIVER_EN_ROUTE
+    ) {
+      throw new ApiError(400, `Cannot mark en route for a ride in status '${ride.rideStatus}'.`);
+    }
+
+    ride.rideStatus = RideStatus.DRIVER_EN_ROUTE;
+    await ride.save();
+
+    const bookings = await Booking.find({
+      rideId: ride._id,
+      bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
+    });
+
+    for (const b of bookings) {
+      await Notification.create({
+        userId: b.passengerId,
+        title: 'Driver On The Way! 🚗',
+        message: `Your driver is en route to pick you up at ${ride.source.address}.`,
+        type: 'RIDE_UPDATE',
+        data: { rideId: ride._id.toString(), type: 'DRIVER_EN_ROUTE' },
+        isRead: false,
+      });
+    }
+
+    const io = getIO();
+    if (io) {
+      io.to(`ride:${rideId}`).emit('ride_status_updated', {
+        rideId,
+        status: RideStatus.DRIVER_EN_ROUTE,
+        message: 'Driver is on the way to pickup location.',
+      });
+      for (const b of bookings) {
+        io.to(`user:${b.passengerId.toString()}`).emit('ride_status_updated', {
+          rideId,
+          status: RideStatus.DRIVER_EN_ROUTE,
+          message: 'Driver is on the way to pickup location.',
+        });
+      }
+    }
+
+    logger.info(`[RideExecutionService] Driver marked en-route for ride ${rideId}`);
+    return ride;
+  }
+
+  /**
    * Driver Starts Ride
    */
   static async startRide(driverId: string, rideId: string): Promise<IRide> {
@@ -211,8 +274,14 @@ export class RideExecutionService {
       throw new ApiError(404, 'Ride not found or ownership invalid');
     }
 
-    if (ride.rideStatus !== RideStatus.SCHEDULED && ride.rideStatus !== RideStatus.UPCOMING) {
-      throw new ApiError(400, `Cannot start ride in status '${ride.rideStatus}'. Must be scheduled.`);
+    const validStartStatuses = [
+      RideStatus.SCHEDULED,
+      RideStatus.UPCOMING,
+      RideStatus.DRIVER_EN_ROUTE,
+      RideStatus.DRIVER_ARRIVED,
+    ];
+    if (!validStartStatuses.includes(ride.rideStatus)) {
+      throw new ApiError(400, `Cannot start ride in status '${ride.rideStatus}'. Must be scheduled or arrived.`);
     }
 
     const now = Date.now();
@@ -232,9 +301,13 @@ export class RideExecutionService {
     ride.rideStatus = RideStatus.ONGOING;
     await ride.save();
 
-    // Notify all confirmed/boarded passengers
+    // Notify and transition all confirmed/boarded passengers
     const bookings = await Booking.find({ rideId: ride._id, bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] } });
     for (const b of bookings) {
+      if (b.bookingStatus === BookingStatus.CONFIRMED) {
+        b.bookingStatus = BookingStatus.ONGOING;
+        await b.save();
+      }
       await Notification.create({
         userId: b.passengerId,
         title: 'Ride Started! 🛣️',
@@ -242,6 +315,22 @@ export class RideExecutionService {
         type: 'RIDE_UPDATE',
         isRead: false,
       });
+    }
+
+    const io = getIO();
+    if (io) {
+      io.to(`ride:${rideId}`).emit('ride_status_updated', {
+        rideId,
+        status: RideStatus.ONGOING,
+        message: 'Ride has started and is now ongoing.',
+      });
+      for (const b of bookings) {
+        io.to(`user:${b.passengerId.toString()}`).emit('ride_status_updated', {
+          rideId,
+          status: RideStatus.ONGOING,
+          message: 'Ride has started and is now ongoing.',
+        });
+      }
     }
 
     logger.info(`[RideExecutionService] Driver started ride ${rideId}`);
@@ -263,12 +352,19 @@ export class RideExecutionService {
       throw new ApiError(404, 'Ride not found or ownership invalid');
     }
 
-    if (ride.rideStatus !== RideStatus.SCHEDULED && ride.rideStatus !== RideStatus.UPCOMING && ride.rideStatus !== RideStatus.ONGOING) {
+    const validArrivalStatuses = [
+      RideStatus.SCHEDULED,
+      RideStatus.UPCOMING,
+      RideStatus.DRIVER_EN_ROUTE,
+      RideStatus.ONGOING,
+    ];
+    if (!validArrivalStatuses.includes(ride.rideStatus)) {
       throw new ApiError(400, `Cannot mark arrival for a ride in status '${ride.rideStatus}'.`);
     }
 
     ride.isArrived = true;
     ride.arrivedAt = new Date();
+    ride.rideStatus = RideStatus.DRIVER_ARRIVED;
     await ride.save();
 
     // Dispatch notification to all confirmed/active passengers
@@ -287,6 +383,24 @@ export class RideExecutionService {
         data: { rideId: ride._id.toString(), type: 'DRIVER_ARRIVED' },
         isRead: false,
       });
+    }
+
+    const io = getIO();
+    if (io) {
+      io.to(`ride:${rideId}`).emit('ride_status_updated', {
+        rideId,
+        status: RideStatus.DRIVER_ARRIVED,
+        landmark: landmark || '',
+        message: 'Driver has arrived at the pickup location.',
+      });
+      for (const b of bookings) {
+        io.to(`user:${b.passengerId.toString()}`).emit('ride_status_updated', {
+          rideId,
+          status: RideStatus.DRIVER_ARRIVED,
+          landmark: landmark || '',
+          message: 'Driver has arrived at the pickup location.',
+        });
+      }
     }
 
     logger.info(`[RideExecutionService] Driver marked arrival for ride ${rideId}`);
@@ -340,8 +454,12 @@ export class RideExecutionService {
         throw new ApiError(404, 'Ride not found');
       }
 
-      if (ride.rideStatus !== RideStatus.ONGOING && ride.rideStatus !== RideStatus.ACTIVE) {
-        throw new ApiError(400, `Cannot complete ride in status '${ride.rideStatus}'. Must be ongoing.`);
+      if (
+        ride.rideStatus !== RideStatus.ONGOING &&
+        ride.rideStatus !== RideStatus.ACTIVE &&
+        ride.rideStatus !== RideStatus.DRIVER_ARRIVED
+      ) {
+        throw new ApiError(400, `Cannot complete ride in status '${ride.rideStatus}'. Must be ongoing or arrived.`);
       }
 
       // 1. Transition Ride Status to COMPLETED
@@ -380,15 +498,15 @@ export class RideExecutionService {
             if (e.code !== 11000) throw e;
           }
 
-          // Calculate Passenger Carbon Saving
-          const co2Saved = (SUSTAINABILITY_CONFIG.CAR_EMISSION_FACTOR_KG_CO2_PER_KM - SUSTAINABILITY_CONFIG.EV_EMISSION_FACTOR_KG_CO2_PER_KM) * distanceKm;
+          // Calculate Passenger Carbon Saving based on avoided individual commute
+          const co2Saved = SUSTAINABILITY_CONFIG.AVOIDED_COMMUTE_EMISSION_FACTOR_KG_CO2_PER_KM * distanceKm * Math.max(1, booking.seatsBooked);
           try {
             await CarbonSaving.create([{
               userId: booking.passengerId,
               rideId: ride._id,
               carbonSaved: Number(co2Saved.toFixed(3)),
-              fuelSaved: Number((distanceKm * 0.08).toFixed(2)),
-              treesEquivalent: Number((co2Saved / 20).toFixed(3)),
+              fuelSaved: Number((distanceKm * SUSTAINABILITY_CONFIG.FUEL_SAVED_LITERS_PER_KM).toFixed(2)),
+              treesEquivalent: Number((co2Saved / SUSTAINABILITY_CONFIG.TREE_ANNUAL_SEQUESTRATION_KG_CO2).toFixed(3)),
             }], session ? { session } : {});
           } catch (e: any) {
             if (e.code !== 11000) throw e;
@@ -428,6 +546,23 @@ export class RideExecutionService {
       }
 
       logger.info(`[RideExecutionService] Completed ride ${rideId} with ${completedBookingsCount} completed bookings.`);
+
+      const io = getIO();
+      if (io) {
+        io.to(`ride:${rideId}`).emit('ride_status_updated', {
+          rideId,
+          status: RideStatus.COMPLETED,
+          message: 'Ride has been completed safely.',
+        });
+        for (const b of bookings) {
+          io.to(`user:${b.passengerId.toString()}`).emit('ride_status_updated', {
+            rideId,
+            status: RideStatus.COMPLETED,
+            message: 'Ride has been completed safely.',
+          });
+        }
+      }
+
       return { ride, completedBookingsCount };
     });
   }
@@ -452,6 +587,10 @@ export class RideExecutionService {
     const ride = await Ride.findById(booking.rideId);
     if (!ride) {
       throw new ApiError(404, 'Associated ride not found');
+    }
+
+    if (ride.rideStatus === RideStatus.ONGOING || ride.rideStatus === RideStatus.ACTIVE || ride.rideStatus === RideStatus.COMPLETED) {
+      throw new ApiError(400, `Cannot cancel booking after ride has already ${ride.rideStatus === RideStatus.COMPLETED ? 'completed' : 'started'}.`);
     }
 
     // Cutoff Check: Must cancel at least 15 minutes before departure
@@ -534,7 +673,10 @@ export class RideExecutionService {
             throw new ApiError(404, 'Ride not found');
           }
 
-          if (ride.rideStatus === RideStatus.COMPLETED || ride.rideStatus === RideStatus.CANCELLED) {
+          if (ride.rideStatus === RideStatus.COMPLETED) {
+            throw new ApiError(400, 'Cannot cancel a completed ride');
+          }
+          if (ride.rideStatus === RideStatus.CANCELLED) {
             return ride;
           }
 

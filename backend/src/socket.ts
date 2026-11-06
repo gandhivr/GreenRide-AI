@@ -4,6 +4,7 @@ import { verifyAccessToken } from './utils/jwt.util.js';
 import { User, IUser, UserRole } from './models/user.model.js';
 import { isAccountActive } from './services/accessPolicy.service.js';
 import { Ride, RideStatus } from './models/ride.model.js';
+import { DriverProfile, VerificationLifecycleStatus } from './models/driverProfile.model.js';
 import { Booking, BookingStatus } from './models/booking.model.js';
 import { Chat, MessageType } from './models/chat.model.js';
 import { SOS } from './models/sos.model.js';
@@ -17,6 +18,12 @@ export interface AuthenticatedSocket extends Socket {
 const socketMessageRateLimit = new Map<string, number[]>();
 const lastDbSyncMap = new Map<string, number>();
 
+let ioInstance: Server | null = null;
+
+export function getIO(): Server | null {
+  return ioInstance;
+}
+
 export function initializeSocket(httpServer: HttpServer): Server {
   const io = new Server(httpServer, {
     cors: {
@@ -24,6 +31,7 @@ export function initializeSocket(httpServer: HttpServer): Server {
       methods: ['GET', 'POST'],
     },
   });
+  ioInstance = io;
 
   // JWT Authentication Middleware for Socket Handshake
   io.use(async (socket: AuthenticatedSocket, next) => {
@@ -61,6 +69,14 @@ export function initializeSocket(httpServer: HttpServer): Server {
     const userId = socket.user?._id.toString();
     logger.info(`Socket connected: ${socket.id} (User: ${userId})`);
 
+    // Auto-join personal user room for direct notifications and ride status events
+    if (userId) {
+      socket.join(`user:${userId}`);
+      if (socket.user?.role === UserRole.DRIVER) {
+        socket.join('drivers');
+      }
+    }
+
     // Event: join_room ({ rideId })
     socket.on('join_room', async ({ rideId }: { rideId: string }) => {
       try {
@@ -75,11 +91,24 @@ export function initializeSocket(httpServer: HttpServer): Server {
           return;
         }
 
+        if ([RideStatus.CANCELLED, RideStatus.EXPIRED].includes(ride.rideStatus)) {
+          socket.emit('chat_error', { message: 'Ride is cancelled or expired. Room access is closed.' });
+          return;
+        }
+
         const isDriver = ride.driverId.toString() === socket.user._id.toString();
+        if (isDriver) {
+          const driverProfile = await DriverProfile.findOne({ userId: socket.user._id });
+          if (!driverProfile || driverProfile.verificationStatus !== VerificationLifecycleStatus.VERIFIED) {
+            socket.emit('chat_error', { message: 'Only verified drivers can join ride rooms' });
+            return;
+          }
+        }
+
         const booking = await Booking.findOne({
           rideId,
           passengerId: socket.user._id,
-          bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING, BookingStatus.COMPLETED] },
+          bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
         });
 
         // Admin break-glass rule: only allowed if an active or historical SOS incident exists for this ride
@@ -110,6 +139,14 @@ export function initializeSocket(httpServer: HttpServer): Server {
       }
     });
 
+    // Event: leave_room ({ rideId })
+    socket.on('leave_room', ({ rideId }: { rideId: string }) => {
+      if (rideId) {
+        socket.leave(`ride:${rideId}`);
+        socket.emit('left_room', { rideId, success: true });
+      }
+    });
+
     // Event: driver_location_emit ({ rideId, latitude, longitude, heading, speed, accuracyMeters })
     // Realtime high-frequency GPS stream broadcast directly to ride room with sub-millisecond network latency
     socket.on('driver_location_emit', async (payload: {
@@ -122,8 +159,42 @@ export function initializeSocket(httpServer: HttpServer): Server {
     }) => {
       try {
         if (!socket.user || !payload?.rideId) return;
+        if (socket.user.role !== UserRole.DRIVER) {
+          socket.emit('location_error', { message: 'Only registered drivers can emit location.' });
+          return;
+        }
+
+        const driverProfile = await DriverProfile.findOne({ userId: socket.user._id });
+        if (!driverProfile || driverProfile.verificationStatus !== VerificationLifecycleStatus.VERIFIED) {
+          socket.emit('location_error', { message: 'Only approved, verified drivers can emit location.' });
+          return;
+        }
+
         const { rideId, latitude, longitude, heading, speed, accuracyMeters } = payload;
         if (typeof latitude !== 'number' || typeof longitude !== 'number') return;
+
+        // Verify driver assignment and terminal ride privacy
+        const ride = await Ride.findById(rideId).select('driverId rideStatus isDeleted');
+        if (!ride || ride.driverId.toString() !== socket.user._id.toString() || ride.isDeleted) {
+          socket.emit('location_error', { message: 'Unauthorized: You are not the assigned driver for this ride.' });
+          return;
+        }
+
+        const activeStatuses = [
+          RideStatus.ACTIVE,
+          RideStatus.ONGOING,
+          RideStatus.DRIVER_EN_ROUTE,
+          RideStatus.DRIVER_ARRIVED,
+        ];
+
+        if (!activeStatuses.includes(ride.rideStatus)) {
+          if (ride.rideStatus === RideStatus.COMPLETED || ride.rideStatus === RideStatus.CANCELLED) {
+            socket.emit('location_error', { message: 'Ride has concluded. Location broadcasting is terminated.' });
+          } else {
+            socket.emit('location_error', { message: `Cannot broadcast location for ride in '${ride.rideStatus}' status. Ride must be active or en route.` });
+          }
+          return;
+        }
 
         // Instant broadcast to all passengers/observers in the ride room
         socket.to(`ride:${rideId}`).emit('driver_location_broadcast', {

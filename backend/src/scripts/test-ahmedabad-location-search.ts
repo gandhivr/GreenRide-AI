@@ -137,7 +137,7 @@ async function runTests() {
         destination: { address: 'LJ Campus', location: { type: 'Point', coordinates: [72.503, 23.0] } },
         departureTime: new Date(Date.now() + 86400000).toISOString(),
         availableSeats: 3,
-        pricePerSeat: 40,
+        pricePerSeat: 0,
       },
     };
     const invalidZodResult = createRideSchema.safeParse(invalidCoordsPayload);
@@ -152,7 +152,7 @@ async function runTests() {
         destination: { address: 'Bapunagar, Ahmedabad', location: { type: 'Point', coordinates: [72.631, 23.042] } },
         departureTime: new Date(Date.now() + 86400000).toISOString(),
         availableSeats: 3,
-        pricePerSeat: 40,
+        pricePerSeat: 0,
       },
     };
     const sameLocResult = createRideSchema.safeParse(sameLocPayload);
@@ -174,7 +174,7 @@ async function runTests() {
       },
       departureTime,
       availableSeats: 3,
-      pricePerSeat: 50,
+      pricePerSeat: 0,
       intermediateStops: [
         {
           name: 'Pakwan Cross Roads',

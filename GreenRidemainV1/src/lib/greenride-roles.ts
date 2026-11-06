@@ -114,7 +114,7 @@ export const ROLES: Record<Role, RoleConfig> = {
     emoji: "🚗",
     tagline: "Driver workspace",
     description: "Offer rides, earn points, and cut campus emissions.",
-    bullets: ["Ride offering & pricing", "Passenger requests", "Route + earnings analytics"],
+    bullets: ["Ride offering & schedules", "Passenger requests", "Route & eco analytics"],
     icon: "Car",
     accent: "from-sky-400 to-indigo-500",
     ring: "ring-sky-500/30",

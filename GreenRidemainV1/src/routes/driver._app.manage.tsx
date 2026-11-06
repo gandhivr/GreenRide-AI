@@ -200,7 +200,7 @@ function ManageRides() {
                     <article key={r._id} className="space-y-4 rounded-3xl border bg-card p-6 shadow-sm overflow-hidden">
                       <div className="flex items-center justify-between">
                         <Badge>{rideStatusLabel(r.rideStatus)}</Badge>
-                        <span className="text-sm font-semibold text-emerald-600">₹{r.pricePerSeat}/seat</span>
+                        <Badge variant="outline" className="border-emerald-500/30 text-emerald-600 bg-emerald-500/10 font-bold text-xs">Free Campus Carpool</Badge>
                       </div>
                       <h2 className="font-semibold text-lg break-words">
                         {r.source.address} → {r.destination.address}

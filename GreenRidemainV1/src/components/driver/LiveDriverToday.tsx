@@ -660,7 +660,7 @@ export function LiveDriverToday() {
                           {ride.source.address} → {ride.destination.address}
                         </h3>
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          {ride.bookedSeats} passenger(s) booked · {ride.availableSeats - ride.bookedSeats} seats remaining · ₹{ride.pricePerSeat}/seat
+                          {ride.bookedSeats} passenger(s) booked · {ride.availableSeats - ride.bookedSeats} seats remaining · <span className="text-emerald-600 font-semibold">Free Campus Carpool (₹0)</span>
                         </p>
                       </div>
 

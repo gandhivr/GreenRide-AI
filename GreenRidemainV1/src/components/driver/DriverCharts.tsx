@@ -18,14 +18,14 @@ import {
   YAxis,
 } from "recharts";
 
-const EARNINGS = [
-  { d: "Mon", earn: 640, trips: 8 },
-  { d: "Tue", earn: 820, trips: 12 },
-  { d: "Wed", earn: 940, trips: 14 },
-  { d: "Thu", earn: 720, trips: 10 },
-  { d: "Fri", earn: 1180, trips: 16 },
-  { d: "Sat", earn: 480, trips: 6 },
-  { d: "Sun", earn: 320, trips: 4 },
+const CARPOOL_STATS = [
+  { d: "Mon", carpooled: 8, trips: 4 },
+  { d: "Tue", carpooled: 12, trips: 6 },
+  { d: "Wed", carpooled: 14, trips: 7 },
+  { d: "Thu", carpooled: 10, trips: 5 },
+  { d: "Fri", carpooled: 16, trips: 8 },
+  { d: "Sat", carpooled: 6, trips: 3 },
+  { d: "Sun", carpooled: 4, trips: 2 },
 ];
 
 const PASSENGERS = [
@@ -69,10 +69,10 @@ function TipBox({ active, payload, label }: { active?: boolean; payload?: Array<
   );
 }
 
-export function EarningsAreaChart() {
+export function SharedCommutesChart() {
   return (
     <ResponsiveContainer width="100%" height={220}>
-      <AreaChart data={EARNINGS} margin={{ top: 10, right: 8, left: -20, bottom: 0 }}>
+      <AreaChart data={CARPOOL_STATS} margin={{ top: 10, right: 8, left: -20, bottom: 0 }}>
         <defs>
           <linearGradient id="earnGrad" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="oklch(0.68 0.16 200)" stopOpacity={0.55} />
@@ -83,16 +83,18 @@ export function EarningsAreaChart() {
         <XAxis dataKey="d" tickLine={false} axisLine={false} className="text-xs" />
         <YAxis tickLine={false} axisLine={false} className="text-xs" />
         <Tooltip content={<TipBox />} />
-        <Area type="monotone" dataKey="earn" name="Earnings (₹)" stroke="oklch(0.55 0.17 220)" strokeWidth={2.5} fill="url(#earnGrad)" />
+        <Area type="monotone" dataKey="carpooled" name="Students Carpooled" stroke="oklch(0.55 0.17 220)" strokeWidth={2.5} fill="url(#earnGrad)" />
       </AreaChart>
     </ResponsiveContainer>
   );
 }
 
+export const EarningsAreaChart = SharedCommutesChart;
+
 export function TripsBarChart() {
   return (
     <ResponsiveContainer width="100%" height={200}>
-      <BarChart data={EARNINGS} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+      <BarChart data={CARPOOL_STATS} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.4)" vertical={false} />
         <XAxis dataKey="d" tickLine={false} axisLine={false} className="text-xs" />
         <YAxis tickLine={false} axisLine={false} className="text-xs" />

@@ -7,8 +7,9 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
     cleartext: true,
-    // Connects directly to your local development server over Wi-Fi
-    url: 'https://greenride-ai.vercel.app',
+    // Note: Uncomment 'url' below only for live-reload dev server over Wi-Fi.
+    // Kept unset for production APK builds so local bundled assets load offline reliably.
+    // url: 'http://10.165.236.212:8080',
   },
   plugins: {
     CapacitorCookies: {

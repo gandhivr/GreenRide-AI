@@ -239,7 +239,7 @@ function TodayPage() {
     <SectionPage
       title="Today's route"
       subtitle="Live navigation, passengers, and schedule at a glance."
-      action={<Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary">4 rides · ₹340 potential</Badge>}
+      action={<Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary">Shared Campus Commute · Zero Cost</Badge>}
     >
       <motion.div variants={stagger()} initial="hidden" animate="show" className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
         <motion.div variants={fadeUp} className="space-y-6">
@@ -344,7 +344,7 @@ function TodayPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2 rounded-2xl bg-secondary/40 p-3 text-center text-xs">
                   <div><Clock className="mx-auto h-4 w-4 text-primary" /><div className="mt-1 font-bold">12 min</div><div className="text-muted-foreground">ETA</div></div>
-                  <div><Wallet className="mx-auto h-4 w-4 text-primary" /><div className="mt-1 font-bold">₹{active.pax * active.price}</div><div className="text-muted-foreground">Earn</div></div>
+                  <div><Users className="mx-auto h-4 w-4 text-primary" /><div className="mt-1 font-bold">{active.pax} pax</div><div className="text-muted-foreground">Carpool</div></div>
                 </div>
               </div>
             </div>
@@ -391,7 +391,7 @@ function TodayPage() {
                       )}
                     </div>
                     <div className="mt-1 text-xs text-muted-foreground">{t.from} → {t.to}</div>
-                    <div className="mt-2 text-[11px] text-muted-foreground">{t.pax}/{t.seats} seats · ₹{t.pax * t.price}</div>
+                    <div className="mt-2 text-[11px] text-muted-foreground">{t.pax}/{t.seats} seats · Free Campus Carpool</div>
                   </button>
                 );
               })}

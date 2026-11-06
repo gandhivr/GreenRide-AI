@@ -52,10 +52,15 @@ export class RecurringTemplateService {
       coordinates?: [number, number][];
       daysOfWeek: number[]; // 0=Sun, 1=Mon, ..., 6=Sat
       departureTime: string; // HH:mm
+      returnDepartureTime?: string; // HH:mm
+      commuteType?: 'morning' | 'evening' | 'both';
+      maxPickupRadiusMeters?: number;
+      maxRouteDeviationKm?: number;
+      preferredPickupAreas?: string[];
       estimatedDistance?: number;
       estimatedDuration?: number;
       availableSeats: number;
-      pricePerSeat: number;
+      pricePerSeat?: number;
       startDate: string | Date;
       endDate: string | Date;
       allowWomenOnly?: boolean;
@@ -104,10 +109,15 @@ export class RecurringTemplateService {
       coordinates: data.coordinates || [],
       daysOfWeek: data.daysOfWeek,
       departureTime: data.departureTime,
+      returnDepartureTime: data.returnDepartureTime,
+      commuteType: data.commuteType || (data.returnDepartureTime ? 'both' : 'morning'),
+      maxPickupRadiusMeters: data.maxPickupRadiusMeters || 2000,
+      maxRouteDeviationKm: data.maxRouteDeviationKm || 3,
+      preferredPickupAreas: data.preferredPickupAreas || [],
       estimatedDistance: data.estimatedDistance || 0,
       estimatedDuration: data.estimatedDuration || 0,
       availableSeats: data.availableSeats,
-      pricePerSeat: data.pricePerSeat || 0,
+      pricePerSeat: 0, // Free university carpooling
       startDate: start,
       endDate: end,
       allowWomenOnly: data.allowWomenOnly || false,
@@ -173,55 +183,131 @@ export class RecurringTemplateService {
       const dayOfWeek = cur.getDay(); // 0=Sun, 1=Mon, ..., 6=Sat
 
       if (template.daysOfWeek.includes(dayOfWeek) && !template.skippedDates.includes(dateStr)) {
-        // Construct exact departure ISO string in Asia/Kolkata (+05:30)
-        const departureIsoString = `${dateStr}T${template.departureTime}:00+05:30`;
-        const departureTime = new Date(departureIsoString);
+        const exception = (template.scheduleExceptions || []).find((e) => e.date === dateStr);
+        if (exception?.action === 'skip') {
+          cur.setDate(cur.getDate() + 1);
+          continue;
+        }
 
-        if (departureTime > now) {
-          // Check if occurrence already exists (Idempotent guard)
-          const existing = await Ride.findOne({
-            recurringTemplateId: template._id,
-            occurrenceDate: dateStr,
-            isDeleted: false,
-          });
+        const shouldGenerateMorning = template.commuteType === 'morning' || template.commuteType === 'both' || !template.commuteType;
+        const shouldGenerateEvening = (template.commuteType === 'evening' || template.commuteType === 'both') && Boolean(template.returnDepartureTime);
 
-          if (!existing) {
-            try {
-              const ride = await Ride.create({
-                driverId: template.driverId,
-                driverProfileId: template.driverProfileId,
-                vehicleId: template.vehicleId,
-                source: template.source,
-                destination: template.destination,
-                intermediateStops: template.intermediateStops,
-                coordinates: template.coordinates,
-                departureTime,
-                availableSeats: template.availableSeats,
-                bookedSeats: 0,
-                pricePerSeat: template.pricePerSeat,
-                recurringRide: true,
-                recurringTemplateId: template._id,
-                occurrenceDate: dateStr,
-                rideStatus: RideStatus.SCHEDULED,
-                rideVisibility: template.rideVisibility,
-                allowWomenOnly: template.allowWomenOnly,
-                allowLuggage: template.allowLuggage,
-                helmetAvailable: template.helmetAvailable,
-                musicPreference: template.musicPreference,
-                estimatedDistance: template.estimatedDistance,
-                estimatedDuration: template.estimatedDuration,
-              });
+        // 1. Morning Commute Occurrence
+        if (shouldGenerateMorning) {
+          const morningTimeString = exception?.action === 'custom_time' && exception.customTime ? exception.customTime : template.departureTime;
+          const departureIsoString = `${dateStr}T${morningTimeString}:00+05:30`;
+          const departureTime = new Date(departureIsoString);
 
-              generatedRides.push(ride);
-              logger.info(`[RecurringTemplateService] Generated occurrence for template ${template._id} on ${dateStr}`);
+          if (departureTime > now) {
+            // Check if occurrence already exists (Idempotent guard)
+            const existing = await Ride.findOne({
+              recurringTemplateId: template._id,
+              occurrenceDate: dateStr,
+              commuteType: { $in: ['morning', 'custom'] },
+              isDeleted: false,
+            });
 
-              // Trigger matching passenger alerts (non-blocking)
-              RideAlertService.matchAndNotifyAlerts(ride).catch((err) => {
-                logger.warn(`[RecurringTemplateService] Error dispatching alerts for ride ${ride._id}: ${err.message}`);
-              });
-            } catch (err: any) {
-              if (err.code !== 11000) {
-                logger.error(`[RecurringTemplateService] Error generating occurrence on ${dateStr}: ${err.message}`);
+            if (!existing) {
+              try {
+                const ride = await Ride.create({
+                  driverId: template.driverId,
+                  driverProfileId: template.driverProfileId,
+                  vehicleId: template.vehicleId,
+                  source: template.source,
+                  destination: template.destination,
+                  intermediateStops: template.intermediateStops,
+                  coordinates: template.coordinates,
+                  departureTime,
+                  availableSeats: template.availableSeats,
+                  bookedSeats: 0,
+                  pricePerSeat: 0, // Free university carpooling
+                  recurringRide: true,
+                  recurringTemplateId: template._id,
+                  occurrenceDate: dateStr,
+                  commuteType: 'morning',
+                  rideStatus: RideStatus.SCHEDULED,
+                  rideVisibility: template.rideVisibility,
+                  allowWomenOnly: template.allowWomenOnly,
+                  allowLuggage: template.allowLuggage,
+                  helmetAvailable: template.helmetAvailable,
+                  musicPreference: template.musicPreference,
+                  estimatedDistance: template.estimatedDistance,
+                  estimatedDuration: template.estimatedDuration,
+                });
+
+                generatedRides.push(ride);
+                logger.info(`[RecurringTemplateService] Generated morning occurrence for template ${template._id} on ${dateStr}`);
+
+                RideAlertService.matchAndNotifyAlerts(ride).catch((err) => {
+                  logger.warn(`[RecurringTemplateService] Error dispatching alerts for ride ${ride._id}: ${err.message}`);
+                });
+              } catch (err: any) {
+                if (err.code !== 11000) {
+                  logger.error(`[RecurringTemplateService] Error generating morning occurrence on ${dateStr}: ${err.message}`);
+                }
+              }
+            }
+          }
+        }
+
+        // 2. Evening Commute Occurrence (Return Journey: Destination -> Source)
+        if (shouldGenerateEvening && template.returnDepartureTime) {
+          const returnIsoString = `${dateStr}T${template.returnDepartureTime}:00+05:30`;
+          const returnDepartureTime = new Date(returnIsoString);
+
+          if (returnDepartureTime > now) {
+            const existingReturn = await Ride.findOne({
+              recurringTemplateId: template._id,
+              occurrenceDate: dateStr,
+              commuteType: 'evening',
+              isDeleted: false,
+            });
+
+            if (!existingReturn) {
+              try {
+                const returnStops = (template.intermediateStops || []).slice().reverse().map((stop, idx) => ({
+                  name: stop.name,
+                  location: stop.location,
+                  stopOrder: idx + 1,
+                }));
+                const returnCoordinates = (template.coordinates || []).slice().reverse();
+
+                const ride = await Ride.create({
+                  driverId: template.driverId,
+                  driverProfileId: template.driverProfileId,
+                  vehicleId: template.vehicleId,
+                  source: template.destination, // Flipped: College -> Home
+                  destination: template.source,
+                  intermediateStops: returnStops,
+                  coordinates: returnCoordinates,
+                  departureTime: returnDepartureTime,
+                  availableSeats: template.availableSeats,
+                  bookedSeats: 0,
+                  pricePerSeat: 0, // Free university carpooling
+                  recurringRide: true,
+                  recurringTemplateId: template._id,
+                  occurrenceDate: dateStr,
+                  commuteType: 'evening',
+                  rideStatus: RideStatus.SCHEDULED,
+                  rideVisibility: template.rideVisibility,
+                  allowWomenOnly: template.allowWomenOnly,
+                  allowLuggage: template.allowLuggage,
+                  helmetAvailable: template.helmetAvailable,
+                  musicPreference: template.musicPreference,
+                  estimatedDistance: template.estimatedDistance,
+                  estimatedDuration: template.estimatedDuration,
+                });
+
+                generatedRides.push(ride);
+                logger.info(`[RecurringTemplateService] Generated evening occurrence for template ${template._id} on ${dateStr}`);
+
+                RideAlertService.matchAndNotifyAlerts(ride).catch((err) => {
+                  logger.warn(`[RecurringTemplateService] Error dispatching alerts for return ride ${ride._id}: ${err.message}`);
+                });
+              } catch (err: any) {
+                if (err.code !== 11000) {
+                  logger.error(`[RecurringTemplateService] Error generating evening occurrence on ${dateStr}: ${err.message}`);
+                }
               }
             }
           }
@@ -248,6 +334,34 @@ export class RecurringTemplateService {
       totalGenerated += rides.length;
     }
     return totalGenerated;
+  }
+
+  /**
+   * Automatically start background periodic commute generation and run startup catchup
+   */
+  static startRecurringCommuteScheduler(intervalMs = 6 * 60 * 60 * 1000) {
+    this.runRollingGeneratorJob()
+      .then((count) => {
+        logger.info(`[RecurringScheduler] Startup sync complete: processed templates, generated ${count} upcoming commute ride(s).`);
+      })
+      .catch((err) => {
+        logger.error('[RecurringScheduler] Startup generation failed:', err);
+      });
+
+    const timer = setInterval(() => {
+      this.runRollingGeneratorJob()
+        .then((count) => {
+          logger.info(`[RecurringScheduler] Periodic sync complete: generated ${count} upcoming commute ride(s).`);
+        })
+        .catch((err) => {
+          logger.error('[RecurringScheduler] Periodic generation failed:', err);
+        });
+    }, intervalMs);
+
+    if (timer.unref) {
+      timer.unref();
+    }
+    return timer;
   }
 
   /**
@@ -373,5 +487,236 @@ export class RecurringTemplateService {
     }
 
     logger.info(`[RecurringTemplateService] Cancelled template ${templateId} and unbooked future occurrences`);
+  }
+
+  /**
+   * Save or update driver's Regular Commute Profile
+   * Automatically sets up morning and evening recurring journeys
+   * and generates upcoming ride availability without daily manual publishing.
+   */
+  static async saveRegularCommuteProfile(
+    driverId: string,
+    data: {
+      vehicleId: string;
+      homeAddress: string;
+      homeCoordinates?: [number, number]; // [lng, lat]
+      homeLat?: number;
+      homeLng?: number;
+      collegeAddress?: string;
+      collegeCoordinates?: [number, number]; // [lng, lat]
+      collegeLat?: number;
+      collegeLng?: number;
+      morningDepartureTime: string; // HH:mm
+      eveningReturnTime?: string; // HH:mm
+      daysOfWeek?: number[]; // e.g. [1, 2, 3, 4, 5]
+      activeDays?: number[];
+      availableSeats: number;
+      maxPickupRadiusMeters?: number;
+      maxRouteDeviationKm?: number;
+      preferredPickupAreas?: string[];
+    }
+  ): Promise<{ template: IRecurringTemplate; profile?: any; ridesCreated?: any[]; generatedRidesCount: number; upcomingRides: any[] }> {
+    const defaultCollegeAddress = 'LJ Campus Main Gate, Ahmedabad';
+    const defaultCollegeCoords: [number, number] = [72.4888, 22.9975];
+
+    const daysOfWeek = (data.daysOfWeek && data.daysOfWeek.length > 0)
+      ? data.daysOfWeek
+      : (data.activeDays && data.activeDays.length > 0)
+      ? data.activeDays
+      : [1, 2, 3, 4, 5];
+
+    const collegeAddress = data.collegeAddress?.trim() || defaultCollegeAddress;
+    const homeCoords: [number, number] = data.homeCoordinates || (data.homeLng && data.homeLat ? [data.homeLng, data.homeLat] : [72.6322, 23.0378]);
+    const collegeCoords: [number, number] = data.collegeCoordinates || (data.collegeLng && data.collegeLat ? [data.collegeLng, data.collegeLat] : defaultCollegeCoords);
+
+    const source = {
+      address: data.homeAddress.trim(),
+      location: { type: 'Point' as const, coordinates: homeCoords },
+    };
+
+    const destination = {
+      address: collegeAddress,
+      location: { type: 'Point' as const, coordinates: collegeCoords },
+    };
+
+    const now = new Date();
+    const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const endDate = new Date(startDate.getTime() + 60 * 24 * 60 * 60 * 1000); // 60 days series
+
+    let template = await RecurringTemplate.findOne({
+      driverId,
+      status: { $in: [TemplateStatus.ACTIVE, TemplateStatus.PAUSED] },
+    });
+
+    const { profile, vehicle } = await this.requireActiveDriverAndVehicle(driverId, data.vehicleId);
+
+    if (data.availableSeats > vehicle.seatCapacity) {
+      throw new ApiError(400, `Available seats (${data.availableSeats}) cannot exceed vehicle capacity (${vehicle.seatCapacity})`);
+    }
+
+    if (template) {
+      template.name = 'Daily College Commute';
+      template.vehicleId = vehicle._id;
+      template.driverProfileId = profile._id;
+      template.source = source;
+      template.destination = destination;
+      template.departureTime = data.morningDepartureTime;
+      template.returnDepartureTime = data.eveningReturnTime;
+      template.commuteType = data.eveningReturnTime ? 'both' : 'morning';
+      template.daysOfWeek = daysOfWeek;
+      template.availableSeats = data.availableSeats;
+      template.maxPickupRadiusMeters = data.maxPickupRadiusMeters || 2000;
+      template.maxRouteDeviationKm = data.maxRouteDeviationKm || 3;
+      template.preferredPickupAreas = data.preferredPickupAreas || [];
+      template.status = TemplateStatus.ACTIVE;
+      template.startDate = startDate;
+      template.endDate = endDate;
+      template.pricePerSeat = 0;
+      await template.save();
+    } else {
+      template = await RecurringTemplate.create({
+        driverId,
+        driverProfileId: profile._id,
+        vehicleId: vehicle._id,
+        name: 'Daily College Commute',
+        source,
+        destination,
+        daysOfWeek,
+        departureTime: data.morningDepartureTime,
+        returnDepartureTime: data.eveningReturnTime,
+        commuteType: data.eveningReturnTime ? 'both' : 'morning',
+        maxPickupRadiusMeters: data.maxPickupRadiusMeters || 2000,
+        maxRouteDeviationKm: data.maxRouteDeviationKm || 3,
+        preferredPickupAreas: data.preferredPickupAreas || [],
+        availableSeats: data.availableSeats,
+        pricePerSeat: 0,
+        startDate,
+        endDate,
+        status: TemplateStatus.ACTIVE,
+        skippedDates: [],
+        scheduleExceptions: [],
+      });
+    }
+
+    // Generate upcoming rolling occurrences
+    const generated = await this.generateOccurrencesForTemplate(template);
+    const upcomingRides = await Ride.find({
+      recurringTemplateId: template._id,
+      departureTime: { $gte: now },
+      isDeleted: false,
+    }).sort({ departureTime: 1 }).limit(10);
+
+    return {
+      template,
+      profile: {
+        homeLocation: {
+          address: data.homeAddress.trim(),
+          coordinates: homeCoords,
+        },
+        collegeLocation: {
+          address: collegeAddress,
+          coordinates: collegeCoords,
+        },
+        morningDepartureTime: data.morningDepartureTime,
+        eveningReturnTime: data.eveningReturnTime,
+        activeDays: daysOfWeek,
+        availableSeats: data.availableSeats,
+        vehicleId: vehicle._id,
+        maxPickupRadiusMeters: data.maxPickupRadiusMeters || 2000,
+        maxRouteDeviationKm: data.maxRouteDeviationKm || 3,
+        preferredPickupAreas: data.preferredPickupAreas || [],
+      },
+      ridesCreated: generated,
+      generatedRidesCount: generated.length,
+      upcomingRides,
+    };
+  }
+
+  /**
+   * Get active regular commute profile and upcoming offers
+   */
+  static async getMyCommuteProfile(driverId: string) {
+    const template = await RecurringTemplate.findOne({
+      driverId,
+      status: { $ne: TemplateStatus.CANCELLED },
+    }).sort({ updatedAt: -1 });
+
+    if (!template) {
+      return { profile: null, template: null, upcomingRides: [] };
+    }
+
+    const upcomingRides = await Ride.find({
+      recurringTemplateId: template._id,
+      departureTime: { $gte: new Date() },
+      isDeleted: false,
+    }).sort({ departureTime: 1 }).limit(20);
+
+    return {
+      template,
+      profile: {
+        homeLocation: {
+          address: template.source.address,
+          coordinates: template.source.location.coordinates,
+        },
+        collegeLocation: {
+          address: template.destination.address,
+          coordinates: template.destination.location.coordinates,
+        },
+        morningDepartureTime: template.departureTime,
+        eveningReturnTime: template.returnDepartureTime,
+        activeDays: template.daysOfWeek,
+        availableSeats: template.availableSeats,
+        vehicleId: template.vehicleId,
+        maxPickupRadiusMeters: template.maxPickupRadiusMeters || 2000,
+        maxRouteDeviationKm: template.maxRouteDeviationKm || 3,
+        preferredPickupAreas: template.preferredPickupAreas || [],
+      },
+      upcomingRides,
+    };
+  }
+
+  /**
+   * Add a schedule exception (e.g. skip a date, or set custom departure time)
+   */
+  static async addScheduleException(
+    driverId: string,
+    templateId: string,
+    dateStr: string,
+    action: 'skip' | 'custom_time',
+    customTime?: string
+  ): Promise<IRecurringTemplate> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      throw new ApiError(400, 'dateStr must be in YYYY-MM-DD format');
+    }
+    const template = await this.getTemplateById(driverId, templateId);
+
+    template.scheduleExceptions = (template.scheduleExceptions || []).filter((e) => e.date !== dateStr);
+    template.scheduleExceptions.push({ date: dateStr, action, customTime });
+
+    if (action === 'skip' && !template.skippedDates.includes(dateStr)) {
+      template.skippedDates.push(dateStr);
+    }
+    await template.save();
+
+    // Cancel unbooked rides for skipped date
+    if (action === 'skip') {
+      const existingRides = await Ride.find({
+        recurringTemplateId: template._id,
+        occurrenceDate: dateStr,
+        isDeleted: false,
+      });
+      for (const ride of existingRides) {
+        const bookings = await Booking.countDocuments({
+          rideId: ride._id,
+          bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
+        });
+        if (bookings === 0) {
+          ride.rideStatus = RideStatus.CANCELLED;
+          await ride.save();
+        }
+      }
+    }
+
+    return template;
   }
 }

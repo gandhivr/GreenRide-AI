@@ -4,9 +4,9 @@ import { Badge } from "@/components/ui/badge";
 import { Bell, CheckCircle2, XCircle, Wallet, Users } from "lucide-react";
 
 const items = [
-  { icon: CheckCircle2, tone: "success", title: "Ride completed", desc: "North Gate → Block A · ₹66 earned", t: "10m ago" },
+  { icon: CheckCircle2, tone: "success", title: "Ride completed", desc: "North Gate → Block A · Shared commute completed", t: "10m ago" },
   { icon: Users, tone: "info", title: "New booking request", desc: "Rohan Verma requested seat for 09:00 AM", t: "22m ago" },
-  { icon: Wallet, tone: "brand", title: "Weekly payout sent", desc: "₹8,240 transferred to ICICI ••88", t: "1d ago" },
+  { icon: Users, tone: "brand", title: "Green Commute Milestone", desc: "50+ shared rides completed on campus", t: "1d ago" },
   { icon: XCircle, tone: "danger", title: "Ride cancelled by passenger", desc: "Aarav cancelled the 08:00 AM ride", t: "2d ago" },
 ];
 

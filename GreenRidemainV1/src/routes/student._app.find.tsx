@@ -326,6 +326,63 @@ function FindRide() {
     }
   };
 
+  const [broadcastBusy, setBroadcastBusy] = useState(false);
+
+  const handleBroadcastRequest = async () => {
+    let sLng = form.sourceLng;
+    let sLat = form.sourceLat;
+    let dLng = form.destinationLng;
+    let dLat = form.destinationLat;
+
+    if (!sLng || !sLat) {
+      const matchedSource = findMatchingPreset(form.source);
+      if (matchedSource) {
+        sLng = String(matchedSource.lng);
+        sLat = String(matchedSource.lat);
+      }
+    }
+    if (!dLng || !dLat) {
+      const matchedDest = findMatchingPreset(form.destination);
+      if (matchedDest) {
+        dLng = String(matchedDest.lng);
+        dLat = String(matchedDest.lat);
+      }
+    }
+
+    if (!sLat || !sLng || !dLat || !dLng) {
+      toast.error("Coordinates Missing", { description: "Please pick pickup and destination from suggestions to enable broadcast." });
+      return;
+    }
+
+    setBroadcastBusy(true);
+    try {
+      await apiRequest("/ride-requests/broadcast", "POST", {
+        pickupPoint: {
+          address: form.source || "Current Location",
+          latitude: parseFloat(sLat),
+          longitude: parseFloat(sLng),
+        },
+        dropPoint: {
+          address: form.destination || "LJ Campus",
+          latitude: parseFloat(dLat),
+          longitude: parseFloat(dLng),
+        },
+        seatsRequested: parseInt(form.availableSeats || "1", 10),
+        departureTime: form.departureDate ? new Date(`${form.departureDate}T${form.time || "08:00"}:00`) : new Date(),
+      });
+      toast.success("Broadcast Sent to Nearby Drivers!", {
+        description: "All eligible drivers within pickup radius received your request in real time. First driver to accept wins!",
+      });
+      setTimeout(() => {
+        void navigate({ to: "/student/bookings" });
+      }, 1000);
+    } catch (e: any) {
+      toast.error("Broadcast Failed", { description: e?.message || "Unable to broadcast request." });
+    } finally {
+      setBroadcastBusy(false);
+    }
+  };
+
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-12">
       {/* Mobile-First Header Search Card */}
@@ -340,6 +397,12 @@ function FindRide() {
           <Badge variant="outline" className="border-primary/30 text-primary bg-emerald-soft text-xs font-semibold">
             Real Match Score
           </Badge>
+        </div>
+
+        {/* Zero-Cost University Carpooling Policy Banner */}
+        <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-300 font-medium">
+          <span className="text-base shrink-0">🌱</span>
+          <span><strong>Free Campus Carpooling:</strong> All rides on GreenRide.AI are 100% free of charge for students and faculty. No fares, splitting, or wallet transactions.</span>
         </div>
 
         {/* 1-Click Campus Corridor Quick Search Bar (Strictly 1-Click to Results) */}
@@ -537,8 +600,22 @@ function FindRide() {
               </div>
               <h3 className="font-bold text-sm">No direct rides match this exact route yet</h3>
               <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                Try widening your pickup distance, adjusting your departure time, or check back soon as campus drivers post new schedules.
+                Don't worry! You can broadcast your request directly to all nearby drivers whose routes intersect your commute.
               </p>
+              <div className="pt-2">
+                <Button
+                  onClick={handleBroadcastRequest}
+                  disabled={broadcastBusy}
+                  className="rounded-2xl bg-brand-gradient text-brand-foreground font-bold text-xs h-10 px-5 shadow-glow"
+                >
+                  {broadcastBusy ? (
+                    <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                  ) : (
+                    <Zap className="h-4 w-4 fill-current mr-1.5" />
+                  )}
+                  Broadcast Request to Nearby Drivers
+                </Button>
+              </div>
             </div>
           )}
 
@@ -585,9 +662,9 @@ function FindRide() {
                   <Badge className="bg-emerald-soft text-primary hover:bg-emerald-soft border-primary/30 text-[10px] font-bold">
                     {ride.matchScore}% Match · {ride.matchLabel}
                   </Badge>
-                  <div className="text-sm font-extrabold text-foreground">
-                    ₹{ride.pricePerSeat}<span className="text-xs font-normal text-muted-foreground">/seat</span>
-                  </div>
+                  <Badge variant="outline" className="border-emerald-500/30 text-emerald-600 bg-emerald-500/10 font-bold text-[11px]">
+                    Free Campus Ride
+                  </Badge>
                 </div>
 
                 <div>
@@ -637,7 +714,7 @@ function FindRide() {
                       ) : (
                         <Zap className="h-3.5 w-3.5 fill-current" />
                       )}
-                      1-Click Book (₹{ride.pricePerSeat})
+                      1-Click Request (Free)
                     </Button>
                   </div>
                 </div>
@@ -681,9 +758,11 @@ function FindRide() {
                   <Badge className="bg-emerald-soft text-primary border-primary/30 text-xs font-bold">
                     {selectedRide.matchScore}% Route Match
                   </Badge>
-                  <div className="text-lg font-black text-foreground">
-                    ₹{selectedRide.pricePerSeat * requestSeats}
-                    <span className="text-xs font-normal text-muted-foreground"> ({requestSeats} seat{requestSeats > 1 ? "s" : ""})</span>
+                  <div className="flex items-center gap-1.5">
+                    <Badge className="bg-emerald-500 text-white font-bold text-xs">
+                      Free Campus Ride · ₹0
+                    </Badge>
+                    <span className="text-xs font-normal text-muted-foreground">({requestSeats} seat{requestSeats > 1 ? "s" : ""})</span>
                   </div>
                 </div>
 
@@ -817,7 +896,7 @@ function FindRide() {
                     disabled={requestBusy || selectedRide.remainingSeats < 1}
                     className="flex-2 rounded-2xl h-11 bg-brand-gradient text-brand-foreground font-bold text-xs shadow-glow"
                   >
-                    {requestBusy ? "Submitting…" : `Request Ride (₹${selectedRide.pricePerSeat * requestSeats})`}
+                    {requestBusy ? "Submitting…" : `Request Free Ride (${requestSeats} Seat${requestSeats > 1 ? "s" : ""})`}
                   </Button>
                 </div>
               )}

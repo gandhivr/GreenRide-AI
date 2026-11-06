@@ -90,7 +90,7 @@ async function runCorridorMatchingAudit() {
       ],
       departureTime,
       availableSeats: 3,
-      pricePerSeat: 50,
+      pricePerSeat: 0,
       rideVisibility: 'public' as any,
       rideType: 'scheduled' as any,
     });
@@ -148,7 +148,7 @@ async function runCorridorMatchingAudit() {
     }
     const second = await RideService.createRide(driver._id.toString(), {
       vehicleId: vehicle._id.toString(), source: rideA.source, destination: rideA.destination,
-      intermediateStops: rideA.intermediateStops, departureTime, availableSeats: 3, pricePerSeat: 50,
+      intermediateStops: rideA.intermediateStops, departureTime, availableSeats: 3, pricePerSeat: 0,
     });
     const pageOne = await RideService.searchRides({ source: 'Iscon', destination: 'Pakwan', departureDate: dateStr, limit: '1' });
     const pageTwo = await RideService.searchRides({ source: 'Iscon', destination: 'Pakwan', departureDate: dateStr, limit: '1', page: '2' });
@@ -166,7 +166,7 @@ async function runCorridorMatchingAudit() {
       destination: { address: 'Gota Bridge', location: { type: 'Point', coordinates: [72.5380, 23.1020] } },
       departureTime,
       availableSeats: 3,
-      pricePerSeat: 40,
+      pricePerSeat: 0,
       rideVisibility: 'public' as any,
       rideType: 'scheduled' as any,
     });

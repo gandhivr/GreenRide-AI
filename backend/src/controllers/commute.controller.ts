@@ -59,6 +59,28 @@ export const createRecurringTemplate = catchAsync(async (req: AuthenticatedReque
   sendResponse(res, 201, 'Recurring commute series created successfully', result);
 });
 
+export const saveRegularCommuteProfile = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+  const driverId = req.user!._id.toString();
+  const result = await RecurringTemplateService.saveRegularCommuteProfile(driverId, req.body);
+  sendResponse(res, 200, 'Regular commute profile saved and availability generated', result);
+});
+
+export const getMyCommuteProfile = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+  const driverId = req.user!._id.toString();
+  const profile = await RecurringTemplateService.getMyCommuteProfile(driverId);
+  sendResponse(res, 200, 'Commute profile retrieved', profile);
+});
+
+export const addScheduleException = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+  const driverId = req.user!._id.toString();
+  const { date, action, customTime } = req.body;
+  if (!date || !action) {
+    throw new ApiError(400, 'date and action (skip or custom_time) are required');
+  }
+  const template = await RecurringTemplateService.addScheduleException(driverId, req.params.id as string, date, action, customTime);
+  sendResponse(res, 200, 'Schedule exception added', { template });
+});
+
 export const getMyRecurringTemplates = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
   const driverId = req.user!._id.toString();
   const templates = await RecurringTemplateService.getMyTemplates(driverId);

@@ -42,7 +42,7 @@ function getDynamicApiBase(): string {
       window.location.protocol === "capacitor:" ||
       window.location.protocol === "content:";
     if (isCapacitorNative) {
-      return "http://192.168.29.53:5000/api";
+      return "http://10.165.236.212:5000/api";
     }
   }
 

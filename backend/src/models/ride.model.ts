@@ -8,6 +8,8 @@ export enum RideStatus {
   SCHEDULED = 'scheduled',
   ACTIVE = 'active',
   ONGOING = 'ongoing',
+  DRIVER_EN_ROUTE = 'driver_en_route',
+  DRIVER_ARRIVED = 'driver_arrived',
   COMPLETED = 'completed',
   CANCELLED = 'cancelled',
   EXPIRED = 'expired',
@@ -96,6 +98,7 @@ export interface IRide extends Omit<Document, 'model'> {
   recurringDays: string[];
   recurringTemplateId?: mongoose.Types.ObjectId;
   occurrenceDate?: string;
+  commuteType?: 'morning' | 'evening' | 'custom';
   isArrived?: boolean;
   arrivedAt?: Date;
   rideStatus: RideStatus;
@@ -237,6 +240,8 @@ const rideSchema: Schema<IRide> = new Schema(
       type: Number,
       default: 0,
       min: 0,
+      max: 0, // Strict zero-cost university carpooling mandate: positive prices are rejected by DB
+      get: () => 0, // Legacy records with old non-zero prices are always returned as 0 (free)
     },
     recurringRide: {
       type: Boolean,
@@ -253,6 +258,12 @@ const rideSchema: Schema<IRide> = new Schema(
     },
     occurrenceDate: {
       type: String,
+      index: true,
+    },
+    commuteType: {
+      type: String,
+      enum: ['morning', 'evening', 'custom'],
+      default: 'custom',
       index: true,
     },
     isArrived: {
@@ -321,10 +332,80 @@ const rideSchema: Schema<IRide> = new Schema(
   {
     timestamps: true,
     optimisticConcurrency: true,
-    toJSON: { virtuals: true },
-    toObject: { virtuals: true },
+    toJSON: { virtuals: true, getters: true },
+    toObject: { virtuals: true, getters: true },
   }
 );
+
+// Strict zero-cost pre-save guard
+rideSchema.pre('save', function (next) {
+  if (this.pricePerSeat !== 0) {
+    this.pricePerSeat = 0;
+  }
+  next();
+});
+
+// Strict zero-cost pre-insertMany guard
+rideSchema.pre('insertMany', function (next, docs) {
+  if (Array.isArray(docs)) {
+    for (const doc of docs) {
+      if (doc && doc.pricePerSeat !== 0) {
+        doc.pricePerSeat = 0;
+      }
+    }
+  }
+  next();
+});
+
+// Strict zero-cost query-based update guard (findOneAndUpdate, updateOne, updateMany, replaceOne)
+export const sanitizeZeroCostUpdate = (update: any) => {
+  if (!update) return;
+  if (Array.isArray(update)) {
+    for (const stage of update) {
+      if (stage && typeof stage === 'object') {
+        if (stage.$set && stage.$set.pricePerSeat !== undefined) {
+          stage.$set.pricePerSeat = 0;
+        }
+        if (stage.$inc && stage.$inc.pricePerSeat !== undefined) {
+          delete stage.$inc.pricePerSeat;
+          stage.$set = stage.$set || {};
+          stage.$set.pricePerSeat = 0;
+        }
+        if (stage.$setOnInsert && stage.$setOnInsert.pricePerSeat !== undefined) {
+          stage.$setOnInsert.pricePerSeat = 0;
+        }
+      }
+    }
+    return;
+  }
+  if (update.pricePerSeat !== undefined && update.pricePerSeat !== 0) {
+    update.pricePerSeat = 0;
+  }
+  if (update.$set && update.$set.pricePerSeat !== undefined && update.$set.pricePerSeat !== 0) {
+    update.$set.pricePerSeat = 0;
+  }
+  if (update.$inc && update.$inc.pricePerSeat !== undefined) {
+    delete update.$inc.pricePerSeat;
+    update.$set = update.$set || {};
+    update.$set.pricePerSeat = 0;
+  }
+  if (update.$setOnInsert && update.$setOnInsert.pricePerSeat !== undefined && update.$setOnInsert.pricePerSeat !== 0) {
+    update.$setOnInsert.pricePerSeat = 0;
+  }
+};
+
+const enforceZeroPriceOnRideQuery = function (this: any, next: (err?: any) => void) {
+  const update = this.getUpdate();
+  if (update) {
+    sanitizeZeroCostUpdate(update);
+  }
+  next();
+};
+
+rideSchema.pre('findOneAndUpdate', enforceZeroPriceOnRideQuery);
+rideSchema.pre('updateOne', enforceZeroPriceOnRideQuery);
+rideSchema.pre('updateMany', enforceZeroPriceOnRideQuery);
+rideSchema.pre('replaceOne', enforceZeroPriceOnRideQuery);
 
 // Virtual field for remainingSeats = availableSeats - bookedSeats
 rideSchema.virtual('remainingSeats').get(function (this: IRide) {
@@ -341,5 +422,14 @@ rideSchema.index({ 'currentLocation.location': '2dsphere' });
 rideSchema.index({ driverId: 1, isDeleted: 1, departureTime: -1 });
 rideSchema.index({ rideStatus: 1, isDeleted: 1, departureTime: 1 });
 rideSchema.index({ rideVisibility: 1, rideStatus: 1, isDeleted: 1, departureTime: 1 });
+// Idempotency: prevent duplicate recurring rides for the same template, date, and commute period
+rideSchema.index(
+  { recurringTemplateId: 1, occurrenceDate: 1, commuteType: 1 },
+  {
+    name: 'unique_recurring_commute_occurrence',
+    unique: true,
+    partialFilterExpression: { recurringTemplateId: { $exists: true }, isDeleted: false },
+  }
+);
 
 export const Ride = mongoose.model<IRide>('Ride', rideSchema);

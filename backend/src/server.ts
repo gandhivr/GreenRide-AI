@@ -5,6 +5,8 @@ import { connectDB } from './config/db.js';
 import { env } from './config/env.js';
 import { logger } from './config/logger.js';
 import { initializeSocket } from './socket.js';
+import { RecurringTemplateService } from './services/recurringTemplate.service.js';
+import { RideBookingService } from './services/rideBooking.service.js';
 
 const server = http.createServer(app);
 export const io = initializeSocket(server);
@@ -13,6 +15,30 @@ const startServer = async () => {
   try {
     await connectDB();
     await Ride.init();
+
+    // Physically migrate any legacy non-zero price records in MongoDB to strict zero-cost
+    try {
+      await Ride.collection.updateMany({ pricePerSeat: { $ne: 0 } }, { $set: { pricePerSeat: 0 } });
+      const { RecurringTemplate } = await import('./models/recurringTemplate.model.js');
+      await RecurringTemplate.collection.updateMany({ pricePerSeat: { $ne: 0 } }, { $set: { pricePerSeat: 0 } });
+      logger.info('✅ Strict Zero-Cost DB Migration verified: all rides and recurring templates physically set to pricePerSeat = 0');
+    } catch (migErr: any) {
+      logger.warn(`[Zero-Cost Migration Notice] ${migErr?.message || migErr}`);
+    }
+
+    // Start background recurring commute generator and catch up rolling window
+    RecurringTemplateService.startRecurringCommuteScheduler();
+
+    // Reconcile any orphaned ride requests from previous server restarts
+    RideBookingService.reconcileOrphanedRequests().catch((err) => {
+      logger.warn(`[Startup Reconciliation] Error reconciling orphaned requests: ${err.message}`);
+    });
+    const reconcileInterval = setInterval(() => {
+      RideBookingService.reconcileOrphanedRequests().catch((err) => {
+        logger.warn(`[Periodic Reconciliation] Error reconciling orphaned requests: ${err.message}`);
+      });
+    }, 5 * 60 * 1000);
+    reconcileInterval.unref();
 
     // In production, multi-document ACID transactions are strictly required.
     const { checkTransactionSupport } = await import('./config/db.js');

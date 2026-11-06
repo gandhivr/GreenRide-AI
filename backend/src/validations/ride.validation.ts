@@ -39,7 +39,13 @@ export const createRideSchema = z.object({
       ),
       arrivalTime: z.string().datetime({ message: 'Invalid arrival ISO date string' }).optional(),
       availableSeats: z.number().int().min(1, 'At least 1 seat required').max(8, 'Maximum 8 seats allowed'),
-      pricePerSeat: z.number().min(0, 'Price cannot be negative').optional(),
+      pricePerSeat: z
+        .number()
+        .refine((v) => v === 0, {
+          message: 'GreenRide is a free-only carpool platform. pricePerSeat must be 0.',
+        })
+        .optional()
+        .default(0),
       rideVisibility: z.nativeEnum(RideVisibility).optional(),
       rideType: z.nativeEnum(RideType).optional(),
       recurringRide: z.boolean().optional(),
@@ -96,7 +102,12 @@ export const updateRideSchema = z.object({
         .optional(),
       arrivalTime: z.string().datetime().optional(),
       availableSeats: z.number().int().min(1).max(8).optional(),
-      pricePerSeat: z.number().min(0).optional(),
+      pricePerSeat: z
+        .number()
+        .refine((v) => v === 0, {
+          message: 'GreenRide is a free-only carpool platform. pricePerSeat must be 0.',
+        })
+        .optional(),
       rideVisibility: z.nativeEnum(RideVisibility).optional(),
       rideType: z.nativeEnum(RideType).optional(),
       recurringRide: z.boolean().optional(),

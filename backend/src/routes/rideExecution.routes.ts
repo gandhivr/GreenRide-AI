@@ -56,6 +56,41 @@ router.post('/bookings/:id/verify-boarding', authenticate, requireVerifiedDriver
 });
 
 /**
+ * Driver: Notify On The Way (DRIVER_EN_ROUTE)
+ */
+router.patch('/rides/:rideId/en-route', authenticate, requireVerifiedDriver, async (req: any, res, next) => {
+  try {
+    const driverId = req.user._id || req.user.userId || req.user.id;
+    const ride = await RideExecutionService.notifyDriverEnRoute(driverId, req.params.rideId);
+    res.json({
+      success: true,
+      message: 'Status updated to On The Way.',
+      data: ride,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * Driver: Notify Arrival at Pickup (DRIVER_ARRIVED)
+ */
+router.patch('/rides/:rideId/arrived', authenticate, requireVerifiedDriver, async (req: any, res, next) => {
+  try {
+    const driverId = req.user._id || req.user.userId || req.user.id;
+    const { landmark } = req.body || {};
+    const ride = await RideExecutionService.notifyDriverArrival(driverId, req.params.rideId, landmark);
+    res.json({
+      success: true,
+      message: 'Status updated to Arrived at Pickup.',
+      data: ride,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
  * Driver: Start Scheduled Ride
  */
 router.patch('/rides/:rideId/start', authenticate, requireVerifiedDriver, async (req: any, res, next) => {

@@ -20,6 +20,8 @@ export const LOCATION_PRESETS: LocationPreset[] = [
   { id: "gota", name: "📍 Gota Bridge / SG Highway North", address: "Gota Cross Roads, SG Highway", lng: 72.5380, lat: 23.1020 },
 ];
 
+import { Capacitor } from "@capacitor/core";
+import { Geolocation } from "@capacitor/geolocation";
 import { findMatchingAhmedabadLocation, snapOrFormatGpsLocation, getNearestAhmedabadLocation } from "./ahmedabad-locations";
 
 /**
@@ -95,14 +97,53 @@ export function resolveLocationName(address?: string, lng?: number, lat?: number
 }
 
 /**
- * Returns current browser GPS location coordinates and resolved human-readable area name.
+ * Returns current GPS location coordinates and resolved human-readable area name.
+ * On native Android/iOS (Capacitor), requests runtime permissions and uses the native location provider.
+ * On web browsers, uses the standard navigator.geolocation API with detailed error mapping.
  */
 export async function getBrowserLocation(): Promise<{ lng: number; lat: number; name: string }> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      let permStatus = await Geolocation.checkPermissions();
+      if (permStatus.location !== "granted") {
+        permStatus = await Geolocation.requestPermissions({ permissions: ["location"] });
+      }
+
+      if (permStatus.location === "denied") {
+        throw new Error(
+          "Location permission was denied. Please allow location access in your device settings to find nearby rides."
+        );
+      }
+
+      const position = await Geolocation.getCurrentPosition({
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 30000,
+      });
+
+      const lng = Number(position.coords.longitude.toFixed(6));
+      const lat = Number(position.coords.latitude.toFixed(6));
+      const name = resolveLocationName(undefined, lng, lat);
+      return { lng, lat, name };
+    } catch (err: any) {
+      if (err.message && err.message.includes("permission")) {
+        throw err;
+      }
+      // If native location failed (e.g. GPS toggled off or indoor timeout), try web fallback or throw clear error
+      if (err.message && (err.message.includes("disabled") || err.message.includes("Location services"))) {
+        throw new Error("Device location (GPS) is turned off. Please turn on Location in your device quick settings.");
+      }
+      throw new Error(err?.message || "Unable to acquire GPS lock. Please check your location settings or pick a stop manually.");
+    }
+  }
+
+  // Fallback for Web / Desktop / Mobile Browser
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      reject(new Error("Browser geolocation is not supported on this device."));
+    if (typeof window === "undefined" || !navigator.geolocation) {
+      reject(new Error("Geolocation is not supported by your browser. Please select your pickup point manually."));
       return;
     }
+
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const lng = Number(pos.coords.longitude.toFixed(6));
@@ -111,9 +152,17 @@ export async function getBrowserLocation(): Promise<{ lng: number; lat: number; 
         resolve({ lng, lat, name });
       },
       (err) => {
-        reject(new Error(err.message || "Failed to retrieve current location."));
+        let errorMsg = "Failed to retrieve current location.";
+        if (err.code === 1) {
+          errorMsg = "Location access denied. Please allow location permissions in your browser.";
+        } else if (err.code === 2) {
+          errorMsg = "Location unavailable. Please check that GPS or WiFi location is enabled.";
+        } else if (err.code === 3) {
+          errorMsg = "Location request timed out. Please try again or select a preset location.";
+        }
+        reject(new Error(errorMsg));
       },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
     );
   });
 }

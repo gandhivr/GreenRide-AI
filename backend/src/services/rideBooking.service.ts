@@ -12,13 +12,15 @@ import { ApiError } from "../utils/ApiError.util.js";
 import { logger } from "../config/logger.js";
 import { checkTransactionSupport } from "../config/db.js";
 import { env } from "../config/env.js";
+import { getIO } from "../socket.js";
+import { RideService } from "./ride.service.js";
 
 const seatsSchema = z.object({
   seatsRequested: z.number().int().min(1).max(8),
 });
 const published = [RideStatus.UPCOMING, RideStatus.SCHEDULED];
 const requestFields =
-  "rideId passengerId requestStatus pickupPoint dropPoint seatsRequested requestTime acceptedAt expiresAt";
+  "rideId driverId passengerId requestStatus pickupPoint dropPoint seatsRequested requestTime acceptedAt expiresAt aiMatchScore eligibleDrivers";
 const bookingFields =
   "rideId passengerId driverId rideRequestId bookingStatus seatsBooked bookingTime otpVerified boardedAt";
 const rideFields =
@@ -224,9 +226,110 @@ export class RideBookingService {
         request._id,
         true,
       );
+
+      const io = getIO();
+      if (io) {
+        io.to(`user:${ride.driverId.toString()}`).emit("new_ride_request", {
+          requestId: request._id,
+          rideId: ride._id,
+          pickupLocation: ride.source.address,
+          dropLocation: ride.destination.address,
+          seatsRequested: seats,
+          departureTime: ride.departureTime,
+          requestTime: request.createdAt,
+        });
+      }
+
       return request._id.toString();
     });
     return this.requestResult(requestId);
+  }
+
+  static async submitBroadcastRequest(passengerId: string, input: any) {
+    const seats = input.seatsRequested && Number(input.seatsRequested) >= 1 ? Number(input.seatsRequested) : 1;
+    if (seats > 8) throw new ApiError(400, "Choose between 1 and 8 seats");
+    if (!input.pickupPoint?.location?.coordinates || !input.dropPoint?.location?.coordinates) {
+      throw new ApiError(400, "Valid pickup and drop coordinates are required");
+    }
+
+    const pCoords = input.pickupPoint.location.coordinates;
+    const dCoords = input.dropPoint.location.coordinates;
+    if (pCoords[0] === dCoords[0] && pCoords[1] === dCoords[1]) {
+      throw new ApiError(400, "Pickup and destination must be different");
+    }
+
+    const user = await User.findById(passengerId);
+    if (!user || !isAccountActive(user)) {
+      throw new ApiError(403, "An active verified student account is required");
+    }
+
+    const activeExisting = await RideRequest.findOne({
+      passengerId,
+      requestStatus: { $in: [RequestStatus.PENDING, RequestStatus.BROADCASTING] },
+    });
+    if (activeExisting) {
+      throw new ApiError(409, "You already have an active ride request in progress");
+    }
+
+    const departureDate = input.departureDate || new Date().toISOString().slice(0, 10);
+    const searchResult = await RideService.searchRides({
+      sourceLng: String(pCoords[0]),
+      sourceLat: String(pCoords[1]),
+      destinationLng: String(dCoords[0]),
+      destinationLat: String(dCoords[1]),
+      departureDate,
+      availableSeats: String(seats),
+      pickupRadius: String(input.pickupRadius || "3000"),
+      destinationRadius: String(input.destinationRadius || "3000"),
+    });
+
+    if (!searchResult.rides || searchResult.rides.length === 0) {
+      throw new ApiError(404, "No nearby eligible drivers found currently serving this corridor. Try searching scheduled campus rides.");
+    }
+
+    const candidateRides = searchResult.rides.map((r: any) => r._id);
+    const eligibleDrivers = [...new Set(searchResult.rides.map((r: any) => ((r.driverId as any)?._id || r.driverId).toString()))];
+
+    const [request] = await RideRequest.create([
+      {
+        passengerId,
+        pickupPoint: input.pickupPoint,
+        dropPoint: input.dropPoint,
+        seatsRequested: seats,
+        requestStatus: RequestStatus.BROADCASTING,
+        eligibleDrivers: eligibleDrivers.map((id) => new mongoose.Types.ObjectId(id)),
+        candidateRides,
+        aiMatchScore: (searchResult.rides[0] as any).matchScore || 85,
+        expiresAt: new Date(Date.now() + 15 * 60 * 1000),
+      },
+    ]);
+
+    const io = getIO();
+    for (const dId of eligibleDrivers) {
+      await Notification.create([
+        {
+          userId: new mongoose.Types.ObjectId(dId),
+          type: "RIDE_REQUEST_RECEIVED",
+          title: "New Ride Request Nearby! 🚗",
+          message: `${seats} passenger(s) requesting pickup at ${input.pickupPoint.address || "nearby"}.`,
+          actionUrl: "/driver/requests",
+          metadata: { requestId: request._id },
+        },
+      ]);
+
+      if (io) {
+        io.to(`user:${dId}`).emit("new_ride_request", {
+          requestId: request._id,
+          pickupPoint: input.pickupPoint,
+          dropPoint: input.dropPoint,
+          seatsRequested: seats,
+          requestTime: request.createdAt,
+          matchScore: (searchResult.rides[0] as any).matchScore || 85,
+        });
+      }
+    }
+
+    return this.requestResult(request._id.toString());
   }
   private static async requestResult(id: string) {
     return RideRequest.findById(id)
@@ -245,37 +348,88 @@ export class RideBookingService {
     id: string,
     driverId: string,
     action: "accept" | "reject",
+    optionalRideId?: string,
   ) {
     this.id(id);
     const bookingId = await this.transaction(async (session) => {
       await this.driver(driverId, session);
       const request = await RideRequest.findById(id).session(session || null);
       if (!request) throw new ApiError(404, "Request not found");
-      const ride = await Ride.findOne({
-        _id: request.rideId,
-        driverId,
-        isDeleted: false,
-      }).session(session || null);
-      if (!ride) throw new ApiError(404, "Request not found");
-      if (
-        action === "accept" &&
-        request.requestStatus === RequestStatus.ACCEPTED
-      ) {
+
+      // Fast check: If already accepted, reject conflicting driver immediately with 409
+      if (action === "accept" && request.requestStatus === RequestStatus.ACCEPTED) {
+        if (!request.driverId || request.driverId.toString() !== driverId) {
+          throw new ApiError(
+            409,
+            "This request has already been accepted by another driver or is no longer open",
+          );
+        }
+        // Winning driver retry path
         const existing = await Booking.findOne({
           rideRequestId: request._id,
           driverId,
         }).session(session || null);
-        if (!existing)
-          throw new ApiError(
-            409,
-            "Booking needs review. Please contact support",
-          );
-        return existing._id.toString();
+        if (existing) {
+          return existing._id.toString();
+        }
+
+        // Atomically lock this accepted request by bumping updatedAt BEFORE creating the booking.
+        // This guarantees that any concurrent sweeper with stale updatedAt will fail its CAS check.
+        const lockedRequest = await RideRequest.findOneAndUpdate(
+          {
+            _id: request._id,
+            requestStatus: RequestStatus.ACCEPTED,
+            driverId: new mongoose.Types.ObjectId(driverId),
+          },
+          { $set: { updatedAt: new Date() } },
+          { session: session || null, new: true }
+        );
+
+        if (lockedRequest) {
+          // Self-healing recovery: Driver claimed request, but server crashed before Booking was created
+          const targetRideId = request.rideId || optionalRideId;
+          const rideDoc = await Ride.findOne({ _id: targetRideId, driverId }).session(session || null);
+          if (rideDoc) {
+            const confirmedBookings = await Booking.find({ rideId: rideDoc._id, bookingStatus: BookingStatus.CONFIRMED }).session(session || null);
+            const actualBooked = confirmedBookings.reduce((sum, b) => sum + b.seatsBooked, 0);
+            if ((rideDoc.availableSeats - actualBooked) < request.seatsRequested) {
+              throw new ApiError(409, "Insufficient seats remaining on this ride to complete recovery.");
+            }
+            if (rideDoc.bookedSeats < actualBooked + request.seatsRequested) {
+              await Ride.updateOne({ _id: rideDoc._id }, { $set: { bookedSeats: actualBooked + request.seatsRequested } }, session ? { session } : {});
+            }
+            const [healedBooking] = await Booking.create([
+              {
+                rideId: rideDoc._id,
+                passengerId: request.passengerId,
+                driverId: rideDoc.driverId,
+                driverProfileId: rideDoc.driverProfileId,
+                rideRequestId: request._id,
+                seatsBooked: request.seatsRequested,
+                bookingStatus: BookingStatus.CONFIRMED,
+              },
+            ], session ? { session } : {});
+            logger.info(`[RideBookingService] Self-healed interrupted booking ${healedBooking._id} for request ${request._id}`);
+            return healedBooking._id.toString();
+          }
+          throw new ApiError(404, "No active ride offer found for this driver to complete recovery");
+        }
+        // If lockedRequest was null, the sweeper concurrently reverted the request to BROADCASTING.
+        // Fall through to the atomic claim block below to cleanly accept from BROADCASTING without failing!
       }
-      if (request.requestStatus !== RequestStatus.PENDING)
-        throw new ApiError(409, "This request has already been resolved");
-      await this.eligible(ride, session);
+
+      // Resolve ride: if direct request, use request.rideId; if broadcast or custom, use optionalRideId or driver's upcoming ride
+      const targetRideId = request.rideId || optionalRideId;
+      const ride = targetRideId
+        ? await Ride.findOne({ _id: targetRideId, driverId, isDeleted: false }).session(session || null)
+        : await Ride.findOne({ driverId, isDeleted: false, rideStatus: { $in: published }, departureTime: { $gt: new Date() } }).session(session || null);
+
+      if (!ride) throw new ApiError(404, "No active ride offer found for this driver to accept the request");
+
       if (action === "reject") {
+        if (request.requestStatus !== RequestStatus.PENDING && request.requestStatus !== RequestStatus.BROADCASTING)
+          throw new ApiError(409, "This request has already been resolved");
+
         await Ride.updateOne(
           { _id: ride._id },
           { $inc: { __v: 1 } },
@@ -293,7 +447,35 @@ export class RideBookingService {
         );
         return null;
       }
-      await this.account(request.passengerId.toString(), session);
+
+      // CRITICAL CONCURRENCY: First valid driver acceptance wins atomically!
+      // We atomically transition status from PENDING or BROADCASTING to ACCEPTED.
+      // If multiple drivers accept at the same millisecond, MongoDB guarantees exactly ONE
+      // winner; all subsequent attempts return null and safely throw 409 Conflict.
+      const claimed = await RideRequest.findOneAndUpdate(
+        {
+          _id: id,
+          requestStatus: { $in: [RequestStatus.PENDING, RequestStatus.BROADCASTING] },
+        },
+        {
+          $set: {
+            requestStatus: RequestStatus.ACCEPTED,
+            driverId: new mongoose.Types.ObjectId(driverId),
+            rideId: ride._id,
+            acceptedAt: new Date(),
+          },
+          $inc: { __v: 1 },
+        },
+        { session: session || null, new: true }
+      );
+
+      if (!claimed) {
+        throw new ApiError(409, "This request has already been accepted by another driver or is no longer open");
+      }
+
+      await this.eligible(ride, session);
+      await this.account(claimed.passengerId.toString(), session);
+
       // Both the capacity predicate and the write are executed atomically inside the transaction.
       const reserved = await Ride.findOneAndUpdate(
         {
@@ -305,43 +487,81 @@ export class RideBookingService {
           $expr: {
             $gte: [
               { $subtract: ["$availableSeats", "$bookedSeats"] },
-              request.seatsRequested,
+              claimed.seatsRequested,
             ],
           },
         },
-        { $inc: { bookedSeats: request.seatsRequested, __v: 1 } },
+        { $inc: { bookedSeats: claimed.seatsRequested, __v: 1 } },
         { session: session || null, new: true },
       );
-      if (!reserved)
+
+      if (!reserved) {
+        // Rollback claim if driver lacks capacity
+        await RideRequest.updateOne(
+          { _id: id, requestStatus: RequestStatus.ACCEPTED },
+          { $set: { requestStatus: RequestStatus.PENDING }, $unset: { driverId: 1, acceptedAt: 1 } },
+          session ? { session } : {}
+        );
         throw new ApiError(
           409,
           "Not enough seats remain or the ride is no longer available",
         );
-      request.requestStatus = RequestStatus.ACCEPTED;
-      request.acceptedAt = new Date();
-      await request.save(session ? { session } : {});
+      }
+
       const [booking] = await Booking.create(
         [
           {
             rideId: ride._id,
-            passengerId: request.passengerId,
+            passengerId: claimed.passengerId,
             driverId: ride.driverId,
             driverProfileId: ride.driverProfileId,
-            rideRequestId: request._id,
-            seatsBooked: request.seatsRequested,
+            rideRequestId: claimed._id,
+            seatsBooked: claimed.seatsRequested,
             bookingStatus: BookingStatus.CONFIRMED,
           },
         ],
         session ? { session } : {},
       );
+
       await this.notify(
         session,
-        request.passengerId,
+        claimed.passengerId,
         "RIDE_REQUEST_ACCEPTED",
         "Booking confirmed",
-        `${request.seatsRequested} seat(s) confirmed for your ride.`,
-        request._id,
+        `${claimed.seatsRequested} seat(s) confirmed for your ride.`,
+        claimed._id,
       );
+
+      // Realtime Socket.IO Broadcast to winning driver, other drivers, and passenger
+      const io = getIO();
+      if (io) {
+        io.to(`user:${claimed.passengerId.toString()}`).emit("ride_accepted", {
+          requestId: claimed._id,
+          bookingId: booking._id,
+          driverId: ride.driverId,
+          rideId: ride._id,
+          seatsBooked: claimed.seatsRequested,
+        });
+
+        io.to(`user:${driverId}`).emit("request_assigned", {
+          requestId: claimed._id,
+          bookingId: booking._id,
+          rideId: ride._id,
+          seatsBooked: claimed.seatsRequested,
+        });
+
+        if (claimed.eligibleDrivers && claimed.eligibleDrivers.length > 0) {
+          for (const otherDId of claimed.eligibleDrivers) {
+            if (otherDId.toString() !== driverId) {
+              io.to(`user:${otherDId.toString()}`).emit("request_claimed", {
+                requestId: claimed._id,
+                message: "This ride request has been accepted by another driver.",
+              });
+            }
+          }
+        }
+      }
+
       return booking._id.toString();
     });
     return {
@@ -360,26 +580,126 @@ export class RideBookingService {
         passengerId,
       }).session(session || null);
       if (!request) throw new ApiError(404, "Request not found");
-      if (request.requestStatus !== RequestStatus.PENDING)
+      if (
+        request.requestStatus !== RequestStatus.PENDING &&
+        request.requestStatus !== RequestStatus.BROADCASTING
+      ) {
+        if (request.requestStatus === RequestStatus.ACCEPTED) {
+          throw new ApiError(
+            409,
+            "This request has already been accepted. To cancel your confirmed ride, please use the cancel booking option.",
+          );
+        }
         throw new ApiError(
           409,
-          "Only pending requests can be cancelled. Confirmed booking cancellation is not available yet",
+          `Request in '${request.requestStatus}' status cannot be cancelled.`,
         );
+      }
       request.requestStatus = RequestStatus.CANCELLED;
       await request.save(session ? { session } : {});
-      const ride = await Ride.findById(request.rideId).session(session || null);
-      if (ride)
-        await this.notify(
-          session,
-          ride.driverId,
-          "RIDE_REQUEST_CANCELLED",
-          "Request cancelled",
-          "The passenger cancelled a pending request.",
-          request._id,
-          true,
-        );
+
+      // Realtime notification to all eligible drivers to close the broadcast prompt
+      const io = getIO();
+      if (io && request.eligibleDrivers && request.eligibleDrivers.length > 0) {
+        for (const dId of request.eligibleDrivers) {
+          io.to(`user:${dId.toString()}`).emit("request_cancelled", {
+            requestId: request._id,
+            message: "The passenger cancelled this ride request.",
+          });
+        }
+      }
+
+      if (request.rideId) {
+        const ride = await Ride.findById(request.rideId).session(session || null);
+        if (ride)
+          await this.notify(
+            session,
+            ride.driverId,
+            "RIDE_REQUEST_CANCELLED",
+            "Request cancelled",
+            "The passenger cancelled this request.",
+            request._id,
+            true,
+          );
+      }
     });
     return this.requestResult(id);
+  }
+
+  /**
+   * Durable Crash Recovery: Reconciles any orphaned ACCEPTED requests where
+   * a server crash occurred before booking creation could finish.
+   * Uses atomic CAS concurrency control to ensure multi-instance safety.
+   */
+  static async reconcileOrphanedRequests(maxAgeMs = 15000): Promise<number> {
+    const cutoff = new Date(Date.now() - maxAgeMs);
+    const orphaned = await RideRequest.find({
+      requestStatus: RequestStatus.ACCEPTED,
+      updatedAt: { $lt: cutoff },
+    });
+
+    let recovered = 0;
+    for (const req of orphaned) {
+      const booking = await Booking.findOne({ rideRequestId: req._id });
+      if (!booking) {
+        logger.warn(`[Crash Recovery] Found orphaned accepted request ${req._id} without a booking. Reconciling...`);
+        // Atomic CAS claim: only revert if still ACCEPTED and not concurrently modified by winning driver retry
+        const claimedForRecovery = await RideRequest.findOneAndUpdate(
+          {
+            _id: req._id,
+            requestStatus: RequestStatus.ACCEPTED,
+            updatedAt: req.updatedAt,
+          },
+          {
+            $set: {
+              requestStatus: RequestStatus.BROADCASTING,
+              updatedAt: new Date(),
+            },
+            $unset: {
+              driverId: 1,
+              rideId: 1,
+              acceptedAt: 1,
+            },
+          },
+          { new: true }
+        );
+
+        if (!claimedForRecovery) {
+          logger.info(`[Crash Recovery] Request ${req._id} was concurrently modified or recovered by retry. Skipping.`);
+          continue;
+        }
+
+        // Post-claim verification: ensure no booking was concurrently written
+        const postBooking = await Booking.findOne({ rideRequestId: req._id });
+        if (postBooking) {
+          await RideRequest.updateOne(
+            { _id: req._id },
+            {
+              $set: {
+                requestStatus: RequestStatus.ACCEPTED,
+                driverId: postBooking.driverId,
+                rideId: postBooking.rideId,
+                updatedAt: new Date(),
+              },
+            }
+          );
+          logger.info(`[Crash Recovery] Request ${req._id} already has confirmed booking ${postBooking._id}. Re-affirmed ACCEPTED.`);
+          continue;
+        }
+
+        if (req.rideId) {
+          const activeBookings = await Booking.find({
+            rideId: req.rideId,
+            bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
+          });
+          const trueBooked = activeBookings.reduce((sum, b) => sum + b.seatsBooked, 0);
+          await Ride.updateOne({ _id: req.rideId }, { $set: { bookedSeats: trueBooked } });
+        }
+        recovered++;
+        logger.info(`[Crash Recovery] Reverted request ${req._id} to BROADCASTING and restored seat count.`);
+      }
+    }
+    return recovered;
   }
   private static page(query: unknown) {
     const parsed = z

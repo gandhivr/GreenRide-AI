@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/app/parts";
 import { QuickActions } from "@/components/role/QuickActions";
+import { RegularCommuteSection } from "@/components/driver/RegularCommuteSection";
 import { fadeUp, stagger } from "@/components/student/motion";
 import { apiRequest } from "@/lib/ride-api";
 import {
@@ -32,7 +33,7 @@ export interface DriverDashboardData {
   myRides: any[];
   completedRidesCount: number;
   upcomingRidesCount: number;
-  estimatedFares: number;
+  studentsCarpooled: number;
   greenPoints: number;
 }
 
@@ -45,7 +46,7 @@ export function DriverDashboard() {
     myRides: [],
     completedRidesCount: 0,
     upcomingRidesCount: 0,
-    estimatedFares: 0,
+    studentsCarpooled: 0,
     greenPoints: 0,
   });
   const [loading, setLoading] = useState(true);
@@ -81,11 +82,9 @@ export function DriverDashboard() {
         const completed = myRides.filter((r: any) => r.rideStatus === "completed");
         const upcoming = myRides.filter((r: any) => ["scheduled", "active", "ongoing"].includes(r.rideStatus));
 
-        // Calculate estimated ride fares from completed rides
-        const totalEstFares = completed.reduce((sum: number, r: any) => {
-          const price = r.pricePerSeat || 0;
-          const booked = r.bookedSeats || 0;
-          return sum + price * booked;
+        // Calculate students carpooled on zero-cost peer rides
+        const studentsCarpooled = completed.reduce((sum: number, r: any) => {
+          return sum + (r.bookedSeats || 0);
         }, 0);
 
         let vehicleStr = "No Vehicle Registered";
@@ -104,7 +103,7 @@ export function DriverDashboard() {
           myRides,
           completedRidesCount: completed.length,
           upcomingRidesCount: upcoming.length,
-          estimatedFares: totalEstFares,
+          studentsCarpooled,
           greenPoints,
         });
       } catch (err) {
@@ -158,10 +157,15 @@ export function DriverDashboard() {
 
       {/* Driver Stats */}
       <motion.div variants={stagger(0.05)} className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <motion.div variants={fadeUp}><StatCard label="Estimated Ride Fares" value={loading ? "…" : `₹${data.estimatedFares}`} delta="From completed rides" icon={<Wallet className="h-4 w-4" />} tone="brand" /></motion.div>
+        <motion.div variants={fadeUp}><StatCard label="Students Carpooled" value={loading ? "…" : data.studentsCarpooled.toString()} delta="Free peer commutes" icon={<Users className="h-4 w-4" />} tone="brand" /></motion.div>
         <motion.div variants={fadeUp}><StatCard label="Rides Offered" value={loading ? "…" : data.myRides.length.toString()} delta={`${data.upcomingRidesCount} upcoming`} icon={<Car className="h-4 w-4" />} /></motion.div>
-        <motion.div variants={fadeUp}><StatCard label="Completed Rides" value={loading ? "…" : data.completedRidesCount.toString()} delta="Successful trips" icon={<Users className="h-4 w-4" />} /></motion.div>
+        <motion.div variants={fadeUp}><StatCard label="Completed Rides" value={loading ? "…" : data.completedRidesCount.toString()} delta="Successful trips" icon={<CheckCircle className="h-4 w-4" />} /></motion.div>
         <motion.div variants={fadeUp}><StatCard label="Green Points" value={loading ? "…" : data.greenPoints.toString()} delta="Earned rewards" icon={<Leaf className="h-4 w-4" />} /></motion.div>
+      </motion.div>
+
+      {/* Feature Two: Dedicated "My Regular Commute" Routine & Auto-Availability */}
+      <motion.div variants={fadeUp}>
+        <RegularCommuteSection />
       </motion.div>
 
       {/* Hosted Ride Card */}
@@ -202,7 +206,7 @@ export function DriverDashboard() {
               <div className="flex flex-wrap items-center justify-between border-t border-border/60 pt-4 text-xs text-muted-foreground gap-2">
                 <span><Clock className="inline mr-1 h-3.5 w-3.5 text-primary" /> Departure: {new Date(activeRide.departureTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
                 <span>Available Seats: {activeRide.availableSeats - (activeRide.bookedSeats || 0)} / {activeRide.availableSeats}</span>
-                <span>Price: ₹{activeRide.pricePerSeat}/seat</span>
+                <span className="text-emerald-600 font-semibold">Free Peer Carpool (₹0)</span>
               </div>
               <div className="mt-2 pt-2">
                 <Link to="/driver/today">

@@ -6,6 +6,7 @@ import { IGeoPoint, IRideLocation } from './ride.model.js';
  */
 export enum RequestStatus {
   PENDING = 'pending',
+  BROADCASTING = 'broadcasting',
   ACCEPTED = 'accepted',
   REJECTED = 'rejected',
   CANCELLED = 'cancelled',
@@ -17,7 +18,8 @@ export enum RequestStatus {
  * Join request submitted by a passenger for a ride, including AI score and queueing.
  */
 export interface IRideRequest extends Document {
-  rideId: mongoose.Types.ObjectId;
+  rideId?: mongoose.Types.ObjectId;
+  driverId?: mongoose.Types.ObjectId;
   passengerId: mongoose.Types.ObjectId;
   requestStatus: RequestStatus;
   pickupPoint: IRideLocation;
@@ -25,6 +27,10 @@ export interface IRideRequest extends Document {
   seatsRequested: number;
   aiMatchScore: number;
   queuePosition: number;
+  eligibleDrivers?: mongoose.Types.ObjectId[];
+  candidateRides?: mongoose.Types.ObjectId[];
+  pickupDistance?: number;
+  estimatedJourneyDistance?: number;
   rejectedDrivers: mongoose.Types.ObjectId[];
   acceptedAt?: Date;
   expiresAt?: Date;
@@ -54,8 +60,34 @@ const rideRequestSchema: Schema<IRideRequest> = new Schema(
     rideId: {
       type: Schema.Types.ObjectId,
       ref: 'Ride',
-      required: [true, 'Ride ID is required'],
+      required: false,
       index: true,
+    },
+    driverId: {
+      type: Schema.Types.ObjectId,
+      ref: 'User',
+      required: false,
+      index: true,
+    },
+    eligibleDrivers: [
+      {
+        type: Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
+    candidateRides: [
+      {
+        type: Schema.Types.ObjectId,
+        ref: 'Ride',
+      },
+    ],
+    pickupDistance: {
+      type: Number,
+      default: 0,
+    },
+    estimatedJourneyDistance: {
+      type: Number,
+      default: 0,
     },
     passengerId: {
       type: Schema.Types.ObjectId,
@@ -125,5 +157,15 @@ rideRequestSchema.index({ rideId: 1, passengerId: 1 }, {
   partialFilterExpression: { requestStatus: { $in: [RequestStatus.PENDING, RequestStatus.ACCEPTED] } },
 });
 rideRequestSchema.index({ passengerId: 1, requestStatus: 1 });
+rideRequestSchema.index(
+  { passengerId: 1 },
+  {
+    name: 'unique_active_passenger_broadcast',
+    unique: true,
+    partialFilterExpression: {
+      requestStatus: { $in: [RequestStatus.BROADCASTING] },
+    },
+  }
+);
 
 export const RideRequest = mongoose.model<IRideRequest>('RideRequest', rideRequestSchema);

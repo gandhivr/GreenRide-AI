@@ -18,6 +18,16 @@ export interface IRecurringTemplate extends Document {
   coordinates: [number, number][];
   daysOfWeek: number[]; // 0=Sun, 1=Mon, ..., 6=Sat
   departureTime: string; // HH:mm format in Asia/Kolkata
+  returnDepartureTime?: string; // HH:mm format for return journey
+  commuteType: 'morning' | 'evening' | 'both';
+  maxPickupRadiusMeters: number;
+  maxRouteDeviationKm: number;
+  preferredPickupAreas: string[];
+  scheduleExceptions: {
+    date: string;
+    action: 'skip' | 'custom_time';
+    customTime?: string;
+  }[];
   estimatedDistance: number; // km
   estimatedDuration: number; // minutes
   availableSeats: number;
@@ -129,6 +139,39 @@ const recurringTemplateSchema = new Schema<IRecurringTemplate>(
       trim: true,
       match: [/^([01]\d|2[0-3]):([0-5]\d)$/, 'departureTime must be in HH:mm format'],
     },
+    returnDepartureTime: {
+      type: String,
+      trim: true,
+      match: [/^([01]\d|2[0-3]):([0-5]\d)$/, 'returnDepartureTime must be in HH:mm format'],
+    },
+    commuteType: {
+      type: String,
+      enum: ['morning', 'evening', 'both'],
+      default: 'both',
+    },
+    maxPickupRadiusMeters: {
+      type: Number,
+      default: 2000,
+      min: 200,
+      max: 10000,
+    },
+    maxRouteDeviationKm: {
+      type: Number,
+      default: 3,
+      min: 0,
+      max: 20,
+    },
+    preferredPickupAreas: {
+      type: [String],
+      default: [],
+    },
+    scheduleExceptions: [
+      {
+        date: { type: String, required: true },
+        action: { type: String, enum: ['skip', 'custom_time'], required: true },
+        customTime: { type: String },
+      },
+    ],
     estimatedDistance: {
       type: Number,
       default: 0,
@@ -149,6 +192,8 @@ const recurringTemplateSchema = new Schema<IRecurringTemplate>(
       type: Number,
       default: 0,
       min: 0,
+      max: 0, // Free university carpooling: strictly zero
+      get: () => 0,
     },
     startDate: {
       type: Date,
@@ -200,8 +245,73 @@ const recurringTemplateSchema = new Schema<IRecurringTemplate>(
   },
   {
     timestamps: true,
+    toJSON: { virtuals: true, getters: true },
+    toObject: { virtuals: true, getters: true },
   }
 );
+
+recurringTemplateSchema.pre('save', function (next) {
+  if (this.pricePerSeat !== 0) {
+    this.pricePerSeat = 0;
+  }
+  next();
+});
+
+// Strict zero-cost pre-insertMany guard
+recurringTemplateSchema.pre('insertMany', function (next, docs) {
+  if (Array.isArray(docs)) {
+    for (const doc of docs) {
+      if (doc && doc.pricePerSeat !== 0) {
+        doc.pricePerSeat = 0;
+      }
+    }
+  }
+  next();
+});
+
+const enforceZeroPriceOnTemplateQuery = function (this: any, next: (err?: any) => void) {
+  const update = this.getUpdate();
+  if (update) {
+    if (Array.isArray(update)) {
+      for (const stage of update) {
+        if (stage && typeof stage === 'object') {
+          if (stage.$set && stage.$set.pricePerSeat !== undefined) {
+            stage.$set.pricePerSeat = 0;
+          }
+          if (stage.$inc && stage.$inc.pricePerSeat !== undefined) {
+            delete stage.$inc.pricePerSeat;
+            stage.$set = stage.$set || {};
+            stage.$set.pricePerSeat = 0;
+          }
+          if (stage.$setOnInsert && stage.$setOnInsert.pricePerSeat !== undefined) {
+            stage.$setOnInsert.pricePerSeat = 0;
+          }
+        }
+      }
+      return next();
+    }
+    if (update.pricePerSeat !== undefined && update.pricePerSeat !== 0) {
+      update.pricePerSeat = 0;
+    }
+    if (update.$set && update.$set.pricePerSeat !== undefined && update.$set.pricePerSeat !== 0) {
+      update.$set.pricePerSeat = 0;
+    }
+    if (update.$inc && update.$inc.pricePerSeat !== undefined) {
+      delete update.$inc.pricePerSeat;
+      update.$set = update.$set || {};
+      update.$set.pricePerSeat = 0;
+    }
+    if (update.$setOnInsert && update.$setOnInsert.pricePerSeat !== undefined && update.$setOnInsert.pricePerSeat !== 0) {
+      update.$setOnInsert.pricePerSeat = 0;
+    }
+  }
+  next();
+};
+
+recurringTemplateSchema.pre('findOneAndUpdate', enforceZeroPriceOnTemplateQuery);
+recurringTemplateSchema.pre('updateOne', enforceZeroPriceOnTemplateQuery);
+recurringTemplateSchema.pre('updateMany', enforceZeroPriceOnTemplateQuery);
+recurringTemplateSchema.pre('replaceOne', enforceZeroPriceOnTemplateQuery);
 
 recurringTemplateSchema.index({ driverId: 1, status: 1 });
 recurringTemplateSchema.index({ 'source.location': '2dsphere' });

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { rideRequest, type DriverRide, type RideVehicle, type RideLocation } from "@/lib/ride-api";
 
@@ -47,7 +48,7 @@ export function RideEditor({
     departure: ride ? localTime(ride.departureTime) : getDefaultDeparture(),
     seats: String(ride?.availableSeats || 1),
     vehicle: ride?.vehicleId?._id || "",
-    price: String(ride?.pricePerSeat || 10),
+    price: "0",
     luggage: ride?.allowLuggage ?? true,
     helmet: ride?.helmetAvailable ?? false,
   });
@@ -263,7 +264,7 @@ export function RideEditor({
         departureTime: new Date(form.departure).toISOString(),
         vehicleId: form.vehicle,
         availableSeats: Number(form.seats),
-        pricePerSeat: Number(form.price),
+        pricePerSeat: 0,
         allowLuggage: form.luggage,
         helmetAvailable: form.helmet,
       });
@@ -324,47 +325,47 @@ export function RideEditor({
         </p>
       ) : (
         <fieldset disabled={busy} className="space-y-6">
-          {/* 1-Click Campus Route Templates (Pre-fills pickup, dropoff & price in 1 click) */}
+          {/* 1-Click Campus Route Templates (Pre-fills pickup, dropoff & zero-cost campus route) */}
           <div className="rounded-2xl border border-primary/20 bg-emerald-soft/40 p-3 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-primary flex items-center gap-1.5">
                 <Zap className="h-3.5 w-3.5 fill-primary text-primary" />
                 1-Click Campus Route Presets
               </span>
-              <span className="text-[10px] text-muted-foreground font-medium">Auto-fills route & price</span>
+              <span className="text-[10px] text-muted-foreground font-medium">Auto-fills campus corridor (Free)</span>
             </div>
             <div className="flex flex-wrap gap-2">
               <button
                 key="route-iscon"
                 type="button"
-                onClick={() => applyRoutePreset("lj-main-gate", "iscon", 10)}
+                onClick={() => applyRoutePreset("lj-main-gate", "iscon", 0)}
                 className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95"
               >
-                🏫 Main Gate ➔ 🛍️ Iscon (₹10)
+                🏫 Main Gate ➔ 🛍️ Iscon (Free)
               </button>
               <button
                 key="route-pakwan"
                 type="button"
-                onClick={() => applyRoutePreset("lj-canteen", "pakwan", 15)}
+                onClick={() => applyRoutePreset("lj-canteen", "pakwan", 0)}
                 className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95"
               >
-                ☕ Canteen ➔ 🛣️ Pakwan (₹15)
+                ☕ Canteen ➔ 🛣️ Pakwan (Free)
               </button>
               <button
                 key="route-shivranjani"
                 type="button"
-                onClick={() => applyRoutePreset("lj-main-gate", "shivranjani", 20)}
+                onClick={() => applyRoutePreset("lj-main-gate", "shivranjani", 0)}
                 className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95"
               >
-                🏫 Main Gate ➔ 🏢 Shivranjani (₹20)
+                🏫 Main Gate ➔ 🏢 Shivranjani (Free)
               </button>
               <button
                 key="route-prahlad"
                 type="button"
-                onClick={() => applyRoutePreset("prahlad-nagar", "lj-main-gate", 10)}
+                onClick={() => applyRoutePreset("prahlad-nagar", "lj-main-gate", 0)}
                 className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95"
               >
-                🏡 Prahlad Nagar ➔ 🏫 Main Gate (₹10)
+                🏡 Prahlad Nagar ➔ 🏫 Main Gate (Free)
               </button>
             </div>
           </div>
@@ -521,7 +522,12 @@ export function RideEditor({
               </select>
             </label>
             {field("Seats offered", "seats", "number", 1, selected?.seatCapacity)}
-            {field("Price per seat (₹)", "price", "number", 0)}
+            <div className="flex flex-col justify-end">
+              <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs">
+                <span className="font-bold text-emerald-700 dark:text-emerald-400">🌱 Free Campus Carpool (₹0)</span>
+                <p className="text-[11px] text-muted-foreground mt-0.5">GreenRide operates strictly on zero-cost carpooling.</p>
+              </div>
+            </div>
           </div>
           <div className="flex flex-wrap gap-6">
             <label>
@@ -546,7 +552,7 @@ export function RideEditor({
             <div role="status" className="rounded-2xl border border-primary/20 bg-emerald-soft/30 p-3.5 text-xs space-y-1">
               <div className="font-bold text-foreground flex items-center justify-between">
                 <span>{form.source} → {form.destination}</span>
-                <span className="text-primary font-extrabold">₹{form.price}/seat</span>
+                <Badge className="bg-emerald-500 text-white font-bold text-[11px]">Free Campus Carpool</Badge>
               </div>
               <div className="text-muted-foreground">
                 {form.departure ? new Date(form.departure).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Scheduled"} · {form.seats} seat(s) · {selected?.company} {selected?.model}

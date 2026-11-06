@@ -19,6 +19,24 @@ router.delete('/saved-routes/:id', authenticate, CommuteController.deleteSavedRo
 // 2. RECURRING COMMUTE TEMPLATES (DRIVERS ONLY)
 // ==========================================
 router.post(
+  '/profile',
+  authenticate,
+  requireVerifiedDriver,
+  CommuteController.saveRegularCommuteProfile
+);
+router.get(
+  '/profile',
+  authenticate,
+  requireVerifiedDriver,
+  CommuteController.getMyCommuteProfile
+);
+router.post(
+  '/recurring-templates/:id/exception',
+  authenticate,
+  requireVerifiedDriver,
+  CommuteController.addScheduleException
+);
+router.post(
   '/recurring-templates',
   authenticate,
   requireVerifiedDriver,

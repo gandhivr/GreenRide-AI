@@ -50,6 +50,10 @@ async function runPhase2JourneyTest() {
 
   // 1. FIXTURE SETUP: Create Driver, Vehicle, Passengers A & B, Admin
   console.log("\n1. Setting up deterministic test fixture...");
+
+  await User.deleteMany({ email: { $in: ["driver@phase2test.edu", "passengerA@phase2test.edu", "passengerB@phase2test.edu", "admin@phase2test.edu"] } });
+  await DriverProfile.deleteMany({ drivingLicenseNumber: "P2-LIC-001" });
+  await Vehicle.deleteMany({ registrationNumber: "GJ01P2001" });
   
   const driverUser = await User.create({
     fullName: "P2 Verified Driver",
@@ -128,7 +132,7 @@ async function runPhase2JourneyTest() {
     departureTime: departureIn15Mins,
     availableSeats: 2,
     bookedSeats: 0,
-    pricePerSeat: 30,
+    pricePerSeat: 0,
     rideStatus: RideStatus.SCHEDULED,
     rideVisibility: "public",
     estimatedDistance: 10,
@@ -283,7 +287,7 @@ async function runPhase2JourneyTest() {
     departureTime: new Date(Date.now() + 30 * 60 * 1000),
     availableSeats: 1,
     bookedSeats: 0,
-    pricePerSeat: 30,
+    pricePerSeat: 0,
     rideStatus: RideStatus.SCHEDULED,
     rideVisibility: "public",
   });
@@ -315,7 +319,7 @@ async function runPhase2JourneyTest() {
     departureTime: new Date(Date.now() + 60 * 60 * 1000), // 60 mins in future (> 15 min cutoff)
     availableSeats: 2,
     bookedSeats: 0,
-    pricePerSeat: 30,
+    pricePerSeat: 0,
     rideStatus: RideStatus.SCHEDULED,
     rideVisibility: "public",
   });
@@ -342,7 +346,7 @@ async function runPhase2JourneyTest() {
     departureTime: new Date(Date.now() + 45 * 60 * 1000),
     availableSeats: 2,
     bookedSeats: 0,
-    pricePerSeat: 30,
+    pricePerSeat: 0,
     rideStatus: RideStatus.SCHEDULED,
     rideVisibility: "public",
   });
