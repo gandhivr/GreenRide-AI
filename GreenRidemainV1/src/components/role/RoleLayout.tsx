@@ -81,7 +81,7 @@ function SidebarContent({
             onChange={(e) => setFilter(e.target.value)}
             className="h-9 rounded-xl pl-9 text-sm"
           />
-          <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground">
+          <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground hidden md:inline-block">
             ⌘K
           </kbd>
         </div>
@@ -176,7 +176,7 @@ const BOTTOM_NAV_DESTINATIONS: Record<Role, { title: string; url: string; icon: 
     { title: "Home", url: "/student/dashboard", icon: "Home" },
     { title: "Find", url: "/student/find", icon: "Search" },
     { title: "My Rides", url: "/student/bookings", icon: "Car" },
-    { title: "Rewards", url: "/student/green", icon: "Leaf" },
+    { title: "SOS", url: "/student/sos", icon: "ShieldAlert" },
     { title: "Profile", url: "/student/profile", icon: "User" },
   ],
   driver: [
@@ -219,10 +219,10 @@ function AuthenticatedLayout({ role }: { role: Role }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-border bg-background/95 px-4 py-2 backdrop-blur-md shadow-xs md:px-8">
+        <header className="sticky top-0 z-30 flex min-h-[4rem] shrink-0 items-center gap-3 border-b border-border bg-background/95 px-4 pb-2.5 pt-safe-2 backdrop-blur-md shadow-xs md:px-8">
           <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
             <SheetTrigger asChild>
-              <Button size="icon" variant="ghost" className="md:hidden" aria-label="Open menu">
+              <Button size="icon" variant="ghost" className="md:hidden h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl touch-manipulation active:scale-95 transition-transform" aria-label="Open menu">
                 <Menu className="h-5 w-5" />
               </Button>
             </SheetTrigger>
@@ -237,10 +237,10 @@ function AuthenticatedLayout({ role }: { role: Role }) {
           </Sheet>
 
           <div className="flex items-center gap-2 md:hidden">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-gradient text-white">
+            <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-gradient text-white shadow-xs">
               <Leaf className="h-4 w-4" />
             </div>
-            <span className="font-bold">GreenRide</span>
+            <span className="font-bold tracking-tight">GreenRide</span>
           </div>
           <Badge
             variant="outline"
@@ -248,10 +248,11 @@ function AuthenticatedLayout({ role }: { role: Role }) {
           >
             <span className="h-2 w-2 rounded-full bg-primary animate-pulse" /> {cfg.label} workspace
           </Badge>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
             <Button
               size="icon"
               variant="ghost"
+              className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl touch-manipulation active:scale-95 transition-transform"
               onClick={() => setDark(!dark)}
               aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}
             >
@@ -260,14 +261,15 @@ function AuthenticatedLayout({ role }: { role: Role }) {
             <Button
               size="icon"
               variant="ghost"
-              className="relative"
+              className="relative h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl touch-manipulation active:scale-95 transition-transform"
               aria-label="Notifications"
               onClick={() =>
                 window.location.assign(role === "admin" ? "/admin/sos" : `/${role}/notifications`)
               }
             >
               <Bell className="h-4 w-4" />
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
+              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-primary animate-ping" />
+              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-primary" />
             </Button>
             <div className="ml-1 hidden items-center gap-2.5 rounded-full border border-border/80 bg-card/90 px-3 py-1.5 shadow-sm sm:flex">
               <div className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-gradient text-[10px] font-bold text-white shadow-glow">
@@ -298,7 +300,7 @@ function AuthenticatedLayout({ role }: { role: Role }) {
         {/* Mobile App Shell Bottom Navigation */}
         <nav
           aria-label="Mobile Navigation"
-          className="fixed bottom-0 left-0 right-0 z-40 flex h-16 items-center justify-around border-t border-border/80 bg-background/95 px-1 backdrop-blur-lg supports-[backdrop-filter]:bg-background/80 pb-[env(safe-area-inset-bottom)] md:hidden shadow-lg"
+          className="fixed bottom-0 left-0 right-0 z-40 flex min-h-[4rem] items-center justify-around border-t border-border/80 bg-background/95 px-1 pb-safe backdrop-blur-lg supports-[backdrop-filter]:bg-background/80 md:hidden shadow-lg"
         >
           {bottomNavItems.map((item) => {
             const isActive =
@@ -309,16 +311,24 @@ function AuthenticatedLayout({ role }: { role: Role }) {
                 key={item.url}
                 to={item.url}
                 className={cn(
-                  "flex flex-1 flex-col items-center justify-center gap-1 py-1 min-h-[48px] rounded-xl transition-all select-none active:scale-95",
-                  isActive
-                    ? "text-primary font-semibold"
-                    : "text-muted-foreground hover:text-foreground"
+                  "flex flex-1 flex-col items-center justify-center gap-1 py-1 min-h-[48px] rounded-xl transition-all select-none active:scale-95 touch-manipulation",
+                  item.title === "SOS"
+                    ? isActive
+                      ? "text-rose-600 font-bold"
+                      : "text-rose-500 hover:text-rose-600 font-semibold"
+                    : isActive
+                      ? "text-primary font-semibold"
+                      : "text-muted-foreground hover:text-foreground"
                 )}
               >
                 <div
                   className={cn(
                     "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
-                    isActive && "bg-primary/15 text-primary"
+                    item.title === "SOS"
+                      ? isActive
+                        ? "bg-rose-500/20 text-rose-600"
+                        : "bg-rose-500/10 text-rose-500"
+                      : isActive && "bg-primary/15 text-primary"
                   )}
                 >
                   <Icon name={item.icon} className="h-5 w-5" />

@@ -82,7 +82,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1.0, viewport-fit=cover" },
+      { name: "viewport", content: "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" },
       { title: "GreenRide AI — Smart Campus Ride Sharing" },
       { name: "description", content: "AI-powered ride sharing exclusively for verified university students. Cut traffic, save fuel, earn Green Points." },
       { name: "author", content: "GreenRide AI" },

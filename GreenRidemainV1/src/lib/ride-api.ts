@@ -26,9 +26,22 @@ export interface DriverRide {
 
 const envObj = typeof import.meta !== "undefined" ? (import.meta as any).env : undefined;
 const rawApiUrl = (envObj?.VITE_API_URL as string | undefined)?.replace(/\/+$/, "");
+// Optional build-time override used by the packaged Android/iOS app, where a loopback
+// VITE_API_URL can never reach the backend (see getDynamicApiBase below).
+const nativeApiUrl = (envObj?.VITE_NATIVE_API_URL as string | undefined)?.replace(/\/+$/, "");
+
+const LOOPBACK_API_URL = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i;
 
 function getDynamicApiBase(): string {
-  if (rawApiUrl) return rawApiUrl;
+  const isCapacitorNative =
+    typeof window !== "undefined" &&
+    ((window as any).Capacitor?.isNativePlatform?.() ||
+      window.location.protocol === "capacitor:" ||
+      window.location.protocol === "content:");
+
+  // Inside the native shell `localhost` is the phone itself, so a loopback URL baked at
+  // build time would send every request to the device instead of the API host.
+  if (rawApiUrl && !(isCapacitorNative && LOOPBACK_API_URL.test(rawApiUrl))) return rawApiUrl;
 
   if (typeof window !== "undefined") {
     const host = window.location.hostname;
@@ -36,13 +49,8 @@ function getDynamicApiBase(): string {
     if (host && host !== "localhost" && host !== "127.0.0.1") {
       return `http://${host}:5000/api`;
     }
-    // When running inside Capacitor native container where hostname might default to localhost
-    const isCapacitorNative =
-      (window as any).Capacitor?.isNativePlatform?.() ||
-      window.location.protocol === "capacitor:" ||
-      window.location.protocol === "content:";
     if (isCapacitorNative) {
-      return "http://10.165.236.212:5000/api";
+      return nativeApiUrl || "https://greenride-ai.onrender.com/api";
     }
   }
 

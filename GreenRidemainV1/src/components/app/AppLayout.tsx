@@ -61,7 +61,7 @@ export function AppLayout() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-border bg-background/70 px-4 backdrop-blur-lg md:px-8">
+        <header className="sticky top-0 z-40 flex min-h-[4rem] items-center gap-3 border-b border-border bg-background/70 px-4 pb-2 pt-safe-2 backdrop-blur-lg md:px-8">
           <div className="flex items-center gap-2 md:hidden">
             <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-gradient text-white">
               <Leaf className="h-4 w-4" />

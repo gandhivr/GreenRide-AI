@@ -101,7 +101,7 @@ function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-screen bg-background lg:grid-cols-[1.1fr_1fr]">
+    <div className="grid min-h-dvh bg-background lg:grid-cols-[1.1fr_1fr]">
       {/* Left Branding Hero Section */}
       <div className="relative hidden overflow-hidden lg:flex flex-col justify-between p-12 bg-card border-r border-border/60">
         <div className="pointer-events-none absolute inset-0 -z-10 bg-hero opacity-80" />
@@ -173,7 +173,7 @@ function LoginPage() {
               </div>
               <span className="text-lg font-bold">GreenRide.AI</span>
             </Link>
-            <Link to="/" className="text-xs text-muted-foreground hover:text-foreground">
+            <Link to="/" className="-mr-1 inline-flex min-h-11 items-center px-2 text-xs font-medium text-muted-foreground hover:text-foreground">
               Home
             </Link>
           </div>
@@ -230,7 +230,6 @@ function LoginPage() {
                   placeholder="student@college.edu or name@ljinstitutes.edu.in"
                   className="h-12 pl-10 rounded-2xl text-sm"
                   required
-                  autoFocus
                   autoComplete="email"
                 />
               </div>
@@ -243,7 +242,7 @@ function LoginPage() {
                 </Label>
                 <Link
                   to="/student/forgot"
-                  className="text-xs font-medium text-primary hover:underline"
+                  className="-my-2 inline-flex min-h-9 items-center py-2 text-xs font-medium text-primary hover:underline"
                 >
                   Forgot Password?
                 </Link>
@@ -263,7 +262,7 @@ function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-xl text-muted-foreground transition-colors hover:text-foreground"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -272,7 +271,7 @@ function LoginPage() {
             </div>
 
             <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
+              <label className="flex min-h-11 items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
                 <Checkbox
                   checked={remember}
                   onCheckedChange={(checked) => setRemember(Boolean(checked))}
@@ -305,7 +304,7 @@ function LoginPage() {
               New to GreenRide?{" "}
               <Link
                 to="/register"
-                className="font-bold text-primary hover:underline inline-flex items-center gap-1"
+                className="font-bold text-primary hover:underline inline-flex min-h-11 items-center gap-1"
               >
                 Create an Account <ArrowRight className="h-3 w-3 inline" />
               </Link>
@@ -315,7 +314,7 @@ function LoginPage() {
           {/* Campus Admin Portal Link */}
           <div className="mt-6 text-center text-xs text-muted-foreground">
             Campus security or administrator?{" "}
-            <Link to="/admin/login" className="font-semibold text-foreground hover:underline">
+            <Link to="/admin/login" className="inline-block whitespace-nowrap py-2 font-semibold text-foreground hover:underline">
               Access Admin Portal
             </Link>
           </div>

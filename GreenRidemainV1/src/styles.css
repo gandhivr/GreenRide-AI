@@ -239,10 +239,18 @@
 
 /* Mobile First Responsive Utilities & Safe Areas */
 :root {
-  --sat: env(safe-area-inset-top, 0px);
-  --sab: env(safe-area-inset-bottom, 0px);
-  --sal: env(safe-area-inset-left, 0px);
-  --sar: env(safe-area-inset-right, 0px);
+  --sat: max(env(safe-area-inset-top, 0px), 0px);
+  --sab: max(env(safe-area-inset-bottom, 0px), 0px);
+  --sal: max(env(safe-area-inset-left, 0px), 0px);
+  --sar: max(env(safe-area-inset-right, 0px), 0px);
+}
+
+/* Enforce real-world status bar + punch hole camera cutout and bottom navigation bar clearances on mobile */
+@media screen and (max-width: 768px) {
+  :root {
+    --sat: max(env(safe-area-inset-top, 0px), 2.5rem); /* ~40px: clears Samsung punch hole & status bar */
+    --sab: max(env(safe-area-inset-bottom, 0px), 1.25rem); /* ~20px: clears Android home/gesture buttons */
+  }
 }
 
 .min-h-screen-dvh {
@@ -261,6 +269,30 @@
 
 .pt-safe {
   padding-top: var(--sat);
+}
+
+/* Status-bar inset plus a normal padding step, for app shell headers */
+.pt-safe-2 {
+  padding-top: calc(var(--sat) + 0.5rem);
+}
+
+.pt-safe-4 {
+  padding-top: calc(var(--sat) + 1.25rem);
+}
+
+.pb-safe {
+  padding-bottom: var(--sab);
+}
+
+/* Minimum 44px touch target on mobile for high-precision thumb tap */
+.touch-min-target {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.touch-manipulation {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Ensure mobile form inputs don't zoom on iOS (font-size >= 16px) */

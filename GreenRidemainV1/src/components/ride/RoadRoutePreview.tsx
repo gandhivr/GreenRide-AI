@@ -75,7 +75,32 @@ export function RoadRoutePreview({ source, destination, className = "" }: RoadRo
   }, [sLat, sLng, dLat, dLng, hasValidPoints]);
 
   if (!hasValidPoints) {
-    return null;
+    return (
+      <div className={`space-y-3 rounded-3xl border border-border/70 bg-card p-3.5 sm:p-4 shadow-sm ${className}`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+              Campus Route Map
+            </span>
+            <Badge variant="secondary" className="text-[10px] px-2 py-0 bg-primary/10 text-primary border-primary/20 font-semibold">
+              Live Campus View
+            </Badge>
+          </div>
+          <span className="text-[11px] text-muted-foreground hidden sm:inline">Select pickup & destination to route</span>
+        </div>
+        <div className="relative group overflow-hidden rounded-2xl border border-border/60">
+          <GeoMap
+            className="h-56 sm:h-72 w-full rounded-2xl"
+            zoom={14}
+            showRecenterButton={false}
+          />
+          <div className="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 rounded-xl bg-background/95 backdrop-blur-md px-3 py-2 border border-border/70 text-[11px] font-medium text-foreground flex items-center gap-2 shadow-md">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <span className="truncate">Select your pickup & dropoff location above to preview real-road route</span>
+          </div>
+        </div>
+      </div>
+    );
   }
 
   const sourceGeo = {

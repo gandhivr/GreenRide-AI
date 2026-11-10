@@ -36,15 +36,15 @@ const MIX = [
 
 function AdminDashboard() {
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 overflow-x-clip relative">
       <motion.div
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
         className="relative overflow-hidden rounded-4xl bg-gradient-to-br from-fuchsia-600 via-purple-600 to-indigo-600 p-8 text-white shadow-glow md:p-10"
       >
-        <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
-        <div className="absolute -left-10 -bottom-10 h-48 w-48 rounded-full bg-fuchsia-400/30 blur-3xl" />
+        <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10 blur-3xl pointer-events-none" />
+        <div className="absolute -left-10 -bottom-10 h-48 w-48 rounded-full bg-fuchsia-400/30 blur-3xl pointer-events-none" />
         <div className="relative flex flex-wrap items-center justify-between gap-6">
           <div>
             <Badge className="bg-white/15 text-white hover:bg-white/15"><Sparkles className="mr-1 h-3 w-3" /> Campus operator</Badge>

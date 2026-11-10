@@ -85,7 +85,7 @@ function StudentDashboard() {
   const nextRide = data.upcomingBookings[0];
 
   return (
-    <motion.div variants={stagger(0.08)} initial="hidden" animate="show" className="space-y-8">
+    <motion.div variants={stagger(0.08)} initial="hidden" animate="show" className="space-y-8 overflow-x-clip relative">
       {error && <p role="alert" className="text-destructive">{error}</p>}
       {/* Greeting Header */}
       <motion.div variants={fadeUp} className="relative overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-r from-emerald-500/10 via-primary/5 to-info/10 p-6 shadow-elegant">

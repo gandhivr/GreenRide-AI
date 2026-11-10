@@ -120,12 +120,12 @@ export function DriverDashboard() {
   const activeRide = data.myRides.find((r: any) => ["ongoing", "active", "scheduled"].includes(r.rideStatus));
 
   return (
-    <motion.div variants={stagger()} initial="hidden" animate="show" className="space-y-8">
+    <motion.div variants={stagger()} initial="hidden" animate="show" className="space-y-8 overflow-x-clip relative">
       {error && <p role="alert" className="text-destructive">{error}</p>}
       {/* Header Banner */}
       <motion.div variants={fadeUp} className="relative overflow-hidden rounded-4xl bg-gradient-to-br from-sky-500 via-primary to-emerald-500 p-8 text-white shadow-glow md:p-10">
-        <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
-        <div className="absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-emerald-300/20 blur-3xl" />
+        <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-emerald-300/20 blur-3xl pointer-events-none" />
         <div className="relative flex flex-wrap items-center justify-between gap-6">
           <div>
             <Badge className="bg-white/15 text-white hover:bg-white/15"><Sparkles className="mr-1 h-3 w-3" /> Driver Console</Badge>

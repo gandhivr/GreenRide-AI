@@ -26,7 +26,7 @@ export function StepShell({
       <div className="pointer-events-none absolute inset-0 -z-10 bg-hero opacity-60" />
       <div className="pointer-events-none absolute -right-20 top-20 -z-10 h-96 w-96 rounded-full bg-primary/15 blur-[100px]" />
 
-      <header className="mx-auto flex max-w-5xl items-center justify-between px-6 py-6">
+      <header className="mx-auto flex max-w-5xl items-center justify-between px-6 pb-6 pt-safe-4 md:pt-6">
         <Link to="/" className="flex items-center gap-2">
           <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-gradient text-white shadow-glow">
             <Leaf className="h-5 w-5" />

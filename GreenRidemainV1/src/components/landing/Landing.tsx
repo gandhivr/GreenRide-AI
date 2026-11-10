@@ -49,14 +49,14 @@ function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-50 w-full px-2 sm:px-4">
+    <header className="sticky top-0 z-50 w-full px-2 pt-safe sm:px-4">
       <div className="relative mx-auto mt-2 sm:mt-4 max-w-6xl rounded-2xl glass px-3 sm:px-5 py-2 sm:py-3 shadow-elegant">
-        <div className="flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center justify-between gap-2">
+          <Link to="/" className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <div className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-xl bg-brand-gradient text-white shadow-glow">
               <Leaf className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
-            <span className="text-base sm:text-lg font-bold tracking-tight">
+            <span className="truncate text-base sm:text-lg font-bold tracking-tight">
               GreenRide<span className="text-primary">.AI</span>
             </span>
           </Link>
@@ -75,8 +75,8 @@ function Navbar() {
           </nav>
 
           {/* Action Buttons & Mobile Hamburger Toggle */}
-          <div className="flex items-center gap-1.5 sm:gap-2">
-            <Link to="/login">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <Link to="/login" className="hidden sm:inline-flex">
               <Button variant="ghost" size="sm" className="h-8 sm:h-9 text-xs sm:text-sm px-2 sm:px-3 font-semibold">
                 Sign in
               </Button>
@@ -153,7 +153,7 @@ function Hero() {
     <section className="relative overflow-hidden">
       <div className="absolute inset-0 -z-10 bg-hero" />
       <div className="mx-auto grid max-w-6xl gap-8 px-4 sm:px-6 pb-16 pt-8 md:grid-cols-2 md:pb-32 md:pt-24">
-        <div className="flex flex-col justify-center">
+        <div className="flex min-w-0 flex-col justify-center">
           <Badge variant="outline" className="mb-4 sm:mb-6 w-fit gap-1 rounded-full border-primary/30 bg-emerald-soft py-1 text-xs sm:text-sm text-primary">
             <Sparkles className="h-3.5 w-3.5" /> LJ University · Campus mobility
           </Badge>
@@ -202,7 +202,7 @@ function Hero() {
 
 function HeroCard() {
   return (
-    <div className="relative px-0 sm:px-0">
+    <div className="relative min-w-0 px-0 sm:px-0">
       <div className="relative rounded-3xl sm:rounded-4xl glass p-4 sm:p-6 shadow-glow">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -471,22 +471,22 @@ function FAQ() {
 
 function CTA() {
   return (
-    <section className="mx-auto max-w-6xl px-6 py-24">
-      <div className="relative overflow-hidden rounded-4xl border border-border/60 bg-card p-10 text-center shadow-elegant md:p-16">
+    <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
+      <div className="relative overflow-hidden rounded-4xl border border-border/60 bg-card p-6 text-center shadow-elegant sm:p-10 md:p-16">
         <div className="absolute inset-0 -z-10 bg-hero opacity-70" />
         <Badge className="bg-emerald-soft text-primary hover:bg-emerald-soft">Ready when you are</Badge>
-        <h2 className="mx-auto mt-4 max-w-2xl text-4xl font-black leading-tight md:text-5xl">
+        <h2 className="mx-auto mt-4 max-w-2xl text-3xl font-black leading-tight sm:text-4xl md:text-5xl">
           Your campus. Your ride. <span className="text-gradient">Zero compromise.</span>
         </h2>
         <p className="mx-auto mt-4 max-w-lg text-muted-foreground">
           Join the campus ride-sharing community and track your own shared rides.
         </p>
-        <div className="mt-8 flex justify-center gap-3">
-          <Link to="/register">
-            <Button size="lg" className="bg-brand-gradient text-brand-foreground shadow-glow">Create account</Button>
+        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+          <Link to="/register" className="w-full sm:w-auto">
+            <Button size="lg" className="w-full bg-brand-gradient text-brand-foreground shadow-glow sm:w-auto">Create account</Button>
           </Link>
-          <Link to="/app">
-            <Button size="lg" variant="outline">Explore dashboard</Button>
+          <Link to="/app" className="w-full sm:w-auto">
+            <Button size="lg" variant="outline" className="w-full sm:w-auto">Explore dashboard</Button>
           </Link>
         </div>
         <div className="mt-6 flex flex-wrap justify-center gap-4 text-xs text-muted-foreground">

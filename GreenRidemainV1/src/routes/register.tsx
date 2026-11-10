@@ -142,7 +142,7 @@ function RegisterPage() {
   }
 
   return (
-    <div className="grid min-h-screen bg-background lg:grid-cols-[1.1fr_1fr]">
+    <div className="grid min-h-dvh bg-background lg:grid-cols-[1.1fr_1fr]">
       {/* Left Branding Hero Section */}
       <div className="relative hidden overflow-hidden lg:flex flex-col justify-between p-12 bg-card border-r border-border/60">
         <div className="pointer-events-none absolute inset-0 -z-10 bg-hero opacity-80" />
@@ -225,7 +225,7 @@ function RegisterPage() {
               </div>
               <span className="text-lg font-bold">GreenRide.AI</span>
             </Link>
-            <Link to="/" className="text-xs text-muted-foreground hover:text-foreground">
+            <Link to="/" className="-mr-1 inline-flex min-h-11 items-center px-2 text-xs font-medium text-muted-foreground hover:text-foreground">
               Home
             </Link>
           </div>
@@ -283,7 +283,6 @@ function RegisterPage() {
                     placeholder="e.g. Aarav"
                     className="h-11 pl-10 rounded-2xl text-sm"
                     required
-                    autoFocus
                   />
                 </div>
               </div>
@@ -304,7 +303,7 @@ function RegisterPage() {
 
             {/* Email Field with Recognized Campus Domain Tag */}
             <div>
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <Label htmlFor="reg-email" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   College Email
                 </Label>
@@ -368,7 +367,7 @@ function RegisterPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  className="absolute right-1 top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-xl text-muted-foreground transition-colors hover:text-foreground"
                   aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -399,7 +398,7 @@ function RegisterPage() {
 
             {/* Terms Agreement Checkbox */}
             <div className="pt-1">
-              <label className="flex items-start gap-2.5 text-xs text-muted-foreground cursor-pointer select-none">
+              <label className="flex min-h-11 items-start gap-2.5 py-2 text-xs text-muted-foreground cursor-pointer select-none">
                 <Checkbox
                   checked={agreeTerms}
                   onCheckedChange={(checked) => setAgreeTerms(Boolean(checked))}
@@ -438,7 +437,7 @@ function RegisterPage() {
               Already have an account?{" "}
               <Link
                 to="/login"
-                className="font-bold text-primary hover:underline inline-flex items-center gap-1"
+                className="font-bold text-primary hover:underline inline-flex min-h-11 items-center gap-1"
               >
                 Sign In <ArrowRight className="h-3 w-3 inline" />
               </Link>

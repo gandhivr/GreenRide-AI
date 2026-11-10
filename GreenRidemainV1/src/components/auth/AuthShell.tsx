@@ -38,7 +38,7 @@ export function AuthShell({ title, subtitle, children, footer }: { title: string
         </div>
       </div>
 
-      <div className="flex items-center justify-center p-6 md:p-12">
+      <div className="flex items-center justify-center px-6 pb-6 pt-safe-4 md:p-12">
         <div className="w-full max-w-md">
           <Link to="/" className="mb-8 flex items-center gap-2 md:hidden">
             <div className="grid h-9 w-9 place-items-center rounded-xl bg-brand-gradient text-white">
