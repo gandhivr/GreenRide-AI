@@ -61,31 +61,34 @@ export function AppLayout() {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 flex min-h-[4rem] items-center gap-3 border-b border-border bg-background/70 px-4 pb-2 pt-safe-2 backdrop-blur-lg md:px-8">
-          <div className="flex items-center gap-2 md:hidden">
-            <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-gradient text-white">
-              <Leaf className="h-4 w-4" />
-            </div>
-            <span className="font-bold">GreenRide</span>
-          </div>
-          <div className="ml-auto flex items-center gap-2">
-            <Button variant="outline" size="sm" className="hidden gap-2 md:inline-flex">
-              <Icons.Sparkles className="h-4 w-4 text-primary" /> Upgrade
-            </Button>
-            <Button size="icon" variant="ghost" onClick={() => setDark(!dark)}>
-              {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-            </Button>
-            <Button size="icon" variant="ghost" className="relative">
-              <Bell className="h-4 w-4" />
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
-            </Button>
-            <div className="ml-1 flex items-center gap-2 rounded-full border border-border bg-card px-2 py-1 pr-3">
-              <div className="grid h-7 w-7 place-items-center rounded-full bg-brand-gradient text-[10px] font-bold text-white">AI</div>
-              <div className="hidden text-left leading-tight sm:block">
-                <div className="text-xs font-semibold">Ananya</div>
-                <div className="text-[10px] text-muted-foreground">Trust 96</div>
+        <header className="sticky top-0 z-40 w-full border-b border-border bg-background/70 backdrop-blur-lg">
+          <div className="h-[var(--sat)] w-full md:hidden pointer-events-none" aria-hidden="true" />
+          <div className="flex h-14 items-center gap-3 px-4 md:px-8 md:h-16">
+            <div className="flex items-center gap-2 md:hidden">
+              <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-gradient text-white">
+                <Leaf className="h-4 w-4" />
               </div>
-              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+              <span className="font-bold">GreenRide</span>
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              <Button variant="outline" size="sm" className="hidden gap-2 md:inline-flex">
+                <Icons.Sparkles className="h-4 w-4 text-primary" /> Upgrade
+              </Button>
+              <Button size="icon" variant="ghost" onClick={() => setDark(!dark)}>
+                {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </Button>
+              <Button size="icon" variant="ghost" className="relative">
+                <Bell className="h-4 w-4" />
+                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-primary" />
+              </Button>
+              <div className="ml-1 flex items-center gap-2 rounded-full border border-border bg-card px-2 py-1 pr-3">
+                <div className="grid h-7 w-7 place-items-center rounded-full bg-brand-gradient text-[10px] font-bold text-white">AI</div>
+                <div className="hidden text-left leading-tight sm:block">
+                  <div className="text-xs font-semibold">Ananya</div>
+                  <div className="text-[10px] text-muted-foreground">Trust 96</div>
+                </div>
+                <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+              </div>
             </div>
           </div>
         </header>

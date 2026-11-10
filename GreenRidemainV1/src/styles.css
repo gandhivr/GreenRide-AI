@@ -248,8 +248,8 @@
 /* Enforce real-world status bar + punch hole camera cutout and bottom navigation bar clearances on mobile */
 @media screen and (max-width: 768px) {
   :root {
-    --sat: max(env(safe-area-inset-top, 0px), 2.5rem); /* ~40px: clears Samsung punch hole & status bar */
-    --sab: max(env(safe-area-inset-bottom, 0px), 1.25rem); /* ~20px: clears Android home/gesture buttons */
+    --sat: max(env(safe-area-inset-top, 0px), 3.25rem); /* ~52px: completely clears Samsung punch hole & status bar */
+    --sab: max(env(safe-area-inset-bottom, 0px), 3.75rem); /* ~60px: completely clears Android 3-button navigation bar */
   }
 }
 
@@ -264,7 +264,7 @@
 }
 
 .pb-safe-nav {
-  padding-bottom: calc(var(--sab) + 5rem);
+  padding-bottom: calc(var(--sab) + 5.5rem);
 }
 
 .pt-safe {

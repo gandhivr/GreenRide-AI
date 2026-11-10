@@ -29,7 +29,7 @@ import {
 
 export function Landing() {
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-screen bg-background text-foreground pb-[var(--sab)]">
       <Navbar />
       <Hero />
       <LogoStrip />
@@ -50,7 +50,7 @@ function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 w-full px-2 pt-safe sm:px-4">
-      <div className="relative mx-auto mt-2 sm:mt-4 max-w-6xl rounded-2xl glass px-3 sm:px-5 py-2 sm:py-3 shadow-elegant">
+      <div className="relative mx-auto mt-1 sm:mt-4 max-w-6xl rounded-2xl glass px-3 sm:px-5 py-2 sm:py-3 shadow-elegant">
         <div className="flex items-center justify-between gap-2">
           <Link to="/" className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <div className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-xl bg-brand-gradient text-white shadow-glow">
