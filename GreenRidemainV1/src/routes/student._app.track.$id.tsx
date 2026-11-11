@@ -1,4 +1,4 @@
-import { createFileRoute, useParams, Link } from "@tanstack/react-router";
+import { createFileRoute, useParams, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { io, Socket } from "socket.io-client";
@@ -51,6 +51,7 @@ function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number)
 
 function TrackPage() {
   const { id } = useParams({ from: "/student/_app/track/$id" });
+  const navigate = useNavigate();
 
   const [loaded, setLoaded] = useState(false);
   const [tracking, setTracking] = useState<RideTrackingStatus | null>(null);
@@ -484,74 +485,7 @@ function TrackPage() {
 
   return (
     <div className="relative flex flex-col h-[100dvh] w-full overflow-hidden bg-slate-950 text-foreground">
-      {/* Top Floating App Bar with Dynamic Status Island */}
-      <div className="absolute top-3 left-3 right-3 z-30 flex items-center justify-between pointer-events-none gap-2">
-        {/* Back Button */}
-        <Link to="/student/bookings" className="pointer-events-auto">
-          <Button
-            size="icon"
-            variant="outline"
-            className="h-10 w-10 rounded-full bg-slate-950/85 backdrop-blur-md shadow-xl border-slate-800 text-white hover:bg-slate-900"
-            aria-label="Back to bookings"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Button>
-        </Link>
-
-        {/* Dynamic Status Island (Uber / Rapido pill) */}
-        <div className="pointer-events-auto flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-slate-950/90 text-white shadow-2xl border border-slate-800/90 backdrop-blur-md max-w-[280px] sm:max-w-md truncate">
-          <span className="relative flex h-2.5 w-2.5 shrink-0">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-          </span>
-          <div className="flex items-center gap-1.5 text-xs font-bold truncate">
-            <span className="truncate">
-              {isCompleted
-                ? "Trip Completed"
-                : isOngoing
-                ? etaMinutes !== null
-                  ? `Arriving in ~${Math.round(etaMinutes)}m`
-                  : "Ride in Progress"
-                : isConfirmed
-                ? boardingOtp
-                  ? `Boarding PIN: ${boardingOtp}`
-                  : "Captain arriving for pickup"
-                : isPending
-                ? "Waiting for captain acceptance"
-                : "Waiting for captain"}
-            </span>
-            {remainingDistanceKm !== null && isOngoing && (
-              <span className="text-[11px] font-semibold text-emerald-400 shrink-0 border-l border-slate-700 pl-1.5">
-                {remainingDistanceKm.toFixed(1)} km
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* Quick Action Icons */}
-        <div className="pointer-events-auto flex items-center gap-2">
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={handleCopyLink}
-            className="h-10 w-10 rounded-full bg-slate-950/85 backdrop-blur-md text-white shadow-xl border-slate-800 hover:bg-slate-900"
-            aria-label="Share tracking link"
-          >
-            <Share2 className="h-4 w-4" />
-          </Button>
-          <Button
-            size="icon"
-            onClick={() => fetchTracking()}
-            variant="outline"
-            className="h-10 w-10 rounded-full bg-slate-950/85 backdrop-blur-md text-white shadow-xl border-slate-800 hover:bg-slate-900"
-            aria-label="Refresh telemetry"
-          >
-            <RefreshCw className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-
-      {/* Main Base Layer: Live 60fps Fullscreen Leaflet Map */}
+      {/* Main Base Layer: Live 60fps Fullscreen Leaflet Map with Unified Top HUD */}
       <div className="absolute inset-0 w-full h-full z-0">
         <LiveRideMap
           source={sourceCoords}
@@ -569,6 +503,10 @@ function TrackPage() {
           rideStatus={currentStatus}
           onCallDriver={handleCallDriver}
           onSOS={handleSOS}
+          onBack={() => navigate({ to: "/student/bookings" })}
+          onShare={handleCopyLink}
+          onRefresh={() => fetchTracking()}
+          boardingPin={boardingOtp || undefined}
           mapSkin="voyager"
           className="h-full w-full"
         />

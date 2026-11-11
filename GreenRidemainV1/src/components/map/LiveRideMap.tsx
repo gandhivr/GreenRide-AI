@@ -13,6 +13,8 @@ import {
   Radio,
   CheckCircle2,
   Clock,
+  ArrowLeft,
+  Share2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +45,10 @@ export interface LiveRideMapProps {
   rideStatus?: "pending" | "scheduled" | "confirmed" | "ongoing" | "in_progress" | "completed" | "cancelled" | string;
   onCallDriver?: () => void;
   onSOS?: () => void;
+  onBack?: () => void;
+  onShare?: () => void;
+  onRefresh?: () => void;
+  boardingPin?: string;
   mapSkin?: "voyager" | "dark" | "positron";
   className?: string;
   onRefreshRoute?: () => void;
@@ -471,6 +477,10 @@ export function LiveRideMap({
   rideStatus = "scheduled",
   onCallDriver,
   onSOS,
+  onBack,
+  onShare,
+  onRefresh,
+  boardingPin,
   mapSkin = "voyager",
   className = "h-full w-full",
   onRefreshRoute,
@@ -800,32 +810,43 @@ export function LiveRideMap({
   return (
     <div className={`${className} relative overflow-hidden bg-slate-950 select-none`}>
       {/* Flagship Uber-Grade Floating Live ETA Pill & Telemetry HUD */}
-      <div className="absolute top-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-md z-[400] pointer-events-auto transition-all duration-300">
-        <div className="rounded-2xl border border-white/20 bg-slate-950/90 backdrop-blur-xl shadow-2xl p-3 text-white ring-1 ring-black/50">
-          <div className="flex items-center justify-between gap-2.5">
-            {/* Left: Animated Status Pulse & ETA Headline */}
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="relative flex h-3.5 w-3.5 shrink-0">
+      <div className="absolute top-[calc(var(--sat,0px)+0.75rem)] left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-md z-[400] pointer-events-auto transition-all duration-300">
+        <div className="rounded-2xl border border-white/20 bg-slate-950/92 backdrop-blur-xl shadow-2xl p-3 text-white ring-1 ring-black/50">
+          <div className="flex items-center justify-between gap-2">
+            {/* Left: Back button (if onBack) + Animated Status Pulse & ETA Headline */}
+            <div className="flex items-center gap-2 min-w-0">
+              {onBack && (
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  onClick={onBack}
+                  className="h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 text-white shrink-0 -ml-1 active:scale-95"
+                  aria-label="Back"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </Button>
+              )}
+              <div className="relative flex h-3 w-3 shrink-0">
                 {trackingActive && !isStale ? (
                   <>
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border border-white/60"></span>
+                    <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border border-white/60"></span>
                   </>
                 ) : (
-                  <span className="h-3.5 w-3.5 rounded-full bg-amber-500 animate-pulse border border-white/40"></span>
+                  <span className="h-3 w-3 rounded-full bg-amber-500 animate-pulse border border-white/40"></span>
                 )}
               </div>
 
               <div className="min-w-0">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-base font-black tracking-tight text-white leading-none">
+                <div className="flex items-baseline gap-1.5 truncate">
+                  <span className="text-sm font-black tracking-tight text-white leading-none truncate">
                     {etaInfo.headline}
                   </span>
-                  <span className="text-xs font-bold text-emerald-400 shrink-0">
+                  <span className="text-[11px] font-bold text-emerald-400 shrink-0">
                     ({etaInfo.distanceText})
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-300 truncate mt-1 font-medium">
+                <p className="text-[11px] text-slate-300 truncate mt-0.5 font-medium">
                   {etaInfo.subtext}
                 </p>
               </div>
@@ -849,18 +870,42 @@ export function LiveRideMap({
                       size="icon"
                       variant="ghost"
                       onClick={onCallDriver}
-                      className="h-7 w-7 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800"
+                      className="h-7 w-7 rounded-lg text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95"
                       title="Call Driver"
                     >
                       <Phone className="h-3.5 w-3.5" />
                     </Button>
                   )}
-                  <Badge
-                    variant="outline"
-                    className="border-emerald-500/40 bg-emerald-500/15 text-emerald-300 text-[10px] font-bold px-2 py-0.5"
-                  >
-                    {vehicleModel || (vehicleType === "bike" ? "Two-Wheeler" : "Car")}
-                  </Badge>
+                  {onShare && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={onShare}
+                      className="h-7 w-7 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 active:scale-95"
+                      title="Share Tracking"
+                    >
+                      <Share2 className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  {onRefresh && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={onRefresh}
+                      className="h-7 w-7 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 active:scale-95"
+                      title="Refresh"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  {boardingPin && (
+                    <Badge
+                      variant="outline"
+                      className="border-emerald-500/50 bg-emerald-500/20 text-emerald-300 text-[10px] font-bold px-1.5 py-0.5"
+                    >
+                      PIN {boardingPin}
+                    </Badge>
+                  )}
                 </div>
               )}
             </div>

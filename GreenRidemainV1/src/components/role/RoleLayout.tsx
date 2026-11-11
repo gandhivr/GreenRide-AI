@@ -219,7 +219,7 @@ function AuthenticatedLayout({ role }: { role: Role }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 w-full border-b border-border bg-background/95 backdrop-blur-md shadow-xs">
+        <header className={cn("sticky top-0 z-30 w-full border-b border-border bg-background/95 backdrop-blur-md shadow-xs", isFullBleedMapPage && "hidden md:block")}>
           {/* Dedicated status bar / camera punch hole clearance spacer on mobile */}
           <div className="h-[var(--sat)] w-full md:hidden pointer-events-none" aria-hidden="true" />
 
@@ -296,7 +296,7 @@ function AuthenticatedLayout({ role }: { role: Role }) {
         <main className={cn(
           "flex-1 min-w-0 max-w-full overflow-x-hidden",
           isFullBleedMapPage
-            ? "p-0 pb-[calc(var(--sab)+5rem)] md:p-0"
+            ? "p-0 h-dvh md:p-0"
             : "px-4 py-4 pb-[calc(var(--sab)+5.5rem)] md:px-8 md:py-8"
         )}>
           <Outlet />
@@ -305,7 +305,10 @@ function AuthenticatedLayout({ role }: { role: Role }) {
         {/* Mobile App Shell Bottom Navigation */}
         <nav
           aria-label="Mobile Navigation"
-          className="fixed bottom-0 left-0 right-0 z-40 border-t border-border/80 bg-background/95 backdrop-blur-lg supports-[backdrop-filter]:bg-background/80 md:hidden shadow-lg pb-[var(--sab)]"
+          className={cn(
+            "fixed bottom-0 left-0 right-0 z-40 border-t border-border/80 bg-background/95 backdrop-blur-lg supports-[backdrop-filter]:bg-background/80 md:hidden shadow-lg pb-[var(--sab)]",
+            isFullBleedMapPage && "hidden"
+          )}
         >
           <div className="flex h-14 items-center justify-around px-1">
             {bottomNavItems.map((item) => {
