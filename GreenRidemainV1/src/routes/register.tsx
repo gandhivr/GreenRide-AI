@@ -215,7 +215,7 @@ function RegisterPage() {
       </div>
 
       {/* Right Registration Form Section */}
-      <div className="flex flex-col justify-center px-6 py-10 sm:px-10 lg:px-16">
+      <div className="flex flex-col justify-center px-6 pt-[calc(1.5rem+var(--sat,3.25rem))] pb-[calc(3rem+var(--sab,3.75rem))] sm:px-10 lg:px-16">
         <div className="mx-auto w-full max-w-md">
           {/* Mobile Top Brand */}
           <div className="mb-6 flex items-center justify-between lg:hidden">
