@@ -837,16 +837,16 @@ export function LiveRideMap({
                 )}
               </div>
 
-              <div className="min-w-0">
-                <div className="flex items-baseline gap-1.5 truncate">
-                  <span className="text-sm font-black tracking-tight text-white leading-none truncate">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-baseline gap-1.5 flex-nowrap">
+                  <span className="text-sm font-black tracking-tight text-white leading-none whitespace-nowrap">
                     {etaInfo.headline}
                   </span>
-                  <span className="text-[11px] font-bold text-emerald-400 shrink-0">
+                  <span className="text-xs font-bold text-emerald-400 shrink-0">
                     ({etaInfo.distanceText})
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-300 truncate mt-0.5 font-medium">
+                <p className="text-[11px] text-slate-300 truncate mt-1 font-medium">
                   {etaInfo.subtext}
                 </p>
               </div>
@@ -858,7 +858,7 @@ export function LiveRideMap({
                 <Button
                   size="sm"
                   onClick={handleRecenter}
-                  className="h-7 px-2.5 text-[11px] font-bold rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 shadow-md active:scale-95 transition-all flex items-center gap-1"
+                  className="h-8 px-2.5 text-[11px] font-bold rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 shadow-md active:scale-95 transition-all flex items-center gap-1"
                 >
                   <Navigation className="h-3 w-3 fill-slate-950" />
                   Recenter
@@ -870,10 +870,10 @@ export function LiveRideMap({
                       size="icon"
                       variant="ghost"
                       onClick={onCallDriver}
-                      className="h-7 w-7 rounded-lg text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95"
+                      className="h-8 w-8 rounded-xl text-emerald-400 bg-emerald-500/15 hover:bg-emerald-500/25 active:scale-95"
                       title="Call Driver"
                     >
-                      <Phone className="h-3.5 w-3.5" />
+                      <Phone className="h-4 w-4" />
                     </Button>
                   )}
                   {onShare && (
@@ -881,30 +881,11 @@ export function LiveRideMap({
                       size="icon"
                       variant="ghost"
                       onClick={onShare}
-                      className="h-7 w-7 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 active:scale-95"
+                      className="h-8 w-8 rounded-xl text-slate-300 hover:text-white hover:bg-white/10 active:scale-95"
                       title="Share Tracking"
                     >
-                      <Share2 className="h-3.5 w-3.5" />
+                      <Share2 className="h-4 w-4" />
                     </Button>
-                  )}
-                  {onRefresh && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={onRefresh}
-                      className="h-7 w-7 rounded-lg text-slate-300 hover:text-white hover:bg-white/10 active:scale-95"
-                      title="Refresh"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" />
-                    </Button>
-                  )}
-                  {boardingPin && (
-                    <Badge
-                      variant="outline"
-                      className="border-emerald-500/50 bg-emerald-500/20 text-emerald-300 text-[10px] font-bold px-1.5 py-0.5"
-                    >
-                      PIN {boardingPin}
-                    </Badge>
                   )}
                 </div>
               )}
