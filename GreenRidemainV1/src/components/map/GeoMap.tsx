@@ -1,7 +1,8 @@
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import "leaflet/dist/leaflet.css";
 import { Navigation, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { snapPointToPolyline } from "@/components/map/LiveRideMap";
 
 export interface GeoPoint {
   lat: number;
@@ -197,6 +198,18 @@ export function GeoMap({
   const dropoffIcon = createDropoffMarkerIcon(LInstance);
   const driverIcon = createDriverMarkerIcon(LInstance);
 
+  // Dynamic Road-Snapped Driver Coordinate
+  const snappedDriver = useMemo(() => {
+    if (!driverLocation) return null;
+    if (!routeCoordinates || routeCoordinates.length < 2) return driverLocation;
+    const snap = snapPointToPolyline(driverLocation.lat, driverLocation.lng, routeCoordinates, 55);
+    return {
+      lat: snap.lat,
+      lng: snap.lng,
+      label: driverLocation.label,
+    };
+  }, [driverLocation, routeCoordinates]);
+
   return (
     <div className={`${className} overflow-hidden border border-border/60 shadow-sm relative z-0 select-none`}>
       {error && (
@@ -301,11 +314,11 @@ export function GeoMap({
           </Marker>
         ))}
 
-        {driverLocation && (
-          <Marker position={[driverLocation.lat, driverLocation.lng]} icon={driverIcon}>
+        {snappedDriver && (
+          <Marker position={[snappedDriver.lat, snappedDriver.lng]} icon={driverIcon}>
             <Popup>
               <div className="text-xs font-bold text-sky-600">
-                Driver Location ({driverLocation.label || "Active"})
+                Driver Location ({snappedDriver.label || "Active"})
               </div>
             </Popup>
           </Marker>

@@ -26,6 +26,12 @@ export interface RideTrackingStatus {
     phone?: string;
     profileImage?: string;
   };
+  vehicle?: {
+    company?: string;
+    model?: string;
+    type?: string;
+    registrationNumber?: string;
+  };
   route?: {source:{address:string;location:{coordinates:[number,number]}};destination:{address:string;location:{coordinates:[number,number]}};departureTime:string};
   rideId: string;
   rideStatus: string;

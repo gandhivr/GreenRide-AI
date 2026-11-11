@@ -1,7 +1,21 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import "leaflet/dist/leaflet.css";
-import { Navigation, Compass, AlertCircle, RefreshCw, Eye, MapPin, Footprints } from "lucide-react";
+import {
+  Navigation,
+  Compass,
+  AlertCircle,
+  RefreshCw,
+  Eye,
+  MapPin,
+  Footprints,
+  Gauge,
+  Phone,
+  Radio,
+  CheckCircle2,
+  Clock,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 
 export interface LiveRideMapProps {
   source?: { lat: number; lng: number; label?: string };
@@ -24,6 +38,11 @@ export interface LiveRideMapProps {
   trackingActive?: boolean;
   bottomOffsetPx?: number;
   vehicleType?: "bike" | "car";
+  vehicleModel?: string;
+  driverName?: string;
+  rideStatus?: "pending" | "scheduled" | "confirmed" | "ongoing" | "in_progress" | "completed" | "cancelled" | string;
+  onCallDriver?: () => void;
+  onSOS?: () => void;
   mapSkin?: "voyager" | "dark" | "positron";
   className?: string;
   onRefreshRoute?: () => void;
@@ -67,13 +86,137 @@ export function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: 
 }
 
 /**
- * 60 FPS requestAnimationFrame Glide Hook
- * Smoothly interpolates coordinates and rotation between GPS updates.
+ * Total cumulative distance along an array of polyline vertices [lat, lng]
+ */
+export function calculatePolylineDistanceMeters(polyline: [number, number][]): number {
+  if (!polyline || polyline.length < 2) return 0;
+  let total = 0;
+  for (let i = 0; i < polyline.length - 1; i++) {
+    total += haversineMeters(polyline[i][0], polyline[i][1], polyline[i + 1][0], polyline[i + 1][1]);
+  }
+  return total;
+}
+
+export interface SnappedLocation {
+  lat: number;
+  lng: number;
+  segmentIndex: number;
+  segmentBearing: number;
+  distanceToRoadMeters: number;
+  isSnapped: boolean;
+}
+
+/**
+ * High-Performance Vector Road Snapping (Uber/Rapido Map-Matching)
+ * Orthogonally projects raw GPS onto the nearest street segment within 55m.
+ */
+export function snapPointToPolyline(
+  lat: number,
+  lng: number,
+  polyline: [number, number][],
+  maxSnapDistanceMeters: number = 55
+): SnappedLocation {
+  if (!polyline || polyline.length < 2) {
+    return {
+      lat,
+      lng,
+      segmentIndex: 0,
+      segmentBearing: 0,
+      distanceToRoadMeters: 0,
+      isSnapped: false,
+    };
+  }
+
+  let minDistance = Infinity;
+  let bestPoint: [number, number] = [lat, lng];
+  let bestBearing = 0;
+  let bestIndex = 0;
+
+  const latFactor = 111320;
+  const lngFactor = 111320 * Math.cos((lat * Math.PI) / 180);
+  const px = lng * lngFactor;
+  const py = lat * latFactor;
+
+  for (let i = 0; i < polyline.length - 1; i++) {
+    const p1 = polyline[i];
+    const p2 = polyline[i + 1];
+
+    const x1 = p1[1] * lngFactor;
+    const y1 = p1[0] * latFactor;
+    const x2 = p2[1] * lngFactor;
+    const y2 = p2[0] * latFactor;
+
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+
+    let t = lenSq === 0 ? 0 : ((px - x1) * dx + (py - y1) * dy) / lenSq;
+    t = Math.max(0, Math.min(1, t));
+
+    const projLng = (x1 + t * dx) / lngFactor;
+    const projLat = (y1 + t * dy) / latFactor;
+
+    const dist = haversineMeters(lat, lng, projLat, projLng);
+    if (dist < minDistance) {
+      minDistance = dist;
+      bestPoint = [projLat, projLng];
+      bestBearing = calculateBearing(p1[0], p1[1], p2[0], p2[1]);
+      bestIndex = i;
+    }
+  }
+
+  const isSnapped = minDistance <= maxSnapDistanceMeters;
+  return {
+    lat: isSnapped ? bestPoint[0] : lat,
+    lng: isSnapped ? bestPoint[1] : lng,
+    segmentIndex: bestIndex,
+    segmentBearing: bestBearing,
+    distanceToRoadMeters: minDistance,
+    isSnapped,
+  };
+}
+
+/**
+ * Interpolates smooth position and heading along multiple polyline waypoints
+ */
+function interpolateAlongWaypoints(
+  waypoints: [number, number][],
+  progress: number
+): { coord: [number, number]; heading: number } {
+  if (waypoints.length === 1) return { coord: waypoints[0], heading: 0 };
+  const dists: number[] = [];
+  let totalDist = 0;
+  for (let i = 0; i < waypoints.length - 1; i++) {
+    const d = haversineMeters(waypoints[i][0], waypoints[i][1], waypoints[i + 1][0], waypoints[i + 1][1]);
+    dists.push(d);
+    totalDist += d;
+  }
+  if (totalDist === 0) return { coord: waypoints[0], heading: 0 };
+  const targetDist = progress * totalDist;
+  let accumulated = 0;
+  for (let i = 0; i < dists.length; i++) {
+    if (accumulated + dists[i] >= targetDist || i === dists.length - 1) {
+      const segRatio = dists[i] === 0 ? 0 : (targetDist - accumulated) / dists[i];
+      const lat = waypoints[i][0] + (waypoints[i + 1][0] - waypoints[i][0]) * segRatio;
+      const lng = waypoints[i][1] + (waypoints[i + 1][1] - waypoints[i + 1][1]) * segRatio;
+      const heading = calculateBearing(waypoints[i][0], waypoints[i][1], waypoints[i + 1][0], waypoints[i + 1][1]);
+      return { coord: [lat, lng], heading };
+    }
+    accumulated += dists[i];
+  }
+  return { coord: waypoints[waypoints.length - 1], heading: 0 };
+}
+
+/**
+ * 60 FPS requestAnimationFrame Glide Hook with Vector Road Snapping & Curve Navigation
+ * Smoothly interpolates coordinates and rotation along the true road polyline.
  */
 export function useSmoothVehicleMarker(
   targetLat: number | undefined,
   targetLng: number | undefined,
   targetHeading: number | undefined,
+  routeCoordinates?: [number, number][],
+  targetSpeed?: number,
   updateIntervalMs: number = 1500
 ) {
   const [coords, setCoords] = useState<[number, number] | null>(
@@ -88,6 +231,7 @@ export function useSmoothVehicleMarker(
     targetLat !== undefined && targetLng !== undefined ? [targetLat, targetLng] : null
   );
   const currentInterpolatedHeadingRef = useRef<number>(targetHeading || 0);
+  const prevSnappedIndexRef = useRef<number>(0);
   const animFrameRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -98,28 +242,43 @@ export function useSmoothVehicleMarker(
       return;
     }
 
-    const endCoords: [number, number] = [targetLat, targetLng];
+    // Road snap projection
+    const snapped = snapPointToPolyline(targetLat, targetLng, routeCoordinates || [], 55);
+    const endCoords: [number, number] = [snapped.lat, snapped.lng];
 
     // First coordinate sample: mount immediately
     if (!currentInterpolatedCoordsRef.current) {
       setCoords(endCoords);
-      setHeading(targetHeading || 0);
+      const initHeading = snapped.isSnapped ? snapped.segmentBearing : (targetHeading || 0);
+      setHeading(initHeading);
       prevCoordsRef.current = endCoords;
       currentInterpolatedCoordsRef.current = endCoords;
-      currentInterpolatedHeadingRef.current = targetHeading || 0;
+      currentInterpolatedHeadingRef.current = initHeading;
+      prevSnappedIndexRef.current = snapped.segmentIndex;
       return;
     }
 
     const startCoords = currentInterpolatedCoordsRef.current;
     const startHeading = currentInterpolatedHeadingRef.current;
 
-    // Calculate heading: if reported heading is 0/undefined, compute displacement bearing if moved > 1.5m
-    let rawEndHeading = targetHeading;
+    // Calculate heading: if snapped, derive from road direction; blend with GPS heading if moving fast
+    let rawEndHeading = snapped.isSnapped ? snapped.segmentBearing : targetHeading;
     const distanceMoved = haversineMeters(startCoords[0], startCoords[1], endCoords[0], endCoords[1]);
-    if ((!rawEndHeading || rawEndHeading === 0) && distanceMoved > 1.5) {
-      rawEndHeading = calculateBearing(startCoords[0], startCoords[1], endCoords[0], endCoords[1]);
-    } else if (rawEndHeading === undefined) {
-      rawEndHeading = startHeading;
+
+    if (snapped.isSnapped) {
+      if (targetHeading !== undefined && targetHeading > 0 && targetSpeed !== undefined && targetSpeed > 15) {
+        // Blend 75% road lane vector + 25% compass
+        const shortest = calculateShortestAngle(snapped.segmentBearing, targetHeading);
+        rawEndHeading = (snapped.segmentBearing * 0.75 + shortest * 0.25) % 360;
+      } else {
+        rawEndHeading = snapped.segmentBearing;
+      }
+    } else {
+      if ((!rawEndHeading || rawEndHeading === 0) && distanceMoved > 1.5) {
+        rawEndHeading = calculateBearing(startCoords[0], startCoords[1], endCoords[0], endCoords[1]);
+      } else if (rawEndHeading === undefined) {
+        rawEndHeading = startHeading;
+      }
     }
 
     const endHeading = calculateShortestAngle(startHeading, rawEndHeading);
@@ -128,6 +287,23 @@ export function useSmoothVehicleMarker(
     if (distanceMoved < 0.35 && Math.abs(endHeading - startHeading) < 1.0) {
       return;
     }
+
+    // Build waypoint chain for polyline traversal around road curves
+    let waypoints: [number, number][] = [startCoords];
+    if (
+      snapped.isSnapped &&
+      routeCoordinates &&
+      routeCoordinates.length > 2 &&
+      snapped.segmentIndex >= prevSnappedIndexRef.current &&
+      snapped.segmentIndex - prevSnappedIndexRef.current <= 6
+    ) {
+      for (let i = prevSnappedIndexRef.current + 1; i <= snapped.segmentIndex; i++) {
+        if (routeCoordinates[i]) {
+          waypoints.push(routeCoordinates[i]);
+        }
+      }
+    }
+    waypoints.push(endCoords);
 
     const startTime = performance.now();
     const duration = updateIntervalMs;
@@ -138,14 +314,13 @@ export function useSmoothVehicleMarker(
       // Smooth ease-out cubic
       const ease = 1 - Math.pow(1 - progress, 3);
 
-      const curLat = startCoords[0] + (endCoords[0] - startCoords[0]) * ease;
-      const curLng = startCoords[1] + (endCoords[1] - startCoords[1]) * ease;
+      const interpolated = interpolateAlongWaypoints(waypoints, ease);
       const curHead = startHeading + (endHeading - startHeading) * ease;
 
-      currentInterpolatedCoordsRef.current = [curLat, curLng];
+      currentInterpolatedCoordsRef.current = interpolated.coord;
       currentInterpolatedHeadingRef.current = curHead;
 
-      setCoords([curLat, curLng]);
+      setCoords(interpolated.coord);
       setHeading(curHead);
 
       if (progress < 1) {
@@ -154,6 +329,7 @@ export function useSmoothVehicleMarker(
         prevCoordsRef.current = endCoords;
         currentInterpolatedCoordsRef.current = endCoords;
         currentInterpolatedHeadingRef.current = endHeading % 360;
+        prevSnappedIndexRef.current = snapped.segmentIndex;
       }
     };
 
@@ -163,7 +339,7 @@ export function useSmoothVehicleMarker(
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [targetLat, targetLng, targetHeading, updateIntervalMs]);
+  }, [targetLat, targetLng, targetHeading, routeCoordinates, targetSpeed, updateIntervalMs]);
 
   return { coords, heading };
 }
@@ -290,6 +466,11 @@ export function LiveRideMap({
   trackingActive = true,
   bottomOffsetPx = 280,
   vehicleType = "bike",
+  vehicleModel,
+  driverName,
+  rideStatus = "scheduled",
+  onCallDriver,
+  onSOS,
   mapSkin = "voyager",
   className = "h-full w-full",
   onRefreshRoute,
@@ -302,11 +483,13 @@ export function LiveRideMap({
   const mapInstanceRef = useRef<any>(null);
   const [isFollowingDriver, setIsFollowingDriver] = useState(true);
 
-  // 60fps RequestAnimationFrame marker glide & shortest-path heading
+  // 60fps RequestAnimationFrame marker glide with vector road snapping & curve navigation
   const { coords: animDriverCoords, heading: animHeading } = useSmoothVehicleMarker(
     driverLocation?.latitude,
     driverLocation?.longitude,
     driverLocation?.heading,
+    routeCoordinates,
+    driverLocation?.speed,
     1500
   );
 
@@ -372,6 +555,85 @@ export function LiveRideMap({
 
     return { traveledRoute: [], remainingRoute: routeCoordinates };
   }, [routeCoordinates, animDriverCoords]);
+
+  const currentSpeed = driverLocation?.speed ?? 0;
+  const isTripOngoing = rideStatus === "ongoing" || rideStatus === "in_progress";
+
+  // Uber-Grade Dynamic Live ETA & Progress Telemetry
+  const etaInfo = useMemo(() => {
+    if (rideStatus === "completed") {
+      return {
+        headline: "Arrived at Destination",
+        distanceText: "0 m",
+        subtext: "Trip completed · Thanks for riding green",
+        progressPercent: 100,
+        isArrived: true,
+      };
+    }
+
+    const target = isTripOngoing ? destination : (source || destination);
+
+    if (!animDriverCoords) {
+      return {
+        headline: "Locating Driver…",
+        distanceText: "--",
+        subtext: "Connecting to campus vehicle telemetry…",
+        progressPercent: 10,
+        isArrived: false,
+      };
+    }
+
+    let remMeters = 0;
+    if (remainingRoute && remainingRoute.length > 1) {
+      remMeters = calculatePolylineDistanceMeters(remainingRoute);
+    } else if (target) {
+      remMeters = haversineMeters(animDriverCoords[0], animDriverCoords[1], target.lat, target.lng) * 1.35;
+    }
+
+    let totalMeters = 0;
+    if (routeCoordinates && routeCoordinates.length > 1) {
+      totalMeters = calculatePolylineDistanceMeters(routeCoordinates);
+    }
+    if (totalMeters === 0) totalMeters = Math.max(remMeters, 1000);
+
+    const progressPercent = Math.max(5, Math.min(100, Math.round(((totalMeters - remMeters) / totalMeters) * 100)));
+
+    const effectiveSpeedKmH = currentSpeed > 8 ? Math.max(currentSpeed, 15) : 24;
+    const metersPerMinute = (effectiveSpeedKmH * 1000) / 60;
+    const minutes = Math.max(1, Math.round(remMeters / metersPerMinute));
+
+    let headline = "";
+    if (remMeters < 75) {
+      headline = isTripOngoing ? "Arrived at Dropoff" : "Arrived at Pickup";
+    } else {
+      headline = minutes <= 1 ? "Arriving in 1 min" : `Arriving in ${minutes} min`;
+    }
+
+    const distanceText = remMeters < 1000
+      ? `${Math.round(remMeters)} m`
+      : `${(remMeters / 1000).toFixed(1)} km`;
+
+    const subtext = isTripOngoing
+      ? `En route to ${destination?.label || "Campus Destination"}`
+      : `${driverName ? `${driverName} is approaching` : "Approaching"} ${source?.label || "Pickup Point"}`;
+
+    return {
+      headline,
+      distanceText,
+      subtext,
+      progressPercent,
+      remainingMeters: remMeters,
+      minutes,
+      isArrived: remMeters < 75,
+    };
+  }, [rideStatus, isTripOngoing, destination, source, animDriverCoords, remainingRoute, routeCoordinates, currentSpeed, driverName]);
+
+  const trafficText = useMemo(() => {
+    if (currentSpeed >= 28) return "Clear Traffic Flow";
+    if (currentSpeed >= 12) return "Moderate Flow";
+    if (currentSpeed > 0) return "Slow Moving / Signals";
+    return "Stationary / Waiting";
+  }, [currentSpeed]);
 
   // Passenger walking distance to pickup point (Rapido feature)
   const walkingToPickupDistance = useMemo(() => {
@@ -537,48 +799,94 @@ export function LiveRideMap({
 
   return (
     <div className={`${className} relative overflow-hidden bg-slate-950 select-none`}>
-      {/* Recenter on Captain / Follow Floating Action Pill */}
-      {!isFollowingDriver && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[400] animate-in fade-in slide-in-from-top-2 duration-200">
-          <Button
-            size="sm"
-            onClick={handleRecenter}
-            className="rounded-full bg-slate-950/95 text-white hover:bg-slate-900 shadow-2xl border border-emerald-500/50 backdrop-blur-md px-4 py-2 h-9 text-xs font-bold flex items-center gap-2 ring-2 ring-emerald-500/20"
-          >
-            <Navigation className="h-3.5 w-3.5 text-emerald-400" />
-            Recenter on Captain
-          </Button>
-        </div>
-      )}
+      {/* Flagship Uber-Grade Floating Live ETA Pill & Telemetry HUD */}
+      <div className="absolute top-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-md z-[400] pointer-events-auto transition-all duration-300">
+        <div className="rounded-2xl border border-white/20 bg-slate-950/90 backdrop-blur-xl shadow-2xl p-3 text-white ring-1 ring-black/50">
+          <div className="flex items-center justify-between gap-2.5">
+            {/* Left: Animated Status Pulse & ETA Headline */}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="relative flex h-3.5 w-3.5 shrink-0">
+                {trackingActive && !isStale ? (
+                  <>
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border border-white/60"></span>
+                  </>
+                ) : (
+                  <span className="h-3.5 w-3.5 rounded-full bg-amber-500 animate-pulse border border-white/40"></span>
+                )}
+              </div>
 
-      {/* Floating GPS Freshness Ribbon */}
-      <div className="absolute top-4 right-4 z-[400] pointer-events-none">
-        <div className="flex items-center gap-2 rounded-full bg-slate-950/90 px-3 py-1.5 text-[11px] font-semibold text-slate-200 shadow-xl border border-slate-800/80 backdrop-blur-md">
-          {trackingActive && !isStale ? (
-            <>
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-80"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-              </span>
-              <span className="text-emerald-400 font-extrabold tracking-wide">LIVE GPS</span>
-              {secondsSinceUpdate !== undefined && (
-                <span className="text-slate-400 font-normal">· {secondsSinceUpdate}s ago</span>
+              <div className="min-w-0">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-base font-black tracking-tight text-white leading-none">
+                    {etaInfo.headline}
+                  </span>
+                  <span className="text-xs font-bold text-emerald-400 shrink-0">
+                    ({etaInfo.distanceText})
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-300 truncate mt-1 font-medium">
+                  {etaInfo.subtext}
+                </p>
+              </div>
+            </div>
+
+            {/* Right: Actions & Recenter / Quick Action */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!isFollowingDriver ? (
+                <Button
+                  size="sm"
+                  onClick={handleRecenter}
+                  className="h-7 px-2.5 text-[11px] font-bold rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 shadow-md active:scale-95 transition-all flex items-center gap-1"
+                >
+                  <Navigation className="h-3 w-3 fill-slate-950" />
+                  Recenter
+                </Button>
+              ) : (
+                <div className="flex items-center gap-1">
+                  {onCallDriver && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={onCallDriver}
+                      className="h-7 w-7 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800"
+                      title="Call Driver"
+                    >
+                      <Phone className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  <Badge
+                    variant="outline"
+                    className="border-emerald-500/40 bg-emerald-500/15 text-emerald-300 text-[10px] font-bold px-2 py-0.5"
+                  >
+                    {vehicleModel || (vehicleType === "bike" ? "Two-Wheeler" : "Car")}
+                  </Badge>
+                </div>
               )}
-            </>
-          ) : trackingActive && isStale ? (
-            <>
-              <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse"></span>
-              <span className="text-amber-400 font-bold">SIGNAL STALE</span>
-              {secondsSinceUpdate !== undefined && (
-                <span className="text-slate-400 font-normal">· {secondsSinceUpdate}s ago</span>
-              )}
-            </>
-          ) : (
-            <>
-              <span className="h-2 w-2 rounded-full bg-slate-500"></span>
-              <span className="text-slate-400">GPS PAUSED</span>
-            </>
-          )}
+            </div>
+          </div>
+
+          {/* Real-Time Traffic & Speed Telemetry Bar */}
+          <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
+            <span className="flex items-center gap-1.5">
+              <Gauge className="h-3 w-3 text-emerald-400" />
+              <span className="text-slate-300 font-semibold">{trafficText}</span>
+              {currentSpeed > 0 && <span>· {Math.round(currentSpeed)} km/h</span>}
+            </span>
+
+            <span className="flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+              {isStale ? "Reconnecting GPS" : "Road-Snapped 60 FPS"}
+            </span>
+          </div>
+
+          {/* Uber-Style Hairline Gradient Trip Progress Bar */}
+          <div className="mt-2 w-full bg-slate-800/80 rounded-full h-1 overflow-hidden">
+            <div
+              className="bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-300 h-full rounded-full transition-all duration-700 ease-out"
+              style={{ width: `${Math.min(100, Math.max(5, etaInfo.progressPercent))}%` }}
+            />
+          </div>
         </div>
       </div>
 

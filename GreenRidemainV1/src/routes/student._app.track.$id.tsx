@@ -563,7 +563,12 @@ function TrackPage() {
           secondsSinceUpdate={secondsSinceUpdate}
           trackingActive={tracking?.trackingActive ?? true}
           bottomOffsetPx={bottomOffsetPx}
-          vehicleType="bike"
+          vehicleType={tracking?.vehicle?.type === "car" ? "car" : "bike"}
+          vehicleModel={tracking?.vehicle ? `${tracking.vehicle.company || ""} ${tracking.vehicle.model || ""}`.trim() : "Campus EV"}
+          driverName={tracking?.driver?.fullName || "Campus Captain"}
+          rideStatus={currentStatus}
+          onCallDriver={handleCallDriver}
+          onSOS={handleSOS}
           mapSkin="voyager"
           className="h-full w-full"
         />
