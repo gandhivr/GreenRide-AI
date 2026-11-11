@@ -10,6 +10,7 @@ import { Chat, MessageType } from './models/chat.model.js';
 import { SOS } from './models/sos.model.js';
 import { RideTrackingService } from './services/rideTracking.service.js';
 import { logger } from './config/logger.js';
+import { isAllowedOrigin } from './app.js';
 
 export interface AuthenticatedSocket extends Socket {
   user?: IUser;
@@ -27,8 +28,15 @@ export function getIO(): Server | null {
 export function initializeSocket(httpServer: HttpServer): Server {
   const io = new Server(httpServer, {
     cors: {
-      origin: '*',
+      origin: (origin, callback) => {
+        if (isAllowedOrigin(origin)) {
+          callback(null, true);
+        } else {
+          callback(new Error('CORS origin forbidden'), false);
+        }
+      },
       methods: ['GET', 'POST'],
+      credentials: true,
     },
   });
   ioInstance = io;

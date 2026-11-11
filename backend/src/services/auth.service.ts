@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { User, IUser, UserRole, AccountStatus } from '../models/user.model.js';
 import { Notification } from '../models/notification.model.js';
 import { ApiError } from '../utils/ApiError.util.js';
@@ -42,8 +43,8 @@ export class AuthService {
       }
     }
 
-    // Generate 6-digit verification OTP (10 min expiry)
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate 6-digit cryptographically secure verification OTP (10 min expiry)
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
     const otpLastSentAt = new Date();
 
@@ -96,8 +97,8 @@ export class AuthService {
       }
     }
 
-    // Generate 6-digit verification OTP (10 min expiry)
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate 6-digit cryptographically secure verification OTP (10 min expiry)
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
     const otpLastSentAt = new Date();
 
@@ -224,7 +225,7 @@ export class AuthService {
       throw new ApiError(429, 'Please wait before requesting another verification code.');
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     const sent = await EmailService.sendOtpEmail(cleanEmail, otp);
@@ -265,7 +266,7 @@ export class AuthService {
       throw new ApiError(429, 'Please wait before requesting another verification code.');
     }
 
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     const sent = await EmailService.sendOtpEmail(cleanEmail, otp);

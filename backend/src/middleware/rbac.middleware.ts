@@ -22,7 +22,8 @@ export const requireAdminRole = (...allowedRoles: AdminRole[]) => {
       return next(new ApiError(403, 'Administrator access required'));
     }
 
-    const currentRole = req.user.adminRole || AdminRole.SYSTEM_ADMIN;
+    // Fail closed: enforce least-privilege default if no explicit adminRole is assigned
+    const currentRole = req.user.adminRole || AdminRole.SUPPORT_OPERATOR;
 
     // SYSTEM_ADMIN possesses full permission override across all admin roles
     if (currentRole === AdminRole.SYSTEM_ADMIN) {

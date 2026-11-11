@@ -24,6 +24,9 @@ import geoRoutes from './routes/geo.routes.js';
 
 const app: Application = express();
 
+// Trust reverse proxy (Render, Vercel, Cloudflare) so req.ip accurately reflects the client IP
+app.set('trust proxy', 1);
+
 // Security Middlewares
 app.use(
   helmet({
@@ -31,8 +34,11 @@ app.use(
   })
 );
 
-const isAllowedOrigin = (origin?: string): boolean => {
-  if (!origin || origin === 'null') return true;
+export const isAllowedOrigin = (origin?: string): boolean => {
+  if (!origin) return true; // Direct server-to-server or mobile native requests without origin header
+  if (origin === 'null') {
+    return env.NODE_ENV !== 'production';
+  }
 
   const cleanOrigin = origin.replace(/\/+$/, '');
   const cleanClientUrl = env.CLIENT_URL?.replace(/\/+$/, '');
@@ -55,8 +61,8 @@ const isAllowedOrigin = (origin?: string): boolean => {
     return true;
   }
 
-  // Vercel production and preview deployment domains (*.vercel.app)
-  if (/^https?:\/\/([a-z0-9-]+\.)*vercel\.app$/i.test(cleanOrigin)) {
+  // GreenRide Vercel production and legitimate project deployment domains
+  if (/^https:\/\/(greenride-ai(-[a-z0-9-]+)?\.vercel\.app)$/i.test(cleanOrigin)) {
     return true;
   }
 

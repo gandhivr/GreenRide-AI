@@ -28,6 +28,11 @@ export const authenticate = catchAsync(
 
     try {
       const decoded = verifyAccessToken(token);
+
+      if (decoded.isMfaPending) {
+        return next(new ApiError(401, 'MFA verification is pending. Please complete two-factor authentication.'));
+      }
+
       const user = await User.findById(decoded.userId);
 
       if (!user) {
@@ -40,6 +45,10 @@ export const authenticate = catchAsync(
 
       if (!isAccountActive(user)) {
         return next(new ApiError(403, `Account access is ${user.accountStatus}`));
+      }
+
+      if (user.mfaEnabled && !decoded.mfaVerified) {
+        return next(new ApiError(401, 'Two-factor authentication is required for this account. Please complete MFA verification.'));
       }
 
       if (

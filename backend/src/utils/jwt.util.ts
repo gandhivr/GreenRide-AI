@@ -6,6 +6,7 @@ export interface TokenPayload {
   role: string;
   adminRole?: string;
   mfaVerified?: boolean;
+  isMfaPending?: boolean;
   tokenVersion?: number;
   iat?: number;
   exp?: number;
