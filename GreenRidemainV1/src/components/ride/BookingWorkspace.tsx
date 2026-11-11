@@ -302,7 +302,7 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                     <div className="pt-2">
                       <Link to="/student/track/$id" params={{ id: r.rideId!._id }}>
                         <Button className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 shadow-sm">
-                          <Radio className="h-4 w-4 animate-pulse" /> Live Tracking 🛰️
+                          <Radio className="h-4 w-4 animate-pulse" /> Live Tracking
                         </Button>
                       </Link>
                     </div>
@@ -400,13 +400,13 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                     <div className="flex flex-wrap items-center gap-2 pt-2">
                       {isConfirmed && (
                         <>
-                          <Button className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => void handleShowOtp(b._id)}>
-                            {boardingCode ? "Boarding Pass 🔑" : "Show Boarding Code 🔑"}
+                          <Button className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5" onClick={() => void handleShowOtp(b._id)}>
+                            <KeyRound className="h-4 w-4" /> {boardingCode ? "Boarding Pass" : "Show Boarding Code"}
                           </Button>
                           {b.rideId && (
                             <Link to="/student/track/$id" params={{ id: b.rideId._id }}>
                               <Button className="bg-brand-gradient text-brand-foreground flex items-center gap-1.5 shadow-glow">
-                                <Radio className="h-4 w-4 animate-pulse" /> Live Tracking 🛰️
+                                <Radio className="h-4 w-4 animate-pulse" /> Live Tracking
                               </Button>
                             </Link>
                           )}
@@ -417,13 +417,13 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                       )}
                       {isOngoing && (
                         <>
-                          <span className="text-xs font-medium text-emerald-600 bg-emerald-50 p-2 rounded-lg">
-                            Passenger Boarded ✅ Ride is ongoing.
+                          <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 rounded-lg flex items-center gap-1.5 border border-emerald-500/20">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" /> Passenger Boarded · Ride is ongoing
                           </span>
                           {b.rideId && (
                             <Link to="/student/track/$id" params={{ id: b.rideId._id }}>
                               <Button className="bg-brand-gradient text-brand-foreground flex items-center gap-1.5 shadow-glow">
-                                <Radio className="h-4 w-4 animate-pulse" /> Live Tracking 🛰️
+                                <Radio className="h-4 w-4 animate-pulse" /> Live Tracking
                               </Button>
                             </Link>
                           )}
@@ -567,7 +567,7 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
             </DialogDescription>
           </DialogHeader>
           {ratingSubmitted ? (
-            <p className="py-4 text-center font-medium text-emerald-600">Thank you for rating! ✅</p>
+            <p className="py-4 text-center font-medium text-emerald-600 flex items-center justify-center gap-1.5"><CheckCircle2 className="h-4 w-4" /> Thank you for your feedback!</p>
           ) : (
             <div className="space-y-4 py-2">
               <div className="flex justify-center gap-2">

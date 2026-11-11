@@ -697,7 +697,7 @@ export function LiveRideMap({
             >
               <Popup>
                 <div className="text-xs font-bold text-blue-600">
-                  📍 You (Current Device GPS)
+                  Your Location (Live GPS)
                   {walkingToPickupDistance !== null && walkingToPickupDistance > 15 && (
                     <div className="text-[11px] font-normal text-slate-500 mt-0.5">
                       {Math.round(walkingToPickupDistance)}m away from pickup
@@ -726,7 +726,7 @@ export function LiveRideMap({
           <Marker position={animDriverCoords} icon={vehicleIcon}>
             <Popup>
               <div className="text-xs font-bold text-slate-900">
-                {vehicleType === "bike" ? "🏍️ Captain on Bike" : "🚗 Driver en route"}
+                {vehicleType === "bike" ? "Two-Wheeler En Route" : "Driver En Route"}
                 {driverLocation?.label && (
                   <div className="text-emerald-700 font-semibold">{driverLocation.label}</div>
                 )}

@@ -81,7 +81,7 @@ function FindRide() {
                 </div>
                 <div className="text-center">
                   <div className="rounded-2xl bg-emerald-soft px-3 py-2">
-                    <div className="text-[10px] uppercase tracking-widest text-primary">AI match</div>
+                    <div className="text-[10px] uppercase tracking-widest text-primary">Route Match</div>
                     <div className="text-lg font-black text-primary">{r.aiMatch}%</div>
                   </div>
                 </div>

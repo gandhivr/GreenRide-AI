@@ -222,7 +222,7 @@ function TodayPage() {
       if (res.isDuplicate) {
         toast.info("Active SOS incident already logged for this ride.");
       } else {
-        toast.error("🚨 Driver Emergency Alert Sent", {
+        toast.error("Emergency SOS Alert Transmitted", {
           description: "Campus security dispatch and emergency response notified.",
         });
       }

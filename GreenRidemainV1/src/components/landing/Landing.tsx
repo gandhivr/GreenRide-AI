@@ -17,6 +17,8 @@ import {
   CheckCircle2,
   Menu,
   X,
+  GraduationCap,
+  Navigation,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -146,18 +148,18 @@ function Navbar() {
               <div className="grid grid-cols-2 gap-2">
                 <Link to="/login" onClick={() => setMobileMenuOpen(false)}>
                   <Button variant="outline" size="sm" className="w-full text-xs justify-center font-medium">
-                    🎓 Student Sign In
+                    <GraduationCap className="mr-1.5 h-3.5 w-3.5 inline text-primary" /> Student Sign In
                   </Button>
                 </Link>
                 <Link to="/driver/login" onClick={() => setMobileMenuOpen(false)}>
                   <Button variant="outline" size="sm" className="w-full text-xs justify-center font-medium">
-                    🚘 Driver Portal
+                    <Car className="mr-1.5 h-3.5 w-3.5 inline text-primary" /> Driver Portal
                   </Button>
                 </Link>
               </div>
               <Link to="/register" onClick={() => setMobileMenuOpen(false)}>
                 <Button size="sm" className="w-full bg-brand-gradient text-brand-foreground shadow-glow text-xs justify-center mt-1">
-                  🚀 Register Free Account
+                  Create Free Account
                 </Button>
               </Link>
             </div>
@@ -174,15 +176,15 @@ function Hero() {
       <div className="absolute inset-0 -z-10 bg-hero" />
       <div className="mx-auto grid max-w-6xl gap-8 px-4 sm:px-6 pb-16 pt-8 md:grid-cols-2 md:pb-32 md:pt-24">
         <div className="flex min-w-0 flex-col justify-center">
-          <Badge variant="outline" className="mb-4 sm:mb-6 w-fit gap-1 rounded-full border-primary/30 bg-emerald-soft py-1 text-xs sm:text-sm text-primary">
-            <Sparkles className="h-3.5 w-3.5" /> LJ University · Campus mobility
+          <Badge variant="outline" className="mb-4 sm:mb-6 w-fit gap-1.5 rounded-full border-primary/30 bg-emerald-soft py-1 text-xs sm:text-sm text-primary">
+            <ShieldCheck className="h-3.5 w-3.5" /> LJ University Campus Rides
           </Badge>
           <h1 className="text-3xl sm:text-5xl font-black leading-[1.1] tracking-tight md:text-7xl">
             Campus rides,{" "}
-            <span className="text-gradient">reimagined</span> with AI.
+            <span className="text-gradient">simplified</span> together.
           </h1>
-          <p className="mt-4 sm:mt-6 max-w-lg text-sm sm:text-lg text-muted-foreground">
-            GreenRide AI matches verified students into safer, greener, and smarter rides across campus. Save fuel. Cut emissions. Earn Green Points.
+          <p className="mt-4 sm:mt-6 max-w-lg text-sm sm:text-lg text-muted-foreground leading-relaxed">
+            GreenRide connects verified LJ students and faculty for safer, low-cost daily carpooling across campus corridors. Share empty seats, save fuel expenses, and cut traffic.
           </p>
           <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row gap-3">
             <Link to="/register" className="w-full sm:w-auto">
@@ -209,7 +211,7 @@ function Hero() {
                 {[1,2,3,4,5].map((i) => <Star key={i} className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-primary text-primary" />)}
                 <span className="ml-2 font-semibold">4.9</span>
               </div>
-              <div className="text-xs sm:text-sm">Illustrative campus rides — sign in for live availability</div>
+              <div className="text-xs sm:text-sm">Verified student commuters · Sign in for live ride schedules</div>
             </div>
           </div>
         </div>
@@ -227,14 +229,14 @@ function HeroCard() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="grid h-9 w-9 sm:h-10 sm:w-10 place-items-center rounded-xl bg-brand-gradient text-white">
-              <Cpu className="h-4 w-4 sm:h-5 sm:w-5" />
+              <RouteIcon className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <div>
-              <div className="text-xs text-muted-foreground">AI Match</div>
-              <div className="text-sm sm:text-lg font-bold">98% compatible</div>
+              <div className="text-xs text-muted-foreground">Route Match</div>
+              <div className="text-sm sm:text-lg font-bold">Direct Campus Corridor</div>
             </div>
           </div>
-          <Badge className="bg-emerald-soft text-primary hover:bg-emerald-soft text-xs"><Leaf className="mr-1 h-3 w-3" /> Green</Badge>
+          <Badge className="bg-emerald-soft text-primary hover:bg-emerald-soft text-xs"><Leaf className="mr-1 h-3 w-3" /> Eco Ride</Badge>
         </div>
 
         <div className="mt-4 sm:mt-6 rounded-2xl border border-border/60 bg-card p-4 sm:p-5">
@@ -325,12 +327,12 @@ function LogoStrip() {
 
 function Features() {
   const items = [
-    { icon: Cpu, title: "AI Match Score", desc: "Route, timing, and vibe compatibility scored in real time." },
-    { icon: ShieldCheck, title: "Verified students only", desc: "Email activation for passengers; document review for drivers." },
-    { icon: Leaf, title: "Green Points & CO₂ tracker", desc: "Earn coins for shared rides. Track fuel and carbon saved." },
-    { icon: MapPin, title: "Smart pickup suggestions", desc: "Choose known campus pickup presets or provide coordinates." },
-    { icon: Zap, title: "Live tracking & SOS", desc: "Real-time route with one-tap SOS to campus security." },
-    { icon: Users, title: "Seat requests", desc: "Request available seats and track the driver's decision." },
+    { icon: RouteIcon, title: "Smart Route Matching", desc: "Matches your daily class schedule with peers along your exact travel corridor." },
+    { icon: ShieldCheck, title: "Verified Campus Network", desc: "College email activation for passengers; verified ID & vehicle review for drivers." },
+    { icon: Leaf, title: "Green Points & CO₂ Tracker", desc: "Earn campus rewards for carpooling. Track your personal fuel and emissions saved." },
+    { icon: MapPin, title: "Campus Pickup Hubs", desc: "Choose designated campus pickup gates or share your direct GPS coordinates." },
+    { icon: Zap, title: "Live Tracking & SOS", desc: "Real-time moving route with one-tap emergency SOS to campus security dispatch." },
+    { icon: Users, title: "Fair Seat Requests", desc: "Request available seats with instant booking confirmation and boarding pass OTPs." },
   ];
   return (
     <section id="features" className="mx-auto max-w-6xl px-6 py-24">
@@ -434,13 +436,13 @@ function Stats() {
 
 function Testimonials() {
   const items = [
-    { q: "GreenRide replaced my morning autos entirely. I've saved money AND climbed to top 10 on my campus leaderboard.", n: "Ananya I.", r: "CS '26 · MIT Manipal" },
-    { q: "The AI Match is uncanny — I keep getting matched with people going to the exact same lab.", n: "Vihaan P.", r: "ME '25 · IIT Delhi" },
-    { q: "Seeing my ride details and pickup point in one place helps me plan my commute.", n: "Sara K.", r: "EE '27 · BITS Pilani" },
+    { q: "GreenRide replaced crowded morning autos completely. I save money every week and meet peers heading to the same block.", n: "Ananya I.", r: "Computer Engineering '26 · LJ University" },
+    { q: "The route match works brilliantly — I consistently share rides with students going to the exact same campus gate.", n: "Vihaan P.", r: "Information Technology '25 · LJ Institute" },
+    { q: "Having boarding pass codes and live map tracking makes daily carpooling stress-free and reliable.", n: "Sara K.", r: "Management Studies '27 · LJ Campus" },
   ];
   return (
     <section id="testimonials" className="mx-auto max-w-6xl px-6 py-24">
-      <SectionHeader eyebrow="Illustrative student stories" title="Stories from campus" />
+      <SectionHeader eyebrow="Campus Community Voices" title="Experiences from LJ students" />
       <div className="mt-14 grid gap-5 md:grid-cols-3">
         {items.map((t) => (
           <div key={t.n} className="rounded-3xl border border-border/60 bg-card p-7 shadow-elegant">

@@ -295,7 +295,7 @@ export function GeoMap({
           >
             <Popup>
               <div className="text-xs font-bold text-amber-600">
-                👤 Passenger: {p.label || `Passenger ${i + 1}`}
+                Passenger: {p.label || `Passenger ${i + 1}`}
               </div>
             </Popup>
           </Marker>
@@ -305,7 +305,7 @@ export function GeoMap({
           <Marker position={[driverLocation.lat, driverLocation.lng]} icon={driverIcon}>
             <Popup>
               <div className="text-xs font-bold text-sky-600">
-                🚗 Driver Live Location ({driverLocation.label || "Active"})
+                Driver Location ({driverLocation.label || "Active"})
               </div>
             </Popup>
           </Marker>

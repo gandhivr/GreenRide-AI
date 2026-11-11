@@ -19,6 +19,7 @@ import {
   MapPin,
   Navigation,
   CheckCircle,
+  ShieldCheck,
 } from "lucide-react";
 
 export const Route = createFileRoute("/driver/_app/dashboard")({
@@ -128,7 +129,7 @@ export function DriverDashboard() {
         <div className="absolute -bottom-20 -left-10 h-64 w-64 rounded-full bg-emerald-300/20 blur-3xl pointer-events-none" />
         <div className="relative flex flex-wrap items-center justify-between gap-6">
           <div>
-            <Badge className="bg-white/15 text-white hover:bg-white/15"><Sparkles className="mr-1 h-3 w-3" /> Driver Console</Badge>
+            <Badge className="bg-white/15 text-white hover:bg-white/15"><ShieldCheck className="mr-1.5 h-3.5 w-3.5" /> Driver Console</Badge>
             <h1 className="mt-3 text-3xl font-black leading-tight md:text-4xl">Hello, {driverName}</h1>
             <p className="mt-2 max-w-md text-white/85">
               {data.upcomingRidesCount > 0

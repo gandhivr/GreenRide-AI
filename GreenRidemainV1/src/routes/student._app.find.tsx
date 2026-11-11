@@ -17,7 +17,7 @@ import { RoadRoutePreview } from "@/components/ride/RoadRoutePreview";
 import {
   MapPin, Navigation, ChevronDown, ChevronUp, Search, Car, Clock,
   ShieldCheck, ArrowRight, Star, Users, CheckCircle2, AlertTriangle, X,
-  Zap, Loader2
+  Zap, Loader2, Leaf
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -401,8 +401,8 @@ function FindRide() {
 
         {/* Zero-Cost University Carpooling Policy Banner */}
         <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-300 font-medium">
-          <span className="text-base shrink-0">🌱</span>
-          <span><strong>Free Campus Carpooling:</strong> All rides on GreenRide.AI are 100% free of charge for students and faculty. No fares, splitting, or wallet transactions.</span>
+          <Leaf className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <span><strong>Free Campus Carpooling:</strong> All rides on GreenRide are 100% free of charge for students and faculty. No fares, splitting, or wallet transactions.</span>
         </div>
 
         {/* 1-Click Campus Corridor Quick Search Bar (Strictly 1-Click to Results) */}
@@ -416,19 +416,20 @@ function FindRide() {
           </div>
           <div className="flex flex-wrap gap-2">
             {[
-              { label: "🏫 Main Gate ➔ 🛍️ Iscon", from: "lj-main-gate", to: "iscon" },
-              { label: "☕ Canteen ➔ 🛣️ Pakwan", from: "lj-canteen", to: "pakwan" },
-              { label: "🏫 Main Gate ➔ 🏢 Shivranjani", from: "lj-main-gate", to: "shivranjani" },
-              { label: "🏡 Prahlad Nagar ➔ 🏫 Main Gate", from: "prahlad-nagar", to: "lj-main-gate" },
+              { label: "Main Gate to Iscon", from: "lj-main-gate", to: "iscon" },
+              { label: "Canteen to Pakwan", from: "lj-canteen", to: "pakwan" },
+              { label: "Main Gate to Shivranjani", from: "lj-main-gate", to: "shivranjani" },
+              { label: "Prahlad Nagar to Main Gate", from: "prahlad-nagar", to: "lj-main-gate" },
             ].map((route) => (
               <button
                 key={`${route.from}-${route.to}`}
                 type="button"
                 onClick={() => handleQuickCorridorSearch(route.from, route.to)}
                 disabled={busy}
-                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95 flex items-center gap-1"
+                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95 flex items-center gap-1.5"
               >
-                {route.label}
+                <span>{route.label}</span>
+                <ArrowRight className="h-3 w-3 opacity-60" />
               </button>
             ))}
           </div>

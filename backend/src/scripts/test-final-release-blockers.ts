@@ -139,6 +139,7 @@ async function runBlockerVerification() {
     seatCapacity: 4,
     capacity: 4,
     verificationStatus: VehicleVerificationStatus.APPROVED,
+    rcVerificationStatus: VehicleVerificationStatus.APPROVED,
   });
 
   const compVehicle = await Vehicle.create({
@@ -153,6 +154,7 @@ async function runBlockerVerification() {
     seatCapacity: 4,
     capacity: 4,
     verificationStatus: VehicleVerificationStatus.APPROVED,
+    rcVerificationStatus: VehicleVerificationStatus.APPROVED,
   });
 
   const sampleLoc = {

@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
-  Leaf, ShieldCheck, Car, Clock, Navigation, ArrowRight, Sparkles, MapPin, Wind, Zap,
+  Leaf, ShieldCheck, Car, Clock, Navigation, ArrowRight, Sparkles, MapPin, Wind, Zap, GraduationCap, Radio,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -92,7 +92,7 @@ function StudentDashboard() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-emerald-soft px-3 py-0.5 text-xs font-semibold text-primary">
-              <Sparkles className="h-3.5 w-3.5" /> GreenRide Student Portal
+              <GraduationCap className="h-3.5 w-3.5" /> GreenRide Student Portal
             </div>
             <h2 className="text-2xl font-black text-foreground">Welcome back, {firstName}!</h2>
             <p className="text-xs text-muted-foreground">
@@ -212,7 +212,7 @@ function StudentDashboard() {
                 <Clock className="inline mr-1 h-3.5 w-3.5 text-primary" /> Departure: {nextRide.rideId?.departureTime ? new Date(nextRide.rideId.departureTime).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "Scheduled"}
               </div>
               <Link to="/student/track/$id" params={{ id: nextRide.rideId?._id || nextRide.rideId }}>
-                <Button size="sm" className="bg-brand-gradient text-brand-foreground rounded-xl font-bold shadow-glow">⚡ Track Live Ride</Button>
+                <Button size="sm" className="bg-brand-gradient text-brand-foreground rounded-xl font-bold shadow-glow"><Radio className="h-3.5 w-3.5 mr-1.5 animate-pulse inline" /> Track Live Ride</Button>
               </Link>
             </div>
           </div>

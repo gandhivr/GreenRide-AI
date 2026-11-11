@@ -231,7 +231,7 @@ function DriverVehiclePage() {
                   <SelectValue placeholder="Select fuel" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="electric">⚡ Electric (EV)</SelectItem>
+                  <SelectItem value="electric">Electric (EV)</SelectItem>
                   <SelectItem value="petrol">Petrol</SelectItem>
                   <SelectItem value="cng">CNG</SelectItem>
                   <SelectItem value="diesel">Diesel</SelectItem>

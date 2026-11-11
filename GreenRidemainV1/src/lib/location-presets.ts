@@ -7,17 +7,17 @@ export interface LocationPreset {
 }
 
 export const LOCATION_PRESETS: LocationPreset[] = [
-  { id: "lj-main-gate", name: "📍 LJ Campus Main Gate", address: "LJ University Campus Gate 1, L.J. College Road, Near Saket 2", lng: 72.4888, lat: 22.9975 },
-  { id: "lj-canteen", name: "📍 LJ Canteen & Central Hub", address: "LJ University Canteen, Central Campus", lng: 72.4895, lat: 22.9965 },
-  { id: "iscon", name: "📍 Iscon Cross Roads", address: "Iscon Cross Roads, SG Highway, Ahmedabad", lng: 72.5075, lat: 23.0273 },
-  { id: "pakwan", name: "📍 Pakwan Cross Roads", address: "Pakwan Cross Roads, SG Highway & Sindhu Bhavan", lng: 72.5118, lat: 23.0387 },
-  { id: "shivranjani", name: "📍 Satellite / Shivranjani", address: "Shivranjani Cross Roads, Satellite, Ahmedabad", lng: 72.5302, lat: 23.0244 },
-  { id: "prahlad-nagar", name: "📍 Prahlad Nagar Garden", address: "Prahlad Nagar AUDA Garden, Corporate Road", lng: 72.5061, lat: 23.0130 },
-  { id: "commerce-six", name: "📍 Commerce Six Roads / Navrangpura", address: "Commerce Six Roads, Navrangpura", lng: 72.5531, lat: 23.0407 },
-  { id: "maninagar", name: "📍 Maninagar Railway Station", address: "Maninagar Railway Station, Maninagar", lng: 72.6109, lat: 22.9987 },
-  { id: "airport", name: "📍 SVPI International Airport", address: "SVPI Airport, Hansol, Ahmedabad", lng: 72.6306, lat: 23.0759 },
-  { id: "gota-vasantnagar", name: "📍 Gota / Vasant Nagar Township", address: "Vasant Nagar Township, Gota, SG Highway, Ahmedabad", lng: 72.5360, lat: 23.1050 },
-  { id: "gota", name: "📍 Gota Bridge / SG Highway North", address: "Gota Cross Roads, SG Highway", lng: 72.5380, lat: 23.1020 },
+  { id: "lj-main-gate", name: "LJ Campus Main Gate", address: "LJ University Campus Gate 1, L.J. College Road, Near Saket 2", lng: 72.4888, lat: 22.9975 },
+  { id: "lj-canteen", name: "LJ Canteen & Central Hub", address: "LJ University Canteen, Central Campus", lng: 72.4895, lat: 22.9965 },
+  { id: "iscon", name: "Iscon Cross Roads", address: "Iscon Cross Roads, SG Highway, Ahmedabad", lng: 72.5075, lat: 23.0273 },
+  { id: "pakwan", name: "Pakwan Cross Roads", address: "Pakwan Cross Roads, SG Highway & Sindhu Bhavan", lng: 72.5118, lat: 23.0387 },
+  { id: "shivranjani", name: "Satellite / Shivranjani", address: "Shivranjani Cross Roads, Satellite, Ahmedabad", lng: 72.5302, lat: 23.0244 },
+  { id: "prahlad-nagar", name: "Prahlad Nagar Garden", address: "Prahlad Nagar AUDA Garden, Corporate Road", lng: 72.5061, lat: 23.0130 },
+  { id: "commerce-six", name: "Commerce Six Roads / Navrangpura", address: "Commerce Six Roads, Navrangpura", lng: 72.5531, lat: 23.0407 },
+  { id: "maninagar", name: "Maninagar Railway Station", address: "Maninagar Railway Station, Maninagar", lng: 72.6109, lat: 22.9987 },
+  { id: "airport", name: "SVPI International Airport", address: "SVPI Airport, Hansol, Ahmedabad", lng: 72.6306, lat: 23.0759 },
+  { id: "gota-vasantnagar", name: "Gota / Vasant Nagar Township", address: "Vasant Nagar Township, Gota, SG Highway, Ahmedabad", lng: 72.5360, lat: 23.1050 },
+  { id: "gota", name: "Gota Bridge / SG Highway North", address: "Gota Cross Roads, SG Highway", lng: 72.5380, lat: 23.1020 },
 ];
 
 import { Capacitor } from "@capacitor/core";
@@ -49,7 +49,7 @@ export function findMatchingPreset(text: string): LocationPreset | undefined {
   if (ahmedabadMatch) {
     return {
       id: ahmedabadMatch.id,
-      name: `📍 ${ahmedabadMatch.name}`,
+      name: ahmedabadMatch.name,
       address: ahmedabadMatch.fullAddress,
       lng: ahmedabadMatch.longitude,
       lat: ahmedabadMatch.latitude,

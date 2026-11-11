@@ -151,19 +151,19 @@ export function AdminDriverVerificationPage() {
                     </div>
                     <div className="mt-1 text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1">
                       <span>
-                        🎓 Student ID:{" "}
+                        Student ID:{" "}
                         <strong className="text-foreground font-mono">
                           {dp.studentId || "N/A"}
                         </strong>
                       </span>
                       <span>
-                        💳 DL:{" "}
+                        License:{" "}
                         <strong className="text-foreground font-mono">
                           {dp.drivingLicenseNumber || "N/A"}
                         </strong>
                       </span>
                       <span>
-                        🚗 RC:{" "}
+                        Vehicle RC:{" "}
                         <strong className="text-foreground font-mono">
                           {veh?.registrationNumber || "N/A"}
                         </strong>{" "}

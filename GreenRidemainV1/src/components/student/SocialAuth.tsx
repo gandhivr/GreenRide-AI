@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { GraduationCap } from "lucide-react";
 
 export function SocialAuth({ label = "Continue" }: { label?: string }) {
   return (
@@ -7,7 +8,7 @@ export function SocialAuth({ label = "Continue" }: { label?: string }) {
         <GoogleGlyph /> {label} with Google
       </Button>
       <Button type="button" variant="outline" className="h-11 gap-2 rounded-2xl">
-        <span className="text-base">🎓</span> College SSO
+        <GraduationCap className="h-4 w-4 text-primary" /> Campus SSO
       </Button>
     </div>
   );

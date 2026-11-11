@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 const CHAT = [
   { who: "Aditi S.", msg: "Leaving Gota gate at 8:20 — 2 seats!", t: "2m", tone: "text-primary" },
   { who: "Rohit K.", msg: "Anyone at LJ around 6? Coming back to Gota.", t: "8m", tone: "text-sky-600" },
-  { who: "Priya V.", msg: "Rain expected — carry umbrellas 🌧️", t: "17m", tone: "text-amber-600" },
+  { who: "Priya V.", msg: "Rain expected near campus — carry umbrellas", t: "17m", tone: "text-amber-600" },
 ];
 
 const ANN = [

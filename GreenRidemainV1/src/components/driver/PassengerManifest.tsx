@@ -95,7 +95,7 @@ export function PassengerManifest({ rideId }: { rideId: string }) {
               }}
             />
           </label>
-          <p className="text-[10px] text-muted-foreground">⚡ Auto-verifies instantly when 6 digits are entered</p>
+          <p className="text-[10px] text-muted-foreground">Auto-verifies once 6 digits are entered</p>
           <div className="flex gap-2">
             <Button disabled={busy || !/^\d{6}$/.test(code)} onClick={() => void verify()}>
               {busy ? "Verifying…" : "Confirm boarding"}

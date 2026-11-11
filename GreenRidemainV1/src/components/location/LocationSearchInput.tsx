@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { MapPin, Navigation, Search, X, Check, Loader2, Map } from "lucide-react";
+import { MapPin, Navigation, Search, X, Check, Loader2, Map, AlertCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -415,8 +415,8 @@ export const LocationSearchInput: React.FC<LocationSearchInputProps> = ({
 
       {/* User-friendly Validation Notice */}
       {displayError && (
-        <p className="text-xs font-medium text-destructive flex items-center gap-1 pt-0.5 animate-in fade-in-50">
-          <span>⚠️</span> {displayError}
+        <p className="text-xs font-medium text-destructive flex items-center gap-1.5 pt-0.5 animate-in fade-in-50">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {displayError}
         </p>
       )}
 

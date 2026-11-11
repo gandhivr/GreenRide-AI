@@ -507,7 +507,7 @@ function TrackPage() {
           <div className="flex items-center gap-1.5 text-xs font-bold truncate">
             <span className="truncate">
               {isCompleted
-                ? "Trip Completed 🎉"
+                ? "Trip Completed"
                 : isOngoing
                 ? etaMinutes !== null
                   ? `Arriving in ~${Math.round(etaMinutes)}m`
@@ -759,7 +759,7 @@ function TrackPage() {
                           onClick={() => associatedBookingId && void getBoardingCredential(associatedBookingId).then((c) => setBoardingOtp(c.otp))}
                           className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                         >
-                          Show Boarding Code 🔑
+                          Show Boarding PIN
                         </Button>
                       )}
                     </div>

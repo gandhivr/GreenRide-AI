@@ -9,7 +9,7 @@ import { LOCATION_PRESETS, findMatchingPreset, getBrowserLocation } from "@/lib/
 import { AHMEDABAD_LOCATIONS } from "@/lib/ahmedabad-locations";
 import { LocationSearchInput } from "@/components/location/LocationSearchInput";
 import { RoadRoutePreview } from "@/components/ride/RoadRoutePreview";
-import { MapPin, Navigation, ChevronDown, ChevronUp, Zap, Clock, Sparkles } from "lucide-react";
+import { MapPin, Navigation, ChevronDown, ChevronUp, Zap, Clock, Sparkles, ArrowRight, Leaf } from "lucide-react";
 
 export function RideEditor({
   ride,
@@ -339,33 +339,41 @@ export function RideEditor({
                 key="route-iscon"
                 type="button"
                 onClick={() => applyRoutePreset("lj-main-gate", "iscon", 0)}
-                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95"
+                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95 flex items-center gap-1.5"
               >
-                🏫 Main Gate ➔ 🛍️ Iscon (Free)
+                <span>Main Gate</span>
+                <ArrowRight className="h-3 w-3 opacity-60" />
+                <span>Iscon (Free)</span>
               </button>
               <button
                 key="route-pakwan"
                 type="button"
                 onClick={() => applyRoutePreset("lj-canteen", "pakwan", 0)}
-                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95"
+                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95 flex items-center gap-1.5"
               >
-                ☕ Canteen ➔ 🛣️ Pakwan (Free)
+                <span>Canteen</span>
+                <ArrowRight className="h-3 w-3 opacity-60" />
+                <span>Pakwan (Free)</span>
               </button>
               <button
                 key="route-shivranjani"
                 type="button"
                 onClick={() => applyRoutePreset("lj-main-gate", "shivranjani", 0)}
-                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95"
+                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95 flex items-center gap-1.5"
               >
-                🏫 Main Gate ➔ 🏢 Shivranjani (Free)
+                <span>Main Gate</span>
+                <ArrowRight className="h-3 w-3 opacity-60" />
+                <span>Shivranjani (Free)</span>
               </button>
               <button
                 key="route-prahlad"
                 type="button"
                 onClick={() => applyRoutePreset("prahlad-nagar", "lj-main-gate", 0)}
-                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95"
+                className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95 flex items-center gap-1.5"
               >
-                🏡 Prahlad Nagar ➔ 🏫 Main Gate (Free)
+                <span>Prahlad Nagar</span>
+                <ArrowRight className="h-3 w-3 opacity-60" />
+                <span>Main Gate (Free)</span>
               </button>
             </div>
           </div>
@@ -524,7 +532,9 @@ export function RideEditor({
             {field("Seats offered", "seats", "number", 1, selected?.seatCapacity)}
             <div className="flex flex-col justify-end">
               <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs">
-                <span className="font-bold text-emerald-700 dark:text-emerald-400">🌱 Free Campus Carpool (₹0)</span>
+                <span className="font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                  <Leaf className="h-3.5 w-3.5" /> Free Campus Carpool (₹0)
+                </span>
                 <p className="text-[11px] text-muted-foreground mt-0.5">GreenRide operates strictly on zero-cost carpooling.</p>
               </div>
             </div>
@@ -565,7 +575,7 @@ export function RideEditor({
               disabled={busy}
               className="rounded-2xl bg-brand-gradient text-brand-foreground font-bold px-6 py-2 shadow-glow hover:opacity-95 active:scale-95 transition-all"
             >
-              {busy ? "Publishing…" : ride ? "Save Changes 🚀" : "Publish Ride 🚀 (1-Click)"}
+              {busy ? "Publishing…" : ride ? "Save Changes" : "Publish Ride (1-Click)"}
             </Button>
             {onClose && (
               <Button type="button" variant="outline" onClick={onClose} className="rounded-2xl">

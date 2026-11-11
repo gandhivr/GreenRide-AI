@@ -24,7 +24,7 @@ const METRICS: Metric[] = [
   { key: "onTime", label: "On Time", value: 94, detail: "Avg arrival · 1.2 min early", icon: Clock, tone: "text-sky-600 bg-sky-500/15" },
   { key: "verify", label: "Verification", value: 100, detail: "ID · Vehicle · College verified", icon: BadgeCheck, tone: "text-primary bg-emerald-soft" },
   { key: "behavior", label: "Behaviour", value: 95, detail: "0 reports · polite feedback", icon: Smile, tone: "text-amber-600 bg-amber-500/15" },
-  { key: "reviews", label: "Reviews", value: 97, detail: "4.9★ from 128 riders", icon: Star, tone: "text-yellow-600 bg-yellow-500/15" },
+  { key: "reviews", label: "Reviews", value: 97, detail: "4.9 rating from 128 riders", icon: Star, tone: "text-yellow-600 bg-yellow-500/15" },
   { key: "green", label: "Green Contribution", value: 92, detail: "48 kg CO₂ saved this month", icon: Leaf, tone: "text-emerald-600 bg-emerald-500/15" },
 ];
 
@@ -49,7 +49,7 @@ export function TrustScoreCard({ score = 96 }: { score?: number }) {
             Composed of 7 verified safety & behavioral signals · click to toggle breakdown
           </p>
           <div className="pt-1 flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="border-primary/30 bg-emerald-soft px-2.5 py-0.5 text-xs font-semibold text-primary">✓ Verified Student</Badge>
+            <Badge variant="outline" className="border-primary/30 bg-emerald-soft px-2.5 py-0.5 text-xs font-semibold text-primary"><CheckCircle2 className="mr-1 h-3 w-3 inline" /> Verified Student</Badge>
             <Badge variant="outline" className="px-2.5 py-0.5 text-xs">Low Cancels</Badge>
             <Badge variant="outline" className="px-2.5 py-0.5 text-xs">On-Time Arrival</Badge>
           </div>

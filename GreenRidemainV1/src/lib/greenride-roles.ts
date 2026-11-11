@@ -84,15 +84,15 @@ export const ROLES: Record<Role, RoleConfig> = {
   student: {
     key: "student",
     label: "Student",
-    emoji: "👨‍🎓",
+    emoji: "",
     tagline: "Passenger",
-    description: "Find safe, verified rides across campus with AI matching.",
-    bullets: ["AI ride matching", "Green points & streaks", "SOS + live tracking"],
+    description: "Find safe, verified rides across campus with intelligent corridor matching.",
+    bullets: ["Smart route matching", "Green points & badges", "SOS + live GPS tracking"],
     icon: "GraduationCap",
     accent: "from-emerald-400 to-teal-500",
     ring: "ring-emerald-500/30",
     home: "/student/dashboard",
-    identity: { name: "Ananya Iyer", sub: "CS '26 · MIT", initials: "AI", trust: "Trust 96" },
+    identity: { name: "Ananya Iyer", sub: "Computer Eng '26 · LJ University", initials: "AI", trust: "Trust 96" },
     sections: [
       { label: "Main", items: STUDENT_MAIN },
       { label: "Insights", items: STUDENT_INSIGHTS },
@@ -111,7 +111,7 @@ export const ROLES: Record<Role, RoleConfig> = {
   driver: {
     key: "driver",
     label: "Driver",
-    emoji: "🚗",
+    emoji: "",
     tagline: "Driver workspace",
     description: "Offer rides, earn points, and cut campus emissions.",
     bullets: ["Ride offering & schedules", "Passenger requests", "Route & eco analytics"],
@@ -119,7 +119,7 @@ export const ROLES: Record<Role, RoleConfig> = {
     accent: "from-sky-400 to-indigo-500",
     ring: "ring-sky-500/30",
     home: "/driver/dashboard",
-    identity: { name: "Aditi Sharma", sub: "ME '25 · MIT", initials: "AS", trust: "5.0 ★" },
+    identity: { name: "Aditi Sharma", sub: "Mech Eng '25 · LJ University", initials: "AS", trust: "5.0 ★" },
     sections: [
       { label: "Main", items: DRIVER_MAIN },
       { label: "Insights", items: DRIVER_INSIGHTS },
@@ -141,7 +141,7 @@ export const ROLES: Record<Role, RoleConfig> = {
   admin: {
     key: "admin",
     label: "Admin",
-    emoji: "🛡️",
+    emoji: "",
     tagline: "Campus operator",
     description: "Verify users, monitor SOS reports, and analyze impact.",
     bullets: ["User & vehicle verification", "SOS + safety oversight", "Campus-wide analytics"],
@@ -149,7 +149,7 @@ export const ROLES: Record<Role, RoleConfig> = {
     accent: "from-fuchsia-500 to-purple-600",
     ring: "ring-fuchsia-500/30",
     home: "/admin/dashboard",
-    identity: { name: "Dr. R. Nair", sub: "Campus Ops · MIT", initials: "RN", trust: "Admin" },
+    identity: { name: "Dr. R. Nair", sub: "Campus Safety · LJ University", initials: "RN", trust: "Admin" },
     sections: [
       { label: "Main", items: ADMIN_MAIN },
       { label: "Insights", items: ADMIN_INSIGHTS },

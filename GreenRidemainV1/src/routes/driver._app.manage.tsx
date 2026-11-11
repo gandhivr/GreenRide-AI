@@ -26,6 +26,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Navigation, CheckCircle2 } from "lucide-react";
 
 export const Route = createFileRoute("/driver/_app/manage")({ component: ManageRides });
 
@@ -219,13 +220,13 @@ function ManageRides() {
                       <PassengerManifest rideId={r._id}/>
                       <div className="flex flex-wrap gap-2 pt-2">
                         {upcoming && (
-                          <Button disabled={busy} onClick={() => void handleStartRide(r._id)}>
-                            Start Ride 🚀
+                          <Button disabled={busy} onClick={() => void handleStartRide(r._id)} className="flex items-center gap-1.5">
+                            <Navigation className="h-4 w-4" /> Start Ride
                           </Button>
                         )}
                         {ongoing && (
-                          <Button disabled={busy} className="bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => void handleCompleteRide(r._id)}>
-                            Complete Ride ✅
+                          <Button disabled={busy} className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5" onClick={() => void handleCompleteRide(r._id)}>
+                            <CheckCircle2 className="h-4 w-4" /> Complete Ride
                           </Button>
                         )}
                         {upcoming && r.bookedSeats === 0 && (

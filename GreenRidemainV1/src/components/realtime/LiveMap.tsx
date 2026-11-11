@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { MapPin, Navigation, Car } from "lucide-react";
+import { MapPin, Navigation, Car, User } from "lucide-react";
 import { useEffect, useState } from "react";
 
 type Props = {
@@ -72,7 +72,11 @@ export function LiveMap({ progress = 0.35, from = "Pickup", to = "Destination", 
         <motion.g transform="translate(70 250)"
           animate={{ y: [0, -3, 0] }} transition={{ duration: 2.2, repeat: Infinity }}>
           <circle r="12" fill="white" stroke="#0f172a" strokeWidth="2" />
-          <text x="0" y="4" textAnchor="middle" fontSize="12">🧑</text>
+          <foreignObject x="-7" y="-7" width="14" height="14">
+            <div className="grid h-[14px] w-[14px] place-items-center">
+              <User className="h-3 w-3 text-slate-700" />
+            </div>
+          </foreignObject>
         </motion.g>
 
         <motion.g animate={{ x: carX, y: carY }}

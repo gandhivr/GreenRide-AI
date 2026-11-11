@@ -36,7 +36,7 @@ export function SmartRecommendation({
       <div className="relative flex flex-wrap items-start justify-between gap-8">
         <div className="max-w-xl">
           <Badge className="bg-white/15 text-white hover:bg-white/15 backdrop-blur">
-            {g.icon} <span className="ml-1">{g.hi}, {name} 👋</span>
+            {g.icon} <span className="ml-1">{g.hi}, {name}</span>
           </Badge>
           <h1 className="mt-3 text-3xl font-black leading-tight md:text-[2.6rem]">
             You usually leave at{" "}

@@ -219,7 +219,7 @@ function StudentTrackLandingPage() {
                       >
                         <Button className="w-full rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow flex items-center justify-center gap-2">
                           <Radio className="h-4 w-4 animate-pulse" />
-                          Launch Live GPS Map 🛰️
+                          Open Live GPS Tracking
                           <ArrowRight className="h-4 w-4" />
                         </Button>
                       </Link>

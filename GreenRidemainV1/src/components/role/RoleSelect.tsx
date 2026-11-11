@@ -55,7 +55,6 @@ export function RoleSelect({ mode }: { mode: "login" | "register" }) {
                   <div className={cn("grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-glow transition-transform group-hover:scale-105", r.accent)}>
                     <Icon className="h-6 w-6" />
                   </div>
-                  <div className="text-3xl leading-none">{r.emoji}</div>
                 </div>
                 <div className="mt-6">
                   <div className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">{r.tagline}</div>
@@ -84,7 +83,7 @@ export function RoleSelect({ mode }: { mode: "login" | "register" }) {
           <span>·</span>
           <span>End-to-end encrypted</span>
           <span>·</span>
-          <span>SSO across 40+ campuses</span>
+          <span>LJ University Community</span>
         </div>
       </main>
     </div>

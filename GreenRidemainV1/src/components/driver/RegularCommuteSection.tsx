@@ -449,8 +449,10 @@ export function RegularCommuteSection() {
                         <Clock className="h-3 w-3 text-primary shrink-0" />
                         {d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} IST · {r.availableSeats - (r.bookedSeats || 0)} seats free
                       </div>
-                      <div className="text-[11px] truncate text-foreground/80 font-medium">
-                        {r.source.address.split(",")[0]} ➔ {r.destination.address.split(",")[0]}
+                      <div className="text-[11px] truncate text-foreground/80 font-medium flex items-center">
+                        <span className="truncate">{r.source.address.split(",")[0]}</span>
+                        <ArrowRight className="h-3 w-3 inline mx-1 text-muted-foreground shrink-0" />
+                        <span className="truncate">{r.destination.address.split(",")[0]}</span>
                       </div>
                     </div>
                   );
@@ -510,7 +512,7 @@ export function RegularCommuteSection() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="text-xs font-bold text-foreground block mb-1.5 flex items-center gap-1.5">
-                <Sun className="h-3.5 w-3.5 text-amber-500" /> Morning Departure (Home ➔ LJ Campus)
+                <Sun className="h-3.5 w-3.5 text-amber-500" /> Morning Departure (Home to LJ Campus)
               </label>
               <Input
                 type="time"
@@ -522,7 +524,7 @@ export function RegularCommuteSection() {
             </div>
             <div>
               <label className="text-xs font-bold text-foreground block mb-1.5 flex items-center gap-1.5">
-                <Moon className="h-3.5 w-3.5 text-indigo-500" /> Evening Return (LJ Campus ➔ Home)
+                <Moon className="h-3.5 w-3.5 text-indigo-500" /> Evening Return (LJ Campus to Home)
               </label>
               <Input
                 type="time"
