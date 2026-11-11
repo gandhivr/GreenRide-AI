@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Leaf,
@@ -28,6 +28,26 @@ import {
 } from "@/components/ui/accordion";
 
 export function Landing() {
+  useEffect(() => {
+    try {
+      const token = localStorage.getItem("accessToken");
+      if (token) {
+        const rawUser = localStorage.getItem("user");
+        const user = rawUser ? JSON.parse(rawUser) : null;
+        const role = user?.role?.toLowerCase();
+        if (role === "admin") {
+          window.location.replace("/admin/dashboard");
+        } else if (role === "driver") {
+          window.location.replace("/driver/dashboard");
+        } else if (role === "student") {
+          window.location.replace("/student/dashboard");
+        }
+      }
+    } catch {
+      // Stay on landing if invalid
+    }
+  }, []);
+
   return (
     <div className="min-h-screen bg-background text-foreground pb-[var(--sab)]">
       <Navbar />
