@@ -158,6 +158,18 @@ export function GeoMap({
     }
   }, [routeCoordinates, source, destination, driverLocation, passengerLocations]);
 
+  // Dynamic Road-Snapped Driver Coordinate (must be called unconditionally before any early returns)
+  const snappedDriver = useMemo(() => {
+    if (!driverLocation) return null;
+    if (!routeCoordinates || routeCoordinates.length < 2) return driverLocation;
+    const snap = snapPointToPolyline(driverLocation.lat, driverLocation.lng, routeCoordinates, 55);
+    return {
+      lat: snap.lat,
+      lng: snap.lng,
+      label: driverLocation.label,
+    };
+  }, [driverLocation, routeCoordinates]);
+
   if (!mounted || !LInstance || !ReactLeaflet) {
     return (
       <div
@@ -197,18 +209,6 @@ export function GeoMap({
   const pickupIcon = createPickupMarkerIcon(LInstance);
   const dropoffIcon = createDropoffMarkerIcon(LInstance);
   const driverIcon = createDriverMarkerIcon(LInstance);
-
-  // Dynamic Road-Snapped Driver Coordinate
-  const snappedDriver = useMemo(() => {
-    if (!driverLocation) return null;
-    if (!routeCoordinates || routeCoordinates.length < 2) return driverLocation;
-    const snap = snapPointToPolyline(driverLocation.lat, driverLocation.lng, routeCoordinates, 55);
-    return {
-      lat: snap.lat,
-      lng: snap.lng,
-      label: driverLocation.label,
-    };
-  }, [driverLocation, routeCoordinates]);
 
   return (
     <div className={`${className} overflow-hidden border border-border/60 shadow-sm relative z-0 select-none`}>
