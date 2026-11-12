@@ -20,6 +20,7 @@ import {
   Navigation,
   CheckCircle,
   ShieldCheck,
+  BarChart3,
 } from "lucide-react";
 
 export const Route = createFileRoute("/driver/_app/dashboard")({
@@ -162,6 +163,19 @@ export function DriverDashboard() {
         <motion.div variants={fadeUp}><StatCard label="Rides Offered" value={loading ? "…" : data.myRides.length.toString()} delta={`${data.upcomingRidesCount} upcoming`} icon={<Car className="h-4 w-4" />} /></motion.div>
         <motion.div variants={fadeUp}><StatCard label="Completed Rides" value={loading ? "…" : data.completedRidesCount.toString()} delta="Successful trips" icon={<CheckCircle className="h-4 w-4" />} /></motion.div>
         <motion.div variants={fadeUp}><StatCard label="Green Points" value={loading ? "…" : data.greenPoints.toString()} delta="Earned rewards" icon={<Leaf className="h-4 w-4" />} /></motion.div>
+      </motion.div>
+
+      {/* Driver Analytics Quick Link Banner */}
+      <motion.div variants={fadeUp} className="flex flex-wrap items-center justify-between rounded-2xl border border-border/60 bg-card/60 px-5 py-3 shadow-xs gap-3">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <BarChart3 className="h-4 w-4 text-primary" />
+          <span>Track weekly commute growth, ride success radial & emissions avoided</span>
+        </div>
+        <Link to="/driver/analytics">
+          <Button variant="ghost" size="sm" className="h-7 text-xs font-semibold text-primary hover:bg-emerald-soft">
+            View Driver Analytics <ArrowRight className="ml-1 h-3.5 w-3.5" />
+          </Button>
+        </Link>
       </motion.div>
 
       {/* Feature Two: Dedicated "My Regular Commute" Routine & Auto-Availability */}

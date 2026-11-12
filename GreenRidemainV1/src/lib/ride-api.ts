@@ -45,8 +45,12 @@ function getDynamicApiBase(): string {
 
   if (typeof window !== "undefined") {
     const host = window.location.hostname;
+    // When loaded via localhost (e.g. local browser or USB reverse proxy on physical device)
+    if (host === "localhost" || host === "127.0.0.1") {
+      return "http://localhost:5000/api";
+    }
     // When loaded on mobile via Wi-Fi IP or emulator host (e.g. 192.168.x.x, 10.0.2.2)
-    if (host && host !== "localhost" && host !== "127.0.0.1") {
+    if (host && !host.includes("vercel.app")) {
       return `http://${host}:5000/api`;
     }
     if (isCapacitorNative) {

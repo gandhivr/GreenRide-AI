@@ -1,9 +1,14 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Badge } from "@/components/ui/badge";
-import { ShieldCheck, Leaf, Star, Wind, Car } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  ShieldCheck, Leaf, Star, Wind, Car, ShieldAlert,
+  MessageSquare, Bell, Settings, LogOut, ArrowRight, ChevronRight,
+  Sparkles, Lock, BarChart3
+} from "lucide-react";
 import { fadeUp, stagger } from "@/components/student/motion";
 import { apiRequest } from "@/lib/ride-api";
 
@@ -130,6 +135,16 @@ function Profile() {
                 <div className="text-[11px] text-primary">Environmental Impact</div>
               </div>
             </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between border-t border-border/60 pt-3 gap-2 text-xs">
+              <span className="text-muted-foreground flex items-center gap-1.5">
+                <BarChart3 className="h-3.5 w-3.5 text-primary" /> Track detailed trees saved, fuel conserved & commute history
+              </span>
+              <Link to="/student/carbon">
+                <Button variant="ghost" size="sm" className="h-7 text-xs font-semibold text-primary hover:bg-emerald-soft">
+                  View Full Analytics <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                </Button>
+              </Link>
+            </div>
           </div>
 
           {/* Verified Credentials */}
@@ -152,6 +167,102 @@ function Profile() {
                 <div className="text-xs text-muted-foreground">Role Policy</div>
                 <div className="text-sm font-semibold capitalize">{profile.user.role}</div>
               </div>
+            </div>
+          </div>
+
+          {/* Uber-Style Navigation & Safety Matrix */}
+          <div className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant space-y-3">
+            <div className="text-sm font-semibold">Safety & System Hub</div>
+            
+            <div className="divide-y divide-border/60 rounded-2xl border border-border/60 overflow-hidden bg-secondary/20">
+              <Link to="/student/sos" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-rose-500/10 text-rose-600">
+                    <ShieldAlert className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-foreground flex items-center gap-2">
+                      Safety Toolkit & SOS
+                      <span className="text-[10px] font-semibold text-rose-600 bg-rose-500/10 px-2 py-0.5 rounded-full">24/7 Shield</span>
+                    </div>
+                    <div className="text-xs text-muted-foreground">Emergency hotline, live location distress signal, campus security</div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+
+              <Link to="/student/carbon" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-gradient text-white shadow-glow">
+                    <BarChart3 className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-foreground flex items-center gap-2">
+                      Eco Analytics & Carbon Ledger
+                      <span className="text-[10px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">Green Impact</span>
+                    </div>
+                    <div className="text-xs text-muted-foreground">Cumulative CO₂ emissions prevented, trees equivalent & ride history</div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+
+              <Link to="/student/messages" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <MessageSquare className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-foreground">Driver Chat & Messages</div>
+                    <div className="text-xs text-muted-foreground">In-app direct messaging with matched campus commuters</div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+
+              <Link to="/student/notifications" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-info/10 text-info">
+                    <Bell className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-foreground">Notifications & Alerts</div>
+                    <div className="text-xs text-muted-foreground">Booking status updates, ride acceptances, announcements</div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+
+              <Link to="/student/settings" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-foreground">
+                    <Settings className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-foreground">Account Settings</div>
+                    <div className="text-xs text-muted-foreground">Dark mode, privacy preferences, contact options</div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+            </div>
+
+            <div className="pt-2">
+              <Button
+                variant="outline"
+                className="w-full justify-center rounded-2xl border-rose-500/30 text-rose-600 hover:bg-rose-500/10 font-bold h-11"
+                onClick={async () => {
+                  try {
+                    await apiRequest("/auth/logout", "POST");
+                  } catch {}
+                  ["accessToken", "refreshToken", "token", "authToken", "user", "userRole"].forEach((k) =>
+                    localStorage.removeItem(k)
+                  );
+                  window.location.assign("/login");
+                }}
+              >
+                <LogOut className="mr-2 h-4 w-4" /> Sign Out of GreenRide
+              </Button>
             </div>
           </div>
         </motion.div>

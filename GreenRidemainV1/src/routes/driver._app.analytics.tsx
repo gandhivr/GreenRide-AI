@@ -1,4 +1,3 @@
-import {DriverDashboard} from './driver._app.dashboard';
 import { createFileRoute } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import { SectionPage } from "@/components/role/SectionPage";
@@ -9,8 +8,12 @@ import { fadeUp, stagger } from "@/components/student/motion";
 import { Wallet, Users, Star, Car, Leaf, TrendingUp } from "lucide-react";
 
 export const Route = createFileRoute("/driver/_app/analytics")({
-  component: () => true ? <DriverDashboard/> : (
-    <SectionPage title="Driver analytics" subtitle="Trips, passengers, ride success, and carbon impact.">
+  component: DriverAnalyticsPage,
+});
+
+function DriverAnalyticsPage() {
+  return (
+    <SectionPage title="Driver Analytics" subtitle="Trips, passengers, ride success, and carbon impact.">
       <motion.div variants={stagger()} initial="hidden" animate="show" className="space-y-6">
         <motion.div variants={fadeUp} className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Students Carpooled (30d)" value="184" delta="+22% MoM" icon={<Users className="h-4 w-4" />} tone="brand" />
@@ -73,5 +76,5 @@ export const Route = createFileRoute("/driver/_app/analytics")({
         </motion.div>
       </motion.div>
     </SectionPage>
-  ),
-});
+  );
+}

@@ -1,10 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { fadeUp, stagger } from "@/components/student/motion";
-import { ShieldCheck, Car, Leaf, CheckCircle } from "lucide-react";
+import { ShieldCheck, Car, Leaf, CheckCircle, BarChart3, ChevronRight, TrendingUp, Users, MessageSquare, Bell, Settings } from "lucide-react";
 import { apiRequest } from "@/lib/ride-api";
 
 export const Route = createFileRoute("/driver/_app/profile")({
@@ -157,6 +158,63 @@ function DriverProfilePage() {
                 <div className="text-xs text-muted-foreground">Email</div>
                 <div className="text-sm font-semibold">{profile.user.email || "Not provided"}</div>
               </div>
+            </div>
+          </div>
+
+          {/* Driver Analytics & Hub Matrix */}
+          <div className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-sm font-semibold">Driver Analytics & Performance</div>
+                <div className="text-xs text-muted-foreground">Detailed metrics on carpooled students, ride success & emissions avoided</div>
+              </div>
+              <Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary gap-1">
+                <TrendingUp className="h-3 w-3" /> Live Metrics
+              </Badge>
+            </div>
+
+            <div className="divide-y divide-border/60 rounded-2xl border border-border/60 overflow-hidden bg-secondary/20">
+              <Link to="/driver/analytics" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-gradient text-white shadow-glow">
+                    <BarChart3 className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-foreground flex items-center gap-2">
+                      Full Driver Analytics
+                      <span className="text-[10px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">Interactive Charts</span>
+                    </div>
+                    <div className="text-xs text-muted-foreground">Trips per day, passenger growth curve, 96% success radial, CO₂ avoided</div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+
+              <Link to="/driver/messages" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <MessageSquare className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-foreground">Passenger Messages & Chat</div>
+                    <div className="text-xs text-muted-foreground">Direct coordination with accepted student riders</div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+
+              <Link to="/driver/manage" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-foreground">
+                    <Settings className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-foreground">Manage Hosted Rides</div>
+                    <div className="text-xs text-muted-foreground">Modify departure schedules, available seats, and pickup points</div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
             </div>
           </div>
         </motion.div>

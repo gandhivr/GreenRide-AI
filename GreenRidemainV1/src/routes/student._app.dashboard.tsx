@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import {
-  Leaf, ShieldCheck, Car, Clock, Navigation, ArrowRight, Sparkles, MapPin, Wind, Zap, GraduationCap, Radio,
+  Leaf, ShieldCheck, Car, Clock, Navigation, ArrowRight, Sparkles, MapPin, Wind, Zap, GraduationCap, Radio, BarChart3,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -169,6 +169,19 @@ function StudentDashboard() {
         <StatCard label="Carbon saved" value={loading ? "…" : `${data.carbonSaved.toFixed(1)} kg`} delta="CO2 offset" icon={<Wind className="h-4 w-4" />} />
         <StatCard label="Account status" value={data.user.isVerified ? "Verified" : "Pending"} delta="LJ Student" icon={<ShieldCheck className="h-4 w-4" />} />
         <StatCard label="Total rides booked" value={loading ? "…" : data.totalBookingsCount.toString()} delta="Completed & active" icon={<Car className="h-4 w-4" />} />
+      </motion.div>
+
+      {/* Eco Analytics Quick Link Banner */}
+      <motion.div variants={fadeUp} className="flex flex-wrap items-center justify-between rounded-2xl border border-border/60 bg-card/60 px-5 py-3 shadow-xs gap-3">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <BarChart3 className="h-4 w-4 text-primary" />
+          <span>Track live campus leaderboard podium, trees equivalent & emissions cut</span>
+        </div>
+        <Link to="/student/community">
+          <Button variant="ghost" size="sm" className="h-7 text-xs font-semibold text-primary hover:bg-emerald-soft">
+            View Eco Analytics & Leaderboard <ArrowRight className="ml-1 h-3.5 w-3.5" />
+          </Button>
+        </Link>
       </motion.div>
 
       {/* Next Upcoming Ride Card */}

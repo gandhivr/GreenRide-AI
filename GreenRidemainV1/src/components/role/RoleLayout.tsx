@@ -1,6 +1,6 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import * as Icons from "lucide-react";
-import { Leaf, Search, Bell, Sun, Moon, ChevronDown, LogOut, Menu } from "lucide-react";
+import { Leaf, Search, Bell, Sun, Moon, ChevronDown, LogOut, Menu, ShieldAlert } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -57,7 +57,6 @@ function SidebarContent({
   onNavigate?: () => void;
 }) {
   const cfg = useConfig(role);
-  const [filter, setFilter] = useState("");
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex items-center gap-2 px-6 py-5">
@@ -72,29 +71,12 @@ function SidebarContent({
         </div>
       </div>
 
-      <div className="px-4">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            aria-label="Search navigation"
-            placeholder="Search navigation…"
-            onChange={(e) => setFilter(e.target.value)}
-            className="h-9 rounded-xl pl-9 text-sm"
-          />
-          <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border border-border bg-secondary px-1.5 py-0.5 text-[10px] text-muted-foreground hidden md:inline-block">
-            ⌘K
-          </kbd>
-        </div>
-      </div>
-
-      <nav className="mt-6 flex-1 overflow-y-auto px-3 pb-6">
+      <nav className="mt-2 flex-1 overflow-y-auto px-3 pb-6">
         {cfg.sections.map((s) => (
           <NavSection
             key={s.label}
             label={s.label}
-            items={s.items.filter((item) =>
-              item.title.toLowerCase().includes(filter.toLowerCase()),
-            )}
+            items={s.items}
             pathname={pathname}
             onNavigate={onNavigate}
           />
@@ -171,26 +153,65 @@ export function RoleLayout({ role }: { role: Role }) {
     </MemberContext.Provider>
   );
 }
+function isDestinationActive(tabUrl: string, currentPath: string): boolean {
+  if (currentPath === tabUrl) return true;
+  if (tabUrl === "/student/dashboard") {
+    return currentPath === "/student/dashboard" || currentPath === "/student/find" || currentPath === "/student/ai";
+  }
+  if (tabUrl === "/student/bookings") {
+    return currentPath.startsWith("/student/bookings") || currentPath.startsWith("/student/history") || currentPath.startsWith("/student/track") || currentPath.startsWith("/student/ride");
+  }
+  if (tabUrl === "/student/community") {
+    return currentPath.startsWith("/student/community") || currentPath.startsWith("/student/leaderboard") || currentPath.startsWith("/student/carbon") || currentPath.startsWith("/student/green") || currentPath.startsWith("/student/events");
+  }
+  if (tabUrl === "/student/profile") {
+    return currentPath.startsWith("/student/profile") || currentPath.startsWith("/student/settings") || currentPath.startsWith("/student/sos") || currentPath.startsWith("/student/messages") || currentPath.startsWith("/student/notifications");
+  }
+  if (tabUrl === "/driver/dashboard") {
+    return currentPath === "/driver/dashboard";
+  }
+  if (tabUrl === "/driver/offer") {
+    return currentPath.startsWith("/driver/offer") || currentPath.startsWith("/driver/manage");
+  }
+  if (tabUrl === "/driver/today") {
+    return currentPath.startsWith("/driver/today") || currentPath.startsWith("/driver/requests") || currentPath.startsWith("/driver/history");
+  }
+  if (tabUrl === "/driver/profile") {
+    return currentPath.startsWith("/driver/profile") || currentPath.startsWith("/driver/settings") || currentPath.startsWith("/driver/vehicles") || currentPath.startsWith("/driver/analytics") || currentPath.startsWith("/driver/messages") || currentPath.startsWith("/driver/notifications");
+  }
+  // Admin Hub Mappings
+  if (tabUrl === "/admin/dashboard") {
+    return currentPath === "/admin/dashboard";
+  }
+  if (tabUrl === "/admin/students") {
+    return currentPath.startsWith("/admin/students") || currentPath.startsWith("/admin/drivers") || currentPath.startsWith("/admin/vehicles") || currentPath.startsWith("/admin/users");
+  }
+  if (tabUrl === "/admin/sos") {
+    return currentPath.startsWith("/admin/sos");
+  }
+  if (tabUrl === "/admin/analytics") {
+    return currentPath.startsWith("/admin/analytics") || currentPath.startsWith("/admin/heatmap") || currentPath.startsWith("/admin/carbon") || currentPath.startsWith("/admin/reports") || currentPath.startsWith("/admin/announcements") || currentPath.startsWith("/admin/settings");
+  }
+  return currentPath.startsWith(tabUrl);
+}
+
 const BOTTOM_NAV_DESTINATIONS: Record<Role, { title: string; url: string; icon: string }[]> = {
   student: [
-    { title: "Home", url: "/student/dashboard", icon: "Home" },
-    { title: "Find", url: "/student/find", icon: "Search" },
-    { title: "My Rides", url: "/student/bookings", icon: "Car" },
-    { title: "SOS", url: "/student/sos", icon: "ShieldAlert" },
-    { title: "Profile", url: "/student/profile", icon: "User" },
+    { title: "Home", url: "/student/dashboard", icon: "Compass" },
+    { title: "Activity", url: "/student/bookings", icon: "Clock" },
+    { title: "Community", url: "/student/community", icon: "Users" },
+    { title: "Account", url: "/student/profile", icon: "User" },
   ],
   driver: [
-    { title: "Home", url: "/driver/dashboard", icon: "Home" },
+    { title: "Home", url: "/driver/dashboard", icon: "Compass" },
     { title: "Offer", url: "/driver/offer", icon: "PlusCircle" },
-    { title: "Today", url: "/driver/today", icon: "Navigation" },
-    { title: "Requests", url: "/driver/requests", icon: "Users" },
-    { title: "Profile", url: "/driver/profile", icon: "User" },
+    { title: "Activity", url: "/driver/today", icon: "Clock" },
+    { title: "Account", url: "/driver/profile", icon: "User" },
   ],
   admin: [
     { title: "Dashboard", url: "/admin/dashboard", icon: "LayoutDashboard" },
+    { title: "Verify", url: "/admin/students", icon: "ShieldCheck" },
     { title: "SOS Alerts", url: "/admin/sos", icon: "AlertTriangle" },
-    { title: "Drivers", url: "/admin/drivers", icon: "ShieldCheck" },
-    { title: "Students", url: "/admin/students", icon: "GraduationCap" },
     { title: "Analytics", url: "/admin/analytics", icon: "BarChart3" },
   ],
 };
@@ -224,22 +245,7 @@ function AuthenticatedLayout({ role }: { role: Role }) {
           <div className="h-[var(--sat)] w-full md:hidden pointer-events-none" aria-hidden="true" />
 
           <div className="flex h-14 items-center gap-2.5 px-3 md:px-8 md:h-16">
-            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-              <SheetTrigger asChild>
-                <Button size="icon" variant="ghost" className="md:hidden h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl touch-manipulation active:scale-95 transition-transform" aria-label="Open menu">
-                  <Menu className="h-5 w-5" />
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="left" className="w-72 p-0">
-                <SheetTitle className="sr-only">Navigation</SheetTitle>
-                <SidebarContent
-                  role={role}
-                  pathname={pathname}
-                  onNavigate={() => setMobileOpen(false)}
-                />
-              </SheetContent>
-            </Sheet>
-
+            {/* Uber & Rapido clean mobile brand mark */}
             <div className="flex items-center gap-2 md:hidden">
               <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-gradient text-white shadow-xs">
                 <Leaf className="h-4 w-4" />
@@ -252,7 +258,21 @@ function AuthenticatedLayout({ role }: { role: Role }) {
             >
               <span className="h-2 w-2 rounded-full bg-primary animate-pulse" /> {cfg.label} workspace
             </Badge>
-            <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+            <div className="ml-auto flex items-center gap-1 sm:gap-2">
+              <Link
+                to={role === "admin" ? "/admin/sos" : role === "student" ? "/student/sos" : "/driver/today"}
+                aria-label="Emergency SOS Safety Shield"
+                className="inline-flex"
+              >
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 touch-manipulation active:scale-95 transition-transform"
+                  aria-label="Emergency SOS Shield"
+                >
+                  <ShieldAlert className="h-4 w-4" />
+                </Button>
+              </Link>
               <Button
                 size="icon"
                 variant="ghost"
@@ -310,34 +330,24 @@ function AuthenticatedLayout({ role }: { role: Role }) {
             isFullBleedMapPage && "hidden"
           )}
         >
-          <div className="flex h-14 items-center justify-around px-1">
+          <div className="flex h-14 items-center justify-around px-2">
             {bottomNavItems.map((item) => {
-              const isActive =
-                pathname === item.url ||
-                (item.url !== `/${role}/dashboard` && pathname.startsWith(item.url));
+              const isActive = isDestinationActive(item.url, pathname);
               return (
                 <Link
                   key={item.url}
                   to={item.url}
                   className={cn(
                     "flex flex-1 flex-col items-center justify-center gap-0.5 py-1 min-h-[44px] rounded-xl transition-all select-none active:scale-95 touch-manipulation",
-                    item.title === "SOS"
-                      ? isActive
-                        ? "text-rose-600 font-bold"
-                        : "text-rose-500 hover:text-rose-600 font-semibold"
-                      : isActive
-                        ? "text-primary font-semibold"
-                        : "text-muted-foreground hover:text-foreground"
+                    isActive
+                      ? "text-primary font-semibold"
+                      : "text-muted-foreground hover:text-foreground"
                   )}
                 >
                   <div
                     className={cn(
-                      "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
-                      item.title === "SOS"
-                        ? isActive
-                          ? "bg-rose-500/20 text-rose-600"
-                          : "bg-rose-500/10 text-rose-500"
-                        : isActive && "bg-primary/15 text-primary"
+                      "flex h-7 w-14 items-center justify-center rounded-full transition-colors",
+                      isActive && "bg-primary/15 text-primary font-bold"
                     )}
                   >
                     <Icon name={item.icon} className="h-5 w-5" />
@@ -365,22 +375,22 @@ function NavSection({
   onNavigate?: () => void;
 }) {
   return (
-    <div className="mb-5">
-      <div className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
+    <div className="mb-4">
+      <div className="mb-2 px-3 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
         {label}
       </div>
-      <div className="space-y-0.5">
+      <div className="space-y-1">
         {items.map((item) => {
-          const active = pathname === item.url;
+          const active = isDestinationActive(item.url, pathname);
           return (
             <Link
               key={item.url}
               to={item.url}
               onClick={onNavigate}
               className={cn(
-                "group flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all",
+                "group flex items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition-all",
                 active
-                  ? "bg-brand-gradient text-brand-foreground shadow-glow"
+                  ? "bg-brand-gradient text-white shadow-glow"
                   : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
               )}
             >
