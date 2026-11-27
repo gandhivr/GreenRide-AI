@@ -11,6 +11,7 @@ import { User, IUser } from '../models/user.model.js';
 import { EmailService } from './email.service.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import { logger } from '../config/logger.js';
+import { getIO } from '../socket.js';
 
 export interface PublishNotificationInput {
   userId: string | mongoose.Types.ObjectId;
@@ -125,6 +126,14 @@ export class NotificationService {
         input.session ? { session: input.session } : undefined
       );
       inAppNotification = docs[0];
+      try {
+        const io = getIO();
+        if (io) {
+          io.to(`user:${targetUserId.toString()}`).emit('new_notification', inAppNotification);
+        }
+      } catch {
+        // Socket emission failure is non-blocking
+      }
     }
 
     // 5. Outbox Email Delivery Dispatch

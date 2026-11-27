@@ -97,4 +97,21 @@ export class RideController {
     const rides = await RideService.getMyRides(driverId, status);
     sendResponse(res, 200, 'My rides fetched successfully', { rides, total: rides.length });
   });
+
+  /**
+   * GET /api/rides/live-available
+   * Discover live active and available drivers on corridor / nearby
+   */
+  static getLiveAvailableDrivers = catchAsync(async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    const query = req.query as any;
+    const result = await RideService.getLiveAvailableDrivers({
+      pickupLat: query.pickupLat ? Number(query.pickupLat) : undefined,
+      pickupLng: query.pickupLng ? Number(query.pickupLng) : undefined,
+      destLat: query.destLat ? Number(query.destLat) : undefined,
+      destLng: query.destLng ? Number(query.destLng) : undefined,
+      radius: query.radius ? Number(query.radius) : undefined,
+      corridor: query.corridor as string | undefined,
+    });
+    sendResponse(res, 200, 'Live available drivers fetched successfully', result);
+  });
 }

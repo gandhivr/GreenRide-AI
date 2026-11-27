@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { fadeUp, stagger } from "@/components/student/motion";
 import { ShieldCheck, Car, Leaf, CheckCircle, BarChart3, ChevronRight, TrendingUp, Users, MessageSquare, Bell, Settings } from "lucide-react";
 import { apiRequest } from "@/lib/ride-api";
+import { useNotifications } from "@/lib/useNotifications";
 
 export const Route = createFileRoute("/driver/_app/profile")({
   component: DriverProfilePage,
@@ -22,6 +23,7 @@ export interface DriverProfileData {
 }
 
 function DriverProfilePage() {
+  const { unreadCount } = useNotifications();
   const [profile, setProfile] = useState<DriverProfileData>({
     user: { fullName: "Driver", email: "", phone: "", role: "driver" },
     vehicleStr: "No Vehicle Registered",
@@ -185,6 +187,26 @@ function DriverProfilePage() {
                       <span className="text-[10px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">Interactive Charts</span>
                     </div>
                     <div className="text-xs text-muted-foreground">Trips per day, passenger growth curve, 96% success radial, CO₂ avoided</div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+
+              <Link to="/driver/notifications" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-info/10 text-info">
+                    <Bell className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-foreground">Driver Alerts & Notifications</span>
+                      {unreadCount > 0 && (
+                        <Badge className="h-5 px-1.5 text-[10px] bg-rose-500 text-white font-bold">
+                          {unreadCount} new
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="text-xs text-muted-foreground">Booking requests, route match pings, eco milestones</div>
                   </div>
                 </div>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />

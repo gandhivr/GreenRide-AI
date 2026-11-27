@@ -1,0 +1,18 @@
+{
+	"appId": "com.greenride.ai",
+	"appName": "GreenRide AI",
+	"webDir": ".output/public",
+	"server": {
+		"androidScheme": "https",
+		"cleartext": true,
+		"url": "http://localhost:8080"
+	},
+	"plugins": {
+		"CapacitorCookies": {
+			"enabled": true
+		},
+		"CapacitorHttp": {
+			"enabled": true
+		}
+	}
+}

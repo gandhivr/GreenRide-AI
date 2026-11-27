@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { GeoMap } from "@/components/map/GeoMap";
+import { GeoMap, type AvailableDriverMarker } from "@/components/map/GeoMap";
 import { getRoadRoute, GeoRouteResult } from "@/lib/api/geo";
 import { Loader2, Navigation, Clock, AlertCircle, Maximize2, Minimize2, X, ExternalLink } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -16,10 +16,20 @@ interface RoadRoutePreviewProps {
     lng?: number | string;
     address?: string;
   };
+  availableDrivers?: AvailableDriverMarker[];
+  onSelectDriver?: (driver: AvailableDriverMarker) => void;
+  selectedDriverId?: string;
   className?: string;
 }
 
-export function RoadRoutePreview({ source, destination, className = "" }: RoadRoutePreviewProps) {
+export function RoadRoutePreview({
+  source,
+  destination,
+  availableDrivers,
+  onSelectDriver,
+  selectedDriverId,
+  className = "",
+}: RoadRoutePreviewProps) {
   const [route, setRoute] = useState<GeoRouteResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -92,6 +102,9 @@ export function RoadRoutePreview({ source, destination, className = "" }: RoadRo
           <GeoMap
             className="h-56 sm:h-72 w-full rounded-2xl"
             zoom={14}
+            availableDrivers={availableDrivers}
+            onSelectDriver={onSelectDriver}
+            selectedDriverId={selectedDriverId}
             showRecenterButton={false}
           />
           <div className="pointer-events-none absolute bottom-2.5 left-2.5 right-2.5 rounded-xl bg-background/95 backdrop-blur-md px-3 py-2 border border-border/70 text-[11px] font-medium text-foreground flex items-center gap-2 shadow-md">
@@ -183,6 +196,9 @@ export function RoadRoutePreview({ source, destination, className = "" }: RoadRo
             source={sourceGeo}
             destination={destGeo}
             routeCoordinates={route?.geometry?.coordinates}
+            availableDrivers={availableDrivers}
+            onSelectDriver={onSelectDriver}
+            selectedDriverId={selectedDriverId}
             className="h-64 sm:h-72 w-full rounded-2xl"
           />
 
@@ -230,6 +246,9 @@ export function RoadRoutePreview({ source, destination, className = "" }: RoadRo
               source={sourceGeo}
               destination={destGeo}
               routeCoordinates={route?.geometry?.coordinates}
+              availableDrivers={availableDrivers}
+              onSelectDriver={onSelectDriver}
+              selectedDriverId={selectedDriverId}
               className="h-full w-full rounded-none border-0"
             />
           </div>

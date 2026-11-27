@@ -697,4 +697,153 @@ export class RideService {
       },
     }).select(publicFields).populate('driverId', 'fullName profileImage').populate('vehicleId', vehicleFields);
   }
+
+  /**
+   * Live Corridor Radar: Uber/Rapido style live available drivers discovery
+   * Returns active and scheduled drivers currently on road or available for route corridor matching.
+   */
+  static async getLiveAvailableDrivers(params: {
+    pickupLat?: number;
+    pickupLng?: number;
+    destLat?: number;
+    destLng?: number;
+    radius?: number;
+    corridor?: string;
+  }): Promise<{ drivers: any[]; total: number }> {
+    const pickupLat = params.pickupLat !== undefined ? Number(params.pickupLat) : undefined;
+    const pickupLng = params.pickupLng !== undefined ? Number(params.pickupLng) : undefined;
+    const destLat = params.destLat !== undefined ? Number(params.destLat) : undefined;
+    const destLng = params.destLng !== undefined ? Number(params.destLng) : undefined;
+    const maxRadiusKm = (params.radius !== undefined ? Number(params.radius) : 15000) / 1000; // default 15km
+
+    const eligibleStatuses = [
+      RideStatus.ACTIVE,
+      RideStatus.ONGOING,
+      RideStatus.DRIVER_EN_ROUTE,
+      RideStatus.DRIVER_ARRIVED,
+      RideStatus.SCHEDULED,
+      RideStatus.UPCOMING,
+    ];
+
+    const now = new Date();
+    const fourHoursAgo = new Date(now.getTime() - 4 * 3600 * 1000);
+    const endOfDay = new Date(now.getTime() + 24 * 3600 * 1000);
+
+    const filter: any = {
+      isDeleted: false,
+      rideStatus: { $in: eligibleStatuses },
+      departureTime: { $gte: fourHoursAgo, $lte: endOfDay },
+      $expr: { $gt: [{ $subtract: ['$availableSeats', '$bookedSeats'] }, 0] },
+    };
+
+    const rides = await Ride.find(filter)
+      .populate('driverId', 'fullName email phone profileImage')
+      .populate('vehicleId', 'company model color vehicleType fuelType licensePlate')
+      .sort({ updatedAt: -1 })
+      .limit(40);
+
+    const driverIds = rides.map((r) => r.driverId?._id).filter(Boolean);
+    const profiles = await DriverProfile.find({ userId: { $in: driverIds } }).select('userId averageRating');
+    const profileMap = new Map<string, { rating: number }>();
+    profiles.forEach((p) => {
+      profileMap.set(p.userId.toString(), {
+        rating: p.averageRating || 5.0,
+      });
+    });
+
+    const drivers: any[] = [];
+
+    for (const r of rides) {
+      const driverObj = r.driverId as any;
+      const vehicleObj = r.vehicleId as any;
+      if (!driverObj) continue;
+
+      let lat: number;
+      let lng: number;
+      let heading = 0;
+      let speed = 0;
+      let isLiveGps = false;
+
+      if (r.currentLocation?.location?.coordinates && r.currentLocation.location.coordinates.length === 2) {
+        lng = r.currentLocation.location.coordinates[0];
+        lat = r.currentLocation.location.coordinates[1];
+        heading = r.currentLocation.heading ?? 0;
+        speed = r.currentLocation.speed ?? 0;
+        isLiveGps = true;
+      } else if (r.source?.location?.coordinates && r.source.location.coordinates.length === 2) {
+        lng = r.source.location.coordinates[0];
+        lat = r.source.location.coordinates[1];
+      } else {
+        continue;
+      }
+
+      let distanceToPickupKm: number | undefined;
+      let etaMinutes: number | undefined;
+
+      if (pickupLat !== undefined && pickupLng !== undefined && !isNaN(pickupLat) && !isNaN(pickupLng)) {
+        const R = 6371;
+        const dLat = ((pickupLat - lat) * Math.PI) / 180;
+        const dLon = ((pickupLng - lng) * Math.PI) / 180;
+        const a =
+          Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+          Math.cos((lat * Math.PI) / 180) *
+            Math.cos((pickupLat * Math.PI) / 180) *
+            Math.sin(dLon / 2) *
+            Math.sin(dLon / 2);
+        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        distanceToPickupKm = +(R * c).toFixed(1);
+
+        if (distanceToPickupKm > maxRadiusKm) {
+          continue;
+        }
+
+        etaMinutes = Math.max(1, Math.round((distanceToPickupKm / 30) * 60));
+      }
+
+      const pData = profileMap.get(driverObj._id.toString());
+      const remainingSeats = Math.max(0, r.availableSeats - r.bookedSeats);
+
+      drivers.push({
+        rideId: r._id.toString(),
+        driverId: driverObj._id.toString(),
+        driverName: driverObj.fullName,
+        driverPhone: driverObj.phone,
+        driverRating: pData?.rating || 4.9,
+        vehicleType: vehicleObj?.vehicleType || 'car',
+        vehicleModel: vehicleObj ? `${vehicleObj.company || ''} ${vehicleObj.model || ''}`.trim() : 'Campus Vehicle',
+        vehicleColor: vehicleObj?.color || '',
+        licensePlate: vehicleObj?.licensePlate || '',
+        lat,
+        lng,
+        heading,
+        speed,
+        isLiveGps,
+        availableSeats: remainingSeats,
+        pricePerSeat: r.pricePerSeat,
+        source: {
+          address: r.source.address,
+          coords: r.source.location.coordinates,
+        },
+        destination: {
+          address: r.destination.address,
+          coords: r.destination.location.coordinates,
+        },
+        departureTime: r.departureTime,
+        rideStatus: r.rideStatus,
+        distanceToPickupKm,
+        etaMinutes,
+      });
+    }
+
+    drivers.sort((a, b) => {
+      if (a.distanceToPickupKm !== undefined && b.distanceToPickupKm !== undefined) {
+        return a.distanceToPickupKm - b.distanceToPickupKm;
+      }
+      if (a.isLiveGps && !b.isLiveGps) return -1;
+      if (!a.isLiveGps && b.isLiveGps) return 1;
+      return 0;
+    });
+
+    return { drivers, total: drivers.length };
+  }
 }

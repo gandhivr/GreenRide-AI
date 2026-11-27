@@ -1,4 +1,4 @@
-import { Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { Link, Outlet, useRouterState, useNavigate } from "@tanstack/react-router";
 import * as Icons from "lucide-react";
 import { Leaf, Search, Bell, Sun, Moon, ChevronDown, LogOut, Menu, ShieldAlert } from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/s
 import type { NavItem } from "@/lib/greenride-data";
 import { ROLES, type Role } from "@/lib/greenride-roles";
 import { cn } from "@/lib/utils";
+import { useNotifications } from "@/lib/useNotifications";
 
 import { apiRequest } from "@/lib/ride-api";
 type Member = { fullName: string; role: string; isVerified: boolean };
@@ -165,7 +166,7 @@ function isDestinationActive(tabUrl: string, currentPath: string): boolean {
     return currentPath.startsWith("/student/community") || currentPath.startsWith("/student/leaderboard") || currentPath.startsWith("/student/carbon") || currentPath.startsWith("/student/green") || currentPath.startsWith("/student/events");
   }
   if (tabUrl === "/student/profile") {
-    return currentPath.startsWith("/student/profile") || currentPath.startsWith("/student/settings") || currentPath.startsWith("/student/sos") || currentPath.startsWith("/student/messages") || currentPath.startsWith("/student/notifications");
+    return currentPath.startsWith("/student/profile") || currentPath.startsWith("/student/settings") || currentPath.startsWith("/student/messages");
   }
   if (tabUrl === "/driver/dashboard") {
     return currentPath === "/driver/dashboard";
@@ -177,7 +178,7 @@ function isDestinationActive(tabUrl: string, currentPath: string): boolean {
     return currentPath.startsWith("/driver/today") || currentPath.startsWith("/driver/requests") || currentPath.startsWith("/driver/history");
   }
   if (tabUrl === "/driver/profile") {
-    return currentPath.startsWith("/driver/profile") || currentPath.startsWith("/driver/settings") || currentPath.startsWith("/driver/vehicles") || currentPath.startsWith("/driver/analytics") || currentPath.startsWith("/driver/messages") || currentPath.startsWith("/driver/notifications");
+    return currentPath.startsWith("/driver/profile") || currentPath.startsWith("/driver/settings") || currentPath.startsWith("/driver/vehicles") || currentPath.startsWith("/driver/analytics") || currentPath.startsWith("/driver/messages");
   }
   // Admin Hub Mappings
   if (tabUrl === "/admin/dashboard") {
@@ -217,6 +218,8 @@ const BOTTOM_NAV_DESTINATIONS: Record<Role, { title: string; url: string; icon: 
 };
 
 function AuthenticatedLayout({ role }: { role: Role }) {
+  const navigate = useNavigate();
+  const { unreadCount } = useNotifications();
   const cfg = useConfig(role);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [dark, setDark] = useState<boolean | null>(null);
@@ -287,13 +290,14 @@ function AuthenticatedLayout({ role }: { role: Role }) {
                 variant="ghost"
                 className="relative h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl touch-manipulation active:scale-95 transition-transform"
                 aria-label="Notifications"
-                onClick={() =>
-                  window.location.assign(role === "admin" ? "/admin/sos" : `/${role}/notifications`)
-                }
+                onClick={() => navigate({ to: `/${role}/notifications` as any })}
               >
                 <Bell className="h-4 w-4" />
-                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-primary animate-ping" />
-                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-primary" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white shadow-xs animate-in zoom-in-75 duration-200">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
               </Button>
               <div className="ml-1 hidden items-center gap-2.5 rounded-full border border-border/80 bg-card/90 px-3 py-1.5 shadow-sm sm:flex">
                 <div className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-gradient text-[10px] font-bold text-white shadow-glow">

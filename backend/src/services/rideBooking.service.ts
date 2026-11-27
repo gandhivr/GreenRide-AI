@@ -156,6 +156,19 @@ export class RideBookingService {
       ],
       session ? { session } : undefined,
     );
+    try {
+      const io = getIO();
+      if (io) {
+        io.to(`user:${userId.toString()}`).emit('new_notification', {
+          type,
+          title,
+          message,
+          actionUrl: driver ? "/driver/requests" : "/student/bookings",
+          isRead: false,
+          createdAt: new Date(),
+        });
+      }
+    } catch {}
   }
   static async submit(rideId: string, passengerId: string, input: unknown) {
     this.id(rideId);

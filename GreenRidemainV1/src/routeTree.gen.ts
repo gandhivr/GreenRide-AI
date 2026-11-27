@@ -57,6 +57,7 @@ import { Route as AdminAppCarbonRouteImport } from './routes/admin._app.carbon'
 import { Route as AdminAppDashboardRouteImport } from './routes/admin._app.dashboard'
 import { Route as AdminAppDriversRouteImport } from './routes/admin._app.drivers'
 import { Route as AdminAppHeatmapRouteImport } from './routes/admin._app.heatmap'
+import { Route as AdminAppNotificationsRouteImport } from './routes/admin._app.notifications'
 import { Route as AdminAppReportsRouteImport } from './routes/admin._app.reports'
 import { Route as AdminAppSettingsRouteImport } from './routes/admin._app.settings'
 import { Route as AdminAppSosRouteImport } from './routes/admin._app.sos'
@@ -332,6 +333,11 @@ const AdminAppHeatmapRoute = AdminAppHeatmapRouteImport.update({
   path: '/heatmap',
   getParentRoute: () => AdminAppRoute,
 } as any)
+const AdminAppNotificationsRoute = AdminAppNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => AdminAppRoute,
+} as any)
 const AdminAppReportsRoute = AdminAppReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -564,6 +570,7 @@ export interface FileRoutesByFullPath {
   '/admin/dashboard': typeof AdminAppDashboardRoute
   '/admin/drivers': typeof AdminAppDriversRoute
   '/admin/heatmap': typeof AdminAppHeatmapRoute
+  '/admin/notifications': typeof AdminAppNotificationsRoute
   '/admin/reports': typeof AdminAppReportsRoute
   '/admin/settings': typeof AdminAppSettingsRoute
   '/admin/sos': typeof AdminAppSosRoute
@@ -644,6 +651,7 @@ export interface FileRoutesByTo {
   '/admin/dashboard': typeof AdminAppDashboardRoute
   '/admin/drivers': typeof AdminAppDriversRoute
   '/admin/heatmap': typeof AdminAppHeatmapRoute
+  '/admin/notifications': typeof AdminAppNotificationsRoute
   '/admin/reports': typeof AdminAppReportsRoute
   '/admin/settings': typeof AdminAppSettingsRoute
   '/admin/sos': typeof AdminAppSosRoute
@@ -732,6 +740,7 @@ export interface FileRoutesById {
   '/admin/_app/dashboard': typeof AdminAppDashboardRoute
   '/admin/_app/drivers': typeof AdminAppDriversRoute
   '/admin/_app/heatmap': typeof AdminAppHeatmapRoute
+  '/admin/_app/notifications': typeof AdminAppNotificationsRoute
   '/admin/_app/reports': typeof AdminAppReportsRoute
   '/admin/_app/settings': typeof AdminAppSettingsRoute
   '/admin/_app/sos': typeof AdminAppSosRoute
@@ -818,6 +827,7 @@ export interface FileRouteTypes {
     | '/admin/dashboard'
     | '/admin/drivers'
     | '/admin/heatmap'
+    | '/admin/notifications'
     | '/admin/reports'
     | '/admin/settings'
     | '/admin/sos'
@@ -898,6 +908,7 @@ export interface FileRouteTypes {
     | '/admin/dashboard'
     | '/admin/drivers'
     | '/admin/heatmap'
+    | '/admin/notifications'
     | '/admin/reports'
     | '/admin/settings'
     | '/admin/sos'
@@ -985,6 +996,7 @@ export interface FileRouteTypes {
     | '/admin/_app/dashboard'
     | '/admin/_app/drivers'
     | '/admin/_app/heatmap'
+    | '/admin/_app/notifications'
     | '/admin/_app/reports'
     | '/admin/_app/settings'
     | '/admin/_app/sos'
@@ -1373,6 +1385,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAppHeatmapRouteImport
       parentRoute: typeof AdminAppRoute
     }
+    '/admin/_app/notifications': {
+      id: '/admin/_app/notifications'
+      path: '/notifications'
+      fullPath: '/admin/notifications'
+      preLoaderRoute: typeof AdminAppNotificationsRouteImport
+      parentRoute: typeof AdminAppRoute
+    }
     '/admin/_app/reports': {
       id: '/admin/_app/reports'
       path: '/reports'
@@ -1642,6 +1661,7 @@ interface AdminAppRouteChildren {
   AdminAppDashboardRoute: typeof AdminAppDashboardRoute
   AdminAppDriversRoute: typeof AdminAppDriversRoute
   AdminAppHeatmapRoute: typeof AdminAppHeatmapRoute
+  AdminAppNotificationsRoute: typeof AdminAppNotificationsRoute
   AdminAppReportsRoute: typeof AdminAppReportsRoute
   AdminAppSettingsRoute: typeof AdminAppSettingsRoute
   AdminAppSosRoute: typeof AdminAppSosRoute
@@ -1657,6 +1677,7 @@ const AdminAppRouteChildren: AdminAppRouteChildren = {
   AdminAppDashboardRoute: AdminAppDashboardRoute,
   AdminAppDriversRoute: AdminAppDriversRoute,
   AdminAppHeatmapRoute: AdminAppHeatmapRoute,
+  AdminAppNotificationsRoute: AdminAppNotificationsRoute,
   AdminAppReportsRoute: AdminAppReportsRoute,
   AdminAppSettingsRoute: AdminAppSettingsRoute,
   AdminAppSosRoute: AdminAppSosRoute,

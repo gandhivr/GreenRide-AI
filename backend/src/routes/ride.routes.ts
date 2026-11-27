@@ -37,6 +37,12 @@ router.get('/', authenticate, validate(searchRideSchema), RideController.getAllR
 router.get('/my', authenticate, authorizeRoles(UserRole.DRIVER), requireVerifiedDriver, RideController.getMyRides);
 
 /**
+ * @route GET /api/rides/live-available
+ * @desc Get real-time available drivers on corridor / nearby (Passenger / Student)
+ */
+router.get('/live-available', authenticate, RideController.getLiveAvailableDrivers);
+
+/**
  * @route GET /api/rides/:id
  * @desc Get single ride details by ID
  */

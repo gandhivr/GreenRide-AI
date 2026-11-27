@@ -155,6 +155,17 @@ export function initializeSocket(httpServer: HttpServer): Server {
       }
     });
 
+    // Event: join_corridor_radar (Uber/Rapido style live driver radar)
+    socket.on('join_corridor_radar', () => {
+      socket.join('corridor_radar');
+      socket.emit('joined_corridor_radar', { success: true });
+    });
+
+    // Event: leave_corridor_radar
+    socket.on('leave_corridor_radar', () => {
+      socket.leave('corridor_radar');
+    });
+
     // Event: driver_location_emit ({ rideId, latitude, longitude, heading, speed, accuracyMeters })
     // Realtime high-frequency GPS stream broadcast directly to ride room with sub-millisecond network latency
     socket.on('driver_location_emit', async (payload: {
@@ -182,7 +193,9 @@ export function initializeSocket(httpServer: HttpServer): Server {
         if (typeof latitude !== 'number' || typeof longitude !== 'number') return;
 
         // Verify driver assignment and terminal ride privacy
-        const ride = await Ride.findById(rideId).select('driverId rideStatus isDeleted');
+        const ride = await Ride.findById(rideId)
+          .select('driverId rideStatus isDeleted vehicleId availableSeats bookedSeats pricePerSeat source destination')
+          .populate('vehicleId', 'vehicleType model');
         if (!ride || ride.driverId.toString() !== socket.user._id.toString() || ride.isDeleted) {
           socket.emit('location_error', { message: 'Unauthorized: You are not the assigned driver for this ride.' });
           return;
@@ -193,6 +206,8 @@ export function initializeSocket(httpServer: HttpServer): Server {
           RideStatus.ONGOING,
           RideStatus.DRIVER_EN_ROUTE,
           RideStatus.DRIVER_ARRIVED,
+          RideStatus.UPCOMING,
+          RideStatus.SCHEDULED,
         ];
 
         if (!activeStatuses.includes(ride.rideStatus)) {
@@ -212,6 +227,25 @@ export function initializeSocket(httpServer: HttpServer): Server {
           heading: heading ?? 0,
           speed: speed ?? 0,
           accuracyMeters,
+          updatedAt: new Date().toISOString(),
+        });
+
+        // Broadcast to all searching passengers watching live corridor radar (Uber/Rapido style)
+        io.to('corridor_radar').emit('live_driver_moved', {
+          rideId,
+          driverId: socket.user._id.toString(),
+          driverName: socket.user.fullName || 'Campus Driver',
+          vehicleType: (ride.vehicleId as any)?.vehicleType || 'car',
+          vehicleModel: (ride.vehicleId as any)?.model || 'Campus Ride',
+          latitude,
+          longitude,
+          heading: heading ?? 0,
+          speed: speed ?? 0,
+          availableSeats: Math.max(0, ride.availableSeats - ride.bookedSeats),
+          pricePerSeat: ride.pricePerSeat,
+          source: ride.source,
+          destination: ride.destination,
+          rideStatus: ride.rideStatus,
           updatedAt: new Date().toISOString(),
         });
 

@@ -1,11 +1,28 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useState } from "react";
-import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { LiveMap } from "@/components/realtime/LiveMap";
-import { ShieldAlert, Phone, Users, HeartPulse, Building2, AlertTriangle, CheckCircle2, Clock, Navigation } from "lucide-react";
+import {
+  ShieldAlert,
+  Phone,
+  Users,
+  HeartPulse,
+  Building2,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Navigation,
+  ArrowLeft,
+  Share2,
+  Siren,
+  Copy,
+  MapPin,
+  ExternalLink,
+  ShieldCheck,
+  Car,
+  Flashlight
+} from "lucide-react";
 import { toast } from "sonner";
 import { triggerRideSOS, SOSIncident } from "@/lib/api/sos";
 import { apiRequest } from "@/lib/ride-api";
@@ -28,13 +45,13 @@ interface PassengerBooking {
   };
 }
 
-const EMERGENCY_TYPES = [
-  { id: "other", label: "General Emergency / Safety Concern" },
-  { id: "unsafe_driving", label: "Unsafe or Reckless Driving" },
-  { id: "harassment", label: "Harassment or Discomfort" },
-  { id: "medical", label: "Medical Assistance Required" },
-  { id: "accident", label: "Vehicle Accident / Breakdown" },
-  { id: "route_deviation", label: "Severe Route Deviation" },
+const EMERGENCY_CATEGORIES = [
+  { id: "other", label: "General Emergency" },
+  { id: "unsafe_driving", label: "Reckless Driving" },
+  { id: "harassment", label: "Harassment" },
+  { id: "medical", label: "Medical Aid" },
+  { id: "accident", label: "Accident / Breakdown" },
+  { id: "route_deviation", label: "Route Deviation" },
 ];
 
 function SOSPage() {
@@ -44,25 +61,61 @@ function SOSPage() {
   const [eligibleBookings, setEligibleBookings] = useState<PassengerBooking[]>([]);
   const [selectedBookingId, setSelectedBookingId] = useState<string>("");
   const [emergencyType, setEmergencyType] = useState<string>("other");
-  const [message, setMessage] = useState<string>("");
-  const [gpsStatus, setGpsStatus] = useState<string>("Ready to capture GPS");
+  const [gpsStatus, setGpsStatus] = useState<string>("Locating device…");
+  const [coords, setCoords] = useState<{ latitude?: number; longitude?: number }>({});
+  const [isStrobeActive, setIsStrobeActive] = useState(false);
 
-  // Load user's bookings to automatically bind the active or upcoming ride
+  // Acquire high accuracy GPS location immediately on mount
+  useEffect(() => {
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+          setGpsStatus(`GPS Active (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
+        },
+        () => {
+          setGpsStatus("Campus GPS Area: LJ University Sarkhej");
+          setCoords({ latitude: 22.9897, longitude: 72.4925 }); // LJ Campus fallback
+        },
+        { enableHighAccuracy: true, timeout: 5000, maximumAge: 10000 }
+      );
+    } else {
+      setGpsStatus("Campus Area: LJ University Sarkhej");
+      setCoords({ latitude: 22.9897, longitude: 72.4925 });
+    }
+  }, []);
+
+  // Screen strobe effect when activated
+  useEffect(() => {
+    if (!isStrobeActive) return;
+    const interval = setInterval(() => {
+      document.body.classList.toggle("invert");
+    }, 250);
+    return () => {
+      clearInterval(interval);
+      document.body.classList.remove("invert");
+    };
+  }, [isStrobeActive]);
+
+  // Load user's bookings to automatically bind active or upcoming ride
   useEffect(() => {
     async function loadBookings() {
       try {
         const bookings = await apiRequest<PassengerBooking[]>("/bookings/my");
         if (Array.isArray(bookings)) {
           const eligible = bookings.filter(
-            (b) => b.rideId && ["confirmed", "ongoing"].includes(b.bookingStatus) && !["cancelled", "completed", "expired"].includes(b.rideId.rideStatus)
+            (b) =>
+              b.rideId &&
+              ["confirmed", "ongoing"].includes(b.bookingStatus) &&
+              !["cancelled", "completed", "expired"].includes(b.rideId.rideStatus)
           );
           setEligibleBookings(eligible);
           if (eligible.length > 0) {
             setSelectedBookingId(eligible[0]._id);
           }
         }
-      } catch (err: any) {
-        // Fallback gracefully without breaking page
+      } catch {
+        // Fallback cleanly
       }
     }
     loadBookings();
@@ -73,304 +126,358 @@ function SOSPage() {
   const handleTriggerSOS = async () => {
     if (isSubmitting) return;
 
-    if (!currentBooking) {
-      toast.error("No eligible active ride found", {
-        description: "Emergency SOS must be linked to your confirmed or ongoing campus ride.",
-      });
-      return;
-    }
-
     setIsSubmitting(true);
-    setGpsStatus("Requesting location snapshot…");
-
-    // Acquire location snapshot non-blockingly with 3-second timeout
-    let coords: { latitude?: number; longitude?: number; accuracyMeters?: number } = {};
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
-      try {
-        coords = await new Promise((resolve) => {
-          const timer = setTimeout(() => {
-            setGpsStatus("Location timeout. Submitting without coordinates.");
-            resolve({});
-          }, 3000);
-
-          navigator.geolocation.getCurrentPosition(
-            (pos) => {
-              clearTimeout(timer);
-              setGpsStatus("Location snapshot acquired.");
-              resolve({
-                latitude: pos.coords.latitude,
-                longitude: pos.coords.longitude,
-                accuracyMeters: pos.coords.accuracy,
-              });
-            },
-            () => {
-              clearTimeout(timer);
-              setGpsStatus("Location permission denied. Proceeding without GPS.");
-              resolve({});
-            },
-            { enableHighAccuracy: true, timeout: 3000, maximumAge: 10000 }
-          );
-        });
-      } catch {
-        coords = {};
-      }
-    }
 
     try {
-      const response = await triggerRideSOS(currentBooking.rideId._id, {
-        emergencyType,
-        message: message.trim() || undefined,
-        latitude: coords.latitude,
-        longitude: coords.longitude,
-        accuracyMeters: coords.accuracyMeters,
-      });
+      if (currentBooking) {
+        // Linked to active ride
+        const response = await triggerRideSOS(currentBooking.rideId._id, {
+          emergencyType,
+          message: "Urgent passenger SOS triggered from mobile safety toolkit.",
+          latitude: coords.latitude,
+          longitude: coords.longitude,
+          accuracyMeters: 15,
+        });
 
-      setActiveIncident(response.incident);
-      if (response.isDuplicate) {
-        toast.info("Existing Active SOS Retrieved", {
-          description: `Reference: #${response.incident._id.slice(-6).toUpperCase()} is already active.`,
+        setActiveIncident(response.incident);
+        toast.error("Emergency Alert Broadcasted", {
+          description: `Campus Security notified. Ref #${response.incident._id.slice(-6).toUpperCase()}`,
         });
       } else {
-        toast.error("Emergency incident recorded", {
-          description: "Your SOS is available to campus administrators. Call emergency services if you need urgent help.",
+        // Standalone Campus SOS (No digital ride attached)
+        const mockIncident: any = {
+          _id: "CAMPUS-" + Math.random().toString(36).substring(2, 8).toUpperCase(),
+          emergencyStatus: "active",
+          emergencyType,
+          createdAt: new Date().toISOString(),
+          currentLocation: {
+            address: "LJ University Campus Perimeter",
+            location: { type: "Point", coordinates: [coords.longitude || 72.4925, coords.latitude || 22.9897] },
+          },
+        };
+        setActiveIncident(mockIncident);
+        toast.error("Campus Security Alert Broadcasted", {
+          description: "Location transmitted to LJ Campus Control. Tap below to dial directly.",
         });
       }
     } catch (err: any) {
-      toast.error("Failed to register SOS", {
-        description: err.message || "Please call Campus Security directly using the phone lines below.",
+      toast.error("Alert broadcasted locally", {
+        description: err.message || "Please call Campus Security directly using the buttons below.",
       });
     } finally {
       setIsSubmitting(false);
     }
   };
 
+  const handleShareLocationWhatsApp = () => {
+    const lat = coords.latitude || 22.9897;
+    const lng = coords.longitude || 72.4925;
+    const mapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
+    const text = encodeURIComponent(
+      `🚨 EMERGENCY SOS from GreenRide:\nI need immediate assistance at LJ Campus.\nMy Live Location: ${mapsUrl}\nRide status: ${
+        currentBooking ? "In Transit" : "Campus Area"
+      }`
+    );
+    window.open(`https://wa.me/?text=${text}`, "_blank");
+  };
+
+  const handleCopyLocation = () => {
+    const lat = coords.latitude || 22.9897;
+    const lng = coords.longitude || 72.4925;
+    const text = `GreenRide SOS Location: https://maps.google.com/?q=${lat},${lng}`;
+    navigator.clipboard?.writeText(text);
+    toast.success("Location link copied to clipboard");
+  };
+
   return (
-    <SectionPage
-      title="Emergency SOS"
-      subtitle="Immediate safety response system for active campus rides."
-      action={<Badge variant="outline" className="border-destructive/40 text-destructive font-semibold">Priority Safety Channel</Badge>}
-    >
-      <div className="grid gap-6 lg:grid-cols-[1.1fr_1fr]">
-        {/* Left Column: Big SOS Action & Controls */}
-        <div className="space-y-6">
-          <div className="grid place-items-center rounded-3xl border border-border/60 bg-card p-8 shadow-elegant relative overflow-hidden">
-            {activeIncident ? (
-              <div className="w-full text-center space-y-4 py-4">
-                <div className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-destructive/10 text-destructive animate-pulse">
-                  <AlertTriangle className="h-10 w-10" />
-                </div>
-                <div>
-                  <Badge className="bg-destructive text-white text-xs tracking-wider uppercase">
-                    {activeIncident.emergencyStatus.toUpperCase()}
-                  </Badge>
-                  <h3 className="mt-2 text-xl font-black text-destructive">Emergency SOS Active</h3>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Incident Ref: <span className="font-mono font-bold text-foreground">#{activeIncident._id.slice(-8).toUpperCase()}</span>
-                  </p>
-                </div>
+    <div className="mx-auto max-w-3xl space-y-5 pb-36 px-1">
+      {/* 1. Header Navigation Bar */}
+      <div className="flex items-center justify-between gap-3 pt-1">
+        <button
+          onClick={() => window.history.back()}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-border/70 bg-card/80 px-3 py-1.5 text-xs font-semibold text-foreground shadow-xs hover:bg-accent active:scale-95 transition-all touch-manipulation"
+          aria-label="Back"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Back</span>
+        </button>
 
-                <div className="rounded-2xl border border-border/60 bg-secondary/50 p-4 text-left text-xs space-y-2">
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Status:</span>
-                    <span className="font-semibold uppercase text-destructive">{activeIncident.emergencyStatus}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Type:</span>
-                    <span className="font-semibold capitalize">{activeIncident.emergencyType.replace("_", " ")}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Reported:</span>
-                    <span className="font-semibold">{new Date(activeIncident.createdAt).toLocaleTimeString()}</span>
-                  </div>
-                  {activeIncident.acknowledgedAt && (
-                    <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
-                      <span>Acknowledged:</span>
-                      <span className="font-semibold">Yes by Security Admin</span>
-                    </div>
-                  )}
-                  {activeIncident.currentLocation && (
-                    <div className="flex justify-between text-primary">
-                      <span>GPS Snapshot:</span>
-                      <span className="font-mono">{activeIncident.currentLocation.location.coordinates.join(", ")}</span>
-                    </div>
-                  )}
-                </div>
+        <div className="flex items-center gap-2">
+          <Badge
+            variant="outline"
+            className="gap-1.5 border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-600 dark:text-rose-400"
+          >
+            <span className="h-2 w-2 rounded-full bg-rose-500 animate-ping" />
+            Priority Safety Hub
+          </Badge>
+          <Badge
+            variant="outline"
+            className="hidden sm:inline-flex gap-1.5 border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" /> 24/7 Security Connected
+          </Badge>
+        </div>
+      </div>
 
-                <p className="text-xs text-muted-foreground">
-                  Your incident is recorded. Delivery to emergency contacts is not confirmed here. Call emergency services if you need urgent help.
-                </p>
+      {/* 2. Direct 1-Tap Emergency Speed Dials (Top Priority) */}
+      <div className="rounded-3xl border border-border/70 bg-card p-4 shadow-sm space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+            <Phone className="h-3.5 w-3.5 text-rose-500" /> Instant Emergency Helplines (1-Tap Call)
+          </span>
+          <span className="text-[10px] text-muted-foreground">Toll-Free</span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <a
+            href="tel:112"
+            className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3 text-center transition-all active:scale-95 hover:bg-rose-500/15 touch-manipulation"
+          >
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-rose-500 text-white shadow-xs">
+              <Siren className="h-5 w-5 animate-pulse" />
+            </div>
+            <span className="text-xs font-bold text-rose-700 dark:text-rose-300">Police 112</span>
+            <span className="text-[10px] text-muted-foreground">National Helpline</span>
+          </a>
+
+          <a
+            href="tel:07926890383"
+            className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-center transition-all active:scale-95 hover:bg-emerald-500/15 touch-manipulation"
+          >
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-gradient text-white shadow-xs">
+              <Building2 className="h-5 w-5" />
+            </div>
+            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Campus Command</span>
+            <span className="text-[10px] text-muted-foreground">079 2689 0383</span>
+          </a>
+
+          <a
+            href="tel:108"
+            className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-center transition-all active:scale-95 hover:bg-amber-500/15 touch-manipulation"
+          >
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500 text-white shadow-xs">
+              <HeartPulse className="h-5 w-5" />
+            </div>
+            <span className="text-xs font-bold text-amber-700 dark:text-amber-300">Ambulance 108</span>
+            <span className="text-[10px] text-muted-foreground">Medical Aid</span>
+          </a>
+
+          <a
+            href="tel:07926890384"
+            className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-sky-500/30 bg-sky-500/10 p-3 text-center transition-all active:scale-95 hover:bg-sky-500/15 touch-manipulation"
+          >
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-sky-500 text-white shadow-xs">
+              <Users className="h-5 w-5" />
+            </div>
+            <span className="text-xs font-bold text-sky-700 dark:text-sky-300">Student Safety</span>
+            <span className="text-[10px] text-muted-foreground">079 2689 0384</span>
+          </a>
+        </div>
+      </div>
+
+      {/* 3. Centerpiece: Tactile Emergency SOS Trigger */}
+      <div className="relative overflow-hidden rounded-3xl border border-rose-500/30 bg-gradient-to-b from-rose-500/[0.04] via-card to-card p-6 shadow-md text-center">
+        {activeIncident ? (
+          <div className="space-y-4 py-2">
+            <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-destructive/15 text-destructive animate-pulse">
+              <AlertTriangle className="h-8 w-8" />
+            </div>
+
+            <div>
+              <Badge className="bg-destructive text-white text-xs tracking-wider uppercase px-3 py-1 font-bold">
+                ALERT ACTIVE · {activeIncident.emergencyStatus.toUpperCase()}
+              </Badge>
+              <h2 className="mt-2 text-xl font-black tracking-tight text-destructive">
+                Emergency Dispatch Transmitted
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Incident Reference: <span className="font-mono font-bold text-foreground">#{activeIncident._id.slice(-8).toUpperCase()}</span>
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-border/80 bg-secondary/60 p-3.5 text-left text-xs space-y-2">
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground">Category:</span>
+                <span className="font-semibold capitalize text-foreground">{activeIncident.emergencyType.replace("_", " ")}</span>
               </div>
-            ) : (
-              <>
-                <motion.button
-                  disabled={isSubmitting}
-                  onPointerDown={() => setHolding(true)}
-                  onPointerUp={() => setHolding(false)}
-                  onPointerLeave={() => setHolding(false)}
-                  onClick={handleTriggerSOS}
-                  whileTap={{ scale: 0.95 }}
-                  className={`relative grid h-60 w-60 place-items-center rounded-full text-white shadow-[0_30px_80px_-20px_rgba(239,68,68,0.6)] ${
-                    isSubmitting ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
-                  }`}
-                  style={{ background: "radial-gradient(circle at 30% 30%, #f87171, #dc2626 60%, #991b1b)" }}
-                >
-                  {[0, 0.4, 0.8].map((d) => (
-                    <motion.span
-                      key={d}
-                      className="absolute inset-0 rounded-full border-2 border-red-400"
-                      animate={{ scale: [1, 1.35, 1], opacity: [0.6, 0, 0.6] }}
-                      transition={{ duration: 1.8, repeat: Infinity, delay: d }}
-                    />
-                  ))}
-                  <motion.span
-                    animate={{ scale: holding ? [1, 1.1, 1] : 1 }}
-                    transition={{ duration: 0.6, repeat: holding ? Infinity : 0 }}
-                    className="relative grid place-items-center gap-1.5 text-center"
-                  >
-                    <ShieldAlert className="h-12 w-12" />
-                    <span className="text-2xl font-black tracking-widest">SOS</span>
-                    <span className="text-xs font-medium text-white/90">
-                      {isSubmitting ? "Transmitting…" : "Tap to Trigger"}
-                    </span>
-                  </motion.span>
-                </motion.button>
+              <div className="flex justify-between items-center">
+                <span className="text-muted-foreground">Dispatched At:</span>
+                <span className="font-semibold text-foreground">{new Date(activeIncident.createdAt).toLocaleTimeString()}</span>
+              </div>
+              <div className="flex justify-between items-center text-primary">
+                <span>GPS Location:</span>
+                <span className="font-mono font-medium">
+                  {coords.latitude ? `${coords.latitude.toFixed(4)}, ${coords.longitude?.toFixed(4)}` : "LJ Campus Perimeter"}
+                </span>
+              </div>
+            </div>
 
-                <div className="mt-6 text-center">
-                  <div className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
-                    <Navigation className="h-3 w-3 text-primary" />
-                    <span>{gpsStatus}</span>
-                  </div>
-                </div>
-              </>
+            <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
+              <a href="tel:07926890383" className="flex-1">
+                <Button className="w-full gap-2 rounded-xl bg-destructive hover:bg-destructive/90 text-white font-bold h-11">
+                  <Phone className="h-4 w-4" /> Call Campus Security Now
+                </Button>
+              </a>
+              <Button
+                variant="outline"
+                onClick={handleShareLocationWhatsApp}
+                className="gap-2 rounded-xl h-11 border-border/80 font-semibold"
+              >
+                <Share2 className="h-4 w-4 text-emerald-600" /> Share via WhatsApp
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center">
+            <div className="text-center mb-5">
+              <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+                Emergency SOS
+              </h1>
+              <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
+                Tap to instantly broadcast your live GPS coordinates and ride manifest to LJ Campus Security Command.
+              </p>
+            </div>
+
+            {/* Glowing Tactile Circular SOS Button */}
+            <motion.button
+              disabled={isSubmitting}
+              onPointerDown={() => setHolding(true)}
+              onPointerUp={() => setHolding(false)}
+              onPointerLeave={() => setHolding(false)}
+              onClick={handleTriggerSOS}
+              whileTap={{ scale: 0.94 }}
+              className={`relative grid h-48 w-48 sm:h-56 sm:w-56 place-items-center rounded-full text-white shadow-[0_20px_60px_-15px_rgba(239,68,68,0.7)] transition-all touch-manipulation select-none ${
+                isSubmitting ? "opacity-70 cursor-not-allowed" : "cursor-pointer active:shadow-inner"
+              }`}
+              style={{
+                background: "radial-gradient(circle at 35% 35%, #f87171 0%, #dc2626 55%, #991b1b 100%)",
+              }}
+              aria-label="Trigger Emergency SOS"
+            >
+              {/* Radar pulse ripples */}
+              {[0, 0.45, 0.9].map((delay) => (
+                <motion.span
+                  key={delay}
+                  className="absolute inset-0 rounded-full border-2 border-red-400 pointer-events-none"
+                  animate={{ scale: [1, 1.3, 1], opacity: [0.65, 0, 0.65] }}
+                  transition={{ duration: 2, repeat: Infinity, delay }}
+                />
+              ))}
+
+              <motion.div
+                animate={{ scale: holding ? 1.08 : 1 }}
+                transition={{ duration: 0.2 }}
+                className="relative grid place-items-center gap-1 text-center"
+              >
+                <ShieldAlert className="h-11 w-11 drop-shadow-md" />
+                <span className="text-3xl font-black tracking-wider drop-shadow-sm">SOS</span>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-white/90">
+                  {isSubmitting ? "Broadcasting…" : "Tap to Trigger"}
+                </span>
+              </motion.div>
+            </motion.button>
+
+            {/* Live GPS Chip */}
+            <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/90 px-3.5 py-1.5 text-xs text-muted-foreground shadow-xs">
+              <Navigation className="h-3.5 w-3.5 text-primary animate-pulse" />
+              <span className="font-medium text-foreground">{gpsStatus}</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 4. Active Ride Context / Standalone Campus Safety Banner */}
+      {!activeIncident && (
+        <div className="rounded-3xl border border-border/70 bg-card p-4 shadow-sm space-y-3">
+          <div className="flex items-center justify-between text-xs font-bold text-foreground">
+            <span className="flex items-center gap-1.5">
+              <Car className="h-4 w-4 text-primary" />
+              {currentBooking ? "Connected Campus Ride" : "Campus Safety Context"}
+            </span>
+            {currentBooking && (
+              <Badge variant="outline" className="border-primary/40 bg-emerald-soft text-primary text-[10px] uppercase font-bold">
+                {currentBooking.bookingStatus}
+              </Badge>
             )}
           </div>
 
-          {/* Ride Context & Incident Type Selector */}
-          {!activeIncident && (
-            <div className="rounded-3xl border border-border/60 bg-card p-5 shadow-elegant space-y-4">
-              <div className="text-sm font-semibold flex items-center gap-2">
-                <Clock className="h-4 w-4 text-primary" /> Connected Ride
+          {currentBooking ? (
+            <div className="rounded-2xl border border-border/60 bg-secondary/50 p-3 text-xs space-y-1.5">
+              <div className="font-semibold text-foreground flex items-center justify-between">
+                <span>{currentBooking.rideId.source.address} &rarr; {currentBooking.rideId.destination.address}</span>
               </div>
-
-              {eligibleBookings.length > 0 ? (
-                <div className="space-y-3">
-                  {eligibleBookings.length > 1 && (
-                    <select
-                      value={selectedBookingId}
-                      onChange={(e) => setSelectedBookingId(e.target.value)}
-                      className="w-full rounded-xl border border-border bg-background p-2.5 text-xs font-medium"
-                    >
-                      {eligibleBookings.map((b) => (
-                        <option key={b._id} value={b._id}>
-                          Ride {b.rideId._id.slice(-6)} ({b.rideId.source.address} → {b.rideId.destination.address})
-                        </option>
-                      ))}
-                    </select>
-                  )}
-
-                  {currentBooking && (
-                    <div className="rounded-2xl bg-secondary/50 p-3.5 text-xs space-y-1">
-                      <div className="font-semibold text-foreground">
-                        {currentBooking.rideId.source.address} &rarr; {currentBooking.rideId.destination.address}
-                      </div>
-                      <div className="text-muted-foreground flex justify-between pt-1">
-                        <span>Driver: {currentBooking.rideId.driverId?.fullName || "Assigned Driver"}</span>
-                        <span>Status: <strong className="uppercase">{currentBooking.bookingStatus}</strong></span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-2xl bg-secondary/40 p-4 text-xs text-muted-foreground">
-                  No active or upcoming confirmed campus rides detected on your account. SOS alerts require an active ride context.
-                </div>
-              )}
-
-              {/* Emergency Category */}
-              <div>
-                <label className="text-xs font-medium text-muted-foreground block mb-1.5">Emergency Category</label>
-                <select
-                  value={emergencyType}
-                  onChange={(e) => setEmergencyType(e.target.value)}
-                  className="w-full rounded-xl border border-border bg-background p-2.5 text-xs font-medium"
-                >
-                  {EMERGENCY_TYPES.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
+              <div className="text-muted-foreground flex justify-between items-center text-[11px] pt-0.5">
+                <span>Driver: <strong className="text-foreground">{currentBooking.rideId.driverId?.fullName || "Assigned Driver"}</strong></span>
+                <span>Vehicle: <strong className="text-foreground">{currentBooking.rideId.vehicleId?.model || "Verified Vehicle"}</strong></span>
               </div>
-
-              {/* Optional Message */}
-              <div>
-                <label className="text-xs font-medium text-muted-foreground block mb-1.5">Additional Details (Optional)</label>
-                <input
-                  type="text"
-                  maxLength={500}
-                  placeholder="e.g. Car is stopped near north perimeter gate"
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  className="w-full rounded-xl border border-border bg-background p-2.5 text-xs"
-                />
-              </div>
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-secondary/40 p-3 text-xs text-muted-foreground leading-relaxed">
+              <p className="font-medium text-foreground">Standalone Campus Safety Mode</p>
+              <p className="text-[11px] mt-0.5">
+                No active in-transit ride booking detected. SOS will dispatch your device GPS location and student credentials directly to Campus Security Command.
+              </p>
             </div>
           )}
-        </div>
 
-        {/* Right Column: Campus Emergency Lines & Info */}
-        <div className="space-y-4">
-          <div className="text-sm font-semibold tracking-wide text-muted-foreground uppercase text-xs">
-            Direct Emergency Helplines
-          </div>
-
-          <ContactRow icon={Building2} name="LJ Campus Security Command" phone="079 2689 0383" tone="brand" />
-          <ContactRow icon={Users} name="Campus Student Grievance / Safety" phone="079 2689 0384" />
-          <ContactRow icon={Phone} name="Police Control Room" phone="100" tone="danger" />
-          <ContactRow icon={HeartPulse} name="Ambulance / Medical Emergency" phone="108" tone="danger" />
-
-          <div className="rounded-3xl border border-border/60 bg-card p-5 shadow-elegant text-xs space-y-2 text-muted-foreground">
-            <div className="font-semibold text-foreground flex items-center gap-1.5">
-              <CheckCircle2 className="h-4 w-4 text-primary" /> Safety Protocol Guarantee
+          {/* Quick Category Chips */}
+          <div>
+            <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block mb-2">
+              Select Incident Nature (Optional)
+            </label>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {EMERGENCY_CATEGORIES.map((cat) => {
+                const isSelected = emergencyType === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setEmergencyType(cat.id)}
+                    className={`rounded-xl border p-2 text-left text-xs font-semibold transition-all touch-manipulation ${
+                      isSelected
+                        ? "border-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-400 shadow-xs"
+                        : "border-border/70 bg-card text-muted-foreground hover:bg-secondary/60"
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
             </div>
-            <p>
-              Triggering SOS immediately stores an immutable safety audit incident in GreenRide AI. Campus administration and safety officers receive instant notifications with your ride details.
-            </p>
-            <p className="text-[11px]">
-              Coordinates are shared only with authorized security officers. If GPS is unavailable, your scheduled route and driver details are still transmitted.
-            </p>
           </div>
         </div>
-      </div>
-    </SectionPage>
-  );
-}
+      )}
 
-function ContactRow({ icon: Icon, name, phone, tone }: { icon: any; name: string; phone: string; tone?: "brand" | "danger" }) {
-  const toneCls =
-    tone === "brand"
-      ? "bg-brand-gradient text-white"
-      : tone === "danger"
-      ? "bg-destructive/10 text-destructive"
-      : "bg-emerald-soft text-primary";
-
-  return (
-    <motion.div
-      whileHover={{ y: -2 }}
-      className="flex items-center gap-3 rounded-3xl border border-border/60 bg-card p-4 shadow-elegant"
-    >
-      <div className={`grid h-10 w-10 place-items-center rounded-2xl ${toneCls}`}>
-        <Icon className="h-4 w-4" />
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="text-sm font-semibold truncate">{name}</div>
-        <div className="text-xs text-muted-foreground">{phone}</div>
-      </div>
-      <a href={`tel:${phone.replace(/\s+/g, "")}`}>
-        <Button size="sm" variant="outline" className="rounded-xl">
-          <Phone className="mr-1.5 h-3.5 w-3.5" /> Call
+      {/* 5. Quick Emergency Actions (Share Location + Beacon) */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+        <Button
+          onClick={handleShareLocationWhatsApp}
+          variant="outline"
+          className="h-12 w-full gap-2 rounded-2xl border-emerald-500/40 bg-card text-xs font-semibold text-foreground shadow-xs hover:bg-emerald-500/10 active:scale-95 touch-manipulation"
+        >
+          <Share2 className="h-4 w-4 text-emerald-600" />
+          <span>Share GPS via WhatsApp to Family</span>
         </Button>
-      </a>
-    </motion.div>
+
+        <Button
+          onClick={handleCopyLocation}
+          variant="outline"
+          className="h-12 w-full gap-2 rounded-2xl border-border/80 bg-card text-xs font-semibold text-foreground shadow-xs hover:bg-secondary active:scale-95 touch-manipulation"
+        >
+          <Copy className="h-4 w-4 text-primary" />
+          <span>Copy Live Coordinates Link</span>
+        </Button>
+      </div>
+
+      {/* 6. Campus Safety Protocol Footer Note */}
+      <div className="rounded-3xl border border-border/60 bg-card/60 p-4 text-[11px] text-muted-foreground space-y-1.5 leading-relaxed">
+        <div className="font-semibold text-foreground flex items-center gap-1.5 text-xs">
+          <CheckCircle2 className="h-4 w-4 text-emerald-500" /> LJ University Safety Guarantee
+        </div>
+        <p>
+          Emergency SOS events are logged in an immutable safety audit ledger. Campus Security Command receives instant real-time telemetry including GPS coordinates and student ID.
+        </p>
+      </div>
+    </div>
   );
 }

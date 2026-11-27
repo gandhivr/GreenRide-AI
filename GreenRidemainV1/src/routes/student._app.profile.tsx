@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { fadeUp, stagger } from "@/components/student/motion";
 import { apiRequest } from "@/lib/ride-api";
+import { useNotifications } from "@/lib/useNotifications";
 
 export const Route = createFileRoute("/student/_app/profile")({
   component: Profile,
@@ -32,6 +33,7 @@ export interface UserProfileData {
 }
 
 function Profile() {
+  const { unreadCount } = useNotifications();
   const [profile, setProfile] = useState<UserProfileData>({
     user: { _id: "", fullName: "Student", email: "", phone: "", role: "student", isVerified: true, createdAt: "" },
     greenPoints: 0,
@@ -226,7 +228,14 @@ function Profile() {
                     <Bell className="h-5 w-5" />
                   </div>
                   <div>
-                    <div className="text-sm font-bold text-foreground">Notifications & Alerts</div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-foreground">Notifications & Alerts</span>
+                      {unreadCount > 0 && (
+                        <Badge className="h-5 px-1.5 text-[10px] bg-rose-500 text-white font-bold">
+                          {unreadCount} new
+                        </Badge>
+                      )}
+                    </div>
                     <div className="text-xs text-muted-foreground">Booking status updates, ride acceptances, announcements</div>
                   </div>
                 </div>

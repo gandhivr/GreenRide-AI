@@ -14,10 +14,12 @@ import {
 import { LOCATION_PRESETS, findMatchingPreset, getBrowserLocation } from "@/lib/location-presets";
 import { LocationSearchInput } from "@/components/location/LocationSearchInput";
 import { RoadRoutePreview } from "@/components/ride/RoadRoutePreview";
+import { useLiveCorridorRadar } from "@/lib/useLiveCorridorRadar";
+import type { AvailableDriverMarker } from "@/components/map/GeoMap";
 import {
   MapPin, Navigation, ChevronDown, ChevronUp, Search, Car, Clock,
   ShieldCheck, ArrowRight, Star, Users, CheckCircle2, AlertTriangle, X,
-  Zap, Loader2, Leaf
+  Zap, Loader2, Leaf, RotateCw
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -142,6 +144,65 @@ function FindRide() {
   const [requestSuccess, setRequestSuccess] = useState(false);
   const [requestError, setRequestError] = useState("");
   const [instantBookingId, setInstantBookingId] = useState<string | null>(null);
+
+  // Uber/Rapido Live Corridor Radar (Real-Time Driver Discovery & Tracking)
+  const {
+    drivers: liveDrivers,
+    loading: radarLoading,
+    selectedDriver,
+    setSelectedDriver,
+    refreshDrivers,
+  } = useLiveCorridorRadar({
+    pickupLat: form.sourceLat,
+    pickupLng: form.sourceLng,
+    destLat: form.destinationLat,
+    destLng: form.destinationLng,
+    radiusMeters: 15000,
+    enabled: true,
+  });
+
+  const handleSelectLiveDriver = async (driver: AvailableDriverMarker) => {
+    setSelectedDriver(driver);
+    try {
+      const res = await apiRequest<{ ride: any }>(`/rides/${driver.rideId}`);
+      if (res?.ride) {
+        setSelectedRide({
+          ...res.ride,
+          matchScore: 98,
+          matchLabel: "Live GPS En Route",
+          remainingSeats: driver.availableSeats,
+        });
+        setRequestSeats(1);
+        setRequestSuccess(false);
+        setRequestError("");
+      }
+    } catch {
+      setSelectedRide({
+        _id: driver.rideId,
+        driverId: {
+          _id: driver.driverId,
+          fullName: driver.driverName,
+          phone: driver.driverPhone,
+        },
+        vehicleId: {
+          vehicleType: driver.vehicleType,
+          model: driver.vehicleModel,
+          color: driver.vehicleColor,
+        },
+        source: driver.source || { address: "Pickup Point" },
+        destination: driver.destination || { address: "LJ Campus" },
+        departureTime: new Date().toISOString(),
+        availableSeats: driver.availableSeats,
+        remainingSeats: driver.availableSeats,
+        pricePerSeat: driver.pricePerSeat || 30,
+        matchScore: 98,
+        matchLabel: "Live GPS En Route",
+      });
+      setRequestSeats(1);
+      setRequestSuccess(false);
+      setRequestError("");
+    }
+  };
 
   // 1-Click Quick Corridor Search: Sets route and searches immediately (Click 1)
   const handleQuickCorridorSearch = (presetSourceId: string, presetDestId: string) => {
@@ -568,7 +629,95 @@ function FindRide() {
         )}
       </div>
 
-      {/* Real Road Route Map Preview (when pickup & destination are selected) */}
+      {/* Live Corridor Radar Bar (Uber / Rapido Style) */}
+      <div className="rounded-3xl border border-emerald-500/30 bg-emerald-500/5 dark:bg-emerald-950/20 p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="relative flex h-3 w-3">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+            </span>
+            <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
+              Live Corridor Radar
+            </span>
+            <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 font-bold px-2 py-0">
+              {liveDrivers.length} {liveDrivers.length === 1 ? "Driver" : "Drivers"} En Route
+            </Badge>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={refreshDrivers}
+            disabled={radarLoading}
+            className="h-7 px-2 text-[11px] rounded-xl text-muted-foreground hover:text-foreground font-semibold gap-1"
+          >
+            <RotateCw className={`h-3 w-3 ${radarLoading ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline">Refresh</span>
+          </Button>
+        </div>
+
+        {liveDrivers.length > 0 ? (
+          <div className="flex gap-2.5 overflow-x-auto pb-1 pt-0.5 no-scrollbar">
+            {liveDrivers.map((driver) => {
+              const isSelected = selectedDriver?.rideId === driver.rideId;
+              return (
+                <button
+                  key={driver.rideId}
+                  type="button"
+                  onClick={() => handleSelectLiveDriver(driver)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-2xl border text-left shrink-0 transition-all active:scale-95 touch-manipulation ${
+                    isSelected
+                      ? "border-emerald-500 bg-emerald-500/15 shadow-sm ring-1 ring-emerald-500/30"
+                      : "border-border/80 bg-card hover:border-emerald-500/40 hover:bg-secondary/40"
+                  }`}
+                >
+                  <div className="relative h-9 w-9 rounded-xl bg-slate-950 border border-slate-800 shadow-sm flex items-center justify-center shrink-0 overflow-hidden">
+                    {driver.vehicleType === "bike" ? (
+                      <svg width="18" height="28" viewBox="0 0 28 50" fill="none">
+                        <rect x="12" y="1" width="4" height="11" rx="2" fill="#94a3b8" />
+                        <path d="M3 13C3 11.5 8 10.5 14 10.5C20 10.5 25 11.5 25 13" stroke="#e2e8f0" strokeWidth="2.5" strokeLinecap="round" />
+                        <circle cx="14" cy="9.5" r="2.5" fill="#fef08a" />
+                        <path d="M10 14C10 12 12 11 14 11C16 11 18 12 18 14V20H10V14Z" fill="#0284c7" />
+                        <ellipse cx="14" cy="24" rx="6.5" ry="7" fill="#f59e0b" />
+                        <ellipse cx="14" cy="27" rx="3.5" ry="2" fill="#d97706" />
+                        <rect x="12" y="38" width="4" height="10" rx="2" fill="#94a3b8" />
+                      </svg>
+                    ) : (
+                      <svg width="20" height="32" viewBox="0 0 34 56" fill="none">
+                        <path d="M4 12C4 6.5 7.5 2 17 2C26.5 2 30 6.5 30 12V44C30 48.5 26.5 52 17 52C7.5 52 4 48.5 4 44V12Z" fill="#1e293b" stroke="#475569" strokeWidth="1.2" />
+                        <path d="M5.5 13.5C5.5 8.5 8.5 4 17 4C25.5 4 28.5 8.5 28.5 13.5V16.5H5.5V13.5Z" fill="#334155" />
+                        <path d="M6.5 17.5C8 15.5 11 14.5 17 14.5C23 14.5 26 15.5 27.5 17.5L26 23.5H8L6.5 17.5Z" fill="#0284c7" />
+                        <rect x="9.5" y="25.5" width="15" height="11" rx="2" fill="#10b981" />
+                        <path d="M8 39H26L27 43.5C26 44.5 22.5 45 17 45C11.5 45 8 44.5 7 43.5L8 39Z" fill="#0284c7" />
+                        <circle cx="17" cy="4" r="1.5" fill="#fef08a" />
+                      </svg>
+                    )}
+                    <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold truncate max-w-[120px] text-foreground">
+                      {driver.driverName}
+                    </div>
+                    <div className="text-[10px] text-muted-foreground flex items-center gap-1.5">
+                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{driver.availableSeats} {driver.availableSeats === 1 ? 'seat' : 'seats'}</span>
+                      {driver.etaMinutes !== undefined && (
+                        <span>• ~{driver.etaMinutes}m</span>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            Listening to corridor GPS signals... Active drivers on this road corridor will appear live on the map.
+          </p>
+        )}
+      </div>
+
+      {/* Real Road Route Map Preview with Live Moving Vehicles */}
       <RoadRoutePreview
         source={{
           lat: form.sourceLat,
@@ -580,6 +729,9 @@ function FindRide() {
           lng: form.destinationLng,
           address: form.destination,
         }}
+        availableDrivers={liveDrivers}
+        onSelectDriver={handleSelectLiveDriver}
+        selectedDriverId={selectedDriver?.rideId}
       />
 
       {/* Search Results / Bottom List */}

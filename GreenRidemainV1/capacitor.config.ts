@@ -6,7 +6,7 @@ const config: CapacitorConfig = {
   webDir: '.output/public',
   server: {
     androidScheme: 'https',
-    cleartext: false,
+    cleartext: true,
     // Loads the live Vercel deployment in the native shell, so the app talks to the
     // production Render API and web updates ship without rebuilding the APK.
     url: 'https://greenride-ai.vercel.app',

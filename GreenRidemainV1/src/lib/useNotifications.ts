@@ -1,0 +1,151 @@
+import { useState, useEffect, useCallback } from "react";
+import { apiRequest, API_BASE_URL } from "./ride-api";
+import { io, Socket } from "socket.io-client";
+import { toast } from "sonner";
+
+export interface AppNotification {
+  _id: string;
+  type?: string;
+  category?: string;
+  title: string;
+  message: string;
+  priority?: "urgent" | "high" | "medium" | "low";
+  isRead: boolean;
+  actionUrl?: string;
+  createdAt: string;
+}
+
+export function useNotifications() {
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [loading, setLoading] = useState<boolean>(true);
+
+  const fetchNotifications = useCallback(async () => {
+    try {
+      setLoading(true);
+      const res = await apiRequest<{
+        notifications: AppNotification[];
+        pagination: { unreadCount: number };
+        unreadCount?: number;
+      }>("/notifications");
+
+      if (res && Array.isArray(res.notifications)) {
+        setNotifications(res.notifications);
+        const count =
+          typeof res.unreadCount === "number"
+            ? res.unreadCount
+            : res.pagination?.unreadCount ??
+              res.notifications.filter((n) => !n.isRead).length;
+        setUnreadCount(count);
+      }
+    } catch {
+      // Non-blocking failover
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const markAllRead = useCallback(async () => {
+    try {
+      await apiRequest("/notifications/read-all", "PATCH");
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadCount(0);
+      toast.success("All notifications marked as read");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to mark all as read");
+    }
+  }, []);
+
+  const markSingleRead = useCallback(async (id: string) => {
+    try {
+      await apiRequest(`/notifications/${id}/read`, "PATCH");
+      setNotifications((prev) =>
+        prev.map((n) => (n._id === id ? { ...n, isRead: true } : n))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+    } catch {
+      // Non-blocking
+    }
+  }, []);
+
+  const deleteNotification = useCallback(async (id: string) => {
+    try {
+      await apiRequest(`/notifications/${id}`, "DELETE");
+      setNotifications((prev) => prev.filter((n) => n._id !== id));
+      setUnreadCount((prev) => {
+        const item = notifications.find((n) => n._id === id);
+        return item && !item.isRead ? Math.max(0, prev - 1) : prev;
+      });
+      toast.success("Notification removed");
+    } catch (err: any) {
+      toast.error(err.message || "Failed to delete notification");
+    }
+  }, [notifications]);
+
+  // Initial fetch and WebSocket listener
+  useEffect(() => {
+    fetchNotifications();
+
+    const token =
+      localStorage.getItem("accessToken") || localStorage.getItem("token");
+    if (!token) return;
+
+    let socket: Socket | null = null;
+    try {
+      const socketUrl = API_BASE_URL.replace(/\/api\/?$/, "");
+      socket = io(socketUrl, {
+        auth: { token },
+        transports: ["websocket", "polling"],
+        reconnectionAttempts: 5,
+      });
+
+      socket.on("new_notification", (notif: AppNotification) => {
+        if (!notif) return;
+        setNotifications((prev) => [notif, ...prev]);
+        setUnreadCount((prev) => prev + 1);
+        toast.info(notif.title || "New Notification", {
+          description: notif.message,
+        });
+      });
+
+      socket.on("new_ride_request", (data: any) => {
+        setUnreadCount((prev) => prev + 1);
+        toast.info("New Ride Request Nearby! 🚗", {
+          description: "A passenger has requested a seat on your corridor.",
+        });
+      });
+
+      socket.on("ride_accepted", () => {
+        setUnreadCount((prev) => prev + 1);
+        toast.success("Ride Confirmed! ✅", {
+          description: "Your driver accepted your ride booking.",
+        });
+      });
+
+      socket.on("ride_status_updated", (data: any) => {
+        if (data?.status) {
+          toast.info(`Ride Update: ${data.status.replace(/_/g, " ").toUpperCase()}`);
+        }
+      });
+    } catch {
+      // Socket fallback
+    }
+
+    return () => {
+      if (socket) {
+        socket.disconnect();
+      }
+    };
+  }, [fetchNotifications]);
+
+  return {
+    notifications,
+    unreadCount,
+    loading,
+    markAllRead,
+    markSingleRead,
+    deleteNotification,
+    refresh: fetchNotifications,
+  };
+}
+
