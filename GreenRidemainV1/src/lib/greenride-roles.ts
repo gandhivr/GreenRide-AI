@@ -37,7 +37,12 @@ const ADMIN_ITEMS: NavItem[] = [
   { title: "Dashboard", url: "/admin/dashboard", icon: "LayoutDashboard" },
   { title: "Users", url: "/admin/users", icon: "Users", roles: CAPABILITY_ROLES["users.read"] },
   { title: "Drivers", url: "/admin/drivers", icon: "Car", roles: CAPABILITY_ROLES["drivers.read"] },
-  { title: "Student Verification", url: "/admin/students", icon: "ShieldCheck", roles: CAPABILITY_ROLES["students.verify"] },
+  {
+    title: "Student Verification",
+    url: "/admin/students",
+    icon: "ShieldCheck",
+    roles: CAPABILITY_ROLES["students.verify"],
+  },
   { title: "SOS", url: "/admin/sos", icon: "AlertTriangle", roles: CAPABILITY_ROLES["sos.manage"] },
   { title: "Analytics", url: "/admin/analytics", icon: "BarChart3" },
 ];
@@ -54,10 +59,13 @@ export const ROLES: Record<Role, RoleConfig> = {
     accent: "from-emerald-400 to-teal-500",
     ring: "ring-emerald-500/30",
     home: "/student/dashboard",
-    identity: { name: "Ananya Iyer", sub: "Computer Eng '26 · LJ University", initials: "AI", trust: "Trust 96" },
-    sections: [
-      { label: "Navigation", items: STUDENT_ITEMS },
-    ],
+    identity: {
+      name: "Ananya Iyer",
+      sub: "Computer Eng '26 · LJ University",
+      initials: "AI",
+      trust: "Trust 96",
+    },
+    sections: [{ label: "Navigation", items: STUDENT_ITEMS }],
     quickActions: [
       { label: "Search Ride", icon: "Search", href: "/student/find" },
       { label: "Book Ride", icon: "Ticket", href: "/student/find" },
@@ -79,10 +87,13 @@ export const ROLES: Record<Role, RoleConfig> = {
     accent: "from-sky-400 to-indigo-500",
     ring: "ring-sky-500/30",
     home: "/driver/dashboard",
-    identity: { name: "Aditi Sharma", sub: "Mech Eng '25 · LJ University", initials: "AS", trust: "5.0 ★" },
-    sections: [
-      { label: "Navigation", items: DRIVER_ITEMS },
-    ],
+    identity: {
+      name: "Aditi Sharma",
+      sub: "Mech Eng '25 · LJ University",
+      initials: "AS",
+      trust: "5.0 ★",
+    },
+    sections: [{ label: "Navigation", items: DRIVER_ITEMS }],
     quickActions: [
       { label: "Create Ride", icon: "Plus", href: "/driver/offer" },
       { label: "Edit Ride", icon: "Pencil", href: "/driver/manage" },
@@ -107,10 +118,13 @@ export const ROLES: Record<Role, RoleConfig> = {
     accent: "from-fuchsia-500 to-purple-600",
     ring: "ring-fuchsia-500/30",
     home: "/admin/dashboard",
-    identity: { name: "Dr. R. Nair", sub: "Campus Safety · LJ University", initials: "RN", trust: "Admin" },
-    sections: [
-      { label: "Operations Hub", items: ADMIN_ITEMS },
-    ],
+    identity: {
+      name: "Dr. R. Nair",
+      sub: "Campus Safety · LJ University",
+      initials: "RN",
+      trust: "Admin",
+    },
+    sections: [{ label: "Operations Hub", items: ADMIN_ITEMS }],
     quickActions: [
       { label: "Verify students", icon: "CheckCircle2", href: "/admin/students" },
       { label: "Review drivers", icon: "Car", href: "/admin/drivers" },
