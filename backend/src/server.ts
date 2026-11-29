@@ -7,12 +7,17 @@ import { logger } from './config/logger.js';
 import { initializeSocket } from './socket.js';
 import { RecurringTemplateService } from './services/recurringTemplate.service.js';
 import { RideBookingService } from './services/rideBooking.service.js';
+import { RideCronService } from './services/rideCron.service.js';
+import { BOARDING_CONFIG, validateBoardingConfig } from './config/boarding.js';
 
 const server = http.createServer(app);
 export const io = initializeSocket(server);
 
 const startServer = async () => {
   try {
+    // Fail fast in production if security-critical secrets are missing.
+    validateBoardingConfig();
+
     await connectDB();
     await Ride.init();
 
@@ -39,6 +44,16 @@ const startServer = async () => {
       });
     }, 5 * 60 * 1000);
     reconcileInterval.unref();
+
+    // Expire rides whose start window has closed, so stale rides stop showing in search/radar.
+    // (This job existed but was never scheduled before.)
+    const expireStale = () =>
+      RideCronService.autoExpireOutdatedRides(BOARDING_CONFIG.RIDE_START_WINDOW_LATE_MINUTES).catch((err) => {
+        logger.warn(`[Ride Expiry] ${err?.message || err}`);
+      });
+    void expireStale();
+    const expiryInterval = setInterval(expireStale, 5 * 60 * 1000);
+    expiryInterval.unref();
 
     // In production, multi-document ACID transactions are strictly required.
     const { checkTransactionSupport } = await import('./config/db.js');

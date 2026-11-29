@@ -13,6 +13,34 @@ import { logger } from '../config/logger.js';
 import { isAccountActive } from './accessPolicy.service.js';
 import { EmailService } from './email.service.js';
 
+/**
+ * Only college email addresses may register.
+ * ALLOWED_EMAIL_DOMAINS="ljku.edu.in,other-college.ac.in" (subdomains such as mail.ljku.edu.in match).
+ * In production it defaults to ljku.edu.in; in development/test it is open unless configured,
+ * so local demo/test accounts keep working.
+ */
+function assertAllowedEmailDomain(email: string): void {
+  const configured = (process.env.ALLOWED_EMAIL_DOMAINS || '').trim();
+  const list = configured || (process.env.NODE_ENV === 'production' ? 'ljku.edu.in' : '');
+  if (!list) return;
+  const domain = email.split('@')[1] || '';
+  const allowed = list
+    .split(',')
+    .map((d) => d.trim().toLowerCase())
+    .filter(Boolean)
+    .some((d) => domain === d || domain.endsWith(`.${d}`));
+  if (!allowed) {
+    throw new ApiError(400, 'Please register with your official college email address.');
+  }
+}
+
+/** Constant-time OTP comparison so response timing can't leak how many digits matched. */
+function safeOtpEquals(expected: string, provided: string): boolean {
+  const a = Buffer.from(String(expected));
+  const b = Buffer.from(String(provided ?? ''));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 interface RegisterDto {
   fullName: string;
   email: string;
@@ -31,6 +59,7 @@ export class AuthService {
    */
   static async registerStudent(dto: RegisterDto): Promise<{ user: Partial<IUser> }> {
     const cleanEmail = dto.email.trim().toLowerCase();
+    assertAllowedEmailDomain(cleanEmail);
     const existingUser = await User.findOne({ email: cleanEmail });
 
     if (existingUser) {
@@ -85,6 +114,7 @@ export class AuthService {
    */
   static async registerDriver(dto: RegisterDto): Promise<{ user: Partial<IUser> }> {
     const cleanEmail = dto.email.trim().toLowerCase();
+    assertAllowedEmailDomain(cleanEmail);
     const existingUser = await User.findOne({ email: cleanEmail });
 
     if (existingUser) {
@@ -163,7 +193,7 @@ export class AuthService {
       } as any;
     }
 
-    const tokens = this.generateUserTokens(user._id.toString(), user.role);
+    const tokens = this.generateUserTokens(user._id.toString(), user.role, user.tokenVersion);
     user.refreshToken = tokens.refreshToken;
     await user.save();
 
@@ -197,7 +227,7 @@ export class AuthService {
         throw new ApiError(403, `Account access is ${user.accountStatus}`);
       }
 
-      const tokens = this.generateUserTokens(user._id.toString(), user.role);
+      const tokens = this.generateUserTokens(user._id.toString(), user.role, user.tokenVersion);
       user.refreshToken = tokens.refreshToken;
       await user.save();
 
@@ -215,12 +245,16 @@ export class AuthService {
    */
   static async forgotPassword(email: string): Promise<{ message: string }> {
     const cleanEmail = email.trim().toLowerCase();
-    const user = await User.findOne({ email: cleanEmail }).select('+otpLastSentAt');
+    const user = await User.findOne({ email: cleanEmail }).select('+otpLastSentAt +otpLockoutUntil');
     if (!user) {
       return { message: 'If the email exists, an OTP has been sent' };
     }
 
     const now = new Date();
+    // Requesting a fresh code must not clear an active brute-force lockout.
+    if (user.otpLockoutUntil && user.otpLockoutUntil > now) {
+      throw new ApiError(429, 'Too many failed attempts. Please try again later.');
+    }
     if (user.otpLastSentAt && now.getTime() - user.otpLastSentAt.getTime() < 60_000) {
       throw new ApiError(429, 'Please wait before requesting another verification code.');
     }
@@ -289,18 +323,45 @@ export class AuthService {
    * Reset Password
    */
   static async resetPassword(email: string, otp: string, newPassword?: string): Promise<void> {
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+otp +otpExpiresAt');
-    if (!user || user.otp !== otp) {
+    const user = await User.findOne({ email: email.trim().toLowerCase() }).select(
+      '+otp +otpExpiresAt +otpAttempts +otpLockoutUntil +refreshToken'
+    );
+    if (!user) {
       throw new ApiError(400, 'Invalid OTP or email');
     }
 
-    if (!user.otpExpiresAt || user.otpExpiresAt < new Date()) {
-      throw new ApiError(400, 'OTP has expired');
+    const now = new Date();
+    if (user.otpLockoutUntil && user.otpLockoutUntil > now) {
+      throw new ApiError(429, 'Too many failed attempts. Please request a new code later.');
+    }
+
+    if (!user.otp || !user.otpExpiresAt || user.otpExpiresAt < now) {
+      throw new ApiError(400, 'OTP has expired. Request a new code.');
+    }
+
+    if (!safeOtpEquals(user.otp, otp)) {
+      // Brute-force protection: 5 wrong guesses burns the code and locks resets for 15 min,
+      // so an attacker gets at most 5 guesses per emailed code (1-in-200,000 odds).
+      user.otpAttempts = (user.otpAttempts || 0) + 1;
+      if (user.otpAttempts >= 5) {
+        user.otp = undefined;
+        user.otpExpiresAt = undefined;
+        user.otpLockoutUntil = new Date(now.getTime() + 15 * 60 * 1000);
+        await user.save();
+        throw new ApiError(429, 'Too many incorrect attempts. Request a new code in 15 minutes.');
+      }
+      await user.save();
+      throw new ApiError(400, 'Invalid OTP or email');
     }
 
     user.password = newPassword;
     user.otp = undefined;
     user.otpExpiresAt = undefined;
+    user.otpAttempts = 0;
+    user.otpLockoutUntil = undefined;
+    // A password reset must log out every existing session (e.g. a stolen phone or token).
+    user.refreshToken = undefined;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
   }
 
@@ -326,8 +387,8 @@ export class AuthService {
       throw new ApiError(400, 'This OTP has expired. Request a new OTP.');
     }
 
-    // Check OTP Match
-    if (user.otp !== otp) {
+    // Check OTP Match (constant-time)
+    if (!user.otp || !safeOtpEquals(user.otp, otp)) {
       user.otpAttempts = (user.otpAttempts || 0) + 1;
       if (user.otpAttempts >= 5) {
         user.otpLockoutUntil = new Date(now.getTime() + 15 * 60 * 1000); // 15 min cooldown lockout
@@ -348,7 +409,7 @@ export class AuthService {
     user.otpLockoutUntil = undefined;
 
     // Issue tokens only after successful verification
-    const tokens = this.generateUserTokens(user._id.toString(), user.role);
+    const tokens = this.generateUserTokens(user._id.toString(), user.role, user.tokenVersion);
     user.refreshToken = tokens.refreshToken;
     await user.save();
 
@@ -386,9 +447,12 @@ export class AuthService {
   /**
    * Helper to generate Access and Refresh token pair
    */
-  private static generateUserTokens(userId: string, role: string): AuthTokens {
-    const accessToken = generateAccessToken({ userId, role });
-    const refreshToken = generateRefreshToken({ userId, role });
+  private static generateUserTokens(userId: string, role: string, tokenVersion?: number): AuthTokens {
+    // tokenVersion must be embedded, otherwise any user whose version was bumped
+    // (password reset, "log out other devices", admin suspend) could never log in again.
+    const version = tokenVersion || 0;
+    const accessToken = generateAccessToken({ userId, role, tokenVersion: version });
+    const refreshToken = generateRefreshToken({ userId, role, tokenVersion: version });
     return { accessToken, refreshToken };
   }
 

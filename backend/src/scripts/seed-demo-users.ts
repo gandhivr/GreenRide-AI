@@ -5,6 +5,7 @@ import bcrypt from 'bcrypt';
 import { User, UserRole, AccountStatus } from '../models/user.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
 import { Vehicle, VehicleVerificationStatus } from '../models/vehicle.model.js';
+import { assertDemoSeedAllowed } from '../utils/demoSeedGuard.js';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
@@ -201,6 +202,7 @@ export async function seedDemoUsers(options: { skipDisconnect?: boolean; skipCon
 }
 
 if (process.argv[1] && process.argv[1].includes('seed-demo-users')) {
+  assertDemoSeedAllowed('seed-demo-users');
   seedDemoUsers().catch(console.error);
 }
 

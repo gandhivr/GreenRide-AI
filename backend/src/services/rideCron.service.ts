@@ -5,14 +5,16 @@ export class RideCronService {
   /**
    * Auto-expire outdated upcoming rides (where departureTime < current time)
    */
-  static async autoExpireOutdatedRides(): Promise<number> {
+  static async autoExpireOutdatedRides(graceMinutes = 0): Promise<number> {
     try {
-      const now = new Date();
+      // Only expire once the driver can no longer start the ride (departure + grace),
+      // so a driver who is a few minutes late doesn't lose a ride with waiting passengers.
+      const cutoff = new Date(Date.now() - graceMinutes * 60 * 1000);
       const result = await Ride.updateMany(
         {
           isDeleted: false,
           rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
-          departureTime: { $lt: now },
+          departureTime: { $lt: cutoff },
         },
         {
           $set: { rideStatus: RideStatus.EXPIRED },

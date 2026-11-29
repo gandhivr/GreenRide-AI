@@ -3,6 +3,7 @@ import { env } from './env.js';
 import { logger } from './logger.js';
 import { StudentMaster } from '../models/studentMaster.model.js';
 import { ALL_LJ_STUDENTS } from '../data/ljStudents.data.js';
+import { isDemoSeedAllowed } from '../utils/demoSeedGuard.js';
 
 export const connectDB = async (): Promise<void> => {
   const maxRetries = 5;
@@ -35,7 +36,13 @@ export const connectDB = async (): Promise<void> => {
         logger.info(`[Auto-Seed Complete] StudentMaster total records now: ${newCount}`);
       }
 
-      // Auto-seed permanent test & demo user accounts (Driver, Student, Admin)
+      // Auto-seed demo accounts (Driver, Student, Admin) — LOCAL DEV DATABASES ONLY.
+      // These accounts use publicly known passwords; seeding them into a production or
+      // cloud database would give anyone admin access.
+      if (!isDemoSeedAllowed()) {
+        logger.info('[Auto-Seed Accounts] Skipped: demo accounts are only seeded into a local dev database.');
+        return;
+      }
       try {
         const { seedDemoUsers } = await import('../scripts/seed-demo-users.js');
         const { seedTestAccounts } = await import('../scripts/seed-test-accounts.js');

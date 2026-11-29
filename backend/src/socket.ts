@@ -11,6 +11,7 @@ import { SOS } from './models/sos.model.js';
 import { RideTrackingService } from './services/rideTracking.service.js';
 import { logger } from './config/logger.js';
 import { isAllowedOrigin } from './app.js';
+import { radarDisplayName, coarsenCoordinate } from './utils/privacy.util.js';
 
 export interface AuthenticatedSocket extends Socket {
   user?: IUser;
@@ -56,14 +57,33 @@ export function initializeSocket(httpServer: HttpServer): Server {
       }
 
       const decoded = verifyAccessToken(token);
+
+      // Same gates as the HTTP `authenticate` middleware, so a socket can never
+      // get more access than a REST call with the same token.
+      if (decoded.isMfaPending) {
+        return next(new Error('MFA verification is pending'));
+      }
+
       const user = await User.findById(decoded.userId);
 
       if (!user) {
         return next(new Error('User no longer exists'));
       }
 
+      if (!user.isVerified) {
+        return next(new Error('Email verification is required'));
+      }
+
       if (!isAccountActive(user)) {
         return next(new Error(`Account access is ${user.accountStatus}`));
+      }
+
+      if (user.mfaEnabled && !decoded.mfaVerified) {
+        return next(new Error('Two-factor authentication is required'));
+      }
+
+      if (user.tokenVersion !== undefined && user.tokenVersion > 0 && (decoded.tokenVersion ?? 0) < user.tokenVersion) {
+        return next(new Error('Session has been revoked'));
       }
 
       socket.user = user;
@@ -157,6 +177,11 @@ export function initializeSocket(httpServer: HttpServer): Server {
 
     // Event: join_corridor_radar (Uber/Rapido style live driver radar)
     socket.on('join_corridor_radar', () => {
+      // Only passengers (and admins) may watch the radar — drivers and others cannot track drivers.
+      if (socket.user?.role !== UserRole.STUDENT && socket.user?.role !== UserRole.ADMIN) {
+        socket.emit('joined_corridor_radar', { success: false, message: 'Radar is available to passengers only' });
+        return;
+      }
       socket.join('corridor_radar');
       socket.emit('joined_corridor_radar', { success: true });
     });
@@ -194,7 +219,7 @@ export function initializeSocket(httpServer: HttpServer): Server {
 
         // Verify driver assignment and terminal ride privacy
         const ride = await Ride.findById(rideId)
-          .select('driverId rideStatus isDeleted vehicleId availableSeats bookedSeats pricePerSeat source destination')
+          .select('driverId rideStatus isDeleted vehicleId availableSeats bookedSeats pricePerSeat source destination rideVisibility allowWomenOnly')
           .populate('vehicleId', 'vehicleType model');
         if (!ride || ride.driverId.toString() !== socket.user._id.toString() || ride.isDeleted) {
           socket.emit('location_error', { message: 'Unauthorized: You are not the assigned driver for this ride.' });
@@ -230,15 +255,18 @@ export function initializeSocket(httpServer: HttpServer): Server {
           updatedAt: new Date().toISOString(),
         });
 
-        // Broadcast to all searching passengers watching live corridor radar (Uber/Rapido style)
-        io.to('corridor_radar').emit('live_driver_moved', {
+        // Broadcast to searching passengers on the radar — but only while the ride still has
+        // free seats and is public, and only with a coarse position + short name (privacy).
+        const radarSeats = Math.max(0, ride.availableSeats - ride.bookedSeats);
+        const radarVisible = radarSeats > 0 && (ride as any).rideVisibility !== 'private' && (ride as any).allowWomenOnly !== true;
+        if (radarVisible) io.to('corridor_radar').emit('live_driver_moved', {
           rideId,
           driverId: socket.user._id.toString(),
-          driverName: socket.user.fullName || 'Campus Driver',
+          driverName: radarDisplayName(socket.user.fullName),
           vehicleType: (ride.vehicleId as any)?.vehicleType || 'car',
           vehicleModel: (ride.vehicleId as any)?.model || 'Campus Ride',
-          latitude,
-          longitude,
+          latitude: coarsenCoordinate(latitude),
+          longitude: coarsenCoordinate(longitude),
           heading: heading ?? 0,
           speed: speed ?? 0,
           availableSeats: Math.max(0, ride.availableSeats - ride.bookedSeats),
@@ -356,6 +384,8 @@ export function initializeSocket(httpServer: HttpServer): Server {
     // Event: typing ({ rideId, isTyping })
     socket.on('typing', ({ rideId, isTyping }: { rideId: string; isTyping: boolean }) => {
       if (!rideId || !socket.user) return;
+      // Only members who were admitted to the ride room (via join_room checks) may signal typing.
+      if (!socket.rooms.has(`ride:${rideId}`)) return;
       socket.to(`ride:${rideId}`).emit('user_typing', {
         userId: socket.user._id.toString(),
         userName: socket.user.fullName,

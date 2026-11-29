@@ -40,7 +40,8 @@ router.get('/my', authenticate, authorizeRoles(UserRole.DRIVER), requireVerified
  * @route GET /api/rides/live-available
  * @desc Get real-time available drivers on corridor / nearby (Passenger / Student)
  */
-router.get('/live-available', authenticate, RideController.getLiveAvailableDrivers);
+// Only passengers (and admins) can see the radar; drivers have no reason to watch other drivers.
+router.get('/live-available', authenticate, authorizeRoles(UserRole.STUDENT, UserRole.ADMIN), RideController.getLiveAvailableDrivers);
 
 /**
  * @route GET /api/rides/:id

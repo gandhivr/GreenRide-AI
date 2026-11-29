@@ -51,15 +51,20 @@ export const isAllowedOrigin = (origin?: string): boolean => {
   // 127.0.0.1 loopback on any port (HTTP & HTTPS)
   if (/^https?:\/\/127\.0\.0\.1(:\d+)?$/i.test(cleanOrigin)) return true;
 
-  // Local network IPs (e.g. mobile testing over Wi-Fi / LAN)
-  if (/^https?:\/\/(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/i.test(cleanOrigin)) {
-    return true;
+  // Local network IPs (mobile testing over Wi-Fi / LAN) and Cloudflare quick tunnels are
+  // development conveniences only: anyone can create a *.trycloudflare.com URL, so trusting
+  // it in production (with credentials) would let any site call the API as the user.
+  if (env.NODE_ENV !== 'production') {
+    if (/^https?:\/\/(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/i.test(cleanOrigin)) {
+      return true;
+    }
+    if (/^https?:\/\/([a-z0-9-]+\.)*trycloudflare\.com(:\d+)?$/i.test(cleanOrigin)) {
+      return true;
+    }
   }
 
-  // Cloudflare tunnels (*.trycloudflare.com)
-  if (/^https?:\/\/([a-z0-9-]+\.)*trycloudflare\.com(:\d+)?$/i.test(cleanOrigin)) {
-    return true;
-  }
+  // Capacitor native shells (Android serves from https://localhost, iOS from capacitor://localhost)
+  if (/^capacitor:\/\/localhost$/i.test(cleanOrigin)) return true;
 
   // GreenRide Vercel production and legitimate project deployment domains
   if (/^https:\/\/(greenride-ai(-[a-z0-9-]+)?\.vercel\.app)$/i.test(cleanOrigin)) {
@@ -74,21 +79,21 @@ export const isAllowedOrigin = (origin?: string): boolean => {
   return false;
 };
 
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (isAllowedOrigin(origin)) {
-        callback(null, true);
-      } else {
-        callback(null, false);
-      }
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
-  })
-);
-app.options('*', cors());
+const corsOptions: cors.CorsOptions = {
+  origin: (origin, callback) => {
+    if (isAllowedOrigin(origin)) {
+      callback(null, true);
+    } else {
+      callback(null, false);
+    }
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
+};
+app.use(cors(corsOptions));
+// Preflight must use the same allowlist (previously `cors()` allowed every origin here).
+app.options('*', cors(corsOptions));
 
 // Standard Body Parsers & Cookie Parser
 app.use(express.json());

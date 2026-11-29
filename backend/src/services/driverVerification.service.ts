@@ -101,7 +101,8 @@ export class DriverVerificationService {
       let masterRecord = null;
       if (studentId) {
         masterRecord = await StudentMaster.findOne({
-          enrollmentNumber: new RegExp(`^${studentId.trim()}$`, 'i'),
+          // Escape user input: an unescaped value allowed regex injection / ReDoS (e.g. "(a+)+$").
+          enrollmentNumber: new RegExp(`^${studentId.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
         });
       }
 

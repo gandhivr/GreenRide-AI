@@ -5,6 +5,7 @@ import { DriverProfile } from '../models/driverProfile.model.js';
 import { Vehicle, VehicleVerificationStatus } from '../models/vehicle.model.js';
 import { CreateRideInput, UpdateRideInput, SearchRideQuery } from '../validations/ride.validation.js';
 import { ApiError } from '../utils/ApiError.util.js';
+import { radarDisplayName, coarsenCoordinate } from '../utils/privacy.util.js';
 import { logger } from '../config/logger.js';
 import { User, UserRole, AccountStatus } from '../models/user.model.js';
 import { VerificationLifecycleStatus } from '../models/driverProfile.model.js';
@@ -729,25 +730,32 @@ export class RideService {
     const fourHoursAgo = new Date(now.getTime() - 4 * 3600 * 1000);
     const endOfDay = new Date(now.getTime() + 24 * 3600 * 1000);
 
+    // Reuse the same safety rules as normal search: verified driver + approved vehicle,
+    // public visibility, and never expose women-only rides on the open radar.
+    const base = await this.publicFilter();
     const filter: any = {
       isDeleted: false,
       rideStatus: { $in: eligibleStatuses },
       departureTime: { $gte: fourHoursAgo, $lte: endOfDay },
-      $expr: { $gt: [{ $subtract: ['$availableSeats', '$bookedSeats'] }, 0] },
+      rideVisibility: base.rideVisibility,
+      allowWomenOnly: base.allowWomenOnly,
+      $expr: base.$expr,
+      $and: base.$and,
     };
 
     const rides = await Ride.find(filter)
-      .populate('driverId', 'fullName email phone profileImage')
-      .populate('vehicleId', 'company model color vehicleType fuelType licensePlate')
+      .populate('driverId', 'fullName')
+      .populate('vehicleId', 'company model color vehicleType fuelType')
       .sort({ updatedAt: -1 })
       .limit(40);
 
     const driverIds = rides.map((r) => r.driverId?._id).filter(Boolean);
     const profiles = await DriverProfile.find({ userId: { $in: driverIds } }).select('userId averageRating');
-    const profileMap = new Map<string, { rating: number }>();
+    const profileMap = new Map<string, { rating: number | null }>();
     profiles.forEach((p) => {
       profileMap.set(p.userId.toString(), {
-        rating: p.averageRating || 5.0,
+        // No ratings yet → null (the UI shows "New"); never invent a score.
+        rating: p.averageRating ? p.averageRating : null,
       });
     });
 
@@ -803,18 +811,18 @@ export class RideService {
       const pData = profileMap.get(driverObj._id.toString());
       const remainingSeats = Math.max(0, r.availableSeats - r.bookedSeats);
 
+      // Privacy: the radar is visible to every student, so never expose phone, licence plate,
+      // full name or an exact position. Phone/plate are only shown inside a confirmed booking.
       drivers.push({
         rideId: r._id.toString(),
         driverId: driverObj._id.toString(),
-        driverName: driverObj.fullName,
-        driverPhone: driverObj.phone,
-        driverRating: pData?.rating || 4.9,
+        driverName: radarDisplayName(driverObj.fullName),
+        driverRating: pData?.rating ?? undefined,
         vehicleType: vehicleObj?.vehicleType || 'car',
         vehicleModel: vehicleObj ? `${vehicleObj.company || ''} ${vehicleObj.model || ''}`.trim() : 'Campus Vehicle',
         vehicleColor: vehicleObj?.color || '',
-        licensePlate: vehicleObj?.licensePlate || '',
-        lat,
-        lng,
+        lat: coarsenCoordinate(lat),
+        lng: coarsenCoordinate(lng),
         heading,
         speed,
         isLiveGps,

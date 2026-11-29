@@ -59,7 +59,7 @@ export function Landing() {
       <HowItWorks />
       <GreenImpact />
       <Stats />
-      <Testimonials />
+      {/* Testimonials hidden until there are real, consented quotes from pilot users. */}
       <FAQ />
       <CTA />
       <Footer />
@@ -85,7 +85,7 @@ function Navbar() {
 
           {/* Desktop Navigation Links */}
           <nav className="hidden items-center gap-6 lg:flex">
-            {["Features", "How it works", "Impact", "Testimonials", "FAQ"].map((n) => (
+            {["Features", "How it works", "Impact", "FAQ"].map((n) => (
               <a
                 key={n}
                 href={`#${n.toLowerCase().replace(/\s+/g, "-")}`}
@@ -99,12 +99,19 @@ function Navbar() {
           {/* Action Buttons & Mobile Hamburger Toggle */}
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <Link to="/login" className="hidden sm:inline-flex">
-              <Button variant="ghost" size="sm" className="h-8 sm:h-9 text-xs sm:text-sm px-2 sm:px-3 font-semibold">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 sm:h-9 text-xs sm:text-sm px-2 sm:px-3 font-semibold"
+              >
                 Sign in
               </Button>
             </Link>
             <Link to="/register">
-              <Button size="sm" className="h-8 sm:h-9 bg-brand-gradient text-brand-foreground shadow-glow hover:opacity-95 text-xs sm:text-sm px-2.5 sm:px-4">
+              <Button
+                size="sm"
+                className="h-8 sm:h-9 bg-brand-gradient text-brand-foreground shadow-glow hover:opacity-95 text-xs sm:text-sm px-2.5 sm:px-4"
+              >
                 Get Started <ArrowRight className="ml-1 h-3.5 w-3.5 hidden sm:inline-block" />
               </Button>
             </Link>
@@ -115,7 +122,11 @@ function Navbar() {
               className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-xl border border-border/60 bg-background/80 text-foreground lg:hidden hover:bg-accent transition-colors ml-0.5"
               aria-label="Toggle Menu"
             >
-              {mobileMenuOpen ? <X className="h-4 w-4 sm:h-5 sm:w-5 text-primary" /> : <Menu className="h-4 w-4 sm:h-5 sm:w-5" />}
+              {mobileMenuOpen ? (
+                <X className="h-4 w-4 sm:h-5 sm:w-5 text-primary" />
+              ) : (
+                <Menu className="h-4 w-4 sm:h-5 sm:w-5" />
+              )}
             </button>
           </div>
         </div>
@@ -127,7 +138,7 @@ function Navbar() {
               Menu Navigation
             </div>
             <nav className="flex flex-col gap-1">
-              {["Features", "How it works", "Impact", "Testimonials", "FAQ"].map((n) => (
+              {["Features", "How it works", "Impact", "FAQ"].map((n) => (
                 <a
                   key={n}
                   href={`#${n.toLowerCase().replace(/\s+/g, "-")}`}
@@ -147,18 +158,30 @@ function Navbar() {
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Link to="/login" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="outline" size="sm" className="w-full text-xs justify-center font-medium">
-                    <GraduationCap className="mr-1.5 h-3.5 w-3.5 inline text-primary" /> Student Sign In
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full text-xs justify-center font-medium"
+                  >
+                    <GraduationCap className="mr-1.5 h-3.5 w-3.5 inline text-primary" /> Student
+                    Sign In
                   </Button>
                 </Link>
                 <Link to="/driver/login" onClick={() => setMobileMenuOpen(false)}>
-                  <Button variant="outline" size="sm" className="w-full text-xs justify-center font-medium">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full text-xs justify-center font-medium"
+                  >
                     <Car className="mr-1.5 h-3.5 w-3.5 inline text-primary" /> Driver Portal
                   </Button>
                 </Link>
               </div>
               <Link to="/register" onClick={() => setMobileMenuOpen(false)}>
-                <Button size="sm" className="w-full bg-brand-gradient text-brand-foreground shadow-glow text-xs justify-center mt-1">
+                <Button
+                  size="sm"
+                  className="w-full bg-brand-gradient text-brand-foreground shadow-glow text-xs justify-center mt-1"
+                >
                   Create Free Account
                 </Button>
               </Link>
@@ -176,19 +199,25 @@ function Hero() {
       <div className="absolute inset-0 -z-10 bg-hero" />
       <div className="mx-auto grid max-w-6xl gap-8 px-4 sm:px-6 pb-16 pt-8 md:grid-cols-2 md:pb-32 md:pt-24">
         <div className="flex min-w-0 flex-col justify-center">
-          <Badge variant="outline" className="mb-4 sm:mb-6 w-fit gap-1.5 rounded-full border-primary/30 bg-emerald-soft py-1 text-xs sm:text-sm text-primary">
+          <Badge
+            variant="outline"
+            className="mb-4 sm:mb-6 w-fit gap-1.5 rounded-full border-primary/30 bg-emerald-soft py-1 text-xs sm:text-sm text-primary"
+          >
             <ShieldCheck className="h-3.5 w-3.5" /> LJ University Campus Rides
           </Badge>
           <h1 className="text-3xl sm:text-5xl font-black leading-[1.1] tracking-tight md:text-7xl">
-            Campus rides,{" "}
-            <span className="text-gradient">simplified</span> together.
+            Campus rides, <span className="text-gradient">simplified</span> together.
           </h1>
           <p className="mt-4 sm:mt-6 max-w-lg text-sm sm:text-lg text-muted-foreground leading-relaxed">
-            GreenRide connects verified LJ students and faculty for safer, low-cost daily carpooling across campus corridors. Share empty seats, save fuel expenses, and cut traffic.
+            GreenRide connects verified LJ students and faculty for safer, low-cost daily carpooling
+            across campus corridors. Share empty seats, save fuel expenses, and cut traffic.
           </p>
           <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row gap-3">
             <Link to="/register" className="w-full sm:w-auto">
-              <Button size="lg" className="w-full bg-brand-gradient text-brand-foreground shadow-glow">
+              <Button
+                size="lg"
+                className="w-full bg-brand-gradient text-brand-foreground shadow-glow"
+              >
                 Start riding free <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </Link>
@@ -199,19 +228,13 @@ function Hero() {
             </a>
           </div>
           <div className="mt-8 sm:mt-10 flex flex-wrap items-center gap-4 text-xs sm:text-sm text-muted-foreground">
-            <div className="flex -space-x-2">
-              {["AS", "RV", "PN", "KM"].map((n, i) => (
-                <div key={n} className="grid h-8 w-8 sm:h-9 sm:w-9 place-items-center rounded-full border-2 border-background bg-brand-gradient text-[10px] sm:text-xs font-bold text-white" style={{ zIndex: 10 - i }}>
-                  {n}
-                </div>
-              ))}
-            </div>
             <div>
-              <div className="flex items-center gap-1 text-foreground">
-                {[1,2,3,4,5].map((i) => <Star key={i} className="h-3.5 w-3.5 sm:h-4 sm:w-4 fill-primary text-primary" />)}
-                <span className="ml-2 font-semibold">4.9</span>
+              <div className="flex items-center gap-1 font-semibold text-foreground">
+                <Leaf className="h-4 w-4 text-primary" /> Free for students · College email verified
               </div>
-              <div className="text-xs sm:text-sm">Verified student commuters · Sign in for live ride schedules</div>
+              <div className="text-xs sm:text-sm">
+                Sign in to see live ride schedules on your route
+              </div>
             </div>
           </div>
         </div>
@@ -232,25 +255,30 @@ function HeroCard() {
               <RouteIcon className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <div>
-              <div className="text-xs text-muted-foreground">Route Match</div>
+              <div className="text-xs text-muted-foreground">Example ride</div>
               <div className="text-sm sm:text-lg font-bold">Direct Campus Corridor</div>
             </div>
           </div>
-          <Badge className="bg-emerald-soft text-primary hover:bg-emerald-soft text-xs"><Leaf className="mr-1 h-3 w-3" /> Eco Ride</Badge>
+          <Badge className="bg-emerald-soft text-primary hover:bg-emerald-soft text-xs">
+            <Leaf className="mr-1 h-3 w-3" /> Eco Ride
+          </Badge>
         </div>
 
         <div className="mt-4 sm:mt-6 rounded-2xl border border-border/60 bg-card p-4 sm:p-5">
           <div className="flex items-center gap-3">
-            <div className="grid h-9 w-9 sm:h-11 sm:w-11 place-items-center rounded-full bg-brand-gradient text-xs sm:text-sm font-bold text-white">AS</div>
+            <div className="grid h-9 w-9 sm:h-11 sm:w-11 place-items-center rounded-full bg-brand-gradient text-xs sm:text-sm font-bold text-white">
+              AS
+            </div>
             <div className="flex-1 min-w-0">
-              <div className="font-semibold text-sm sm:text-base truncate">Aditi Sharma</div>
+              <div className="font-semibold text-sm sm:text-base truncate">Aditi S.</div>
               <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-muted-foreground truncate">
-                <Star className="h-3 w-3 shrink-0 fill-primary text-primary" /> 4.9 · Trust 96 · Tesla Model 3
+                <Star className="h-3 w-3 shrink-0 fill-primary text-primary" /> Verified driver ·
+                Tata Nexon EV
               </div>
             </div>
             <div className="text-right shrink-0">
               <div className="text-[10px] sm:text-xs text-muted-foreground">Fare</div>
-              <div className="font-bold text-sm sm:text-base">₹22</div>
+              <div className="font-bold text-sm sm:text-base text-primary">Free</div>
             </div>
           </div>
 
@@ -267,7 +295,9 @@ function HeroCard() {
           </div>
 
           <Link to="/register">
-            <Button className="mt-4 sm:mt-5 w-full bg-brand-gradient text-brand-foreground shadow-glow">Book ride</Button>
+            <Button className="mt-4 sm:mt-5 w-full bg-brand-gradient text-brand-foreground shadow-glow">
+              Book ride
+            </Button>
           </Link>
         </div>
       </div>
@@ -276,7 +306,9 @@ function HeroCard() {
         <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
           <ShieldCheck className="h-4 w-4 text-primary" /> Verified student
         </div>
-        <div className="mt-1 text-[11px] text-muted-foreground">Student ID · Face ID · College SSO</div>
+        <div className="mt-1 text-[11px] text-muted-foreground">
+          Student ID · Face ID · College SSO
+        </div>
       </div>
       <div className="absolute -bottom-4 -left-2 hidden lg:block -rotate-3 rounded-2xl glass p-3 sm:p-4 shadow-elegant">
         <div className="flex items-center gap-2 text-xs sm:text-sm font-semibold">
@@ -288,7 +320,17 @@ function HeroCard() {
   );
 }
 
-function RouteRow({ color, label, sub, dot }: { color: string; label: string; sub: string; dot?: boolean }) {
+function RouteRow({
+  color,
+  label,
+  sub,
+  dot,
+}: {
+  color: string;
+  label: string;
+  sub: string;
+  dot?: boolean;
+}) {
   return (
     <div className="flex items-start gap-3">
       <div className={`mt-1 h-3 w-3 rounded-${dot ? "sm" : "full"} ${color}`} />
@@ -310,14 +352,28 @@ function MiniStat({ label, value }: { label: string; value: string }) {
 }
 
 function LogoStrip() {
-  const logos = ["Campus commutes", "Shared rides", "Driver review", "Ride requests", "Green Points", "Carbon estimates"];
+  const logos = [
+    "Campus commutes",
+    "Shared rides",
+    "Driver review",
+    "Ride requests",
+    "Green Points",
+    "Carbon estimates",
+  ];
   return (
     <section className="border-y border-border/60 bg-secondary/30 py-8">
       <div className="mx-auto max-w-6xl px-6">
-        <div className="text-center text-xs uppercase tracking-widest text-muted-foreground">Built for the LJ University community</div>
+        <div className="text-center text-xs uppercase tracking-widest text-muted-foreground">
+          Built for the LJ University community
+        </div>
         <div className="mt-5 grid grid-cols-3 items-center gap-6 md:grid-cols-6">
           {logos.map((l) => (
-            <div key={l} className="text-center text-sm font-semibold text-muted-foreground/80 hover:text-foreground">{l}</div>
+            <div
+              key={l}
+              className="text-center text-sm font-semibold text-muted-foreground/80 hover:text-foreground"
+            >
+              {l}
+            </div>
           ))}
         </div>
       </div>
@@ -327,19 +383,50 @@ function LogoStrip() {
 
 function Features() {
   const items = [
-    { icon: RouteIcon, title: "Smart Route Matching", desc: "Matches your daily class schedule with peers along your exact travel corridor." },
-    { icon: ShieldCheck, title: "Verified Campus Network", desc: "College email activation for passengers; verified ID & vehicle review for drivers." },
-    { icon: Leaf, title: "Green Points & CO₂ Tracker", desc: "Earn campus rewards for carpooling. Track your personal fuel and emissions saved." },
-    { icon: MapPin, title: "Campus Pickup Hubs", desc: "Choose designated campus pickup gates or share your direct GPS coordinates." },
-    { icon: Zap, title: "Live Tracking & SOS", desc: "Real-time moving route with one-tap emergency SOS to campus security dispatch." },
-    { icon: Users, title: "Fair Seat Requests", desc: "Request available seats with instant booking confirmation and boarding pass OTPs." },
+    {
+      icon: RouteIcon,
+      title: "Smart Route Matching",
+      desc: "Matches your daily class schedule with peers along your exact travel corridor.",
+    },
+    {
+      icon: ShieldCheck,
+      title: "Verified Campus Network",
+      desc: "College email activation for passengers; verified ID & vehicle review for drivers.",
+    },
+    {
+      icon: Leaf,
+      title: "Green Points & CO₂ Tracker",
+      desc: "Earn campus rewards for carpooling. Track your personal fuel and emissions saved.",
+    },
+    {
+      icon: MapPin,
+      title: "Campus Pickup Hubs",
+      desc: "Choose designated campus pickup gates or share your direct GPS coordinates.",
+    },
+    {
+      icon: Zap,
+      title: "Live Tracking & SOS",
+      desc: "Real-time moving route with one-tap emergency SOS to campus security dispatch.",
+    },
+    {
+      icon: Users,
+      title: "Fair Seat Requests",
+      desc: "Request available seats with instant booking confirmation and boarding pass OTPs.",
+    },
   ];
   return (
     <section id="features" className="mx-auto max-w-6xl px-6 py-24">
-      <SectionHeader eyebrow="Features" title="Built for the modern campus" subtitle="Everything you need to move around campus safely, socially, and sustainably." />
+      <SectionHeader
+        eyebrow="Features"
+        title="Built for the modern campus"
+        subtitle="Everything you need to move around campus safely, socially, and sustainably."
+      />
       <div className="mt-14 grid gap-5 md:grid-cols-3">
         {items.map((f) => (
-          <div key={f.title} className="group rounded-3xl border border-border/60 bg-card-gradient p-6 transition-all hover:-translate-y-1 hover:shadow-elegant">
+          <div
+            key={f.title}
+            className="group rounded-3xl border border-border/60 bg-card-gradient p-6 transition-all hover:-translate-y-1 hover:shadow-elegant"
+          >
             <div className="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-soft text-primary transition-transform group-hover:scale-110">
               <f.icon className="h-5 w-5" />
             </div>
@@ -354,9 +441,21 @@ function Features() {
 
 function HowItWorks() {
   const steps = [
-    { icon: ShieldCheck, title: "Verify with your college ID", desc: "Verify your email; drivers also submit documents." },
-    { icon: RouteIcon, title: "Find or offer a ride", desc: "Smart matching by route, time and trust." },
-    { icon: Car, title: "Ride & earn Green Points", desc: "Track carbon saved, climb the leaderboard." },
+    {
+      icon: ShieldCheck,
+      title: "Verify with your college ID",
+      desc: "Verify your email; drivers also submit documents.",
+    },
+    {
+      icon: RouteIcon,
+      title: "Find or offer a ride",
+      desc: "Smart matching by route, time and trust.",
+    },
+    {
+      icon: Car,
+      title: "Ride & earn Green Points",
+      desc: "Track carbon saved, climb the leaderboard.",
+    },
   ];
   return (
     <section id="how-it-works" className="border-y border-border/60 bg-secondary/30 py-24">
@@ -364,8 +463,13 @@ function HowItWorks() {
         <SectionHeader eyebrow="How it works" title="Three taps to a greener commute" />
         <div className="mt-14 grid gap-6 md:grid-cols-3">
           {steps.map((s, i) => (
-            <div key={s.title} className="relative overflow-hidden rounded-3xl border border-border/60 bg-card p-8 shadow-elegant">
-              <div className="absolute right-4 top-4 text-6xl font-black text-primary/10">0{i + 1}</div>
+            <div
+              key={s.title}
+              className="relative overflow-hidden rounded-3xl border border-border/60 bg-card p-8 shadow-elegant"
+            >
+              <div className="absolute right-4 top-4 text-6xl font-black text-primary/10">
+                0{i + 1}
+              </div>
               <div className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-gradient text-white shadow-glow">
                 <s.icon className="h-5 w-5" />
               </div>
@@ -380,29 +484,34 @@ function HowItWorks() {
 }
 
 function GreenImpact() {
+  // How impact is counted (real model constants from backend config/sustainability.ts) —
+  // never show invented platform totals.
   const stats = [
-    { v: "1.2M kg", l: "CO₂ saved" },
-    { v: "480K L", l: "Fuel saved" },
-    { v: "52,340", l: "Trees equivalent" },
-    { v: "3.4M", l: "Green rides" },
+    { v: "0.1 kg", l: "CO₂ avoided per shared passenger-km (estimate)" },
+    { v: "0.08 L", l: "Fuel saved per shared km (estimate)" },
+    { v: "2 pts", l: "Green Points per km shared" },
+    { v: "₹0", l: "Every campus ride is free" },
   ];
   return (
     <section id="impact" className="mx-auto max-w-6xl px-6 py-24">
       <div className="overflow-hidden rounded-4xl bg-brand-gradient p-10 text-brand-foreground shadow-glow md:p-14">
         <div className="grid gap-10 md:grid-cols-2">
           <div>
-            <Badge className="bg-white/15 text-white hover:bg-white/15"><Leaf className="mr-1 h-3 w-3" /> Green Impact</Badge>
+            <Badge className="bg-white/15 text-white hover:bg-white/15">
+              <Leaf className="mr-1 h-3 w-3" /> Green Impact
+            </Badge>
             <h2 className="mt-4 text-4xl font-black leading-tight md:text-5xl">
               Every ride writes a smaller carbon story.
             </h2>
             <p className="mt-4 max-w-lg text-white/85">
-              Illustrative impact examples below. Your dashboard shows only your recorded ride rewards and carbon estimates.
+              This is how we count your impact. Your dashboard shows only your own recorded rides —
+              these are modelled estimates, not certified carbon credits.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-4">
             {stats.map((s) => (
               <div key={s.l} className="rounded-2xl bg-white/10 p-6 backdrop-blur-md">
-                <div className="text-4xl font-black">{s.v}</div>
+                <div className="text-3xl font-black md:text-4xl">{s.v}</div>
                 <div className="mt-1 text-sm text-white/80">{s.l}</div>
               </div>
             ))}
@@ -434,49 +543,38 @@ function Stats() {
   );
 }
 
-function Testimonials() {
-  const items = [
-    { q: "GreenRide replaced crowded morning autos completely. I save money every week and meet peers heading to the same block.", n: "Ananya I.", r: "Computer Engineering '26 · LJ University" },
-    { q: "The route match works brilliantly — I consistently share rides with students going to the exact same campus gate.", n: "Vihaan P.", r: "Information Technology '25 · LJ Institute" },
-    { q: "Having boarding pass codes and live map tracking makes daily carpooling stress-free and reliable.", n: "Sara K.", r: "Management Studies '27 · LJ Campus" },
-  ];
-  return (
-    <section id="testimonials" className="mx-auto max-w-6xl px-6 py-24">
-      <SectionHeader eyebrow="Campus Community Voices" title="Experiences from LJ students" />
-      <div className="mt-14 grid gap-5 md:grid-cols-3">
-        {items.map((t) => (
-          <div key={t.n} className="rounded-3xl border border-border/60 bg-card p-7 shadow-elegant">
-            <div className="flex gap-1 text-primary">{[1,2,3,4,5].map((i) => <Star key={i} className="h-4 w-4 fill-primary" />)}</div>
-            <p className="mt-4 text-[15px] leading-relaxed">"{t.q}"</p>
-            <div className="mt-6 flex items-center gap-3">
-              <div className="grid h-10 w-10 place-items-center rounded-full bg-brand-gradient text-xs font-bold text-white">
-                {t.n.split(" ").map((x) => x[0]).join("")}
-              </div>
-              <div>
-                <div className="text-sm font-semibold">{t.n}</div>
-                <div className="text-xs text-muted-foreground">{t.r}</div>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 function FAQ() {
   const faqs = [
-    { q: "Who can use GreenRide AI?", a: "Only verified university students with a valid college ID and SSO login. Every profile is manually reviewed." },
-    { q: "How does the AI match work?", a: "We consider route overlap, timing, trust score, ride history, safety filters and shared interests to produce a compatibility score." },
-    { q: "What safety features are available?", a: "Drivers undergo document review. Active rides support location sharing and SOS alerts in the admin console. Location updates depend on the driver's device and permissions; these features do not guarantee safety or an emergency response." },
-    { q: "How are Green Points earned?", a: "Every shared kilometre earns Green Points based on CO₂ saved. Redeem for campus perks or cash-back on rides." },
-    { q: "Do drivers need special approval?", a: "Yes — drivers submit vehicle papers, license and helmet proof. Admin approves before publishing rides." },
+    {
+      q: "Who can use GreenRide AI?",
+      a: "Students with an official college email address. Drivers additionally submit their student ID, licence and vehicle papers, which an admin reviews before they can offer rides.",
+    },
+    {
+      q: "How does the AI match work?",
+      a: "We consider route overlap, timing, trust score, ride history, safety filters and shared interests to produce a compatibility score.",
+    },
+    {
+      q: "What safety features are available?",
+      a: "Drivers undergo document review. Active rides support location sharing and SOS alerts in the admin console. Location updates depend on the driver's device and permissions; these features do not guarantee safety or an emergency response.",
+    },
+    {
+      q: "How are Green Points earned?",
+      a: "Every completed shared ride earns Green Points (a base amount plus 2 points per km). Points show on your profile and the campus leaderboard.",
+    },
+    {
+      q: "Do drivers need special approval?",
+      a: "Yes — drivers submit vehicle papers, license and helmet proof. Admin approves before publishing rides.",
+    },
   ];
   return (
     <section id="faq" className="border-t border-border/60 bg-secondary/30 py-24">
       <div className="mx-auto max-w-3xl px-6">
         <SectionHeader eyebrow="FAQ" title="Frequently asked" />
-        <Accordion type="single" collapsible className="mt-10 rounded-3xl border border-border/60 bg-card px-6">
+        <Accordion
+          type="single"
+          collapsible
+          className="mt-10 rounded-3xl border border-border/60 bg-card px-6"
+        >
           {faqs.map((f, i) => (
             <AccordionItem key={f.q} value={`i${i}`} className="border-border/60">
               <AccordionTrigger className="text-left text-base font-semibold hover:no-underline">
@@ -496,7 +594,9 @@ function CTA() {
     <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
       <div className="relative overflow-hidden rounded-4xl border border-border/60 bg-card p-6 text-center shadow-elegant sm:p-10 md:p-16">
         <div className="absolute inset-0 -z-10 bg-hero opacity-70" />
-        <Badge className="bg-emerald-soft text-primary hover:bg-emerald-soft">Ready when you are</Badge>
+        <Badge className="bg-emerald-soft text-primary hover:bg-emerald-soft">
+          Ready when you are
+        </Badge>
         <h2 className="mx-auto mt-4 max-w-2xl text-3xl font-black leading-tight sm:text-4xl md:text-5xl">
           Your campus. Your ride. <span className="text-gradient">Zero compromise.</span>
         </h2>
@@ -505,16 +605,29 @@ function CTA() {
         </p>
         <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
           <Link to="/register" className="w-full sm:w-auto">
-            <Button size="lg" className="w-full bg-brand-gradient text-brand-foreground shadow-glow sm:w-auto">Create account</Button>
+            <Button
+              size="lg"
+              className="w-full bg-brand-gradient text-brand-foreground shadow-glow sm:w-auto"
+            >
+              Create account
+            </Button>
           </Link>
           <Link to="/app" className="w-full sm:w-auto">
-            <Button size="lg" variant="outline" className="w-full sm:w-auto">Explore dashboard</Button>
+            <Button size="lg" variant="outline" className="w-full sm:w-auto">
+              Explore dashboard
+            </Button>
           </Link>
         </div>
         <div className="mt-6 flex flex-wrap justify-center gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-primary" /> Free forever for students</span>
-          <span className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-primary" /> No credit card</span>
-          <span className="flex items-center gap-1"><CheckCircle2 className="h-3 w-3 text-primary" /> Verified only</span>
+          <span className="flex items-center gap-1">
+            <CheckCircle2 className="h-3 w-3 text-primary" /> Free forever for students
+          </span>
+          <span className="flex items-center gap-1">
+            <CheckCircle2 className="h-3 w-3 text-primary" /> No credit card
+          </span>
+          <span className="flex items-center gap-1">
+            <CheckCircle2 className="h-3 w-3 text-primary" /> Verified only
+          </span>
         </div>
       </div>
     </section>
@@ -532,7 +645,9 @@ function Footer() {
             </div>
             <span className="text-lg font-bold">GreenRide.AI</span>
           </div>
-          <p className="mt-3 text-sm text-muted-foreground">Smart campus ride-sharing. Verified students only.</p>
+          <p className="mt-3 text-sm text-muted-foreground">
+            Smart campus ride-sharing. Verified students only.
+          </p>
         </div>
         {[
           { h: "Product", i: ["Features", "How it works", "Pricing", "Roadmap"] },
@@ -542,20 +657,48 @@ function Footer() {
           <div key={c.h}>
             <div className="text-sm font-semibold">{c.h}</div>
             <ul className="mt-3 space-y-2 text-sm text-muted-foreground">
-              {c.i.map((x) => <li key={x}>{["Features", "How it works"].includes(x) ? <a href={x === "Features" ? "#features" : "#how-it-works"} className="hover:text-foreground">{x}</a> : <span>{x} — coming soon</span>}</li>)}
+              {c.i.map((x) => (
+                <li key={x}>
+                  {["Features", "How it works"].includes(x) ? (
+                    <a
+                      href={x === "Features" ? "#features" : "#how-it-works"}
+                      className="hover:text-foreground"
+                    >
+                      {x}
+                    </a>
+                  ) : (
+                    <span>{x} — coming soon</span>
+                  )}
+                </li>
+              ))}
             </ul>
           </div>
         ))}
       </div>
-      <div className="mx-auto mt-10 max-w-6xl px-6 text-xs text-muted-foreground">© {new Date().getFullYear()} GreenRide AI, Inc. All rights reserved.</div>
+      <div className="mx-auto mt-10 max-w-6xl px-6 text-xs text-muted-foreground">
+        © {new Date().getFullYear()} GreenRide AI, Inc. All rights reserved.
+      </div>
     </footer>
   );
 }
 
-function SectionHeader({ eyebrow, title, subtitle }: { eyebrow: string; title: string; subtitle?: string }) {
+function SectionHeader({
+  eyebrow,
+  title,
+  subtitle,
+}: {
+  eyebrow: string;
+  title: string;
+  subtitle?: string;
+}) {
   return (
     <div className="mx-auto max-w-2xl text-center">
-      <Badge variant="outline" className="rounded-full border-primary/30 bg-emerald-soft text-primary">{eyebrow}</Badge>
+      <Badge
+        variant="outline"
+        className="rounded-full border-primary/30 bg-emerald-soft text-primary"
+      >
+        {eyebrow}
+      </Badge>
       <h2 className="mt-4 text-4xl font-black leading-tight md:text-5xl">{title}</h2>
       {subtitle && <p className="mt-3 text-muted-foreground">{subtitle}</p>}
     </div>

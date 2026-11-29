@@ -20,6 +20,14 @@ brain/
 *.exe
 cloudflared.exe
 
+# Personal data — NEVER commit (student IDs, rosters, attendance sheets, uploaded documents)
+backend/uploads/
+backend/private_uploads/
+backend/private_data/
+backend/pdf_pages/
+*ATTENDNACE*.pdf
+*ATTENDANCE*.pdf
+
 # Environment Variables
 .env
 .env.local

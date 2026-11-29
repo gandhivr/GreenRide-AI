@@ -5,6 +5,7 @@ import { DriverProfile, DriverStatus, VerificationLifecycleStatus, DriverStudent
 import { Vehicle, VehicleType, FuelType, VehicleVerificationStatus } from './src/models/vehicle.model.js';
 
 dotenv.config();
+import { assertDemoSeedAllowed } from './src/utils/demoSeedGuard.js';
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/greenride_db';
 
@@ -121,4 +122,5 @@ async function seedDemoUsers() {
   }
 }
 
+assertDemoSeedAllowed('seed-demo-users');
 seedDemoUsers();

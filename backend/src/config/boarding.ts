@@ -3,7 +3,14 @@ import { logger } from './logger.js';
 export const BOARDING_CONFIG = {
   // Dedicated environment variable for keyed HMAC-SHA256 OTP computation
   get BOARDING_OTP_SECRET() {
-    return process.env.BOARDING_OTP_SECRET || 'test-boarding-otp-secret-key-32chars-min';
+    const secret = process.env.BOARDING_OTP_SECRET;
+    if (secret) return secret;
+    // Never fall back to a publicly known key in production — anyone reading the repo
+    // could forge boarding codes. Local development only gets a throwaway key.
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('[FATAL] BOARDING_OTP_SECRET environment variable is required in production.');
+    }
+    return 'dev-only-boarding-otp-secret-not-for-production';
   },
   
   // Boarding OTP Validity & Windows
@@ -20,12 +27,18 @@ export const BOARDING_CONFIG = {
   RIDE_START_WINDOW_LATE_MINUTES: 120, // Driver can start up to 2 hours after scheduled departure
 };
 
+let warnedDevSecret = false;
+
 export function validateBoardingConfig(): void {
-  if (!BOARDING_CONFIG.BOARDING_OTP_SECRET) {
-    const errorMsg = '[FATAL STARTUP ERROR] BOARDING_OTP_SECRET environment variable is missing or empty. Application startup aborted for security.';
-    logger.error(errorMsg);
+  if (!process.env.BOARDING_OTP_SECRET || process.env.BOARDING_OTP_SECRET.length < 32) {
+    const errorMsg = '[FATAL] BOARDING_OTP_SECRET must be set to a random value of at least 32 characters.';
     if (process.env.NODE_ENV === 'production') {
+      logger.error(errorMsg);
       throw new Error(errorMsg);
+    }
+    if (!warnedDevSecret) {
+      warnedDevSecret = true;
+      logger.warn(`${errorMsg} Using a dev-only key (development mode).`);
     }
   }
 }

@@ -258,9 +258,37 @@ export class RideBookingService {
     return this.requestResult(requestId);
   }
 
+  /** YYYY-MM-DD of the given instant in India Standard Time (UTC+05:30), matching RideService search. */
+  private static istDate(d: Date): string {
+    return new Date(d.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
+  }
+
+  /** Normalise a point from either { latitude, longitude } or GeoJSON into the stored GeoJSON shape. */
+  private static toGeoPoint(point: any): any {
+    if (!point || point.location?.coordinates) return point;
+    const lat = Number(point.latitude);
+    const lng = Number(point.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return point;
+    return {
+      address: String(point.address || 'Selected location').slice(0, 300),
+      location: { type: 'Point', coordinates: [lng, lat] },
+    };
+  }
+
   static async submitBroadcastRequest(passengerId: string, input: any) {
     const seats = input.seatsRequested && Number(input.seatsRequested) >= 1 ? Number(input.seatsRequested) : 1;
     if (seats > 8) throw new ApiError(400, "Choose between 1 and 8 seats");
+
+    // The mobile app sends { address, latitude, longitude } while the model stores GeoJSON
+    // ({ location: { type: 'Point', coordinates: [lng, lat] } }). Accept both shapes —
+    // previously every broadcast from the app failed with 400.
+    input.pickupPoint = RideBookingService.toGeoPoint(input.pickupPoint);
+    input.dropPoint = RideBookingService.toGeoPoint(input.dropPoint);
+    if (!input.departureDate && input.departureTime) {
+      const dt = new Date(input.departureTime);
+      if (!isNaN(dt.getTime())) input.departureDate = RideBookingService.istDate(dt);
+    }
+
     if (!input.pickupPoint?.location?.coordinates || !input.dropPoint?.location?.coordinates) {
       throw new ApiError(400, "Valid pickup and drop coordinates are required");
     }
@@ -284,7 +312,9 @@ export class RideBookingService {
       throw new ApiError(409, "You already have an active ride request in progress");
     }
 
-    const departureDate = input.departureDate || new Date().toISOString().slice(0, 10);
+    // Ride search interprets dates as campus (IST) days, so "today" must be the IST date too
+    // (a UTC date is "yesterday" between 00:00 and 05:30 IST).
+    const departureDate = input.departureDate || RideBookingService.istDate(new Date());
     const searchResult = await RideService.searchRides({
       sourceLng: String(pCoords[0]),
       sourceLat: String(pCoords[1]),
