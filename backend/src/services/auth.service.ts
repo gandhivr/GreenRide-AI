@@ -1,12 +1,13 @@
 import crypto from 'crypto';
 import { User, IUser, UserRole, AccountStatus } from '../models/user.model.js';
-import { Notification } from '../models/notification.model.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import {
   generateAccessToken,
   generateRefreshToken,
   verifyRefreshToken,
+  verifyAccessToken,
   generateMfaSessionToken,
+  type TokenPayload,
 } from '../utils/jwt.util.js';
 import { logger } from '../config/logger.js';
 
@@ -54,22 +55,63 @@ interface AuthTokens {
 
 export class AuthService {
   /**
+   * Minimal registration response built only from the SUBMITTED data. New and pending accounts
+   * return the identical shape so the response can't be used to tell them apart or to read
+   * anything stored for a pending account.
+   */
+  private static registrationResponse(dto: RegisterDto, cleanEmail: string, role: UserRole): { user: Partial<IUser> } {
+    return { user: { email: cleanEmail, fullName: dto.fullName.trim(), role } };
+  }
+
+  /**
+   * Re-issue a verification OTP for an existing unverified account without altering its name or
+   * credentials. Inside the 60s cooldown it silently succeeds without sending another email, so
+   * the response never reveals that a pending account exists.
+   */
+  private static async reissuePendingOtp(
+    existingUser: IUser,
+    cleanEmail: string,
+    dto: RegisterDto,
+    role: UserRole
+  ): Promise<{ user: Partial<IUser> }> {
+    const response = this.registrationResponse(dto, cleanEmail, role);
+    const now = new Date();
+    if (existingUser.otpLastSentAt && now.getTime() - existingUser.otpLastSentAt.getTime() < 60_000) {
+      return response;
+    }
+
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const sent = await EmailService.sendOtpEmail(cleanEmail, otp);
+    if (!sent) {
+      throw new ApiError(500, "We couldn't send your verification code right now. Please try again.");
+    }
+
+    existingUser.otp = otp;
+    existingUser.otpExpiresAt = new Date(now.getTime() + 10 * 60 * 1000);
+    existingUser.otpLastSentAt = now;
+    existingUser.otpAttempts = 0;
+    existingUser.otpLockoutUntil = undefined;
+    await existingUser.save();
+
+    return response;
+  }
+
+  /**
    * Register Student - Automatically cleans up incomplete draft accounts if registration was abandoned
    * Strictly delivers OTP via email service without issuing access tokens before verification
    */
   static async registerStudent(dto: RegisterDto): Promise<{ user: Partial<IUser> }> {
     const cleanEmail = dto.email.trim().toLowerCase();
     assertAllowedEmailDomain(cleanEmail);
-    const existingUser = await User.findOne({ email: cleanEmail });
+    const existingUser = await User.findOne({ email: cleanEmail }).select('+otpLastSentAt');
 
     if (existingUser) {
-      if (!existingUser.isVerified) {
-        logger.info(`[Auto Cleanup] Deleting incomplete draft student account for email: ${cleanEmail}`);
-        await User.deleteOne({ _id: existingUser._id });
-        await Notification.deleteMany({ userId: existingUser._id });
-      } else {
+      if (existingUser.isVerified) {
         throw new ApiError(400, 'An account already exists with this email. Please sign in instead.');
       }
+      // Pending sign-up: never delete it or touch its name/credentials (that would let a third
+      // party hijack or wipe someone else's registration). Just (re)send a fresh code.
+      return this.reissuePendingOtp(existingUser, cleanEmail, dto, UserRole.STUDENT);
     }
 
     // Generate 6-digit cryptographically secure verification OTP (10 min expiry)
@@ -82,7 +124,7 @@ export class AuthService {
       throw new ApiError(500, "We couldn't send your verification code right now. Please try again.");
     }
 
-    const user = await User.create({
+    await User.create({
       fullName: dto.fullName.trim(),
       email: cleanEmail,
       password: dto.password,
@@ -99,13 +141,7 @@ export class AuthService {
       otpAttempts: 0,
     });
 
-    const userObject = user.toObject();
-    delete userObject.password;
-    delete userObject.refreshToken;
-    delete userObject.otp;
-    delete userObject.otpExpiresAt;
-
-    return { user: userObject };
+    return this.registrationResponse(dto, cleanEmail, UserRole.STUDENT);
   }
 
   /**
@@ -115,16 +151,15 @@ export class AuthService {
   static async registerDriver(dto: RegisterDto): Promise<{ user: Partial<IUser> }> {
     const cleanEmail = dto.email.trim().toLowerCase();
     assertAllowedEmailDomain(cleanEmail);
-    const existingUser = await User.findOne({ email: cleanEmail });
+    const existingUser = await User.findOne({ email: cleanEmail }).select('+otpLastSentAt');
 
     if (existingUser) {
-      if (!existingUser.isVerified) {
-        logger.info(`[Auto Cleanup] Deleting incomplete draft driver account for email: ${cleanEmail}`);
-        await User.deleteOne({ _id: existingUser._id });
-        await Notification.deleteMany({ userId: existingUser._id });
-      } else {
+      if (existingUser.isVerified) {
         throw new ApiError(400, 'An account already exists with this email. Please sign in to upgrade to a Driver.');
       }
+      // Pending sign-up: never delete it or touch its name/credentials (that would let a third
+      // party hijack or wipe someone else's registration). Just (re)send a fresh code.
+      return this.reissuePendingOtp(existingUser, cleanEmail, dto, UserRole.DRIVER);
     }
 
     // Generate 6-digit cryptographically secure verification OTP (10 min expiry)
@@ -137,7 +172,7 @@ export class AuthService {
       throw new ApiError(500, "We couldn't send your verification code right now. Please try again.");
     }
 
-    const user = await User.create({
+    await User.create({
       fullName: dto.fullName.trim(),
       email: cleanEmail,
       password: dto.password,
@@ -154,13 +189,7 @@ export class AuthService {
       otpAttempts: 0,
     });
 
-    const userObject = user.toObject();
-    delete userObject.password;
-    delete userObject.refreshToken;
-    delete userObject.otp;
-    delete userObject.otpExpiresAt;
-
-    return { user: userObject };
+    return this.registrationResponse(dto, cleanEmail, UserRole.DRIVER);
   }
 
   /**
@@ -212,6 +241,34 @@ export class AuthService {
   }
 
   /**
+   * Best-effort logout that works without a valid session: revokes the stored refresh token if a
+   * valid access token identifies the user, or if the supplied refresh token verifies and is the
+   * stored one. Never throws for bad tokens.
+   */
+  static async logoutWithTokens(tokens: { accessToken?: string; refreshToken?: string }): Promise<void> {
+    if (tokens.accessToken) {
+      try {
+        const decoded = verifyAccessToken(tokens.accessToken);
+        await this.logout(decoded.userId);
+        return;
+      } catch {
+        // expired/invalid access token: fall through to the refresh token
+      }
+    }
+    if (tokens.refreshToken) {
+      try {
+        const decoded = verifyRefreshToken(tokens.refreshToken);
+        await User.updateOne(
+          { _id: decoded.userId, refreshToken: tokens.refreshToken },
+          { $unset: { refreshToken: 1 } }
+        );
+      } catch {
+        // invalid refresh token: nothing to revoke
+      }
+    }
+  }
+
+  /**
    * Refresh Token
    */
   static async refreshTokens(incomingRefreshToken: string): Promise<AuthTokens> {
@@ -223,11 +280,22 @@ export class AuthService {
         throw new ApiError(401, 'Invalid or expired refresh token');
       }
 
+      if ((decoded.tokenVersion || 0) < (user.tokenVersion || 0)) {
+        throw new ApiError(401, 'Invalid or expired refresh token');
+      }
+
       if (!isAccountActive(user)) {
         throw new ApiError(403, `Account access is ${user.accountStatus}`);
       }
 
-      const tokens = this.generateUserTokens(user._id.toString(), user.role, user.tokenVersion);
+      // adminRole always comes from the DB (a demoted admin must not keep the old role in a
+      // refreshed token). mfaVerified only carries over for admins: a refresh token is only issued
+      // after MFA succeeded, so the claim is safe to keep. Never add new claims.
+      const isAdmin = user.role === UserRole.ADMIN;
+      const tokens = this.generateUserTokens(user._id.toString(), user.role, user.tokenVersion, {
+        adminRole: isAdmin ? user.adminRole : undefined,
+        mfaVerified: isAdmin && decoded.mfaVerified === true,
+      });
       user.refreshToken = tokens.refreshToken;
       await user.save();
 
@@ -447,12 +515,23 @@ export class AuthService {
   /**
    * Helper to generate Access and Refresh token pair
    */
-  private static generateUserTokens(userId: string, role: string, tokenVersion?: number): AuthTokens {
+  private static generateUserTokens(
+    userId: string,
+    role: string,
+    tokenVersion?: number,
+    claims: { adminRole?: string; mfaVerified?: boolean } = {}
+  ): AuthTokens {
     // tokenVersion must be embedded, otherwise any user whose version was bumped
     // (password reset, "log out other devices", admin suspend) could never log in again.
     const version = tokenVersion || 0;
-    const accessToken = generateAccessToken({ userId, role, tokenVersion: version });
-    const refreshToken = generateRefreshToken({ userId, role, tokenVersion: version });
+    // Admin claims are carried across refreshes so an MFA-verified admin isn't rejected
+    // after the access token is renewed.
+    const extra: Partial<TokenPayload> = {};
+    if (claims.adminRole) extra.adminRole = claims.adminRole;
+    if (claims.mfaVerified === true) extra.mfaVerified = true;
+    const accessToken = generateAccessToken({ userId, role, tokenVersion: version, ...extra });
+    // jti keeps every refresh token unique, so rotation invalidates the previous one even within the same second.
+    const refreshToken = generateRefreshToken({ userId, role, tokenVersion: version, ...extra, jti: crypto.randomUUID() } as TokenPayload);
     return { accessToken, refreshToken };
   }
 

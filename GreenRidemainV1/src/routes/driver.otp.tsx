@@ -61,6 +61,7 @@ function DriverOtpPage() {
             const accessToken = data.data?.accessToken;
             if (accessToken) {
               localStorage.setItem("accessToken", accessToken);
+              if (data.data?.refreshToken) localStorage.setItem("refreshToken", data.data.refreshToken);
             }
             localStorage.setItem("userRole", userObj.role || "Driver");
             localStorage.setItem("userEmail", userObj.email || email);
@@ -114,6 +115,7 @@ function DriverOtpPage() {
           <Mail className="h-4 w-4 text-primary" /> Code sent to {email}
         </div>
         <div className="mt-1">Email verification activates passenger access; driver checks follow separately.</div>
+        <div className="mt-2">If you started signing up before, use the password from your first attempt — or use Forgot password after verifying.</div>
       </div>
 
       <motion.div

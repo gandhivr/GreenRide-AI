@@ -1,4 +1,5 @@
 import { API_BASE_URL } from '../ride-api';
+import { authFetch } from '../auth-fetch';
 
 export interface GeoLocationResult {
   id: string;
@@ -38,6 +39,16 @@ const routeCache = new Map<string, { data: GeoRouteResult; time: number }>();
 
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
+/**
+ * Free-flow router durations are unrealistic in Ahmedabad city traffic. Mirrors the backend
+ * applyCityTrafficEta: max(router x 1.5, distance at 25 km/h), rounded up, minimum 1 minute.
+ */
+export function applyCityTrafficEta(distanceKm: number, routerMinutes: number): number {
+  const dist = Number.isFinite(distanceKm) && distanceKm > 0 ? distanceKm : 0;
+  const router = Number.isFinite(routerMinutes) && routerMinutes > 0 ? routerMinutes : 0;
+  return Math.max(1, Math.ceil(Math.max(router * 1.5, (dist / 25) * 60) - 1e-9));
+}
+
 export async function searchGeoLocations(query: string, limit = 6): Promise<GeoLocationResult[]> {
   const q = (query || '').trim();
   if (q.length < 3) return [];
@@ -53,7 +64,7 @@ export async function searchGeoLocations(query: string, limit = 6): Promise<GeoL
     const timer = setTimeout(() => controller.abort(), 3500);
 
     const url = `${API_BASE_URL}/geo/search?q=${encodeURIComponent(q)}&limit=${limit}`;
-    const res = await fetch(url, { signal: controller.signal });
+    const res = await authFetch(url, { signal: controller.signal });
     clearTimeout(timer);
 
     if (!res.ok) return [];
@@ -87,7 +98,7 @@ export async function reverseGeocode(lat: number, lng: number): Promise<GeoRever
     const timer = setTimeout(() => controller.abort(), 3500);
 
     const url = `${API_BASE_URL}/geo/reverse?lat=${lat.toFixed(6)}&lng=${lng.toFixed(6)}`;
-    const res = await fetch(url, { signal: controller.signal });
+    const res = await authFetch(url, { signal: controller.signal });
     clearTimeout(timer);
 
     if (!res.ok) return fallback;
@@ -122,7 +133,7 @@ export async function getRoadRoute(
       6
     )}&destinationLat=${destinationLat.toFixed(6)}&destinationLng=${destinationLng.toFixed(6)}`;
 
-    const res = await fetch(url, { signal: controller.signal });
+    const res = await authFetch(url, { signal: controller.signal });
     clearTimeout(timer);
 
     if (res.ok) {
@@ -155,7 +166,7 @@ export async function getRoadRoute(
         const distanceMeters = Math.round(Number(primary.distance || 0));
         const distanceKm = Number((distanceMeters / 1000).toFixed(2));
         const durationSeconds = Math.round(Number(primary.duration || 0));
-        const durationMinutes = Math.max(1, Math.ceil(durationSeconds / 60));
+        const durationMinutes = applyCityTrafficEta(distanceKm, durationSeconds / 60);
         // GeoJSON uses [longitude, latitude] -> convert to Leaflet [latitude, longitude]
         const leafletCoords: [number, number][] = primary.geometry.coordinates.map(
           ([lon, lat]: [number, number]) => [Number(lat.toFixed(6)), Number(lon.toFixed(6))]
@@ -164,7 +175,7 @@ export async function getRoadRoute(
         const routeResult: GeoRouteResult = {
           distanceMeters,
           distanceKm,
-          durationSeconds,
+          durationSeconds: durationMinutes * 60,
           durationMinutes,
           geometry: {
             type: "LineString",
@@ -197,7 +208,7 @@ export async function getRoadRoute(
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   const distanceMeters = Math.round(R * c * 1.25);
   const distanceKm = Number((distanceMeters / 1000).toFixed(2));
-  const durationMinutes = Math.max(2, Math.ceil((distanceKm / 35) * 60));
+  const durationMinutes = Math.max(2, applyCityTrafficEta(distanceKm, (distanceKm / 35) * 60));
 
   const directFallback: GeoRouteResult = {
     distanceMeters,

@@ -5,6 +5,7 @@
   "main": "dist/server.js",
   "type": "module",
   "scripts": {
+    "test": "node src/scripts/with-test-replica.mjs --test --test-concurrency=1 \"tests/**/*.test.ts\"",
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",

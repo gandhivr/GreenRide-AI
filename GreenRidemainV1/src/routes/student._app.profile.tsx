@@ -10,7 +10,7 @@ import {
   Sparkles, Lock, BarChart3
 } from "lucide-react";
 import { fadeUp, stagger } from "@/components/student/motion";
-import { apiRequest } from "@/lib/ride-api";
+import { apiRequest, serverLogout } from "@/lib/ride-api";
 import { useNotifications } from "@/lib/useNotifications";
 
 export const Route = createFileRoute("/student/_app/profile")({
@@ -262,7 +262,7 @@ function Profile() {
                 className="w-full justify-center rounded-2xl border-rose-500/30 text-rose-600 hover:bg-rose-500/10 font-bold h-11"
                 onClick={async () => {
                   try {
-                    await apiRequest("/auth/logout", "POST");
+                    await serverLogout();
                   } catch {}
                   ["accessToken", "refreshToken", "token", "authToken", "user", "userRole"].forEach((k) =>
                     localStorage.removeItem(k)

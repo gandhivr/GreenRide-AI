@@ -40,7 +40,8 @@ router.post(
 
 router.post('/login', validate(loginSchema), AuthController.login);
 
-router.post('/logout', authenticate, AuthController.logout);
+// Not behind authenticate: an expired access token must still be able to revoke its refresh token.
+router.post('/logout', AuthController.logout);
 
 router.post(
   '/forgot-password',

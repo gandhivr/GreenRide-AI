@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
+import { isAllowedOrigin } from './config/origins.js';
 import { errorHandler } from './middleware/error.middleware.js';
 import { authRoutes } from './routes/auth.routes.js';
 import studentMasterRoutes from './routes/studentMaster.routes.js';
@@ -21,6 +22,8 @@ import documentRoutes from './routes/document.routes.js';
 import readinessRoutes from './routes/readiness.routes.js';
 import commuteRoutes from './routes/commute.routes.js';
 import geoRoutes from './routes/geo.routes.js';
+import { authenticate } from './middleware/auth.middleware.js';
+import { geoRateLimiter } from './middleware/rateLimiter.js';
 
 const app: Application = express();
 
@@ -34,50 +37,8 @@ app.use(
   })
 );
 
-export const isAllowedOrigin = (origin?: string): boolean => {
-  if (!origin) return true; // Direct server-to-server or mobile native requests without origin header
-  if (origin === 'null') {
-    return env.NODE_ENV !== 'production';
-  }
-
-  const cleanOrigin = origin.replace(/\/+$/, '');
-  const cleanClientUrl = env.CLIENT_URL?.replace(/\/+$/, '');
-
-  if (cleanClientUrl && cleanOrigin === cleanClientUrl) return true;
-
-  // Localhost on any port (HTTP & HTTPS)
-  if (/^https?:\/\/localhost(:\d+)?$/i.test(cleanOrigin)) return true;
-
-  // 127.0.0.1 loopback on any port (HTTP & HTTPS)
-  if (/^https?:\/\/127\.0\.0\.1(:\d+)?$/i.test(cleanOrigin)) return true;
-
-  // Local network IPs (mobile testing over Wi-Fi / LAN) and Cloudflare quick tunnels are
-  // development conveniences only: anyone can create a *.trycloudflare.com URL, so trusting
-  // it in production (with credentials) would let any site call the API as the user.
-  if (env.NODE_ENV !== 'production') {
-    if (/^https?:\/\/(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/i.test(cleanOrigin)) {
-      return true;
-    }
-    if (/^https?:\/\/([a-z0-9-]+\.)*trycloudflare\.com(:\d+)?$/i.test(cleanOrigin)) {
-      return true;
-    }
-  }
-
-  // Capacitor native shells (Android serves from https://localhost, iOS from capacitor://localhost)
-  if (/^capacitor:\/\/localhost$/i.test(cleanOrigin)) return true;
-
-  // GreenRide Vercel production and legitimate project deployment domains
-  if (/^https:\/\/(greenride-ai(-[a-z0-9-]+)?\.vercel\.app)$/i.test(cleanOrigin)) {
-    return true;
-  }
-
-  // In non-production environments, allow origins to facilitate local testing & live demos
-  if (env.NODE_ENV !== 'production') {
-    return true;
-  }
-
-  return false;
-};
+// isAllowedOrigin lives in config/origins.ts (shared with socket.ts, avoids a circular import).
+export { isAllowedOrigin };
 
 const corsOptions: cors.CorsOptions = {
   origin: (origin, callback) => {
@@ -119,8 +80,12 @@ app.use('/api', chatRoutes);
 app.use('/api', notificationRoutes);
 app.use('/api', leaderboardRoutes);
 app.use('/api', adminRoutes);
+// Commute routes live under /api/commute (what the frontend calls). The bare /api mount is kept
+// only for legacy callers (backend scripts use /api/saved-routes).
+app.use('/api/commute', commuteRoutes);
 app.use('/api', commuteRoutes);
-app.use('/api/geo', geoRoutes);
+// Map/address search consumes the server's paid Geoapify key: login + per-user rate limit required.
+app.use('/api/geo', authenticate, geoRateLimiter, geoRoutes);
 
 // Global Error Handler
 app.use(errorHandler);

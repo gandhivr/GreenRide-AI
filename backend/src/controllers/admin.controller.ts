@@ -8,6 +8,8 @@ import { generateAccessToken, generateRefreshToken, verifyMfaSessionToken, verif
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { sendResponse } from '../utils/response.util.js';
 import { ApiError } from '../utils/ApiError.util.js';
+import { setRefreshCookie } from './auth.controller.js';
+import crypto from 'crypto';
 
 export class AdminController {
   // --- MFA FLOW ---
@@ -73,17 +75,15 @@ export class AdminController {
       adminRole: user.adminRole || AdminRole.SYSTEM_ADMIN,
       mfaVerified: true,
       tokenVersion: user.tokenVersion || 0,
-    });
+      jti: crypto.randomUUID(), // unique per issue so rotation invalidates older tokens
+    } as any);
 
     user.refreshToken = refreshToken;
     await user.save();
 
-    res.cookie('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    // Same cross-site cookie settings as normal logins (SameSite=None; Secure in production),
+    // and the token is also returned in the body so admins can refresh like everyone else.
+    setRefreshCookie(res, refreshToken);
 
     sendResponse(res, 200, 'MFA verification successful', {
       user: {
@@ -95,6 +95,7 @@ export class AdminController {
         mfaEnabled: user.mfaEnabled,
       },
       accessToken,
+      refreshToken,
       method: result.method,
     });
   });

@@ -85,6 +85,7 @@ function OtpPage() {
 
         if (accessToken) {
           localStorage.setItem("accessToken", accessToken);
+          if (data.data?.refreshToken) localStorage.setItem("refreshToken", data.data.refreshToken);
         }
         localStorage.setItem("userRole", userObj.role || "Student");
         localStorage.setItem("userEmail", userObj.email || email);
@@ -147,6 +148,9 @@ function OtpPage() {
         </div>
         <div className="mt-1">
           Check your inbox at <span className="font-mono font-medium text-foreground">{email}</span> and enter the 6-digit code below.
+        </div>
+        <div className="mt-2">
+          If you started signing up before, use the password from your first attempt — or use Forgot password after verifying.
         </div>
       </div>
 

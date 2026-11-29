@@ -11,7 +11,7 @@ import { ROLES, type Role } from "@/lib/greenride-roles";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "@/lib/useNotifications";
 
-import { apiRequest } from "@/lib/ride-api";
+import { apiRequest, serverLogout } from "@/lib/ride-api";
 type Member = { fullName: string; role: string; isVerified: boolean };
 const MemberContext = createContext<Member | null>(null);
 function useConfig(role: Role) {
@@ -33,7 +33,7 @@ function useConfig(role: Role) {
 }
 async function signOut() {
   try {
-    await apiRequest("/auth/logout", "POST");
+    await serverLogout();
   } catch {
     // Local credentials are cleared even when the server cannot be reached.
   } finally {

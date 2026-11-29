@@ -10,7 +10,7 @@ import { Chat, MessageType } from './models/chat.model.js';
 import { SOS } from './models/sos.model.js';
 import { RideTrackingService } from './services/rideTracking.service.js';
 import { logger } from './config/logger.js';
-import { isAllowedOrigin } from './app.js';
+import { isAllowedOrigin } from './config/origins.js';
 import { radarDisplayName, coarsenCoordinate } from './utils/privacy.util.js';
 
 export interface AuthenticatedSocket extends Socket {

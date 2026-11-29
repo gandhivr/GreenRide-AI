@@ -55,7 +55,8 @@ async function run() {
     setTimeout(() => {
       console.log('📡 Driver emitting live GPS update on road...');
       driverSocket.emit('driver_location_emit', {
-        rideId: '6af6c0432104c5dcb561fcde',
+        // Pass a ride owned by driver.test@ljuniversity.edu.in: `npx tsx src/scripts/test-live-radar.ts <rideId>`
+        rideId: process.argv[2] || process.env.RADAR_RIDE_ID || '',
         latitude: 23.0395,
         longitude: 72.519,
         heading: 45,
