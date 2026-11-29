@@ -37,6 +37,10 @@ import {
   CampusEvent,
   RatingReview,
 } from '../models/index.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 /**
  * Phase 2 QA Database Audit & Validation Script

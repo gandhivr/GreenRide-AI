@@ -5,6 +5,7 @@ import { sendResponse } from '../utils/response.util.js';
 import { User } from '../models/user.model.js';
 import { GreenPoints } from '../models/greenPoints.model.js';
 import { Achievement } from '../models/achievement.model.js';
+import { safeDisplayName } from '../utils/privacy.util.js';
 import { AuthenticatedRequest } from '../middleware/auth.middleware.js';
 
 /**
@@ -30,10 +31,8 @@ export const getLeaderboard = catchAsync(async (_req: AuthenticatedRequest, res:
 
   const leaderboard = topPoints.map((item, index) => {
     const u = users.find((usr) => usr._id.toString() === item._id.toString());
-    const fullName = u ? u.fullName : 'Campus Rider';
-    const parts = fullName.trim().split(' ');
     // Safe display name: "Aditi S."
-    const displayName = parts.length > 1 ? `${parts[0]} ${parts[1][0]}.` : parts[0];
+    const displayName = safeDisplayName(u?.fullName);
 
     return {
       rank: index + 1,

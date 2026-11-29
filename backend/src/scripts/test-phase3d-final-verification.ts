@@ -20,6 +20,10 @@ import { GreenPoints, GreenPointReason } from '../models/greenPoints.model.js';
 import { CarbonSaving } from '../models/carbonSaving.model.js';
 import { RideExecutionService } from '../services/rideExecution.service.js';
 import { BOARDING_CONFIG } from '../config/boarding.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 let driverUser: any;
 let driverProfile: any;

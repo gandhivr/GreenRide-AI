@@ -5,6 +5,7 @@ import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
 import { Notification } from '../models/notification.model.js';
 import { getIO } from '../socket.js';
 import { logger } from '../config/logger.js';
+import { resumeStuckFanoutsInBackground, cleanupExpiredAnnouncementNotifications } from './announcementFanout.service.js';
 
 const LEGACY_BATCH = 200;
 
@@ -46,10 +47,22 @@ export class RideCronService {
       // Rides that expired before dependents were closed automatically (idempotent, bounded per run).
       await this.closeDependents(await this.findLegacyExpiredRideIds());
 
+      await this.announcementMaintenance();
+
       return modified;
     } catch (error: any) {
       logger.error(`[RideCronService] Error in autoExpireOutdatedRides: ${error.message}`);
       return 0;
+    }
+  }
+
+  /** Per-tick announcement upkeep: resume stuck fan-outs and purge unread copies of expired ones. */
+  static async announcementMaintenance(): Promise<void> {
+    try {
+      await resumeStuckFanoutsInBackground(); // detached: delivery must not block the expiry tick
+      await cleanupExpiredAnnouncementNotifications();
+    } catch (error: any) {
+      logger.warn(`[RideCronService] announcement maintenance failed: ${error?.message || error}`);
     }
   }
 

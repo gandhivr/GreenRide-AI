@@ -50,6 +50,7 @@ const carbonSavingSchema: Schema<ICarbonSaving> = new Schema(
 );
 
 carbonSavingSchema.index({ userId: 1, createdAt: -1 });
+carbonSavingSchema.index({ createdAt: 1 });
 carbonSavingSchema.index({ rideId: 1, userId: 1 }, { unique: true });
 
 export const CarbonSaving = mongoose.model<ICarbonSaving>('CarbonSaving', carbonSavingSchema);

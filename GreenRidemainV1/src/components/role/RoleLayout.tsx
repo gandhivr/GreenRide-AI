@@ -273,7 +273,12 @@ const BOTTOM_NAV_DESTINATIONS: Record<Role, BottomItem[]> = {
       icon: "Car",
       roles: CAPABILITY_ROLES["drivers.read"],
     },
-    { title: "Students", url: "/admin/students", icon: "ShieldCheck" },
+    {
+      title: "Students",
+      url: "/admin/students",
+      icon: "ShieldCheck",
+      roles: CAPABILITY_ROLES["students.verify"],
+    },
     {
       title: "SOS",
       url: "/admin/sos",

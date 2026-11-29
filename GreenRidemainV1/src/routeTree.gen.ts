@@ -58,12 +58,10 @@ import { Route as AdminAppDashboardRouteImport } from './routes/admin._app.dashb
 import { Route as AdminAppDriversRouteImport } from './routes/admin._app.drivers'
 import { Route as AdminAppHeatmapRouteImport } from './routes/admin._app.heatmap'
 import { Route as AdminAppNotificationsRouteImport } from './routes/admin._app.notifications'
-import { Route as AdminAppReportsRouteImport } from './routes/admin._app.reports'
-import { Route as AdminAppSettingsRouteImport } from './routes/admin._app.settings'
+import { Route as AdminAppRidesRouteImport } from './routes/admin._app.rides'
 import { Route as AdminAppSosRouteImport } from './routes/admin._app.sos'
 import { Route as AdminAppStudentsRouteImport } from './routes/admin._app.students'
 import { Route as AdminAppUsersRouteImport } from './routes/admin._app.users'
-import { Route as AdminAppVehiclesRouteImport } from './routes/admin._app.vehicles'
 import { Route as DriverAppAnalyticsRouteImport } from './routes/driver._app.analytics'
 import { Route as DriverAppDashboardRouteImport } from './routes/driver._app.dashboard'
 import { Route as DriverAppGreenRouteImport } from './routes/driver._app.green'
@@ -338,14 +336,9 @@ const AdminAppNotificationsRoute = AdminAppNotificationsRouteImport.update({
   path: '/notifications',
   getParentRoute: () => AdminAppRoute,
 } as any)
-const AdminAppReportsRoute = AdminAppReportsRouteImport.update({
-  id: '/reports',
-  path: '/reports',
-  getParentRoute: () => AdminAppRoute,
-} as any)
-const AdminAppSettingsRoute = AdminAppSettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
+const AdminAppRidesRoute = AdminAppRidesRouteImport.update({
+  id: '/rides',
+  path: '/rides',
   getParentRoute: () => AdminAppRoute,
 } as any)
 const AdminAppSosRoute = AdminAppSosRouteImport.update({
@@ -361,11 +354,6 @@ const AdminAppStudentsRoute = AdminAppStudentsRouteImport.update({
 const AdminAppUsersRoute = AdminAppUsersRouteImport.update({
   id: '/users',
   path: '/users',
-  getParentRoute: () => AdminAppRoute,
-} as any)
-const AdminAppVehiclesRoute = AdminAppVehiclesRouteImport.update({
-  id: '/vehicles',
-  path: '/vehicles',
   getParentRoute: () => AdminAppRoute,
 } as any)
 const DriverAppAnalyticsRoute = DriverAppAnalyticsRouteImport.update({
@@ -571,12 +559,10 @@ export interface FileRoutesByFullPath {
   '/admin/drivers': typeof AdminAppDriversRoute
   '/admin/heatmap': typeof AdminAppHeatmapRoute
   '/admin/notifications': typeof AdminAppNotificationsRoute
-  '/admin/reports': typeof AdminAppReportsRoute
-  '/admin/settings': typeof AdminAppSettingsRoute
+  '/admin/rides': typeof AdminAppRidesRoute
   '/admin/sos': typeof AdminAppSosRoute
   '/admin/students': typeof AdminAppStudentsRoute
   '/admin/users': typeof AdminAppUsersRoute
-  '/admin/vehicles': typeof AdminAppVehiclesRoute
   '/driver/analytics': typeof DriverAppAnalyticsRoute
   '/driver/dashboard': typeof DriverAppDashboardRoute
   '/driver/green': typeof DriverAppGreenRoute
@@ -652,12 +638,10 @@ export interface FileRoutesByTo {
   '/admin/drivers': typeof AdminAppDriversRoute
   '/admin/heatmap': typeof AdminAppHeatmapRoute
   '/admin/notifications': typeof AdminAppNotificationsRoute
-  '/admin/reports': typeof AdminAppReportsRoute
-  '/admin/settings': typeof AdminAppSettingsRoute
+  '/admin/rides': typeof AdminAppRidesRoute
   '/admin/sos': typeof AdminAppSosRoute
   '/admin/students': typeof AdminAppStudentsRoute
   '/admin/users': typeof AdminAppUsersRoute
-  '/admin/vehicles': typeof AdminAppVehiclesRoute
   '/driver/analytics': typeof DriverAppAnalyticsRoute
   '/driver/dashboard': typeof DriverAppDashboardRoute
   '/driver/green': typeof DriverAppGreenRoute
@@ -741,12 +725,10 @@ export interface FileRoutesById {
   '/admin/_app/drivers': typeof AdminAppDriversRoute
   '/admin/_app/heatmap': typeof AdminAppHeatmapRoute
   '/admin/_app/notifications': typeof AdminAppNotificationsRoute
-  '/admin/_app/reports': typeof AdminAppReportsRoute
-  '/admin/_app/settings': typeof AdminAppSettingsRoute
+  '/admin/_app/rides': typeof AdminAppRidesRoute
   '/admin/_app/sos': typeof AdminAppSosRoute
   '/admin/_app/students': typeof AdminAppStudentsRoute
   '/admin/_app/users': typeof AdminAppUsersRoute
-  '/admin/_app/vehicles': typeof AdminAppVehiclesRoute
   '/driver/_app/analytics': typeof DriverAppAnalyticsRoute
   '/driver/_app/dashboard': typeof DriverAppDashboardRoute
   '/driver/_app/green': typeof DriverAppGreenRoute
@@ -828,12 +810,10 @@ export interface FileRouteTypes {
     | '/admin/drivers'
     | '/admin/heatmap'
     | '/admin/notifications'
-    | '/admin/reports'
-    | '/admin/settings'
+    | '/admin/rides'
     | '/admin/sos'
     | '/admin/students'
     | '/admin/users'
-    | '/admin/vehicles'
     | '/driver/analytics'
     | '/driver/dashboard'
     | '/driver/green'
@@ -909,12 +889,10 @@ export interface FileRouteTypes {
     | '/admin/drivers'
     | '/admin/heatmap'
     | '/admin/notifications'
-    | '/admin/reports'
-    | '/admin/settings'
+    | '/admin/rides'
     | '/admin/sos'
     | '/admin/students'
     | '/admin/users'
-    | '/admin/vehicles'
     | '/driver/analytics'
     | '/driver/dashboard'
     | '/driver/green'
@@ -997,12 +975,10 @@ export interface FileRouteTypes {
     | '/admin/_app/drivers'
     | '/admin/_app/heatmap'
     | '/admin/_app/notifications'
-    | '/admin/_app/reports'
-    | '/admin/_app/settings'
+    | '/admin/_app/rides'
     | '/admin/_app/sos'
     | '/admin/_app/students'
     | '/admin/_app/users'
-    | '/admin/_app/vehicles'
     | '/driver/_app/analytics'
     | '/driver/_app/dashboard'
     | '/driver/_app/green'
@@ -1392,18 +1368,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAppNotificationsRouteImport
       parentRoute: typeof AdminAppRoute
     }
-    '/admin/_app/reports': {
-      id: '/admin/_app/reports'
-      path: '/reports'
-      fullPath: '/admin/reports'
-      preLoaderRoute: typeof AdminAppReportsRouteImport
-      parentRoute: typeof AdminAppRoute
-    }
-    '/admin/_app/settings': {
-      id: '/admin/_app/settings'
-      path: '/settings'
-      fullPath: '/admin/settings'
-      preLoaderRoute: typeof AdminAppSettingsRouteImport
+    '/admin/_app/rides': {
+      id: '/admin/_app/rides'
+      path: '/rides'
+      fullPath: '/admin/rides'
+      preLoaderRoute: typeof AdminAppRidesRouteImport
       parentRoute: typeof AdminAppRoute
     }
     '/admin/_app/sos': {
@@ -1425,13 +1394,6 @@ declare module '@tanstack/react-router' {
       path: '/users'
       fullPath: '/admin/users'
       preLoaderRoute: typeof AdminAppUsersRouteImport
-      parentRoute: typeof AdminAppRoute
-    }
-    '/admin/_app/vehicles': {
-      id: '/admin/_app/vehicles'
-      path: '/vehicles'
-      fullPath: '/admin/vehicles'
-      preLoaderRoute: typeof AdminAppVehiclesRouteImport
       parentRoute: typeof AdminAppRoute
     }
     '/driver/_app/analytics': {
@@ -1662,12 +1624,10 @@ interface AdminAppRouteChildren {
   AdminAppDriversRoute: typeof AdminAppDriversRoute
   AdminAppHeatmapRoute: typeof AdminAppHeatmapRoute
   AdminAppNotificationsRoute: typeof AdminAppNotificationsRoute
-  AdminAppReportsRoute: typeof AdminAppReportsRoute
-  AdminAppSettingsRoute: typeof AdminAppSettingsRoute
+  AdminAppRidesRoute: typeof AdminAppRidesRoute
   AdminAppSosRoute: typeof AdminAppSosRoute
   AdminAppStudentsRoute: typeof AdminAppStudentsRoute
   AdminAppUsersRoute: typeof AdminAppUsersRoute
-  AdminAppVehiclesRoute: typeof AdminAppVehiclesRoute
 }
 
 const AdminAppRouteChildren: AdminAppRouteChildren = {
@@ -1678,12 +1638,10 @@ const AdminAppRouteChildren: AdminAppRouteChildren = {
   AdminAppDriversRoute: AdminAppDriversRoute,
   AdminAppHeatmapRoute: AdminAppHeatmapRoute,
   AdminAppNotificationsRoute: AdminAppNotificationsRoute,
-  AdminAppReportsRoute: AdminAppReportsRoute,
-  AdminAppSettingsRoute: AdminAppSettingsRoute,
+  AdminAppRidesRoute: AdminAppRidesRoute,
   AdminAppSosRoute: AdminAppSosRoute,
   AdminAppStudentsRoute: AdminAppStudentsRoute,
   AdminAppUsersRoute: AdminAppUsersRoute,
-  AdminAppVehiclesRoute: AdminAppVehiclesRoute,
 }
 
 const AdminAppRouteWithChildren = AdminAppRoute._addFileChildren(

@@ -28,6 +28,7 @@ const CATEGORIES = [
   { id: "requests", label: "Ride Requests" },
   { id: "status", label: "Trip Status" },
   { id: "rewards", label: "Points & Milestones" },
+  { id: "campus", label: "Campus" },
 ];
 
 function DriverNotificationsPage() {
@@ -52,6 +53,9 @@ function DriverNotificationsPage() {
         n.title.toLowerCase().includes("complete") ||
         n.title.toLowerCase().includes("confirmed")
       );
+    }
+    if (activeCategory === "campus") {
+      return n.category?.toUpperCase() === "SYSTEM" || n.type === "ANNOUNCEMENT";
     }
     if (activeCategory === "rewards") {
       return (

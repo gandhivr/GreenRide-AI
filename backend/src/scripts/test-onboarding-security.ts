@@ -7,6 +7,10 @@ import { EmailService } from '../services/email.service.js';
 import { canOfferRides, isAccountActive } from '../services/accessPolicy.service.js';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 async function runSecurityAudit() {
   logger.info('====================================================');

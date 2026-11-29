@@ -5,6 +5,10 @@ import { Vehicle } from '../models/vehicle.model.js';
 import { Ride, RideStatus } from '../models/ride.model.js';
 import { RideService } from '../services/ride.service.js';
 import { createRideSchema } from '../validations/ride.validation.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 // Dataset under test (mimicking frontend searchAhmedabadLocations in TS)
 interface AhmedabadLoc {

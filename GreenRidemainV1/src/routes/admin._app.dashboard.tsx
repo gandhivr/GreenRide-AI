@@ -1,165 +1,315 @@
-import {AnalyticsPage} from './admin._app.analytics';
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Users, Car, ShieldCheck, AlertTriangle, ArrowRight, Sparkles, Wind, Leaf, TrendingUp, Bell, FileText } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { LEADERS } from "@/lib/greenride-data";
-import { QuickActions } from "@/components/role/QuickActions";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowRight,
+  Car,
+  CheckCircle2,
+  Fuel,
+  ShieldCheck,
+  Ticket,
+  UserPlus,
+  Wind,
+} from "lucide-react";
+import { SectionPage } from "@/components/role/SectionPage";
+import { useMember } from "@/components/role/RoleLayout";
+import { ForbiddenState } from "@/components/admin/ForbiddenState";
 import { AdminStatTile } from "@/components/admin/AdminStatTile";
-import { PremiumAreaChart, PremiumBarChart, PremiumDonut } from "@/components/premium/PremiumCharts";
-import { AnimatedCounter } from "@/components/premium/AnimatedCounter";
-import { motion } from "framer-motion";
+import {
+  PremiumAreaChart,
+  PremiumBarChart,
+  PremiumDonut,
+} from "@/components/premium/PremiumCharts";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { can } from "@/lib/admin-permissions";
+import { apiRequest } from "@/lib/ride-api";
+
+type RangeValue = "7d" | "30d" | "90d";
+type Summary = {
+  range: { from: string; to: string; tz: string };
+  kpis: {
+    rides: number;
+    completed: number;
+    bookings: number;
+    newUsers: number;
+    activeSOS: number;
+    pendingVerifications: number;
+    co2Kg: number;
+    fuelL: number;
+  };
+  ridesPerDay: { date: string; rides: number; completed: number }[];
+  ridesByWeekday: { d: string; rides: number }[];
+  rideMix: { name: string; value: number }[];
+  leaders: { rank: number; displayName: string; points: number; role: string }[];
+};
 
 export const Route = createFileRoute("/admin/_app/dashboard")({
-  component: AnalyticsPage,
+  component: AdminDashboardPage,
 });
 
-const RIDE_TREND = Array.from({ length: 14 }, (_, i) => ({
-  d: `D${i + 1}`,
-  rides: 820 + Math.round(Math.sin(i / 2) * 180 + i * 42),
-  signups: 60 + Math.round(Math.cos(i / 3) * 20 + i * 4),
-}));
-const WEEKDAY = [
-  { d: "Mon", rides: 840 },
-  { d: "Tue", rides: 920 },
-  { d: "Wed", rides: 1080 },
-  { d: "Thu", rides: 940 },
-  { d: "Fri", rides: 1240 },
-  { d: "Sat", rides: 620 },
-  { d: "Sun", rides: 480 },
+const RANGES: { value: RangeValue; label: string }[] = [
+  { value: "7d", label: "7 days" },
+  { value: "30d", label: "30 days" },
+  { value: "90d", label: "90 days" },
 ];
-const MIX = [
-  { name: "EV pool", value: 62 },
-  { name: "Shared", value: 24 },
-  { name: "Solo", value: 14 },
+const MIX_COLORS = [
+  "oklch(0.6 0.17 158)",
+  "oklch(0.68 0.16 200)",
+  "oklch(0.7 0.16 80)",
+  "oklch(0.62 0.2 300)",
+  "oklch(0.7 0.02 250)",
 ];
+const MIX_LABELS: Record<string, string> = {
+  two_wheeler: "Two-wheeler",
+  four_wheeler: "Four-wheeler",
+  ev_scooter: "EV scooter",
+  ev_car: "EV car",
+  unknown: "Unknown",
+};
 
-function AdminDashboard() {
+function shortDate(iso: string): string {
+  const [, m, d] = iso.split("-");
+  return `${Number(d)}/${Number(m)}`;
+}
+
+function AdminDashboardPage() {
+  const member = useMember();
+  const allowed = can(member?.effectiveAdminRole, "dashboard.read");
+  const [range, setRange] = useState<RangeValue>("7d");
+  const [data, setData] = useState<Summary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [forbidden, setForbidden] = useState(false);
+  const seq = useRef(0);
+
+  const load = useCallback(async () => {
+    const my = ++seq.current;
+    setLoading(true);
+    setError("");
+    setForbidden(false);
+    try {
+      const res = await apiRequest<Summary>(`/admin/dashboard/summary?range=${range}`);
+      if (my !== seq.current) return;
+      setData(res);
+    } catch (e) {
+      if (my !== seq.current) return;
+      setData(null);
+      if ((e as { status?: number }).status === 403) setForbidden(true);
+      else setError(e instanceof Error ? e.message : "Could not load the dashboard.");
+    } finally {
+      if (my === seq.current) setLoading(false);
+    }
+  }, [range]);
+
+  useEffect(() => {
+    if (allowed) void load();
+  }, [allowed, load]);
+
+  if (!allowed || forbidden) return <ForbiddenState role={member?.effectiveAdminRole} />;
+
+  const empty =
+    !!data && data.kpis.rides === 0 && data.kpis.bookings === 0 && data.leaders.length === 0;
+
   return (
-    <div className="space-y-8 overflow-x-clip relative">
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        className="relative overflow-hidden rounded-4xl bg-gradient-to-br from-fuchsia-600 via-purple-600 to-indigo-600 p-8 text-white shadow-glow md:p-10"
-      >
-        <div className="absolute -right-16 -top-16 h-64 w-64 rounded-full bg-white/10 blur-3xl pointer-events-none" />
-        <div className="absolute -left-10 -bottom-10 h-48 w-48 rounded-full bg-fuchsia-400/30 blur-3xl pointer-events-none" />
-        <div className="relative flex flex-wrap items-center justify-between gap-6">
-          <div>
-            <Badge className="bg-white/15 text-white hover:bg-white/15"><Sparkles className="mr-1 h-3 w-3" /> Campus operator</Badge>
-            <h1 className="mt-3 text-3xl font-black leading-tight md:text-4xl">Everything under control</h1>
-            <p className="mt-2 max-w-md text-white/85">25 verifications pending · 3 SOS reports · 1,284 rides today.</p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              <Link to="/admin/students"><Button className="bg-white text-primary hover:bg-white/90">Review pending <ArrowRight className="ml-1 h-4 w-4" /></Button></Link>
-              <Link to="/admin/sos"><Button variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/15">SOS reports</Button></Link>
-            </div>
+    <SectionPage
+      title="Dashboard"
+      subtitle="Live campus operations at a glance."
+      action={
+        <Tabs value={range} onValueChange={(v) => setRange(v as RangeValue)}>
+          <TabsList>
+            {RANGES.map((r) => (
+              <TabsTrigger key={r.value} value={r.value}>
+                {r.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      }
+    >
+      {loading && !data && (
+        <div className="space-y-6" aria-busy="true">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: 8 }, (_, i) => (
+              <Skeleton key={i} className="h-32 rounded-3xl" />
+            ))}
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-2xl bg-white/12 p-4 backdrop-blur-md">
-              <div className="text-xs uppercase tracking-widest text-white/70">Active users</div>
-              <div className="mt-1 text-lg font-bold"><AnimatedCounter value={12482} /></div>
-              <div className="text-xs text-white/80">+8.4% WoW</div>
-            </div>
-            <div className="rounded-2xl bg-white/12 p-4 backdrop-blur-md">
-              <div className="text-xs uppercase tracking-widest text-white/70">CO₂ saved today</div>
-              <div className="mt-1 text-lg font-bold"><AnimatedCounter value={842} suffix=" kg" /></div>
-              <div className="text-xs text-white/80">≈ 36 trees</div>
-            </div>
-          </div>
+          <Skeleton className="h-72 rounded-3xl" />
         </div>
-      </motion.div>
+      )}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <AdminStatTile label="Students" value={9862} delta="+124 this week" icon={<Users className="h-4 w-4" />} tone="info" delay={0} />
-        <AdminStatTile label="Drivers" value={612} delta="+42 this month" icon={<Car className="h-4 w-4" />} tone="default" delay={0.05} />
-        <AdminStatTile label="Bookings today" value={1284} delta="+142 vs yday" icon={<TrendingUp className="h-4 w-4" />} tone="brand" delay={0.1} />
-        <AdminStatTile label="Carbon saved" value={842} suffix=" kg" delta="≈ 36 trees today" icon={<Leaf className="h-4 w-4" />} tone="default" delay={0.15} />
-        <AdminStatTile label="SOS reports" value={3} delta="1 active now" icon={<AlertTriangle className="h-4 w-4" />} tone="danger" delay={0.2} />
-        <AdminStatTile label="Ride reports" value={18} delta="4 open cases" icon={<FileText className="h-4 w-4" />} tone="warning" delay={0.25} />
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.1 }}
-          className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant lg:col-span-2"
+      {error && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-destructive/30 bg-destructive/5 p-6 text-sm"
         >
-          <div className="flex items-center justify-between">
-            <div><div className="text-sm font-semibold">Platform activity · 14 days</div><div className="text-xs text-muted-foreground">Rides, sign-ups, verifications</div></div>
-            <Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary">Healthy</Badge>
-          </div>
-          <div className="mt-4">
-            <PremiumAreaChart
-              data={RIDE_TREND}
-              dataKeys={[
-                { key: "rides", name: "Rides", color: "oklch(0.6 0.17 158)" },
-                { key: "signups", name: "Sign-ups", color: "oklch(0.55 0.19 265)" },
-              ]}
-              height={220}
+          <p className="font-semibold text-destructive">{error}</p>
+          <Button className="mt-3" size="sm" variant="outline" onClick={() => void load()}>
+            Retry
+          </Button>
+        </div>
+      )}
+
+      {data && (
+        <div className={loading ? "space-y-8 opacity-60 transition-opacity" : "space-y-8"}>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <AdminStatTile
+              label="Rides"
+              value={data.kpis.rides}
+              icon={<Car className="h-4 w-4" />}
+              tone="brand"
+            />
+            <AdminStatTile
+              label="Completed"
+              value={data.kpis.completed}
+              icon={<CheckCircle2 className="h-4 w-4" />}
+              delay={0.03}
+            />
+            <AdminStatTile
+              label="Bookings"
+              value={data.kpis.bookings}
+              icon={<Ticket className="h-4 w-4" />}
+              delay={0.06}
+            />
+            <AdminStatTile
+              label="New users"
+              value={data.kpis.newUsers}
+              icon={<UserPlus className="h-4 w-4" />}
+              tone="info"
+              delay={0.09}
+            />
+            <AdminStatTile
+              label="Active SOS (now)"
+              value={data.kpis.activeSOS}
+              icon={<AlertTriangle className="h-4 w-4" />}
+              tone={data.kpis.activeSOS > 0 ? "danger" : "default"}
+              delay={0.12}
+            />
+            <AdminStatTile
+              label="Pending verifications (now)"
+              value={data.kpis.pendingVerifications}
+              icon={<ShieldCheck className="h-4 w-4" />}
+              tone={data.kpis.pendingVerifications > 0 ? "warning" : "default"}
+              delay={0.15}
+            />
+            <AdminStatTile
+              label="CO2 saved"
+              value={data.kpis.co2Kg}
+              decimals={1}
+              suffix=" kg"
+              icon={<Wind className="h-4 w-4" />}
+              delay={0.18}
+            />
+            <AdminStatTile
+              label="Fuel avoided"
+              value={data.kpis.fuelL}
+              decimals={1}
+              suffix=" L"
+              icon={<Fuel className="h-4 w-4" />}
+              delay={0.21}
             />
           </div>
-          <div className="mt-4">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Rides by weekday</div>
-            <PremiumBarChart data={WEEKDAY} dataKey="rides" height={180} />
-          </div>
-        </motion.div>
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5, delay: 0.15 }}
-          className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant"
-        >
-          <div className="flex items-center justify-between">
-            <div className="text-sm font-semibold">Impact today</div>
-            <Badge className="bg-emerald-soft text-primary hover:bg-emerald-soft">Live</Badge>
-          </div>
-          <div className="mt-4 grid gap-3">
-            <div className="rounded-2xl bg-emerald-soft p-4">
-              <Leaf className="h-5 w-5 text-primary" />
-              <div className="mt-2 text-2xl font-black"><AnimatedCounter value={842} suffix=" kg" /></div>
-              <div className="text-xs text-muted-foreground">CO₂ saved</div>
-            </div>
-            <div className="rounded-2xl bg-info/10 p-4">
-              <Wind className="h-5 w-5 text-info" />
-              <div className="mt-2 text-2xl font-black"><AnimatedCounter value={318} suffix=" L" /></div>
-              <div className="text-xs text-muted-foreground">Fuel avoided</div>
-            </div>
-            <div>
-              <div className="mb-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground">Ride mix</div>
-              <PremiumDonut data={MIX} colors={["oklch(0.6 0.17 158)", "oklch(0.55 0.19 265)", "oklch(0.75 0.14 85)"]} height={160} />
-            </div>
-          </div>
-        </motion.div>
-      </div>
 
-      <QuickActions role="admin" columns={3} />
+          {empty && (
+            <div className="rounded-3xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
+              No rides, bookings or points in this period yet. Try a longer range.
+            </div>
+          )}
 
-      <div className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant">
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="text-sm font-semibold">Top active students</div>
-            <div className="text-xs text-muted-foreground">Highest-earning riders this month</div>
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="rounded-3xl border border-border/60 bg-card-gradient p-6 shadow-elegant lg:col-span-2">
+              <div className="text-lg font-bold">Rides per day</div>
+              <div className="text-xs text-muted-foreground">By departure date (IST)</div>
+              <div className="mt-4">
+                <PremiumAreaChart
+                  data={data.ridesPerDay.map((r) => ({
+                    d: shortDate(r.date),
+                    rides: r.rides,
+                    completed: r.completed,
+                  }))}
+                  dataKeys={[
+                    { key: "rides", name: "Rides", color: "oklch(0.6 0.17 158)" },
+                    { key: "completed", name: "Completed", color: "oklch(0.68 0.16 200)" },
+                  ]}
+                  height={260}
+                />
+              </div>
+            </div>
+            <div className="rounded-3xl border border-border/60 bg-card-gradient p-6 shadow-elegant">
+              <div className="text-lg font-bold">Vehicle mix</div>
+              {data.rideMix.length === 0 ? (
+                <p className="mt-6 text-sm text-muted-foreground">No rides in this period.</p>
+              ) : (
+                <>
+                  <PremiumDonut
+                    data={data.rideMix.map((m) => ({
+                      name: MIX_LABELS[m.name] ?? m.name,
+                      value: m.value,
+                    }))}
+                    colors={MIX_COLORS}
+                  />
+                  <ul className="mt-2 space-y-1 text-xs">
+                    {data.rideMix.map((m, i) => (
+                      <li key={m.name} className="flex items-center gap-2">
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ background: MIX_COLORS[i % MIX_COLORS.length] }}
+                        />
+                        <span className="text-muted-foreground">
+                          {MIX_LABELS[m.name] ?? m.name}
+                        </span>
+                        <span className="ml-auto font-semibold">{m.value}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
           </div>
-          <Link to="/admin/users"><Button variant="ghost" size="sm">View all <ArrowRight className="ml-1 h-3 w-3" /></Button></Link>
+
+          <div className="grid gap-6 lg:grid-cols-3">
+            <div className="rounded-3xl border border-border/60 bg-card-gradient p-6 shadow-elegant lg:col-span-2">
+              <div className="text-lg font-bold">Rides by weekday</div>
+              <div className="mt-4">
+                <PremiumBarChart data={data.ridesByWeekday} dataKey="rides" height={220} />
+              </div>
+            </div>
+            <div className="rounded-3xl border border-border/60 bg-card-gradient p-6 shadow-elegant">
+              <div className="flex items-center justify-between">
+                <div className="text-lg font-bold">Green leaders</div>
+                <Link to="/admin/users">
+                  <Button variant="ghost" size="sm">
+                    Users <ArrowRight className="ml-1 h-3 w-3" />
+                  </Button>
+                </Link>
+              </div>
+              {data.leaders.length === 0 ? (
+                <p className="mt-6 text-sm text-muted-foreground">
+                  No points earned in this period.
+                </p>
+              ) : (
+                <ol className="mt-4 space-y-3">
+                  {data.leaders.map((l) => (
+                    <li key={l.rank} className="flex items-center gap-3">
+                      <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-gradient text-xs font-bold text-white">
+                        {l.rank}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-sm font-semibold">{l.displayName}</div>
+                        <div className="text-xs capitalize text-muted-foreground">{l.role}</div>
+                      </div>
+                      <div className="text-sm font-bold text-primary">
+                        {l.points.toLocaleString("en-IN")} pts
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          </div>
         </div>
-        <div className="mt-4 divide-y divide-border">
-          {LEADERS.slice(0, 5).map((u, i) => (
-            <motion.div
-              key={u.rank}
-              initial={{ opacity: 0, x: -8 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.05 * i }}
-              className="flex items-center gap-3 py-3"
-            >
-              <div className="grid h-9 w-9 place-items-center rounded-full bg-brand-gradient text-xs font-bold text-white">{u.avatar}</div>
-              <div className="flex-1"><div className="text-sm font-semibold">{u.name}</div><div className="text-xs text-muted-foreground">{u.college} · {u.rides} rides</div></div>
-              <Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary">{u.points.toLocaleString()}</Badge>
-            </motion.div>
-          ))}
-        </div>
-      </div>
-    </div>
+      )}
+    </SectionPage>
   );
 }

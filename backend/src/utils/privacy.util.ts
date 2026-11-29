@@ -18,3 +18,14 @@ export function radarDisplayName(fullName?: string | null): string {
 export function coarsenCoordinate(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
+
+/**
+ * Public-facing display name: "Aditi Sharma" -> "Aditi S.". Single names are kept as-is.
+ * Shared by the student leaderboard and the admin dashboard so full names never leak.
+ */
+export function safeDisplayName(fullName?: string | null, fallback = 'Campus Rider'): string {
+  const parts = (fullName || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return fallback;
+  if (parts.length === 1) return parts[0];
+  return `${parts[0]} ${parts[1].charAt(0).toUpperCase()}.`;
+}

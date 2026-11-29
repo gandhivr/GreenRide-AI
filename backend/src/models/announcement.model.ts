@@ -12,6 +12,8 @@ export enum AnnouncementStatus {
   ARCHIVED = 'ARCHIVED',
 }
 
+export type AnnouncementFanoutStatus = 'pending' | 'done' | 'failed';
+
 export interface ICampusAnnouncement extends Document {
   title: string;
   body: string;
@@ -20,6 +22,12 @@ export interface ICampusAnnouncement extends Document {
   authorId: mongoose.Types.ObjectId;
   publishedAt?: Date;
   expiresAt?: Date;
+  archivedAt?: Date;
+  deliveredCount: number;
+  fanoutStatus: AnnouncementFanoutStatus;
+  fanoutAttempts: number;
+  fanoutHeartbeatAt?: Date;
+  capped?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -65,6 +73,32 @@ const announcementSchema = new Schema<ICampusAnnouncement>(
       type: Date,
       index: true,
     },
+    archivedAt: {
+      type: Date,
+    },
+    deliveredCount: {
+      type: Number,
+      default: 0,
+    },
+    fanoutStatus: {
+      type: String,
+      enum: ['pending', 'done', 'failed'],
+      default: 'pending',
+      index: true,
+    },
+    fanoutAttempts: {
+      type: Number,
+      default: 0,
+    },
+    // Bumped after every delivered batch so slow in-flight fan-outs are never mistaken for stuck ones.
+    fanoutHeartbeatAt: {
+      type: Date,
+    },
+    // True when delivery stopped at the recipient hard cap (more eligible users existed).
+    capped: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,
@@ -72,3 +106,21 @@ const announcementSchema = new Schema<ICampusAnnouncement>(
 );
 
 export const Announcement = mongoose.model<ICampusAnnouncement>('Announcement', announcementSchema);
+
+/** Atomic per-author hourly counter backing the announcement rate limit. */
+export interface IAnnouncementRateBucket extends Document {
+  authorId: mongoose.Types.ObjectId;
+  hourBucket: number;
+  count: number;
+  expiresAt: Date;
+}
+
+const rateBucketSchema = new Schema<IAnnouncementRateBucket>({
+  authorId: { type: Schema.Types.ObjectId, required: true },
+  hourBucket: { type: Number, required: true },
+  count: { type: Number, default: 0 },
+  expiresAt: { type: Date, required: true, expires: 0 },
+});
+rateBucketSchema.index({ authorId: 1, hourBucket: 1 }, { unique: true });
+
+export const AnnouncementRateBucket = mongoose.model<IAnnouncementRateBucket>('AnnouncementRateBucket', rateBucketSchema);

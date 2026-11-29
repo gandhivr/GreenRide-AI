@@ -285,6 +285,42 @@ cd backend
 npx tsx view-users.ts
 ```
 
+### Isolated legacy test scripts
+Every `src/scripts/test-*.ts` that connects to MongoDB calls `assertIsolatedTestDb()` (`src/scripts/_testDbGuard.ts`)
+first: the database name in `MONGO_URI` must contain `test` (same rule as `tests/helpers.ts`), otherwise the script
+prints a message and exits 1 before writing anything. The `npm run test:*` scripts run through
+`node src/scripts/with-test-replica.mjs <script>`, which starts a throwaway replica set (database `phase3c_test`),
+so they never touch `greenride_db`. Scripts that only call a running server over HTTP (e.g. `test-live-radar.ts`)
+are not guarded. Deliberate override (you know what you are doing): `ALLOW_SCRIPT_ON_DEV_DB=true`.
+
+### Cleaning test data out of the local dev database
+Older test scripts left users, rides and bookings in the dev DB. Review, then remove them with:
+```powershell
+cd backend
+npm run db:cleanup-test-data                                   # DRY RUN (default): deletes nothing
+npm run db:cleanup-test-data -- --apply --confirm=greenride_db # really delete (confirm = exact DB name)
+# flags: --include-orphans (also delete dangling records), --json (machine-readable output)
+```
+- Refuses unless `MONGO_URI` is a local mongod (`localhost`, `127.0.0.1`, `::1`; never `mongodb+srv`) and
+  `NODE_ENV` is not `production`. `ALLOW_DEMO_SEED` does **not** bypass this.
+- Users are classified by **email only**: test-only domains (`phase1test.com`, `phase2test.edu`, `phase3test.edu`,
+  `qa.example.edu`, `example.edu`, `example.com`), fixed fixtures, and shared domains (`ljku.edu.in`,
+  `ljuniversity.edu.in`, `campus.edu`, `ljinstitutes.edu.in`, `lj.edu`) only when the local part has a known script
+  prefix plus a 13-digit timestamp (e.g. `phase3a_driver_1795889853301@ljuniversity.edu.in`).
+- **Protected, never deleted:** `student|driver|admin@campus.edu`, `driver@camous.edu`,
+  `student|driver|admin@greenride.ai`, `student.test@` / `driver.test@ljuniversity.edu.in`, and every `ADMIN_EMAILS` entry.
+- Cascade: the matched users' rides, plus bookings, ride requests, chats, SOS, reviews, carbon savings, notifications,
+  Green Points, driver/student profiles, vehicles, saved routes, ride alerts, recurring templates, support cases and
+  announcements; matched users are `$pull`ed from communities and achievements. `AuditLog` is never touched.
+- **Admins are protected regardless of email:** any user with role `Admin` or any `adminRole` is never matched.
+- **Hold rules** (the test account is skipped and listed under `skipped` with a reason; repeated until stable):
+  - a test passenger with a booking of ANY status on a ride whose driver is not being deleted is held;
+  - a test driver is held if ANY non-matched user has a booking (any status), ride request, chat message, SOS,
+    rating/review or carbon-saving row on one of their rides, so real users' history is never deleted.
+- Dry run is read-only: it connects with `autoIndex: false, autoCreate: false`, so no indexes/collections are built.
+  `--apply` also refuses if `MONGO_URI` names no database (an empty `--confirm=` is not accepted).
+- A JSON report is written to `backend/tmp/cleanup-<timestamp>.json` (git-ignored).
+
 ---
 
 ## 9. Error Handling & Logging

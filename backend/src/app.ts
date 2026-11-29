@@ -18,6 +18,8 @@ import chatRoutes from './routes/chat.routes.js';
 import notificationRoutes from './routes/notification.routes.js';
 import leaderboardRoutes from './routes/leaderboard.routes.js';
 import adminRoutes from './routes/admin.routes.js';
+import adminInsightsRoutes from './routes/adminInsights.routes.js';
+import adminRidesRoutes from './routes/adminRides.routes.js';
 import documentRoutes from './routes/document.routes.js';
 import readinessRoutes from './routes/readiness.routes.js';
 import commuteRoutes from './routes/commute.routes.js';
@@ -80,6 +82,8 @@ app.use('/api', chatRoutes);
 app.use('/api', notificationRoutes);
 app.use('/api', leaderboardRoutes);
 app.use('/api', adminRoutes);
+app.use('/api', adminInsightsRoutes);
+app.use('/api', adminRidesRoutes);
 // Commute routes live under /api/commute (what the frontend calls). The bare /api mount is kept
 // only for legacy callers (backend scripts use /api/saved-routes).
 app.use('/api/commute', commuteRoutes);

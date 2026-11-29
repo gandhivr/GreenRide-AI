@@ -6,10 +6,12 @@ import { Ride, RideStatus } from '../models/ride.model.js';
 import { Booking, BookingStatus } from '../models/booking.model.js';
 import { AuditLog, IAuditLog } from '../models/auditLog.model.js';
 import { SupportCase, ISupportCase, CaseStatus, CasePriority, CaseCategory } from '../models/supportCase.model.js';
-import { Announcement, ICampusAnnouncement, AnnouncementAudience, AnnouncementStatus } from '../models/announcement.model.js';
+import { Announcement, AnnouncementRateBucket, ICampusAnnouncement, AnnouncementAudience, AnnouncementStatus } from '../models/announcement.model.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import { logger } from '../config/logger.js';
 import { effectiveAdminRole } from '../utils/adminRole.util.js';
+import { sanitizeNotificationText } from './notification.service.js';
+import { audiencesForRole } from './announcementFanout.service.js';
 
 export interface AuditLogOptions {
   adminId: string | mongoose.Types.ObjectId;
@@ -21,6 +23,8 @@ export interface AuditLogOptions {
   ipAddress?: string;
   userAgent?: string;
 }
+
+const HOUR_MS = 60 * 60 * 1000;
 
 export class AdminService {
   /**
@@ -446,36 +450,54 @@ export class AdminService {
 
   // --- ANNOUNCEMENTS ---
 
+  static readonly ANNOUNCEMENT_HOURLY_LIMIT = 10;
+
   /**
-   * Create an announcement
+   * Create an announcement (input already validated by the controller). Delivery is queued
+   * separately by the caller so the HTTP response is not blocked by fan-out.
    */
   static async createAnnouncement(
     authorId: string,
-    data: {
-      title: string;
-      body: string;
-      targetAudience?: AnnouncementAudience;
-      status?: AnnouncementStatus;
-      expiresAt?: Date;
-    },
+    data: { title: string; body: string; audience: AnnouncementAudience; expiresAt?: Date },
     ipAddress?: string
   ): Promise<ICampusAnnouncement> {
-    if (!data.title || data.title.trim().length < 3) {
-      throw new ApiError(400, 'Title must be at least 3 characters');
+    const author = new mongoose.Types.ObjectId(authorId);
+    const bucketFilter = { authorId: author, hourBucket: Math.floor(Date.now() / HOUR_MS) };
+    const bumpBucket = () =>
+      AnnouncementRateBucket.findOneAndUpdate(
+        bucketFilter,
+        { $inc: { count: 1 }, $setOnInsert: { expiresAt: new Date((bucketFilter.hourBucket + 2) * HOUR_MS) } },
+        { upsert: true, new: true }
+      );
+    let bucket;
+    try {
+      bucket = await bumpBucket();
+    } catch (err: any) {
+      if (err?.code !== 11000) throw err; // lost the concurrent upsert race; the doc exists now
+      bucket = await bumpBucket();
     }
-    if (!data.body || data.body.trim().length < 5) {
-      throw new ApiError(400, 'Body must be at least 5 characters');
+    if (!bucket || bucket.count > this.ANNOUNCEMENT_HOURLY_LIMIT) {
+      throw new ApiError(429, `Announcement limit reached (${this.ANNOUNCEMENT_HOURLY_LIMIT} per hour). Try again later.`);
     }
 
-    const announcement = await Announcement.create({
-      title: data.title.trim(),
-      body: data.body.trim(),
-      targetAudience: data.targetAudience || AnnouncementAudience.ALL,
-      status: data.status || AnnouncementStatus.PUBLISHED,
-      authorId: new mongoose.Types.ObjectId(authorId),
-      publishedAt: new Date(),
-      expiresAt: data.expiresAt,
-    });
+    let announcement: ICampusAnnouncement;
+    try {
+      announcement = await Announcement.create({
+        title: sanitizeNotificationText(data.title.trim()),
+        body: sanitizeNotificationText(data.body.trim()),
+        targetAudience: data.audience,
+        status: AnnouncementStatus.PUBLISHED,
+        authorId: author,
+        publishedAt: new Date(),
+        expiresAt: data.expiresAt,
+        fanoutStatus: 'pending',
+        deliveredCount: 0,
+      });
+    } catch (err) {
+      // Give the slot back so a failed insert does not eat the author's quota.
+      await AnnouncementRateBucket.updateOne(bucketFilter, { $inc: { count: -1 } }).catch(() => undefined);
+      throw err;
+    }
 
     await this.logAction({
       adminId: authorId,
@@ -490,52 +512,60 @@ export class AdminService {
     return announcement;
   }
 
+  /** Admin list: everything including archived/expired, with delivery stats. */
+  static async listAnnouncementsForAdmin(): Promise<ICampusAnnouncement[]> {
+    return Announcement.find({})
+      .populate('authorId', 'fullName role')
+      .sort({ publishedAt: -1 })
+      .limit(100);
+  }
+
   /**
-   * List announcements (Public / Authenticated query for active announcements)
+   * End-user view: only active (published, not archived, not expired) announcements for the
+   * viewer's role. Author details are never exposed.
    */
-  static async getAnnouncements(
-    targetAudience?: string,
-    includeDrafts = false
-  ): Promise<ICampusAnnouncement[]> {
-    const filter: Record<string, any> = {};
-
-    if (!includeDrafts) {
-      filter.status = AnnouncementStatus.PUBLISHED;
-      filter.$or = [{ expiresAt: { $exists: false } }, { expiresAt: null }, { expiresAt: { $gt: new Date() } }];
-    }
-
-    if (targetAudience && targetAudience !== AnnouncementAudience.ALL) {
-      filter.targetAudience = { $in: [targetAudience, AnnouncementAudience.ALL] };
-    }
+  static async getAnnouncementsForRole(role: string): Promise<ICampusAnnouncement[]> {
+    const now = new Date();
+    const filter: Record<string, any> = {
+      status: AnnouncementStatus.PUBLISHED,
+      archivedAt: { $exists: false },
+      $or: [{ expiresAt: { $exists: false } }, { expiresAt: null }, { expiresAt: { $gt: now } }],
+    };
+    const audiences = audiencesForRole(role);
+    if (audiences) filter.targetAudience = { $in: audiences };
 
     return Announcement.find(filter)
-      .populate('authorId', 'fullName role')
+      .select('-authorId -fanoutStatus -deliveredCount -fanoutAttempts -fanoutHeartbeatAt -capped')
       .sort({ publishedAt: -1 })
       .limit(50);
   }
 
   /**
-   * Archive or delete an announcement
+   * Archive an announcement. Already-delivered notification copies are intentionally left alone.
    */
   static async archiveAnnouncement(
     adminId: string,
     announcementId: string,
     ipAddress?: string
   ): Promise<ICampusAnnouncement> {
+    if (!mongoose.isValidObjectId(announcementId)) throw new ApiError(404, 'Announcement not found');
     const announcement = await Announcement.findById(announcementId);
     if (!announcement) throw new ApiError(404, 'Announcement not found');
 
-    announcement.status = AnnouncementStatus.ARCHIVED;
-    await announcement.save();
+    if (!announcement.archivedAt) {
+      announcement.status = AnnouncementStatus.ARCHIVED;
+      announcement.archivedAt = new Date();
+      await announcement.save();
 
-    await this.logAction({
-      adminId,
-      action: 'ANNOUNCEMENT_ARCHIVED',
-      targetType: 'ANNOUNCEMENT',
-      targetId: announcement._id.toString(),
-      reason: 'Announcement archived',
-      ipAddress,
-    });
+      await this.logAction({
+        adminId,
+        action: 'ANNOUNCEMENT_ARCHIVED',
+        targetType: 'ANNOUNCEMENT',
+        targetId: announcement._id.toString(),
+        reason: 'Announcement archived',
+        ipAddress,
+      });
+    }
 
     return announcement;
   }

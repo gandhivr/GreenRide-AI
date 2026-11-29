@@ -22,3 +22,26 @@ export function assertDemoSeedAllowed(scriptName: string): void {
   );
   process.exit(1);
 }
+
+/**
+ * Stricter guard for DESTRUCTIVE maintenance tools (e.g. the dev test-data cleanup).
+ * Returns a human-readable problem, or null when the target is a local dev MongoDB.
+ * Deliberately IGNORES ALLOW_DEMO_SEED: there is no override for deleting data.
+ */
+export function localDevDbProblem(env: Record<string, string | undefined> = process.env): string | null {
+  const uri = env.MONGO_URI || '';
+  if (!uri) return 'MONGO_URI is not set.';
+  if (env.NODE_ENV === 'production') return 'NODE_ENV is production.';
+  if (!/^mongodb:\/\//.test(uri)) return 'MONGO_URI is not a plain local mongodb:// URI (mongodb+srv is never allowed).';
+  // Host is whatever sits between "mongodb://[user:pass@]" and the first "/", "?" or ":port".
+  const m = /^mongodb:\/\/(?:[^@/]*@)?(\[::1\]|localhost|127\.0\.0\.1)(?::\d+)?(?:\/|\?|$)/.exec(uri);
+  if (!m) return 'MONGO_URI host is not local (only localhost, 127.0.0.1 and ::1 are allowed).';
+  return null;
+}
+
+export function assertLocalDevDb(env: Record<string, string | undefined> = process.env): void {
+  const problem = localDevDbProblem(env);
+  if (problem) {
+    throw new Error(`Refusing to run: this tool only works on a LOCAL dev database. ${problem}`);
+  }
+}

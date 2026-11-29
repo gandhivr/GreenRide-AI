@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate, authorize } from '../middleware/auth.middleware.js';
 import { requireAdminRole } from '../middleware/rbac.middleware.js';
+import rateLimit from 'express-rate-limit';
 import { authRateLimiter } from '../middleware/rateLimiter.js';
 import { User, UserRole, AdminRole } from '../models/user.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
@@ -10,6 +11,7 @@ import { AdminDriversController } from '../controllers/adminDrivers.controller.j
 import { AdminUsersController } from '../controllers/adminUsers.controller.js';
 import { Ride } from '../models/ride.model.js';
 import { catchAsync } from '../utils/catchAsync.util.js';
+import { ADMIN_CAPABILITIES } from '../config/adminCapabilities.js';
 import { sendResponse } from '../utils/response.util.js';
 
 const router = Router();
@@ -87,21 +89,29 @@ router.patch(
 );
 
 // --- 5. CAMPUS ANNOUNCEMENTS ---
+const announcementManagers = requireAdminRole(...ADMIN_CAPABILITIES.announcementsManage);
+// Coarse per-admin guard; the exact 10/hour quota is enforced atomically in AdminService.createAnnouncement.
+const announcementCreateLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 20,
+  keyGenerator: (req) => `user:${String((req as any).user?._id ?? req.ip ?? 'unknown')}`,
+  message: { success: false, message: 'Too many announcement requests, please try again later.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: { keyGeneratorIpFallback: false } as any,
+});
 router.post(
   '/admin/announcements',
   authenticate,
-  requireAdminRole(AdminRole.SYSTEM_ADMIN, AdminRole.SUPPORT_OPERATOR),
+  announcementManagers,
+  announcementCreateLimiter,
   AdminController.createAnnouncement
 );
+router.get('/admin/announcements', authenticate, announcementManagers, AdminController.listAnnouncementsAdmin);
+router.delete('/admin/announcements/:id', authenticate, announcementManagers, AdminController.archiveAnnouncement);
 
-router.get('/announcements', AdminController.getAnnouncements);
-
-router.delete(
-  '/admin/announcements/:id',
-  authenticate,
-  requireAdminRole(AdminRole.SYSTEM_ADMIN),
-  AdminController.archiveAnnouncement
-);
+// Users and admins read the announcements meant for their role.
+router.get('/announcements', authenticate, AdminController.getAnnouncements);
 
 // --- 6. VERIFICATION REVIEW QUEUE ---
 router.get(

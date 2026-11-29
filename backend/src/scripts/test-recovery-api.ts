@@ -9,6 +9,10 @@ import {Ride} from '../models/ride.model.js';
 import {RideService} from '../services/ride.service.js';
 import {RideBookingService} from '../services/rideBooking.service.js';
 import {generateAccessToken} from '../utils/jwt.util.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 if(!env.MONGO_URI.includes('/phase3c_test'))throw Error('Use the isolated replica runner');
 await mongoose.connect(env.MONGO_URI);await Ride.init();
 const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));

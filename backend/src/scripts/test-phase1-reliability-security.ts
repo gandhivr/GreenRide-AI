@@ -16,6 +16,10 @@ import { RideExecutionService } from '../services/rideExecution.service.js';
 import { AuthService } from '../services/auth.service.js';
 import { generateAccessToken, generateRefreshToken } from '../utils/jwt.util.js';
 import { validateMagicBytes } from '../middleware/upload.middleware.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 let passed = 0;
 let failed = 0;

@@ -20,6 +20,10 @@ import { Notification } from '../models/notification.model.js';
 import { EmailService } from '../services/email.service.js';
 import { SosService } from '../services/sos.service.js';
 import { generateAccessToken } from '../utils/jwt.util.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 let passed = 0;
 let failed = 0;

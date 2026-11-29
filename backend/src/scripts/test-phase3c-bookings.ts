@@ -16,6 +16,10 @@ import { RideService } from "../services/ride.service.js";
 import rideRoutes from "../routes/ride.routes.js";
 import bookingRoutes from "../routes/rideBooking.routes.js";
 import { generateAccessToken } from "../utils/jwt.util.js";
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 async function run() {
   await mongoose.connect(env.MONGO_URI);

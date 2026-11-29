@@ -16,6 +16,10 @@ import {
 } from '../models/index.js';
 import { DriverVerificationService } from '../services/driverVerification.service.js';
 import { N8nWebhookService } from '../services/n8nWebhook.service.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 async function runZeroFalsePositiveAudit() {
   logger.info('====================================================');

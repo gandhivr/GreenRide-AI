@@ -28,6 +28,7 @@ const CATEGORIES = [
   { id: "rides", label: "Ride Updates" },
   { id: "safety", label: "Safety Alerts" },
   { id: "rewards", label: "Green Points" },
+  { id: "campus", label: "Campus" },
 ];
 
 function StudentNotificationsPage() {
@@ -55,6 +56,9 @@ function StudentNotificationsPage() {
         n.title.toLowerCase().includes("safety") ||
         n.title.toLowerCase().includes("emergency")
       );
+    }
+    if (activeCategory === "campus") {
+      return n.category?.toUpperCase() === "SYSTEM" || n.type === "ANNOUNCEMENT";
     }
     if (activeCategory === "rewards") {
       return (
