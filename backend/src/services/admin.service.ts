@@ -9,6 +9,7 @@ import { SupportCase, ISupportCase, CaseStatus, CasePriority, CaseCategory } fro
 import { Announcement, ICampusAnnouncement, AnnouncementAudience, AnnouncementStatus } from '../models/announcement.model.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import { logger } from '../config/logger.js';
+import { effectiveAdminRole } from '../utils/adminRole.util.js';
 
 export interface AuditLogOptions {
   adminId: string | mongoose.Types.ObjectId;
@@ -41,6 +42,28 @@ export class AdminService {
   }
 
   /**
+   * Guards shared by suspend/block: only a system admin may act on another administrator,
+   * and the last active system admin can never be locked out.
+   */
+  private static async assertCanModerate(actorId: string, target: IUser, verb: string): Promise<void> {
+    if (target.role !== UserRole.ADMIN) return;
+    const actor = await User.findById(actorId).select('role adminRole');
+    if (!actor || effectiveAdminRole(actor) !== AdminRole.SYSTEM_ADMIN) {
+      throw new ApiError(403, `Only a system administrator can ${verb} another administrator`);
+    }
+    if (effectiveAdminRole(target) === AdminRole.SYSTEM_ADMIN && target.accountStatus === AccountStatus.ACTIVE) {
+      const activeSystemAdmins = await User.countDocuments({
+        role: UserRole.ADMIN,
+        adminRole: AdminRole.SYSTEM_ADMIN,
+        accountStatus: AccountStatus.ACTIVE,
+      });
+      if (activeSystemAdmins <= 1) {
+        throw new ApiError(409, `Cannot ${verb} the last active system administrator`);
+      }
+    }
+  }
+
+  /**
    * Suspend a user account with mandatory reason and immediate session invalidation
    */
   static async suspendUser(
@@ -57,6 +80,7 @@ export class AdminService {
     if (user._id.toString() === adminId) {
       throw new ApiError(400, 'Administrators cannot suspend their own account');
     }
+    await this.assertCanModerate(adminId, user, 'suspend');
 
     const previousStatus = user.accountStatus;
     user.accountStatus = AccountStatus.SUSPENDED;
@@ -128,6 +152,7 @@ export class AdminService {
     if (user._id.toString() === adminId) {
       throw new ApiError(400, 'Administrators cannot block their own account');
     }
+    await this.assertCanModerate(adminId, user, 'block');
 
     const previousStatus = user.accountStatus;
     user.accountStatus = AccountStatus.BLOCKED;
@@ -164,9 +189,15 @@ export class AdminService {
     const profile = await DriverProfile.findOne({ userId: driverUserId });
     if (!profile) throw new ApiError(404, 'Driver profile not found');
 
+    if (profile.verificationStatus !== VerificationLifecycleStatus.VERIFIED) {
+      throw new ApiError(409, 'Only a currently verified driver can have eligibility revoked');
+    }
+
     const previousStatus = profile.verificationStatus;
     profile.verificationStatus = VerificationLifecycleStatus.REJECTED;
     profile.rejectionReason = reason;
+    profile.revokedAt = new Date();
+    profile.revokedBy = new mongoose.Types.ObjectId(adminId);
     await profile.save();
 
     // Cancel unbooked upcoming rides hosted by this driver
@@ -214,10 +245,20 @@ export class AdminService {
     if (!Object.values(AdminRole).includes(newAdminRole)) {
       throw new ApiError(400, 'Invalid admin role');
     }
+    if (typeof reason !== 'string' || reason.trim().length < 5) {
+      throw new ApiError(400, 'A specific justification reason (minimum 5 characters) is required to change an admin role');
+    }
     const targetUser = await User.findById(targetUserId);
     if (!targetUser) throw new ApiError(404, 'Target user not found');
     if (targetUser.role !== UserRole.ADMIN) {
       throw new ApiError(400, 'Role assignment is only applicable to administrator accounts');
+    }
+    if (targetUser._id.toString() === adminId && newAdminRole !== effectiveAdminRole(targetUser)) {
+      throw new ApiError(400, 'Administrators cannot change their own admin role');
+    }
+    if (effectiveAdminRole(targetUser) === AdminRole.SYSTEM_ADMIN && newAdminRole !== AdminRole.SYSTEM_ADMIN) {
+      // Demoting a system admin: never leave the platform without an active one.
+      await this.assertCanModerate(adminId, targetUser, 'demote');
     }
 
     const previousRole = targetUser.adminRole;

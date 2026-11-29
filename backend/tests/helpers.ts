@@ -16,6 +16,7 @@ export const TEST_ACCOUNTS = {
   driver: { email: 'driver@greenride.ai', password: 'DriverPassword123!' },
   testStudent: { email: 'student.test@ljuniversity.edu.in', password: 'TestStudent123!' },
   testDriver: { email: 'driver.test@ljuniversity.edu.in', password: 'TestDriver123!' },
+  admin: { email: 'admin@greenride.ai', password: 'AdminPassword123!' }, // seeded System Admin (local/test DB only)
 } as const;
 
 /** Drop the test database and reconnect (connectDB re-seeds demo accounts into it). */

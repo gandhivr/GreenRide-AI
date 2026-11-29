@@ -4,7 +4,7 @@ import { io as ClientIO, Socket as ClientSocket } from 'socket.io-client';
 import app from '../app.js';
 import { connectDB } from '../config/db.js';
 import { initializeSocket } from '../socket.js';
-import { User, UserRole, AccountStatus } from '../models/user.model.js';
+import { User, UserRole, AdminRole, AccountStatus } from '../models/user.model.js';
 import { DriverProfile, DriverStatus } from '../models/driverProfile.model.js';
 import { Vehicle, VehicleType, FuelType, VehicleVerificationStatus } from '../models/vehicle.model.js';
 import { Ride, RideStatus, RideType, RideVisibility } from '../models/ride.model.js';
@@ -99,6 +99,7 @@ async function runPhase6CChatTest() {
       password: 'TestPassword123!',
       phone: '9555555555',
       role: UserRole.ADMIN,
+      adminRole: AdminRole.SYSTEM_ADMIN,
       isVerified: true,
       accountStatus: AccountStatus.ACTIVE,
     });

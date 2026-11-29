@@ -77,3 +77,22 @@ test('default grace of 0 expires a past ride (phase3a script contract)', async (
   assert.ok(n >= 1);
   assert.equal((await M.Ride.findById(f.ride._id)).rideStatus, 'expired');
 });
+
+test('legacy: an already-EXPIRED ride still holding open dependents is cleaned up once, idempotently', async () => {
+  const f = await setup(30);
+  await M.Ride.updateOne({ _id: f.ride._id }, { $set: { rideStatus: 'expired' } }); // expired before the cleanup existed
+  const notes = () => M.Notification.countDocuments({ userId: { $in: [f.passenger._id, f.other._id] } });
+  const before1 = await notes();
+
+  const expiredNow = await M.Cron.autoExpireOutdatedRides(120);
+  assert.equal(expiredNow, 0, 'no ride newly expired');
+  const booking = await M.Booking.findById(f.booking._id);
+  assert.equal(booking.bookingStatus, 'cancelled');
+  assert.equal(booking.cancellationReason, 'ride_expired');
+  assert.equal((await M.RideRequest.findById(f.request._id)).requestStatus, 'expired');
+  assert.equal(await notes(), before1 + 2);
+
+  await M.Cron.autoExpireOutdatedRides(120);
+  assert.equal(await notes(), before1 + 2, 'second run notifies nobody again');
+  assert.equal((await M.Booking.findById(f.booking._id)).bookingStatus, 'cancelled');
+});

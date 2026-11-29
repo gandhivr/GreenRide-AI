@@ -4,6 +4,7 @@ import { logger } from './logger.js';
 import { StudentMaster } from '../models/studentMaster.model.js';
 import { ALL_LJ_STUDENTS } from '../data/ljStudents.data.js';
 import { isDemoSeedAllowed } from '../utils/demoSeedGuard.js';
+import { safeNormalizeAdminRoles } from '../services/adminRoleNormalization.service.js';
 import { lockPublicDemoAccounts, promoteConfiguredAdmins } from '../services/demoAccountLockdown.service.js';
 
 export const connectDB = async (): Promise<void> => {
@@ -46,6 +47,7 @@ export const connectDB = async (): Promise<void> => {
         // and grant admin rights to the accounts listed in ADMIN_EMAILS.
         await lockPublicDemoAccounts();
         await promoteConfiguredAdmins();
+        await safeNormalizeAdminRoles();
         return;
       }
       try {
@@ -57,6 +59,7 @@ export const connectDB = async (): Promise<void> => {
       } catch (seedErr) {
         logger.warn(`[Auto-Seed Accounts] Non-blocking warning during auto-seed: ${seedErr}`);
       }
+      await safeNormalizeAdminRoles();
 
       return;
     } catch (error) {

@@ -1,4 +1,5 @@
 import type { NavItem } from "./greenride-data";
+import { CAPABILITY_ROLES } from "./admin-permissions";
 
 export type Role = "student" | "driver" | "admin";
 
@@ -34,9 +35,11 @@ const DRIVER_ITEMS: NavItem[] = [
 
 const ADMIN_ITEMS: NavItem[] = [
   { title: "Dashboard", url: "/admin/dashboard", icon: "LayoutDashboard" },
-  { title: "Verifications Hub", url: "/admin/students", icon: "ShieldCheck" },
-  { title: "Safety & SOS", url: "/admin/sos", icon: "AlertTriangle" },
-  { title: "Analytics & Reports", url: "/admin/analytics", icon: "BarChart3" },
+  { title: "Users", url: "/admin/users", icon: "Users", roles: CAPABILITY_ROLES["users.read"] },
+  { title: "Drivers", url: "/admin/drivers", icon: "Car", roles: CAPABILITY_ROLES["drivers.read"] },
+  { title: "Student Verification", url: "/admin/students", icon: "ShieldCheck", roles: CAPABILITY_ROLES["students.verify"] },
+  { title: "SOS", url: "/admin/sos", icon: "AlertTriangle", roles: CAPABILITY_ROLES["sos.manage"] },
+  { title: "Analytics", url: "/admin/analytics", icon: "BarChart3" },
 ];
 
 export const ROLES: Record<Role, RoleConfig> = {
@@ -109,9 +112,9 @@ export const ROLES: Record<Role, RoleConfig> = {
       { label: "Operations Hub", items: ADMIN_ITEMS },
     ],
     quickActions: [
-      { label: "Approve pending", icon: "CheckCircle2", href: "/admin/students" },
+      { label: "Verify students", icon: "CheckCircle2", href: "/admin/students" },
+      { label: "Review drivers", icon: "Car", href: "/admin/drivers" },
       { label: "Review SOS", icon: "AlertTriangle", href: "/admin/sos" },
-      { label: "New announcement", icon: "Megaphone", href: "/admin/announcements" },
     ],
   },
 };

@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import http from 'http';
 import app from '../app.js';
-import { User, UserRole, AccountStatus } from '../models/user.model.js';
+import { User, UserRole, AdminRole, AccountStatus } from '../models/user.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
 import { Vehicle, VehicleType, FuelType, VehicleVerificationStatus } from '../models/vehicle.model.js';
 import { Ride, RideStatus } from '../models/ride.model.js';
@@ -152,6 +152,7 @@ async function runTests() {
       email: 'admin@phase1test.com',
       password: 'Password123!',
       role: UserRole.ADMIN,
+      adminRole: AdminRole.SYSTEM_ADMIN,
       isVerified: true,
       accountStatus: AccountStatus.ACTIVE,
     });

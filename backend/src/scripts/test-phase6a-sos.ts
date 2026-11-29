@@ -10,7 +10,7 @@ if (!process.env.BOARDING_OTP_SECRET) {
 }
 
 import app from '../app.js';
-import { User, UserRole, AccountStatus, IUser } from '../models/user.model.js';
+import { User, UserRole, AdminRole, AccountStatus, IUser } from '../models/user.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
 import { Vehicle, VehicleVerificationStatus } from '../models/vehicle.model.js';
 import { Ride, RideStatus, RideType } from '../models/ride.model.js';
@@ -221,7 +221,7 @@ async function runAllTests() {
     // -------------------------------------------------------------
     const driver1 = await createVerifiedDriver();
     const student1 = await createUser();
-    const adminUser = await createUser({ role: UserRole.ADMIN, email: `admin_${timestamp}@campus.edu` });
+    const adminUser = await createUser({ role: UserRole.ADMIN, adminRole: AdminRole.SYSTEM_ADMIN, email: `admin_${timestamp}@campus.edu` });
 
     // Ongoing ride
     const ongoingRide = await createRide(

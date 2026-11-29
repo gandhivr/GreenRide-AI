@@ -4,7 +4,7 @@ let chromium: any;
 import path from "path";
 import fs from "fs";
 import { env } from "../config/env.js";
-import { User, UserRole, AccountStatus } from "../models/user.model.js";
+import { User, UserRole, AdminRole, AccountStatus } from "../models/user.model.js";
 import { DriverProfile, VerificationLifecycleStatus, LicenseVerificationStatus } from "../models/driverProfile.model.js";
 import { Vehicle } from "../models/vehicle.model.js";
 import { Ride, RideStatus } from "../models/ride.model.js";
@@ -139,6 +139,7 @@ async function runBrowserE2E() {
     phoneNumber: "+919876543213",
     password: "QA-local-2026!",
     role: UserRole.ADMIN,
+    adminRole: AdminRole.SYSTEM_ADMIN,
     accountStatus: AccountStatus.ACTIVE,
     isVerified: true,
     onboardingCompleted: true,

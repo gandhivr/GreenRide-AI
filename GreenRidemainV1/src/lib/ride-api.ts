@@ -110,6 +110,15 @@ export async function serverLogout(): Promise<void> {
   }
 }
 
+export class ApiRequestError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.status = status;
+  }
+}
+
 export async function apiRequest<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const token = localStorage.getItem("accessToken");
   if (!token) throw new Error("Please sign in to your GreenRide account.");
@@ -147,11 +156,12 @@ export async function apiRequest<T>(path: string, method = "GET", body?: unknown
 
   const result = await response.json().catch(() => null);
   if (!response.ok)
-    throw new Error(
+    throw new ApiRequestError(
       result?.message ||
         (response.status >= 500
           ? "Unable to process this ride. Please try again."
           : "Unable to process this request."),
+      response.status,
     );
   return result.data;
 }

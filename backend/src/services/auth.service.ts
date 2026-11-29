@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { User, IUser, UserRole, AccountStatus } from '../models/user.model.js';
 import { ApiError } from '../utils/ApiError.util.js';
+import { effectiveAdminRole } from '../utils/adminRole.util.js';
 import {
   generateAccessToken,
   generateRefreshToken,
@@ -293,7 +294,7 @@ export class AuthService {
       // after MFA succeeded, so the claim is safe to keep. Never add new claims.
       const isAdmin = user.role === UserRole.ADMIN;
       const tokens = this.generateUserTokens(user._id.toString(), user.role, user.tokenVersion, {
-        adminRole: isAdmin ? user.adminRole : undefined,
+        adminRole: effectiveAdminRole(user),
         mfaVerified: isAdmin && decoded.mfaVerified === true,
       });
       user.refreshToken = tokens.refreshToken;
@@ -610,8 +611,28 @@ export class AuthService {
     if (typeof input.bio === 'string') {
       user.bio = input.bio.slice(0, 500);
     }
-    if (input.profileImage && typeof input.profileImage === 'string') {
-      user.profileImage = input.profileImage;
+    if (input.profileImage !== undefined) {
+      if (typeof input.profileImage !== 'string') {
+        throw new ApiError(400, 'Invalid profile image');
+      }
+      const image = input.profileImage.trim();
+      if (image) {
+        // The app has no profile-image upload; only plain external https/http image URLs are accepted,
+        // never references to the app's own private document/upload paths.
+        let valid = image.length <= 2048 && !image.includes('..') && !image.includes('\\');
+        if (valid) {
+          try {
+            const url = new URL(image);
+            valid =
+              (url.protocol === 'https:' || url.protocol === 'http:') &&
+              !/^\/(api\/documents|uploads|private_uploads)(\/|$)/i.test(url.pathname);
+          } catch {
+            valid = false;
+          }
+        }
+        if (!valid) throw new ApiError(400, 'Profile image must be a valid http(s) image URL');
+      }
+      user.profileImage = image;
     }
 
     // Emergency Contact

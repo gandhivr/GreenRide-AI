@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
-import { User, UserRole, AccountStatus } from './src/models/user.model.js';
+import { User, UserRole, AdminRole, AccountStatus } from './src/models/user.model.js';
 import { DriverProfile, DriverStatus, VerificationLifecycleStatus, DriverStudentVerificationStatus, LicenseVerificationStatus } from './src/models/driverProfile.model.js';
 import { Vehicle, VehicleType, FuelType, VehicleVerificationStatus } from './src/models/vehicle.model.js';
 
@@ -23,6 +23,7 @@ async function seedDemoUsers() {
         email: adminEmail,
         password: 'AdminPassword123!',
         role: UserRole.ADMIN,
+        adminRole: AdminRole.SYSTEM_ADMIN,
         isVerified: true,
         approvalStatus: 'approved',
         onboardingCompleted: true,

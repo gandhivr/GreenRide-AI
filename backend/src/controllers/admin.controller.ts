@@ -3,12 +3,13 @@ import { AuthenticatedRequest } from '../middleware/auth.middleware.js';
 import { AdminService } from '../services/admin.service.js';
 import { MfaService } from '../services/mfa.service.js';
 import { AuthService } from '../services/auth.service.js';
-import { User, UserRole, AdminRole } from '../models/user.model.js';
+import { User, UserRole } from '../models/user.model.js';
 import { generateAccessToken, generateRefreshToken, verifyMfaSessionToken, verifyAccessToken } from '../utils/jwt.util.js';
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { sendResponse } from '../utils/response.util.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import { setRefreshCookie } from './auth.controller.js';
+import { effectiveAdminRole } from '../utils/adminRole.util.js';
 import crypto from 'crypto';
 
 export class AdminController {
@@ -65,14 +66,14 @@ export class AdminController {
     const accessToken = generateAccessToken({
       userId: user._id.toString(),
       role: user.role,
-      adminRole: user.adminRole || AdminRole.SYSTEM_ADMIN,
+      adminRole: effectiveAdminRole(user),
       mfaVerified: true,
       tokenVersion: user.tokenVersion || 0,
     });
     const refreshToken = generateRefreshToken({
       userId: user._id.toString(),
       role: user.role,
-      adminRole: user.adminRole || AdminRole.SYSTEM_ADMIN,
+      adminRole: effectiveAdminRole(user),
       mfaVerified: true,
       tokenVersion: user.tokenVersion || 0,
       jti: crypto.randomUUID(), // unique per issue so rotation invalidates older tokens
@@ -91,7 +92,7 @@ export class AdminController {
         fullName: user.fullName,
         email: user.email,
         role: user.role,
-        adminRole: user.adminRole,
+        adminRole: effectiveAdminRole(user),
         mfaEnabled: user.mfaEnabled,
       },
       accessToken,

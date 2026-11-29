@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import crypto from "crypto";
 import { connectDB } from "../config/db.js";
-import { User, UserRole, AccountStatus } from "../models/user.model.js";
+import { User, UserRole, AdminRole, AccountStatus } from "../models/user.model.js";
 import { DriverProfile, VerificationLifecycleStatus, LicenseVerificationStatus } from "../models/driverProfile.model.js";
 import { Vehicle } from "../models/vehicle.model.js";
 import { Ride, RideStatus } from "../models/ride.model.js";
@@ -113,6 +113,7 @@ async function runPhase2JourneyTest() {
     phoneNumber: "+919876543204",
     password: "Password123!",
     role: UserRole.ADMIN,
+    adminRole: AdminRole.SYSTEM_ADMIN,
     accountStatus: AccountStatus.ACTIVE,
     isVerified: true,
   });

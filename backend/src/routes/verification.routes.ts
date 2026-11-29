@@ -3,7 +3,8 @@ import { VerificationController } from '../controllers/verification.controller.j
 import { authenticate } from '../middleware/auth.middleware.js';
 import { upload } from '../middleware/upload.middleware.js';
 import { authorizeRoles } from '../middleware/role.middleware.js';
-import { UserRole } from '../models/user.model.js';
+import { UserRole, AdminRole } from '../models/user.model.js';
+import { requireAdminRole } from '../middleware/rbac.middleware.js';
 
 const router = Router();
 
@@ -19,8 +20,11 @@ router.post(
   VerificationController.uploadIdCard
 );
 
-router.get('/pending', authenticate, authorizeRoles(UserRole.ADMIN), VerificationController.getPendingVerifications);
-router.post('/approve/:userId', authenticate, authorizeRoles(UserRole.ADMIN), VerificationController.approveStudent);
-router.post('/reject/:userId', authenticate, authorizeRoles(UserRole.ADMIN), VerificationController.rejectStudent);
+// The review queue exposes student ID card images and OCR text: System Admins and
+// Verification Reviewers only (owner decision: ID documents are not for other admin roles).
+const reviewStudents = requireAdminRole(AdminRole.VERIFICATION_REVIEWER, AdminRole.SYSTEM_ADMIN);
+router.get('/pending', authenticate, authorizeRoles(UserRole.ADMIN), reviewStudents, VerificationController.getPendingVerifications);
+router.post('/approve/:userId', authenticate, authorizeRoles(UserRole.ADMIN), reviewStudents, VerificationController.approveStudent);
+router.post('/reject/:userId', authenticate, authorizeRoles(UserRole.ADMIN), reviewStudents, VerificationController.rejectStudent);
 
 export default router;

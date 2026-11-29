@@ -3,6 +3,7 @@ import { AuthService } from '../services/auth.service.js';
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { sendResponse } from '../utils/response.util.js';
 import { ApiError } from '../utils/ApiError.util.js';
+import { effectiveAdminRole } from '../utils/adminRole.util.js';
 
 /**
  * The refresh token is SameSite=Strict: it is never sent on cross-site requests, so a hostile
@@ -169,6 +170,7 @@ export class AuthController {
   static getMe = catchAsync(async (req: Request, res: Response): Promise<void> => {
     sendResponse(res, 200, 'Current user profile fetched successfully', {
       user: req.user,
+      effectiveAdminRole: req.user ? effectiveAdminRole(req.user) : undefined,
     });
   });
 

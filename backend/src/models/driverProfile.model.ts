@@ -75,6 +75,9 @@ export interface IDriverProfile extends Document {
   reviewedBy?: mongoose.Types.ObjectId;
   reviewedAt?: Date;
   rejectionReason?: string;
+  /** Set when an admin revokes a previously granted eligibility; cleared on reinstatement. */
+  revokedAt?: Date;
+  revokedBy?: mongoose.Types.ObjectId;
 
   vehicleVerified: boolean;
   driverStatus: DriverStatus;
@@ -156,6 +159,8 @@ const driverProfileSchema: Schema<IDriverProfile> = new Schema(
     reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     reviewedAt: { type: Date },
     rejectionReason: { type: String, default: '' },
+    revokedAt: { type: Date, index: true },
+    revokedBy: { type: Schema.Types.ObjectId, ref: 'User' },
 
     vehicleVerified: {
       type: Boolean,

@@ -1,0 +1,54 @@
+/** Admin capability matrix. Mirrors the backend (requireAdminRole on each route). */
+export type AdminRoleKey =
+  "system_admin" | "support_operator" | "verification_reviewer" | "safety_operator";
+
+export type Capability =
+  | "users.read"
+  | "users.suspend"
+  | "users.reactivate"
+  | "drivers.read"
+  | "drivers.review"
+  | "drivers.revoke"
+  | "documents.view"
+  | "sos.manage"
+  | "students.verify"
+  | "analytics.read"
+  | "dashboard.read";
+
+const ALL: AdminRoleKey[] = [
+  "system_admin",
+  "support_operator",
+  "verification_reviewer",
+  "safety_operator",
+];
+
+export const CAPABILITY_ROLES: Record<Capability, AdminRoleKey[]> = {
+  "users.read": ["system_admin", "support_operator", "verification_reviewer", "safety_operator"],
+  "users.suspend": ["system_admin", "safety_operator"],
+  "users.reactivate": ["system_admin"],
+  "drivers.read": ["system_admin", "verification_reviewer", "safety_operator"],
+  "drivers.review": ["system_admin", "verification_reviewer"],
+  "drivers.revoke": ["system_admin", "verification_reviewer", "safety_operator"],
+  "documents.view": ["system_admin", "verification_reviewer"],
+  "sos.manage": ["system_admin", "safety_operator"],
+  "students.verify": ["system_admin", "verification_reviewer"], // queue shows student ID documents
+  "analytics.read": ALL,
+  "dashboard.read": ALL,
+};
+
+export const ADMIN_ROLE_LABELS: Record<AdminRoleKey, string> = {
+  system_admin: "System Admin",
+  support_operator: "Support Operator",
+  verification_reviewer: "Verification Reviewer",
+  safety_operator: "Safety Operator",
+};
+
+export function adminRoleLabel(role?: string | null): string {
+  return (role && ADMIN_ROLE_LABELS[role as AdminRoleKey]) || "Unknown role";
+}
+
+/** True when the given admin role holds the capability. No role means no access. */
+export function can(adminRole: string | null | undefined, capability: Capability): boolean {
+  if (!adminRole) return false;
+  return CAPABILITY_ROLES[capability].includes(adminRole as AdminRoleKey);
+}

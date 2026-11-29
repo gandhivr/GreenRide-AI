@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
-import { User, UserRole } from './src/models/user.model.js';
+import { User, UserRole, AdminRole } from './src/models/user.model.js';
 
 dotenv.config();
 import { assertDemoSeedAllowed } from './src/utils/demoSeedGuard.js';
@@ -26,6 +26,7 @@ async function seedAdmin() {
       email: adminEmail,
       password: adminPassword,
       role: UserRole.ADMIN,
+      adminRole: AdminRole.SYSTEM_ADMIN,
       isVerified: true,
       approvalStatus: 'approved',
       onboardingCompleted: true,
