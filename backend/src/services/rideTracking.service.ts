@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Ride, RideStatus, IRide } from '../models/ride.model.js';
 import { Booking, BookingStatus } from '../models/booking.model.js';
+import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
 import { User, UserRole, AccountStatus, IUser } from '../models/user.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
 import { canOfferRides } from './accessPolicy.service.js';
@@ -51,6 +52,15 @@ export interface TrackingStatusResponse {
   isStale: boolean;
   secondsSinceUpdate?: number;
   message?: string;
+}
+
+/** Minimal payload for a passenger whose request is still waiting for the driver (no live data). */
+export interface AwaitingDriverResponse {
+  trackingActive: false;
+  status: 'awaiting_driver';
+  ride: { source: IRide['source']; destination: IRide['destination']; departureTime: Date };
+  driver: { firstName: string };
+  message: string;
 }
 
 export class RideTrackingService {
@@ -273,7 +283,7 @@ export class RideTrackingService {
    * GET /api/rides/:rideId/location
    * Authorized participant fetches current tracking status.
    */
-  static async getRideTracking(userId: string, rideId: string): Promise<TrackingStatusResponse> {
+  static async getRideTracking(userId: string, rideId: string): Promise<TrackingStatusResponse | AwaitingDriverResponse> {
     if (!mongoose.isValidObjectId(rideId)) {
       throw new ApiError(400, 'Invalid ride ID');
     }
@@ -310,6 +320,26 @@ export class RideTrackingService {
     if (!isDriver && !isAdmin) {
       const booking = await Booking.findOne({ rideId: ride._id, passengerId: user._id });
       if (!booking) {
+        // A passenger whose request is still pending may see a calm "waiting" state, but no live data.
+        const pending = await RideRequest.exists({
+          rideId: ride._id,
+          passengerId: user._id,
+          requestStatus: { $in: [RequestStatus.PENDING, RequestStatus.BROADCASTING] },
+        });
+        if (pending) {
+          const firstName = String(driverObj?.fullName || 'your driver').trim().split(/\s+/)[0];
+          return {
+            trackingActive: false,
+            status: 'awaiting_driver',
+            ride: {
+              source: ride.source,
+              destination: ride.destination,
+              departureTime: ride.departureTime,
+            },
+            driver: { firstName },
+            message: `Waiting for ${firstName} to accept your request.`,
+          };
+        }
         throw new ApiError(403, 'You are not authorized to view tracking for this ride');
       }
       if (

@@ -30,6 +30,14 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 
+interface AwaitingDriverPayload {
+  status: "awaiting_driver";
+  trackingActive: false;
+  ride: { source: unknown; destination: unknown; departureTime: string };
+  driver: { firstName: string };
+  message?: string;
+}
+
 export const Route = createFileRoute("/student/_app/track/$id")({
   component: TrackPage,
 });
@@ -212,9 +220,24 @@ function TrackPage() {
       return;
     }
     try {
-      const data = await getRideTracking(id);
-      setTracking(data);
+      const raw = (await getRideTracking(id)) as RideTrackingStatus | AwaitingDriverPayload;
       setTrackingError(null);
+      if ("status" in raw && raw.status === "awaiting_driver") {
+        // Request not accepted yet: calm "waiting" state (no live data, no error banner); polling continues.
+        setTracking({
+          rideId: id,
+          rideStatus: "scheduled",
+          trackingActive: false,
+          location: null,
+          isStale: true,
+          route: raw.ride as RideTrackingStatus["route"],
+          driver: { _id: "", fullName: raw.driver.firstName },
+          message: raw.message,
+        });
+        return;
+      }
+      const data = raw as RideTrackingStatus;
+      setTracking(data);
 
       // If live socket hasn't sent data yet, seed from REST
       if (!liveDriverLocation && data.location) {
@@ -681,7 +704,7 @@ function TrackPage() {
                       <Clock className="h-5 w-5 animate-pulse" />
                     </div>
                     <div>
-                      <h4 className="font-bold text-sm text-foreground">Waiting for Captain Acceptance</h4>
+                      <h4 className="font-bold text-sm text-foreground">Waiting for {tracking?.driver?.fullName || "the captain"} to accept your request</h4>
                       <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
                         Your request was notified to {tracking?.driver?.fullName || "Captain"}. Once accepted, your 6-digit Boarding Code will appear instantly on this screen!
                       </p>

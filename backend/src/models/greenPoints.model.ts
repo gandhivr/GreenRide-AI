@@ -70,3 +70,27 @@ greenPointsSchema.index(
 );
 
 export const GreenPoints = mongoose.model<IGreenPoints>('GreenPoints', greenPointsSchema);
+
+/**
+ * Per-user running balance. Updated ONLY with an atomic $inc so concurrent awards for the same
+ * user (on different rides) can never overwrite each other. Ledger rows copy the post-increment
+ * value into `currentBalance`.
+ */
+export interface IGreenPointsBalance extends Document {
+  userId: mongoose.Types.ObjectId;
+  balance: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const greenPointsBalanceSchema: Schema<IGreenPointsBalance> = new Schema(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, unique: true },
+    balance: { type: Number, required: true, default: 0, min: 0 },
+  },
+  { timestamps: true }
+);
+
+export const GreenPointsBalance =
+  (mongoose.models.GreenPointsBalance as mongoose.Model<IGreenPointsBalance>) ||
+  mongoose.model<IGreenPointsBalance>('GreenPointsBalance', greenPointsBalanceSchema);
