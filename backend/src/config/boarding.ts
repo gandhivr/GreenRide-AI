@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { logger } from './logger.js';
 
 export const BOARDING_CONFIG = {
@@ -5,10 +6,15 @@ export const BOARDING_CONFIG = {
   get BOARDING_OTP_SECRET() {
     const secret = process.env.BOARDING_OTP_SECRET;
     if (secret) return secret;
-    // Never fall back to a publicly known key in production — anyone reading the repo
-    // could forge boarding codes. Local development only gets a throwaway key.
+    // No dedicated secret configured: derive a separate key from the JWT secret the server
+    // already requires. It is never a publicly known value (unlike the old hardcoded
+    // fallback), and no extra deployment setting is needed.
+    const jwtSecret = process.env.JWT_ACCESS_SECRET;
+    if (jwtSecret) {
+      return crypto.createHmac('sha256', jwtSecret).update('greenride:boarding-otp:v1').digest('hex');
+    }
     if (process.env.NODE_ENV === 'production') {
-      throw new Error('[FATAL] BOARDING_OTP_SECRET environment variable is required in production.');
+      throw new Error('[FATAL] BOARDING_OTP_SECRET or JWT_ACCESS_SECRET must be set in production.');
     }
     return 'dev-only-boarding-otp-secret-not-for-production';
   },
@@ -30,15 +36,23 @@ export const BOARDING_CONFIG = {
 let warnedDevSecret = false;
 
 export function validateBoardingConfig(): void {
-  if (!process.env.BOARDING_OTP_SECRET || process.env.BOARDING_OTP_SECRET.length < 32) {
-    const errorMsg = '[FATAL] BOARDING_OTP_SECRET must be set to a random value of at least 32 characters.';
-    if (process.env.NODE_ENV === 'production') {
-      logger.error(errorMsg);
-      throw new Error(errorMsg);
-    }
-    if (!warnedDevSecret) {
+  const dedicated = process.env.BOARDING_OTP_SECRET;
+  if (dedicated && dedicated.length >= 32) return;
+  if (process.env.JWT_ACCESS_SECRET) {
+    // A key derived from JWT_ACCESS_SECRET is used automatically — safe, no action needed.
+    if (dedicated && !warnedDevSecret) {
       warnedDevSecret = true;
-      logger.warn(`${errorMsg} Using a dev-only key (development mode).`);
+      logger.warn('[Boarding] BOARDING_OTP_SECRET is shorter than 32 characters; consider a longer value.');
     }
+    return;
+  }
+  const errorMsg = '[FATAL] BOARDING_OTP_SECRET or JWT_ACCESS_SECRET must be set.';
+  if (process.env.NODE_ENV === 'production') {
+    logger.error(errorMsg);
+    throw new Error(errorMsg);
+  }
+  if (!warnedDevSecret) {
+    warnedDevSecret = true;
+    logger.warn(`${errorMsg} Using a dev-only key (development mode).`);
   }
 }

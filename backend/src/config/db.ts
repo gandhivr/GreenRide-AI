@@ -4,6 +4,7 @@ import { logger } from './logger.js';
 import { StudentMaster } from '../models/studentMaster.model.js';
 import { ALL_LJ_STUDENTS } from '../data/ljStudents.data.js';
 import { isDemoSeedAllowed } from '../utils/demoSeedGuard.js';
+import { lockPublicDemoAccounts, promoteConfiguredAdmins } from '../services/demoAccountLockdown.service.js';
 
 export const connectDB = async (): Promise<void> => {
   const maxRetries = 5;
@@ -41,6 +42,10 @@ export const connectDB = async (): Promise<void> => {
       // cloud database would give anyone admin access.
       if (!isDemoSeedAllowed()) {
         logger.info('[Auto-Seed Accounts] Skipped: demo accounts are only seeded into a local dev database.');
+        // Live database: lock demo accounts that older builds created with public passwords,
+        // and grant admin rights to the accounts listed in ADMIN_EMAILS.
+        await lockPublicDemoAccounts();
+        await promoteConfiguredAdmins();
         return;
       }
       try {
