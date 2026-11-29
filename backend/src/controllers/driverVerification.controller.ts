@@ -338,12 +338,19 @@ export class DriverVerificationController {
     const { driverProfileId, action, reason } = req.body;
 
     if (!driverProfileId || !action) throw new ApiError(400, 'driverProfileId and action are required');
+    if (typeof driverProfileId !== 'string' || !['approve', 'reject', 'request_correction'].includes(action)) {
+      throw new ApiError(400, 'action must be one of: approve, reject, request_correction');
+    }
+    if (action !== 'approve' && (typeof reason !== 'string' || reason.trim().length < 5)) {
+      throw new ApiError(400, 'A reason of at least 5 characters is required');
+    }
 
     const result = await DriverVerificationService.reviewDriverVerification(
       driverProfileId,
       req.user._id.toString(),
       action,
-      reason
+      typeof reason === 'string' ? reason.trim() : undefined,
+      req.ip
     );
 
     sendResponse(res, 200, `Driver verification ${action} completed successfully`, result);

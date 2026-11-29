@@ -1,364 +1,263 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SectionPage } from "@/components/role/SectionPage";
+import { useMember } from "@/components/role/RoleLayout";
+import { ForbiddenState } from "@/components/admin/ForbiddenState";
+import { DriverDetailSheet, statusLabel } from "@/components/admin/DriverDetailSheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import {
-  ShieldCheck,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  Car,
-  CreditCard,
-  UserCheck,
-  Eye,
-  Loader2,
-} from "lucide-react";
-import { API_BASE_URL } from "@/lib/ride-api";
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination";
+import { CheckCircle2, Loader2, Search } from "lucide-react";
+import { apiRequest } from "@/lib/ride-api";
 
 export const Route = createFileRoute("/admin/_app/drivers")({
   component: AdminDriverVerificationPage,
 });
 
+const TABS = [
+  { value: "in_review", label: "In review" },
+  { value: "pending_documents", label: "Pending documents" },
+  { value: "verified", label: "Verified" },
+  { value: "rejected", label: "Rejected" },
+  { value: "revoked", label: "Revoked" },
+] as const;
+type TabValue = (typeof TABS)[number]["value"];
+
+const PAGE_SIZE = 20;
+
+type DriverRow = {
+  driverProfile: Record<string, any>;
+  user: { _id: string; fullName?: string; email?: string } | null;
+  vehicle: Record<string, any> | null;
+};
+type DriverPage = {
+  drivers: DriverRow[];
+  page: number;
+  limit: number;
+  total: number;
+  pages: number;
+};
+
+const dash = (v: unknown) => (v === undefined || v === null || v === "" ? "—" : String(v));
+
 export function AdminDriverVerificationPage() {
-  const [error, setError] = useState("");
+  const member = useMember();
+  const [tab, setTab] = useState<TabValue>("in_review");
+  const [searchInput, setSearchInput] = useState("");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<DriverPage | null>(null);
   const [loading, setLoading] = useState(true);
-  const [drivers, setDrivers] = useState<any[]>([]);
-  const [selectedDriver, setSelectedDriver] = useState<any | null>(null);
-  const [actionLoading, setActionLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [forbidden, setForbidden] = useState(false);
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
 
-  const fetchPendingDrivers = async () => {
+  // 300 ms debounce between typing and querying.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setQ(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
+
+  const requestSeq = useRef(0);
+
+  const load = useCallback(async () => {
+    const seq = ++requestSeq.current;
     setLoading(true);
+    setError("");
+    setForbidden(false);
     try {
-      const token = localStorage.getItem("accessToken");
-      if (token) {
-        const res = await fetch(`${API_BASE_URL}/driver/verification/admin/pending`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const json = await res.json();
-        if (!res.ok) throw new Error(json.message || "Unable to load review queue");
-        if (json.data?.list) {
-          setDrivers(json.data.list);
-          setLoading(false);
-          return;
-        }
-      }
+      const params = new URLSearchParams({
+        status: tab,
+        page: String(page),
+        limit: String(PAGE_SIZE),
+      });
+      if (q) params.set("q", q);
+      const res = await apiRequest<DriverPage>(`/admin/drivers?${params.toString()}`);
+      if (seq !== requestSeq.current) return; // a newer request superseded this one
+      setData(res);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to load review queue");
+      if (seq !== requestSeq.current) return;
+      setData(null);
+      if ((e as { status?: number }).status === 403) setForbidden(true);
+      else setError(e instanceof Error ? e.message : "Unable to load drivers");
+    } finally {
+      if (seq === requestSeq.current) setLoading(false);
     }
-
-    setDrivers([]);
-    setLoading(false);
-  };
+  }, [tab, page, q]);
 
   useEffect(() => {
-    fetchPendingDrivers();
-  }, []);
+    void load();
+  }, [load]);
 
-  const handleReviewAction = async (action: "approve" | "reject" | "request_correction") => {
-    if (!selectedDriver) return;
-    setActionLoading(true);
-    setError("");
-    try {
-      const token = localStorage.getItem("accessToken");
-      if (token) {
-        const response = await fetch(`${API_BASE_URL}/driver/verification/admin/review`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            driverProfileId: selectedDriver.driverProfile._id,
-            action,
-            reason:
-              action === "reject"
-                ? "Document verification failed admin audit."
-                : "Details need correction.",
-          }),
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.message || "Review failed");
-        setSelectedDriver(null);
-        await fetchPendingDrivers();
-      } else {
-        throw new Error("Please sign in again");
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Review failed");
-    } finally {
-      setActionLoading(false);
-    }
-  };
+  if (forbidden) return <ForbiddenState role={member?.effectiveAdminRole} />;
+
+  const rows = data?.drivers ?? [];
 
   return (
     <SectionPage
-      title="Driver Verification Audit"
-      subtitle="Audit driver LJ student identity, driving licenses, and vehicle RC certificates."
+      title="Drivers"
+      subtitle="Review verification requests, inspect documents, and manage driver eligibility."
     >
-      {error && (
-        <p role="alert" className="text-destructive">
-          {error}
-        </p>
-      )}
-      {loading ? (
-        <div className="flex items-center justify-center p-12 text-sm text-muted-foreground">
-          <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary" /> Loading driver verification
-          queue...
+      <div className="space-y-4">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <Tabs
+            value={tab}
+            onValueChange={(v) => {
+              setTab(v as TabValue);
+              setPage(1);
+            }}
+          >
+            <TabsList className="flex-wrap h-auto">
+              {TABS.map((t) => (
+                <TabsTrigger key={t.value} value={t.value}>
+                  {t.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <div className="relative w-full md:w-72">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Name, email, licence, plate, student ID"
+              aria-label="Search drivers"
+              className="pl-9"
+            />
+          </div>
         </div>
-      ) : drivers.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-border/60 p-12 text-center text-sm text-muted-foreground">
-          <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-emerald-500" /> All driver verification
-          requests have been audited. No pending reviews.
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {drivers.map((item, idx) => {
-            const dp = item.driverProfile;
-            const veh = item.vehicle;
-            const usr = item.user || {};
-            const driverName = dp.studentName || usr.fullName || "Driver Candidate";
 
-            return (
-              <div
-                key={dp._id || idx}
-                className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-3xl border border-border/60 bg-card p-5 shadow-sm hover:border-primary/40 transition-all"
-              >
-                <div className="flex items-start gap-4">
-                  <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-brand-gradient font-bold text-white shadow-glow">
-                    {driverName
-                      .split(" ")
-                      .map((n: string) => n[0])
-                      .join("")
-                      .slice(0, 2)}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-base">{driverName}</span>
-                      <Badge
-                        variant="outline"
-                        className="bg-amber-500/10 text-amber-600 border-amber-500/30"
-                      >
-                        {dp.verificationStatus || "MANUAL_REVIEW"}
-                      </Badge>
-                    </div>
-                    <div className="mt-1 text-xs text-muted-foreground flex flex-wrap gap-x-3 gap-y-1">
-                      <span>
-                        Student ID:{" "}
-                        <strong className="text-foreground font-mono">
-                          {dp.studentId || "N/A"}
-                        </strong>
-                      </span>
-                      <span>
-                        License:{" "}
-                        <strong className="text-foreground font-mono">
-                          {dp.drivingLicenseNumber || "N/A"}
-                        </strong>
-                      </span>
-                      <span>
-                        Vehicle RC:{" "}
-                        <strong className="text-foreground font-mono">
-                          {veh?.registrationNumber || "N/A"}
-                        </strong>{" "}
-                        ({veh?.model || "EV"})
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 self-end md:self-center">
-                  <div className="text-right mr-2 hidden sm:block">
-                    <div className="text-xl font-black text-primary">
-                      {dp.verificationScore || 85}{" "}
-                      <span className="text-xs font-normal text-muted-foreground">/ 100</span>
-                    </div>
-                    <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                      Score
-                    </div>
-                  </div>
-                  <Button
-                    onClick={() => setSelectedDriver(item)}
-                    size="sm"
-                    className="bg-brand-gradient text-brand-foreground shadow-glow"
+        {error ? (
+          <div
+            role="alert"
+            className="flex flex-col items-center gap-3 rounded-3xl border border-destructive/30 p-10 text-center text-sm"
+          >
+            <p className="text-destructive">{error}</p>
+            <Button size="sm" variant="outline" onClick={() => void load()}>
+              Retry
+            </Button>
+          </div>
+        ) : loading && !data ? (
+          <div className="flex items-center justify-center p-12 text-sm text-muted-foreground">
+            <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary" /> Loading drivers...
+          </div>
+        ) : rows.length === 0 ? (
+          <div className="rounded-3xl border border-dashed border-border/60 p-12 text-center text-sm text-muted-foreground">
+            <CheckCircle2 className="mx-auto mb-2 h-8 w-8 text-emerald-500" />
+            {q
+              ? "No drivers match your search."
+              : tab === "in_review"
+                ? "No pending reviews."
+                : "No drivers in this group."}
+          </div>
+        ) : (
+          <div className={loading ? "opacity-60 transition-opacity" : "transition-opacity"}>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Driver</TableHead>
+                  <TableHead>Student ID</TableHead>
+                  <TableHead>Licence</TableHead>
+                  <TableHead>Vehicle</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map(({ driverProfile: dp, user, vehicle }) => (
+                  <TableRow
+                    key={dp._id}
+                    tabIndex={0}
+                    role="button"
+                    aria-label={`Open ${user?.fullName || "driver"}`}
+                    className="cursor-pointer"
+                    onClick={() => user && setSelectedUserId(user._id)}
+                    onKeyDown={(e) => {
+                      if ((e.key === "Enter" || e.key === " ") && user) {
+                        e.preventDefault();
+                        setSelectedUserId(user._id);
+                      }
+                    }}
                   >
-                    <Eye className="mr-1.5 h-4 w-4" /> Audit Documents
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+                    <TableCell>
+                      <div className="font-semibold">{dash(user?.fullName)}</div>
+                      <div className="text-xs text-muted-foreground">{dash(user?.email)}</div>
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">{dash(dp.studentId)}</TableCell>
+                    <TableCell className="font-mono text-xs">
+                      {dash(dp.drivingLicenseNumber)}
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">
+                      {dash(vehicle?.registrationNumber)}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{statusLabel(dp)}</Badge>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
 
-      {/* Side-by-Side Audit Modal */}
-      {selectedDriver ? (
-        <Dialog open={Boolean(selectedDriver)} onOpenChange={() => setSelectedDriver(null)}>
-          <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle className="flex items-center justify-between">
-                <span>
-                  Driver Verification Audit:{" "}
-                  {selectedDriver.driverProfile.studentName || selectedDriver.user?.fullName}
-                </span>
-                <Badge variant="outline" className="bg-primary/10 text-primary border-primary/30">
-                  Score: {selectedDriver.driverProfile.verificationScore}/100
-                </Badge>
-              </DialogTitle>
-              <DialogDescription>
-                Compare submitted document details across LJ Student ID, Driving License, and
-                Vehicle RC.
-              </DialogDescription>
-            </DialogHeader>
-
-            {/* Mismatch Warnings */}
-            {selectedDriver.driverProfile.mismatchReasons &&
-            selectedDriver.driverProfile.mismatchReasons.length > 0 ? (
-              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 space-y-1 text-xs text-amber-700 dark:text-amber-300">
-                <div className="font-bold flex items-center gap-1.5">
-                  <AlertTriangle className="h-4 w-4" /> Flags & Mismatch Warnings:
-                </div>
-                <ul className="list-disc pl-5">
-                  {selectedDriver.driverProfile.mismatchReasons.map((m: string, i: number) => (
-                    <li key={i}>{m}</li>
-                  ))}
-                </ul>
-              </div>
+            {data && data.pages > 1 ? (
+              <Pagination className="mt-4">
+                <PaginationContent>
+                  <PaginationItem>
+                    <PaginationPrevious
+                      href="#"
+                      aria-disabled={page <= 1}
+                      className={page <= 1 ? "pointer-events-none opacity-50" : undefined}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setPage((p) => Math.max(1, p - 1));
+                      }}
+                    />
+                  </PaginationItem>
+                  <PaginationItem>
+                    <span className="px-3 text-sm text-muted-foreground">
+                      Page {data.page} of {data.pages} ({data.total} drivers)
+                    </span>
+                  </PaginationItem>
+                  <PaginationItem>
+                    <PaginationNext
+                      href="#"
+                      aria-disabled={page >= data.pages}
+                      className={page >= data.pages ? "pointer-events-none opacity-50" : undefined}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setPage((p) => Math.min(data.pages, p + 1));
+                      }}
+                    />
+                  </PaginationItem>
+                </PaginationContent>
+              </Pagination>
             ) : null}
+          </div>
+        )}
+      </div>
 
-            {/* Side-by-Side 3-Column Documents Comparison */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-              {/* Card 1: LJ Student ID */}
-              <div className="rounded-2xl border border-primary/20 bg-emerald-soft/50 p-3.5 space-y-2">
-                <div className="font-bold flex items-center gap-1 text-primary border-b pb-1">
-                  <UserCheck className="h-4 w-4" /> 1. LJ Student ID
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Name:</span>{" "}
-                  <div className="font-semibold">{selectedDriver.driverProfile.studentName}</div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Enrollment:</span>{" "}
-                  <div className="font-mono font-semibold">
-                    {selectedDriver.driverProfile.studentId}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">College:</span>{" "}
-                  <div className="font-semibold">
-                    {selectedDriver.driverProfile.college || "LJ University"}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Course:</span>{" "}
-                  <div className="font-semibold">
-                    {selectedDriver.driverProfile.course || "MSc(IT)"}
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 2: Driving License */}
-              <div className="rounded-2xl border border-border/60 bg-secondary/30 p-3.5 space-y-2">
-                <div className="font-bold flex items-center gap-1 text-info border-b pb-1">
-                  <CreditCard className="h-4 w-4" /> 2. Driving License
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Name:</span>{" "}
-                  <div className="font-semibold">{selectedDriver.driverProfile.licenseName}</div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">DL Number:</span>{" "}
-                  <div className="font-mono font-semibold">
-                    {selectedDriver.driverProfile.drivingLicenseNumber}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Valid Until:</span>{" "}
-                  <div className="font-semibold">
-                    {selectedDriver.driverProfile.validUntil
-                      ? new Date(selectedDriver.driverProfile.validUntil).toLocaleDateString()
-                      : "N/A"}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Category:</span>{" "}
-                  <div className="font-semibold">
-                    {selectedDriver.driverProfile.vehicleClass || "LMV"}
-                  </div>
-                </div>
-              </div>
-
-              {/* Card 3: Vehicle RC */}
-              <div className="rounded-2xl border border-border/60 bg-secondary/30 p-3.5 space-y-2">
-                <div className="font-bold flex items-center gap-1 text-emerald-500 border-b pb-1">
-                  <Car className="h-4 w-4" /> 3. Vehicle RC
-                </div>
-                <div>
-                  <span className="text-muted-foreground">RC Owner:</span>{" "}
-                  <div className="font-semibold">{selectedDriver.vehicle?.ownerName || "N/A"}</div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Reg Number:</span>{" "}
-                  <div className="font-mono font-semibold">
-                    {selectedDriver.vehicle?.registrationNumber || "N/A"}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Model:</span>{" "}
-                  <div className="font-semibold">
-                    {selectedDriver.vehicle?.company} {selectedDriver.vehicle?.model}
-                  </div>
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Fuel Type:</span>{" "}
-                  <div className="font-semibold uppercase">{selectedDriver.vehicle?.fuelType}</div>
-                </div>
-              </div>
-            </div>
-
-            {/* Action Buttons */}
-            <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t pt-4">
-              <Button
-                variant="outline"
-                disabled={actionLoading}
-                onClick={() => handleReviewAction("request_correction")}
-                size="sm"
-                className="text-amber-600 border-amber-500/40 hover:bg-amber-500/10"
-              >
-                Request Correction
-              </Button>
-              <Button
-                variant="outline"
-                disabled={actionLoading}
-                onClick={() => handleReviewAction("reject")}
-                size="sm"
-                className="text-destructive border-destructive/40 hover:bg-destructive/10"
-              >
-                <XCircle className="mr-1 h-4 w-4" /> Reject Driver
-              </Button>
-              <Button
-                disabled={actionLoading}
-                onClick={() => handleReviewAction("approve")}
-                size="sm"
-                className="bg-brand-gradient text-brand-foreground shadow-glow"
-              >
-                {actionLoading ? (
-                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
-                ) : (
-                  <CheckCircle2 className="mr-1 h-4 w-4" />
-                )}
-                Approve Driver & Vehicle
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
-      ) : null}
+      <DriverDetailSheet
+        userId={selectedUserId}
+        onClose={() => setSelectedUserId(null)}
+        onChanged={() => void load()}
+      />
     </SectionPage>
   );
 }

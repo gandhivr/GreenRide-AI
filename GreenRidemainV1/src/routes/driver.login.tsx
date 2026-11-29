@@ -15,7 +15,7 @@ export const Route = createFileRoute("/driver/login")({
 
 function DriverLoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState(() => (typeof window !== "undefined" ? localStorage.getItem("userEmail") || "" : ""));
+  const [email, setEmail] = useState(() => (typeof window !== "undefined" ? localStorage.getItem("rememberedEmail:driver") || "" : ""));
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -42,8 +42,10 @@ function DriverLoginPage() {
 
       if (accessToken) {
         localStorage.setItem("accessToken", accessToken);
+        if (data.data?.refreshToken) localStorage.setItem("refreshToken", data.data.refreshToken);
         localStorage.setItem("userRole", user?.role || "Driver");
         localStorage.setItem("userEmail", user?.email || email);
+        localStorage.setItem("rememberedEmail:driver", user?.email || email);
         if (user) {
           localStorage.setItem("user", JSON.stringify(user));
         }

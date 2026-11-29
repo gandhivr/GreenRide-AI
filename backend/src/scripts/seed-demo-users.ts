@@ -2,9 +2,10 @@ import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import path from 'path';
 import bcrypt from 'bcrypt';
-import { User, UserRole, AccountStatus } from '../models/user.model.js';
+import { User, UserRole, AdminRole, AccountStatus } from '../models/user.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
 import { Vehicle, VehicleVerificationStatus } from '../models/vehicle.model.js';
+import { assertDemoSeedAllowed } from '../utils/demoSeedGuard.js';
 
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
 
@@ -101,6 +102,7 @@ export async function seedDemoUsers(options: { skipDisconnect?: boolean; skipCon
       email: 'admin@campus.edu',
       password: plainPassword,
       role: UserRole.ADMIN,
+      adminRole: AdminRole.SYSTEM_ADMIN,
       isVerified: true,
       accountStatus: AccountStatus.ACTIVE,
     });
@@ -184,6 +186,7 @@ export async function seedDemoUsers(options: { skipDisconnect?: boolean; skipCon
       email: 'admin@greenride.ai',
       password: 'AdminPassword123!',
       role: UserRole.ADMIN,
+      adminRole: AdminRole.SYSTEM_ADMIN,
       isVerified: true,
       accountStatus: AccountStatus.ACTIVE,
     });
@@ -201,6 +204,7 @@ export async function seedDemoUsers(options: { skipDisconnect?: boolean; skipCon
 }
 
 if (process.argv[1] && process.argv[1].includes('seed-demo-users')) {
+  assertDemoSeedAllowed('seed-demo-users');
   seedDemoUsers().catch(console.error);
 }
 

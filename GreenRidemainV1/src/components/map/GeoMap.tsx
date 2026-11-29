@@ -134,18 +134,19 @@ function createUberStyleVehicleIcon(
   L: any,
   driver: AvailableDriverMarker,
   heading: number = 0,
-  isSelected: boolean = false
+  isSelected: boolean = false,
 ) {
   const isBike = driver.vehicleType === "bike";
   const roundedHeading = Math.round(heading || driver.heading || 0);
 
-  const carColor = driver.vehicleColor && driver.vehicleColor.toLowerCase().includes("white")
-    ? "#f8fafc"
-    : driver.vehicleColor && driver.vehicleColor.toLowerCase().includes("blue")
-    ? "#0284c7"
-    : driver.vehicleColor && driver.vehicleColor.toLowerCase().includes("red")
-    ? "#dc2626"
-    : "#0f172a";
+  const carColor =
+    driver.vehicleColor && driver.vehicleColor.toLowerCase().includes("white")
+      ? "#f8fafc"
+      : driver.vehicleColor && driver.vehicleColor.toLowerCase().includes("blue")
+        ? "#0284c7"
+        : driver.vehicleColor && driver.vehicleColor.toLowerCase().includes("red")
+          ? "#dc2626"
+          : "#0f172a";
 
   const carBorder = carColor === "#f8fafc" ? "#94a3b8" : "#020617";
   const carHood = carColor === "#f8fafc" ? "#e2e8f0" : "#1e293b";
@@ -205,13 +206,13 @@ function createUberStyleVehicleIcon(
     className: "uber-rapido-vehicle-marker",
     html: `
       <div style="position:relative; width:90px; height:90px; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:pointer; touch-action:manipulation;">
-        <div style="transform: rotate(${roundedHeading}deg); transform-origin: center center; transition: transform 0.25s cubic-bezier(0.2, 0, 0, 1); ${isSelected ? 'filter: drop-shadow(0 0 10px rgba(16,185,129,0.9));' : ''}">
+        <div style="transform: rotate(${roundedHeading}deg); transform-origin: center center; transition: transform 0.25s cubic-bezier(0.2, 0, 0, 1); ${isSelected ? "filter: drop-shadow(0 0 10px rgba(16,185,129,0.9));" : ""}">
           ${isBike ? bikeSvg : carSvg}
         </div>
-        <div style="position:absolute; bottom:2px; left:50%; transform:translateX(-50%); background:#0f172a; color:#ffffff; padding:2px 8px; border-radius:9999px; font-size:9.5px; font-weight:800; border:1.5px solid ${isSelected ? '#10b981' : '#334155'}; box-shadow:0 4px 12px rgba(0,0,0,0.6); white-space:nowrap; display:flex; align-items:center; gap:4px; z-index:20; pointer-events:none;">
+        <div style="position:absolute; bottom:2px; left:50%; transform:translateX(-50%); background:#0f172a; color:#ffffff; padding:2px 8px; border-radius:9999px; font-size:9.5px; font-weight:800; border:1.5px solid ${isSelected ? "#10b981" : "#334155"}; box-shadow:0 4px 12px rgba(0,0,0,0.6); white-space:nowrap; display:flex; align-items:center; gap:4px; z-index:20; pointer-events:none;">
           <span style="width:6px; height:6px; border-radius:50%; background:#10b981; box-shadow:0 0 6px #10b981; animation:pulse 1.5s infinite;"></span>
-          <span style="color:#ffffff;">${driver.availableSeats} seat${driver.availableSeats > 1 ? 's' : ''}</span>
-          ${driver.etaMinutes !== undefined ? `<span style="color:#38bdf8;">• ~${driver.etaMinutes}m</span>` : ''}
+          <span style="color:#ffffff;">${driver.availableSeats} seat${driver.availableSeats > 1 ? "s" : ""}</span>
+          ${driver.etaMinutes !== undefined ? `<span style="color:#38bdf8;">• ~${driver.etaMinutes}m</span>` : ""}
         </div>
       </div>
     `,
@@ -244,12 +245,18 @@ function LiveDrivingCorridorVehicleMarker({
   const lastRealCoordsRef = useRef<[number, number]>([driver.lat, driver.lng]);
 
   useEffect(() => {
-    if (driver.lat !== lastRealCoordsRef.current[0] || driver.lng !== lastRealCoordsRef.current[1]) {
+    if (
+      driver.lat !== lastRealCoordsRef.current[0] ||
+      driver.lng !== lastRealCoordsRef.current[1]
+    ) {
       lastRealCoordsRef.current = [driver.lat, driver.lng];
       if (routeCoordinates && routeCoordinates.length > 2) {
         const snapped = snapPointToPolyline(driver.lat, driver.lng, routeCoordinates, 120);
         if (snapped.isSnapped) {
-          const ratio = Math.max(0, Math.min(1, snapped.segmentIndex / (routeCoordinates.length - 1)));
+          const ratio = Math.max(
+            0,
+            Math.min(1, snapped.segmentIndex / (routeCoordinates.length - 1)),
+          );
           progressRef.current = ratio;
         }
       }
@@ -278,7 +285,7 @@ function LiveDrivingCorridorVehicleMarker({
         routeCoordinates[i][0],
         routeCoordinates[i][1],
         routeCoordinates[i + 1][0],
-        routeCoordinates[i + 1][1]
+        routeCoordinates[i + 1][1],
       );
       segDistances.push(d);
       totalDist += d;
@@ -349,24 +356,47 @@ function LiveDrivingCorridorVehicleMarker({
     >
       <Popup>
         <div style={{ minWidth: "170px", padding: "4px" }}>
-          <div style={{ fontWeight: 800, fontSize: "12.5px", color: "#0f172a", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div
+            style={{
+              fontWeight: 800,
+              fontSize: "12.5px",
+              color: "#0f172a",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}
+          >
             <span>{driver.driverName}</span>
-            <span style={{ color: "#d97706", fontSize: "11px" }}>★ {driver.driverRating?.toFixed(1) || "4.9"}</span>
+            <span style={{ color: "#d97706", fontSize: "11px" }}>
+              {driver.driverRating ? `★ ${driver.driverRating.toFixed(1)}` : "New driver"}
+            </span>
           </div>
           <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
             {driver.vehicleModel || (driver.vehicleType === "bike" ? "Campus Bike" : "Campus Car")}
             {driver.vehicleColor ? ` · ${driver.vehicleColor}` : ""}
           </div>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "6px", fontSize: "11px", borderTop: "1px solid #e2e8f0", paddingTop: "5px" }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginTop: "6px",
+              fontSize: "11px",
+              borderTop: "1px solid #e2e8f0",
+              paddingTop: "5px",
+            }}
+          >
             <span style={{ color: "#059669", fontWeight: 700 }}>
-              {driver.availableSeats} {driver.availableSeats === 1 ? 'seat' : 'seats'} left
+              {driver.availableSeats} {driver.availableSeats === 1 ? "seat" : "seats"} left
             </span>
             <span style={{ color: "#0284c7", fontWeight: 700 }}>
               {driver.speed ? `${Math.round(driver.speed)} km/h` : "Cruising Live"}
             </span>
           </div>
           {driver.etaMinutes !== undefined && (
-            <div style={{ fontSize: "10.5px", color: "#0284c7", fontWeight: 700, marginTop: "4px" }}>
+            <div
+              style={{ fontSize: "10.5px", color: "#0284c7", fontWeight: 700, marginTop: "4px" }}
+            >
               ETA: ~{driver.etaMinutes} min away from your pickup
             </div>
           )}
@@ -491,9 +521,14 @@ export function GeoMap({
   const driverIcon = createDriverMarkerIcon(LInstance);
 
   return (
-    <div className={`${className} overflow-hidden border border-border/60 shadow-sm relative z-0 select-none`}>
+    <div
+      className={`${className} overflow-hidden border border-border/60 shadow-sm relative z-0 select-none`}
+    >
       {error && (
-        <p role="status" className="absolute left-2 right-2 top-2 z-[500] rounded-xl bg-background/95 backdrop-blur-md p-2 text-xs border border-border">
+        <p
+          role="status"
+          className="absolute left-2 right-2 top-2 z-[500] rounded-xl bg-background/95 backdrop-blur-md p-2 text-xs border border-border"
+        >
           {error}
         </p>
       )}

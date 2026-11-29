@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from './auth.middleware.js';
 import { UserRole, AdminRole, AccountStatus } from '../models/user.model.js';
+import { effectiveAdminRole } from '../utils/adminRole.util.js';
 import { ApiError } from '../utils/ApiError.util.js';
 
 /**
@@ -23,7 +24,7 @@ export const requireAdminRole = (...allowedRoles: AdminRole[]) => {
     }
 
     // Fail closed: enforce least-privilege default if no explicit adminRole is assigned
-    const currentRole = req.user.adminRole || AdminRole.SUPPORT_OPERATOR;
+    const currentRole = effectiveAdminRole(req.user) ?? AdminRole.SUPPORT_OPERATOR;
 
     // SYSTEM_ADMIN possesses full permission override across all admin roles
     if (currentRole === AdminRole.SYSTEM_ADMIN) {

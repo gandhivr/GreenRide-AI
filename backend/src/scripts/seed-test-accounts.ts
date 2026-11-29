@@ -11,6 +11,7 @@ import {
 } from '../models/driverProfile.model.js';
 import { Vehicle, VehicleType, FuelType, VehicleVerificationStatus } from '../models/vehicle.model.js';
 import { StudentMaster } from '../models/studentMaster.model.js';
+import { assertDemoSeedAllowed } from '../utils/demoSeedGuard.js';
 
 export async function seedTestAccounts(options: { skipDisconnect?: boolean; skipConnect?: boolean } = {}) {
   try {
@@ -273,6 +274,7 @@ export async function seedTestAccounts(options: { skipDisconnect?: boolean; skip
 }
 
 if (process.argv[1] && process.argv[1].includes('seed-test-accounts')) {
+  assertDemoSeedAllowed('seed-test-accounts');
   seedTestAccounts();
 }
 

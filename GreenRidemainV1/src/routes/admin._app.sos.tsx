@@ -26,13 +26,17 @@ import {
   resolveSOSIncident,
   SOSIncident,
 } from "@/lib/api/sos";
-import { apiRequest } from "@/lib/ride-api";
+import { apiRequest, ApiRequestError } from "@/lib/ride-api";
+import { ForbiddenState } from "@/components/admin/ForbiddenState";
+import { useMember } from "@/components/role/RoleLayout";
 
 export const Route = createFileRoute("/admin/_app/sos")({
   component: AdminSOSPage,
 });
 
 function AdminSOSPage() {
+  const member = useMember();
+  const [forbidden, setForbidden] = useState(false);
   const [incidents, setIncidents] = useState<SOSIncident[]>([]);
   const [loading, setLoading] = useState(true);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
@@ -75,6 +79,10 @@ function AdminSOSPage() {
       setTotalPages(data.pagination?.totalPages || 1);
       setTotalCount(data.pagination?.totalCount || 0);
     } catch (err: any) {
+      if (err instanceof ApiRequestError && err.status === 403) {
+        setForbidden(true);
+        return;
+      }
       toast.error("Failed to load active SOS incidents", {
         description: err.message || "Please check your network and admin session.",
       });
@@ -129,6 +137,8 @@ function AdminSOSPage() {
       setActionInProgress(false);
     }
   };
+
+  if (forbidden) return <ForbiddenState role={member?.effectiveAdminRole} />;
 
   return (
     <SectionPage

@@ -14,6 +14,7 @@ import { checkTransactionSupport } from "../config/db.js";
 import { env } from "../config/env.js";
 import { getIO } from "../socket.js";
 import { RideService } from "./ride.service.js";
+import { RecurringTemplate, TemplateStatus } from "../models/recurringTemplate.model.js";
 
 const seatsSchema = z.object({
   seatsRequested: z.number().int().min(1).max(8),
@@ -258,9 +259,98 @@ export class RideBookingService {
     return this.requestResult(requestId);
   }
 
+  /** YYYY-MM-DD of the given instant in India Standard Time (UTC+05:30), matching RideService search. */
+  private static istDate(d: Date): string {
+    return new Date(d.getTime() + 330 * 60 * 1000).toISOString().slice(0, 10);
+  }
+
+  /** Normalise a point from either { latitude, longitude } or GeoJSON into the stored GeoJSON shape. */
+  private static toGeoPoint(point: any): any {
+    if (!point || point.location?.coordinates) return point;
+    const lat = Number(point.latitude);
+    const lng = Number(point.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return point;
+    return {
+      address: String(point.address || 'Selected location').slice(0, 300),
+      location: { type: 'Point', coordinates: [lng, lat] },
+    };
+  }
+
+  /**
+   * Verified, active drivers with an ACTIVE recurring commute template whose start/end are within
+   * `radiusMeters` of the requested pickup/drop (either direction, to cover evening return trips).
+   */
+  private static async findCorridorDrivers(
+    pickup: [number, number],
+    drop: [number, number],
+    departure: Date,
+    passengerId: string,
+    radiusMeters = 3000,
+  ): Promise<string[]> {
+    const radius = radiusMeters / 6378100;
+    const near = (field: string, c: [number, number]) => ({
+      [field]: { $geoWithin: { $centerSphere: [c, radius] } },
+    });
+    const istWeekday = new Date(departure.getTime() + 330 * 60 * 1000).getUTCDay();
+    const templates = await RecurringTemplate.find({
+      status: TemplateStatus.ACTIVE,
+      driverId: { $ne: new mongoose.Types.ObjectId(passengerId) },
+      daysOfWeek: istWeekday,
+      startDate: { $lte: departure },
+      endDate: { $gte: departure },
+      $or: [
+        { $and: [near("source.location", pickup), near("destination.location", drop)] },
+        { $and: [near("source.location", drop), near("destination.location", pickup)] },
+      ],
+    }).select("driverId vehicleId departureTime returnDepartureTime");
+
+    // Time-of-day window (IST): the outbound or the return time must be within +-90 minutes.
+    const WINDOW_MIN = 90;
+    const toMinutes = (hhmm?: string) => {
+      const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm ?? "");
+      return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+    };
+    const istNow = new Date(departure.getTime() + 330 * 60 * 1000);
+    const requestMinutes = istNow.getUTCHours() * 60 + istNow.getUTCMinutes();
+    const withinWindow = (hhmm?: string) => {
+      const mins = toMinutes(hhmm);
+      if (mins === null) return false;
+      const diff = Math.abs(mins - requestMinutes);
+      return Math.min(diff, 1440 - diff) <= WINDOW_MIN;
+    };
+    const timeMatched = templates.filter((t) => withinWindow(t.departureTime) || withinWindow(t.returnDepartureTime));
+    const driverIds = [...new Set(timeMatched.map((t) => t.driverId.toString()))];
+    if (driverIds.length === 0) return [];
+
+    const [users, profiles] = await Promise.all([
+      User.find({ _id: { $in: driverIds } }),
+      DriverProfile.find({ userId: { $in: driverIds } }),
+    ]);
+    const profileByUser = new Map(profiles.map((p) => [p.userId.toString(), p]));
+    const eligible: string[] = [];
+    for (const u of users) {
+      const profile = profileByUser.get(u._id.toString());
+      if (u.role === UserRole.DRIVER && isAccountActive(u) && profile && canOfferRides(u, profile.verificationStatus)) {
+        eligible.push(u._id.toString());
+      }
+    }
+    return eligible;
+  }
+
   static async submitBroadcastRequest(passengerId: string, input: any) {
     const seats = input.seatsRequested && Number(input.seatsRequested) >= 1 ? Number(input.seatsRequested) : 1;
     if (seats > 8) throw new ApiError(400, "Choose between 1 and 8 seats");
+
+    // The mobile app sends { address, latitude, longitude } while the model stores GeoJSON
+    // ({ location: { type: 'Point', coordinates: [lng, lat] } }). Accept both shapes —
+    // previously every broadcast from the app failed with 400.
+    input.pickupPoint = RideBookingService.toGeoPoint(input.pickupPoint);
+    input.dropPoint = RideBookingService.toGeoPoint(input.dropPoint);
+    if (!input.departureDate && input.departureTime) {
+      const dt = new Date(input.departureTime);
+      if (!isNaN(dt.getTime())) input.departureDate = RideBookingService.istDate(dt);
+    }
+
     if (!input.pickupPoint?.location?.coordinates || !input.dropPoint?.location?.coordinates) {
       throw new ApiError(400, "Valid pickup and drop coordinates are required");
     }
@@ -284,7 +374,9 @@ export class RideBookingService {
       throw new ApiError(409, "You already have an active ride request in progress");
     }
 
-    const departureDate = input.departureDate || new Date().toISOString().slice(0, 10);
+    // Ride search interprets dates as campus (IST) days, so "today" must be the IST date too
+    // (a UTC date is "yesterday" between 00:00 and 05:30 IST).
+    const departureDate = input.departureDate || RideBookingService.istDate(new Date());
     const searchResult = await RideService.searchRides({
       sourceLng: String(pCoords[0]),
       sourceLat: String(pCoords[1]),
@@ -296,12 +388,26 @@ export class RideBookingService {
       destinationRadius: String(input.destinationRadius || "3000"),
     });
 
-    if (!searchResult.rides || searchResult.rides.length === 0) {
-      throw new ApiError(404, "No nearby eligible drivers found currently serving this corridor. Try searching scheduled campus rides.");
-    }
+    const foundRides: any[] = searchResult.rides || [];
+    let candidateRides: any[] = foundRides.map((r: any) => r._id);
+    let eligibleDrivers: string[] = [...new Set(foundRides.map((r: any) => ((r.driverId as any)?._id || r.driverId).toString()))];
+    const matchScore: number = foundRides.length ? (foundRides[0] as any).matchScore || 85 : 70;
 
-    const candidateRides = searchResult.rides.map((r: any) => r._id);
-    const eligibleDrivers = [...new Set(searchResult.rides.map((r: any) => ((r.driverId as any)?._id || r.driverId).toString()))];
+    if (foundRides.length === 0) {
+      // No published ride yet: fall back to verified drivers who regularly travel this corridor
+      // (active recurring commute template). They can publish a ride and then accept the request.
+      const departure = input.departureTime ? new Date(input.departureTime) : new Date();
+      eligibleDrivers = await RideBookingService.findCorridorDrivers(
+        pCoords as [number, number],
+        dCoords as [number, number],
+        isNaN(departure.getTime()) ? new Date() : departure,
+        passengerId,
+      );
+      candidateRides = [];
+      if (eligibleDrivers.length === 0) {
+        throw new ApiError(404, "No nearby eligible drivers found currently serving this corridor. Try searching scheduled campus rides.");
+      }
+    }
 
     const [request] = await RideRequest.create([
       {
@@ -312,7 +418,7 @@ export class RideBookingService {
         requestStatus: RequestStatus.BROADCASTING,
         eligibleDrivers: eligibleDrivers.map((id) => new mongoose.Types.ObjectId(id)),
         candidateRides,
-        aiMatchScore: (searchResult.rides[0] as any).matchScore || 85,
+        aiMatchScore: matchScore,
         expiresAt: new Date(Date.now() + 15 * 60 * 1000),
       },
     ]);
@@ -337,7 +443,7 @@ export class RideBookingService {
           dropPoint: input.dropPoint,
           seatsRequested: seats,
           requestTime: request.createdAt,
-          matchScore: (searchResult.rides[0] as any).matchScore || 85,
+          matchScore,
         });
       }
     }
@@ -437,7 +543,13 @@ export class RideBookingService {
         ? await Ride.findOne({ _id: targetRideId, driverId, isDeleted: false }).session(session || null)
         : await Ride.findOne({ driverId, isDeleted: false, rideStatus: { $in: published }, departureTime: { $gt: new Date() } }).session(session || null);
 
-      if (!ride) throw new ApiError(404, "No active ride offer found for this driver to accept the request");
+      if (!ride)
+        throw new ApiError(
+          404,
+          request.rideId
+            ? "No active ride offer found for this driver to accept the request"
+            : "Publish a ride for this route first, then accept this request.",
+        );
 
       if (action === "reject") {
         if (request.requestStatus !== RequestStatus.PENDING && request.requestStatus !== RequestStatus.BROADCASTING)

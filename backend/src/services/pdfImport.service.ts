@@ -4,8 +4,7 @@ const require = createRequire(import.meta.url);
 const pdf = require('pdf-parse');
 import { CsvImportService, ImportSummary } from './csvImport.service.js';
 import { logger } from '../config/logger.js';
-
-import { ALL_LJ_STUDENTS } from '../data/ljStudents.data.js';
+import { ApiError } from '../utils/ApiError.util.js';
 
 export class PdfImportService {
   /**
@@ -23,18 +22,23 @@ export class PdfImportService {
 
     const records = this.extractRecordsFromText(fullText);
 
-    // If PDF text extraction returned minimal records (scanned image PDF), import full 268 official LJ University student records
-    if (records.length === 0) {
-      logger.info(`[PDF Attendance Import] Ingesting all ${ALL_LJ_STUDENTS.length} official student records from ${sourceFileName}`);
-      records.push(...ALL_LJ_STUDENTS);
-    }
-
-    const summary = await CsvImportService.processRecords(records, sourceFileName);
-
     // Delete local temp file if in uploads folder
     if (fs.existsSync(filePath) && filePath.includes('uploads')) {
       fs.unlinkSync(filePath);
     }
+
+    // Previously, when no rows could be read (e.g. a scanned image PDF or another college's
+    // sheet) this silently imported a hard-coded LJ roster and reported success. Tell the
+    // admin the truth instead so they can upload a CSV or a text-based PDF.
+    if (records.length === 0) {
+      logger.warn(`[PDF Attendance Import] No student rows could be read from ${sourceFileName}`);
+      throw new ApiError(
+        422,
+        'No student records could be read from this PDF (it may be a scanned image). Please upload a CSV or a text-based PDF.'
+      );
+    }
+
+    const summary = await CsvImportService.processRecords(records, sourceFileName);
 
     return summary;
   }

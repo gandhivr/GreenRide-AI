@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
-import { User, UserRole, AccountStatus } from './src/models/user.model.js';
+import { User, UserRole, AdminRole, AccountStatus } from './src/models/user.model.js';
 import { DriverProfile, DriverStatus, VerificationLifecycleStatus, DriverStudentVerificationStatus, LicenseVerificationStatus } from './src/models/driverProfile.model.js';
 import { Vehicle, VehicleType, FuelType, VehicleVerificationStatus } from './src/models/vehicle.model.js';
 
 dotenv.config();
+import { assertDemoSeedAllowed } from './src/utils/demoSeedGuard.js';
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/greenride_db';
 
@@ -22,6 +23,7 @@ async function seedDemoUsers() {
         email: adminEmail,
         password: 'AdminPassword123!',
         role: UserRole.ADMIN,
+        adminRole: AdminRole.SYSTEM_ADMIN,
         isVerified: true,
         approvalStatus: 'approved',
         onboardingCompleted: true,
@@ -121,4 +123,5 @@ async function seedDemoUsers() {
   }
 }
 
+assertDemoSeedAllowed('seed-demo-users');
 seedDemoUsers();

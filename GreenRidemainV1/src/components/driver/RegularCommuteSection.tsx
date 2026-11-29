@@ -98,7 +98,7 @@ export function RegularCommuteSection() {
     try {
       const [profileRes, vehRes] = await Promise.allSettled([
         apiRequest("/commute/profile", "GET"),
-        apiRequest("/vehicles/my", "GET"),
+        apiRequest("/rides/vehicles", "GET"),
       ]);
 
       if (vehRes.status === "fulfilled") {
@@ -112,7 +112,8 @@ export function RegularCommuteSection() {
 
       if (profileRes.status === "fulfilled") {
         const pVal = profileRes.value as any;
-        const data = pVal?.data;
+        // apiRequest already unwraps the response `data` field
+        const data = pVal;
         if (data) {
           const { profile: p, template: t, upcomingRides: rides } = data;
           if (p) {
@@ -211,9 +212,9 @@ export function RegularCommuteSection() {
           .filter(Boolean),
       };
 
-      const res = (await apiRequest("/commute/profile", "POST", payload)) as any;
+      await apiRequest("/commute/profile", "POST", payload);
       toast.success("Regular Commute Saved!", {
-        description: res?.message || "Your daily schedule is active and recurring rides are published automatically.",
+        description: "Your daily schedule is active and recurring rides are published automatically.",
       });
       setEditing(false);
       void fetchProfileAndVehicles();

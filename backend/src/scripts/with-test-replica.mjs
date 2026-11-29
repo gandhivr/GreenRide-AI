@@ -70,12 +70,15 @@ try {
     await new Promise((r) => setTimeout(r, 250));
   }
   if (!primary) throw Error("Replica set did not elect a primary");
-  const testScript = process.argv[2] || "src/scripts/test-phase3c-bookings.ts";
+  // Forward every argument to tsx (e.g. `--test "tests/**/*.test.ts"` for `npm test`);
+  // a single script path behaves exactly as before.
+  const forwarded = process.argv.slice(2);
+  const tsxArgs = forwarded.length ? forwarded : ["src/scripts/test-phase3c-bookings.ts"];
   const child = spawn(
     process.execPath,
     [
       resolve("node_modules/tsx/dist/cli.mjs"),
-      testScript,
+      ...tsxArgs,
     ],
     {
       windowsHide: true,
@@ -83,6 +86,7 @@ try {
       env: {
         ...process.env,
         MONGO_URI: uri + "?replicaSet=phase3c-test",
+        TEST_MONGO_URI: uri + "?replicaSet=phase3c-test", // read by tests/helpers.ts
         NODE_ENV: "test",
         SMTP_USER: "",
         SMTP_PASS: "",

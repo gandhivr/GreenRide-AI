@@ -38,6 +38,16 @@ interface CacheItem<T> {
   expiresAt: number;
 }
 
+/**
+ * Free-flow router durations (~54 km/h in the city) are unrealistic for Ahmedabad urban traffic.
+ * Returns whole minutes: max(router x 1.5, distance at 25 km/h), rounded up, at least 1.
+ */
+export function applyCityTrafficEta(distanceKm: number, routerMinutes: number): number {
+  const dist = Number.isFinite(distanceKm) && distanceKm > 0 ? distanceKm : 0;
+  const router = Number.isFinite(routerMinutes) && routerMinutes > 0 ? routerMinutes : 0;
+  return Math.max(1, Math.ceil(Math.max(router * 1.5, (dist / 25) * 60) - 1e-9));
+}
+
 class GeoService {
   private searchCache = new Map<string, CacheItem<NormalizedGeoLocation[]>>();
   private reverseCache = new Map<string, CacheItem<NormalizedReverseGeo>>();
@@ -318,7 +328,7 @@ class GeoService {
             const distanceMeters = Math.round(Number(props.distance || 0));
             const distanceKm = Number((distanceMeters / 1000).toFixed(2));
             const durationSeconds = Math.round(Number(props.time || 0));
-            const durationMinutes = Math.max(1, Math.ceil(durationSeconds / 60));
+            const durationMinutes = applyCityTrafficEta(distanceKm, durationSeconds / 60);
 
             // Extract geometry coordinates and convert from GeoJSON [lon, lat] to Leaflet [lat, lon]
             const rawGeometry = feature.geometry || {};
@@ -342,7 +352,7 @@ class GeoService {
             const normalized: NormalizedRoute = {
               distanceMeters,
               distanceKm,
-              durationSeconds,
+              durationSeconds: durationMinutes * 60,
               durationMinutes,
               geometry: {
                 type: 'LineString',
@@ -376,7 +386,7 @@ class GeoService {
           const distanceMeters = Math.round(Number(route.distance || 0));
           const distanceKm = Number((distanceMeters / 1000).toFixed(2));
           const durationSeconds = Math.round(Number(route.duration || 0));
-          const durationMinutes = Math.max(1, Math.ceil(durationSeconds / 60));
+          const durationMinutes = applyCityTrafficEta(distanceKm, durationSeconds / 60);
           const leafletCoordinates: [number, number][] = route.geometry.coordinates.map(
             ([lon, lat]: [number, number]) => [Number(lat.toFixed(6)), Number(lon.toFixed(6))] as [number, number]
           );
@@ -384,7 +394,7 @@ class GeoService {
           const normalized: NormalizedRoute = {
             distanceMeters,
             distanceKm,
-            durationSeconds,
+            durationSeconds: durationMinutes * 60,
             durationMinutes,
             geometry: {
               type: 'LineString',
@@ -413,7 +423,7 @@ class GeoService {
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     const directMeters = Math.round(R * c * 1.3); // 1.3x road network winding factor
     const distanceKm = Number((directMeters / 1000).toFixed(2));
-    const durationMinutes = Math.max(2, Math.ceil((distanceKm / 35) * 60)); // ~35 km/h urban speed
+    const durationMinutes = Math.max(2, applyCityTrafficEta(distanceKm, (distanceKm / 35) * 60)); // ~35 km/h free-flow, then city traffic
 
     const fallbackRoute: NormalizedRoute = {
       distanceMeters: directMeters,

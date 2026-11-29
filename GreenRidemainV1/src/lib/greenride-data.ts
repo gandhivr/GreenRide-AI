@@ -3,6 +3,8 @@ export type NavItem = {
   url: string;
   icon: string;
   badge?: string;
+  /** Admin roles allowed to see this item (omit = everyone). */
+  roles?: string[];
 };
 
 export const SIDEBAR_MAIN: NavItem[] = [

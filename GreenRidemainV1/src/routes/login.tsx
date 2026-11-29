@@ -72,6 +72,7 @@ function LoginPage() {
 
       if (accessToken) {
         localStorage.setItem("accessToken", accessToken);
+        if (data.data?.refreshToken) localStorage.setItem("refreshToken", data.data.refreshToken);
         localStorage.setItem("userRole", user?.role || "Student");
         localStorage.setItem("userEmail", user?.email || cleanEmail);
         if (user) {

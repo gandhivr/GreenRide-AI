@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import app from '../app.js';
 import {env} from '../config/env.js';
-import {User,UserRole} from '../models/user.model.js';
+import {User,UserRole,AdminRole} from '../models/user.model.js';
 import {DriverProfile,VerificationLifecycleStatus} from '../models/driverProfile.model.js';
 import {Vehicle} from '../models/vehicle.model.js';
 import {Ride} from '../models/ride.model.js';
@@ -14,7 +14,7 @@ await mongoose.connect(env.MONGO_URI);await Ride.init();
 const server=app.listen(0,'127.0.0.1');await new Promise<void>(r=>server.once('listening',r));
 const base=`http://127.0.0.1:${(server.address() as {port:number}).port}/api`;
 let checks=0;const check=(v:unknown,msg:string)=>{assert(v,msg);console.log(`PASS ${++checks}: ${msg}`)};
-async function user(role:UserRole){return User.create({fullName:'Recovery QA '+role,email:`${new mongoose.Types.ObjectId()}@qa.example.edu`,password:'QA-local-2026!',role,isVerified:true,accountStatus:'active'})}
+async function user(role:UserRole){return User.create({fullName:'Recovery QA '+role,email:`${new mongoose.Types.ObjectId()}@qa.example.edu`,password:'QA-local-2026!',role,...(role===UserRole.ADMIN?{adminRole:AdminRole.SYSTEM_ADMIN}:{}),isVerified:true,accountStatus:'active'})}
 async function get(actor:any,path:string){const r=await fetch(base+path,{headers:actor?{Authorization:`Bearer ${generateAccessToken({userId:actor._id.toString(),role:actor.role})}`}:{}});return {status:r.status,body:await r.json() as any}}
 try{
  const driver=await user(UserRole.DRIVER),other=await user(UserRole.DRIVER),passenger=await user(UserRole.STUDENT),admin=await user(UserRole.ADMIN);

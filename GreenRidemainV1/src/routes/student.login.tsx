@@ -19,7 +19,7 @@ export const Route = createFileRoute("/student/login")({
 
 function StudentLogin() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState(() => (typeof window !== "undefined" ? localStorage.getItem("userEmail") || "" : ""));
+  const [email, setEmail] = useState(() => (typeof window !== "undefined" ? localStorage.getItem("rememberedEmail:student") || "" : ""));
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
   const [show, setShow] = useState(false);
@@ -48,8 +48,11 @@ function StudentLogin() {
 
       if (accessToken) {
         localStorage.setItem("accessToken", accessToken);
+        if (data.data?.refreshToken) localStorage.setItem("refreshToken", data.data.refreshToken);
         localStorage.setItem("userRole", user?.role || "Student");
         localStorage.setItem("userEmail", user?.email || email.trim());
+        if (remember) localStorage.setItem("rememberedEmail:student", user?.email || email.trim());
+        else localStorage.removeItem("rememberedEmail:student");
         if (user) {
           localStorage.setItem("user", JSON.stringify(user));
         }

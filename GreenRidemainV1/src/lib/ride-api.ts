@@ -1,3 +1,5 @@
+import { refreshAccessToken, decideAfterRefresh } from "./session-refresh";
+
 export interface RideVehicle {
   registrationNumber?: string;
   _id: string;
@@ -77,38 +79,89 @@ export async function getDriverRides(status?: string): Promise<DriverRide[]> {
   return [];
 }
 
+export function clearSessionAndNotify() {
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("refreshToken");
+  localStorage.removeItem("token");
+  localStorage.removeItem("authToken");
+  localStorage.removeItem("user");
+  localStorage.removeItem("userRole");
+  window.dispatchEvent(new Event("greenride-session-expired"));
+}
+
+/**
+ * Revoke the server-side session. Sends the refresh token in the body so logout works even when
+ * the access token has expired. Never throws: local credentials are cleared by the caller regardless.
+ */
+export async function serverLogout(): Promise<void> {
+  try {
+    const access = localStorage.getItem("accessToken");
+    await fetch(`${API_BASE_URL}/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+        ...(access ? { Authorization: `Bearer ${access}` } : {}),
+      },
+      body: JSON.stringify({ refreshToken: localStorage.getItem("refreshToken") }),
+    });
+  } catch {
+    // offline: ignore
+  }
+}
+
+export class ApiRequestError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.status = status;
+  }
+}
+
 export async function apiRequest<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   const token = localStorage.getItem("accessToken");
   if (!token) throw new Error("Please sign in to your GreenRide account.");
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+  const send = (t: string) =>
+    fetch(`${API_BASE_URL}${path}`, {
       method,
       credentials: "include",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      headers: { Authorization: `Bearer ${t}`, "Content-Type": "application/json" },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
+  let response: Response;
+  let refreshFailedTransiently = false;
+  try {
+    const tokenAtStart = token;
+    response = await send(token);
+    // Access tokens are short-lived: try one silent refresh + retry before ending the session.
+    if (response.status === 401 && !path.startsWith("/auth/")) {
+      const result = await refreshAccessToken({ apiBase: API_BASE_URL });
+      // If another tab already rotated the tokens, our refresh is rejected: use its token.
+      const decision = decideAfterRefresh(result, tokenAtStart, localStorage.getItem("accessToken"));
+      if (decision.action === "retry") response = await send(decision.token);
+      else if (decision.action === "fail") refreshFailedTransiently = true;
+    }
   } catch {
     throw new Error("Unable to connect. Please try again.");
   }
 
+  // A temporary refresh problem (offline, 429, 5xx) must not sign the user out.
+  if (refreshFailedTransiently) throw new Error("Couldn't refresh your session right now. Please try again.");
+
   if (response.status === 401) {
-    localStorage.removeItem("accessToken");
-    localStorage.removeItem("token");
-    localStorage.removeItem("authToken");
-    localStorage.removeItem("user");
-    localStorage.removeItem("userRole");
-    window.dispatchEvent(new Event("greenride-session-expired"));
+    clearSessionAndNotify();
     throw new Error("Your session has expired. Please sign in again.");
   }
 
   const result = await response.json().catch(() => null);
   if (!response.ok)
-    throw new Error(
+    throw new ApiRequestError(
       result?.message ||
         (response.status >= 500
           ? "Unable to process this ride. Please try again."
           : "Unable to process this request."),
+      response.status,
     );
   return result.data;
 }

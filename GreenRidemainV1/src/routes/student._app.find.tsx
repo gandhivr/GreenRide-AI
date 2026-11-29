@@ -432,7 +432,7 @@ function FindRide() {
         departureTime: form.departureDate ? new Date(`${form.departureDate}T${form.time || "08:00"}:00`) : new Date(),
       });
       toast.success("Broadcast Sent to Nearby Drivers!", {
-        description: "All eligible drivers within pickup radius received your request in real time. First driver to accept wins!",
+        description: "Drivers who travel this route have been notified. Your ride is confirmed when the first driver accepts.",
       });
       setTimeout(() => {
         void navigate({ to: "/student/bookings" });
@@ -753,7 +753,7 @@ function FindRide() {
               </div>
               <h3 className="font-bold text-sm">No direct rides match this exact route yet</h3>
               <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                Don't worry! You can broadcast your request directly to all nearby drivers whose routes intersect your commute.
+                Don't worry! You can send your request to drivers who regularly travel this route; if one accepts, your ride is confirmed.
               </p>
               <div className="pt-2">
                 <Button

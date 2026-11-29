@@ -1,6 +1,16 @@
 import { Link, Outlet, useRouterState, useNavigate } from "@tanstack/react-router";
 import * as Icons from "lucide-react";
-import { Leaf, Search, Bell, Sun, Moon, ChevronDown, LogOut, Menu, ShieldAlert } from "lucide-react";
+import {
+  Leaf,
+  Search,
+  Bell,
+  Sun,
+  Moon,
+  ChevronDown,
+  LogOut,
+  Menu,
+  ShieldAlert,
+} from "lucide-react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,12 +18,31 @@ import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/sheet";
 import type { NavItem } from "@/lib/greenride-data";
 import { ROLES, type Role } from "@/lib/greenride-roles";
+import { CAPABILITY_ROLES } from "@/lib/admin-permissions";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "@/lib/useNotifications";
 
-import { apiRequest } from "@/lib/ride-api";
-type Member = { fullName: string; role: string; isVerified: boolean };
+import { apiRequest, serverLogout } from "@/lib/ride-api";
+export type Member = {
+  _id?: string;
+  id?: string;
+  fullName: string;
+  role: string;
+  isVerified: boolean;
+  adminRole?: string | null;
+  /** Server-resolved admin role (admins only). Use this for permission checks. */
+  effectiveAdminRole?: string;
+};
 const MemberContext = createContext<Member | null>(null);
+export function useMember(): Member | null {
+  return useContext(MemberContext);
+}
+function visibleItems<T extends { roles?: string[] }>(items: T[], member: Member | null): T[] {
+  return items.filter(
+    (i) =>
+      !i.roles || (!!member?.effectiveAdminRole && i.roles.includes(member.effectiveAdminRole)),
+  );
+}
 function useConfig(role: Role) {
   const member = useContext(MemberContext);
   const name = member?.fullName || "Account";
@@ -33,7 +62,7 @@ function useConfig(role: Role) {
 }
 async function signOut() {
   try {
-    await apiRequest("/auth/logout", "POST");
+    await serverLogout();
   } catch {
     // Local credentials are cleared even when the server cannot be reached.
   } finally {
@@ -58,6 +87,7 @@ function SidebarContent({
   onNavigate?: () => void;
 }) {
   const cfg = useConfig(role);
+  const member = useMember();
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex items-center gap-2 px-6 py-5">
@@ -77,7 +107,7 @@ function SidebarContent({
           <NavSection
             key={s.label}
             label={s.label}
-            items={s.items}
+            items={visibleItems(s.items, member)}
             pathname={pathname}
             onNavigate={onNavigate}
           />
@@ -121,8 +151,8 @@ export function RoleLayout({ role }: { role: Role }) {
       expired();
       return;
     }
-    apiRequest<{ user: Member }>("/auth/me")
-      .then(({ user }) => {
+    apiRequest<{ user: Member; effectiveAdminRole?: string }>("/auth/me")
+      .then(({ user, effectiveAdminRole }) => {
         if (!live) return;
         const actual = user.role.toLowerCase();
         if (
@@ -132,7 +162,7 @@ export function RoleLayout({ role }: { role: Role }) {
           window.location.assign(actual === "admin" ? "/admin/dashboard" : "/student/dashboard");
           return;
         }
-        setMember(user);
+        setMember({ ...user, effectiveAdminRole });
       })
       .catch((e) => {
         if (live) setError(e.message);
@@ -157,16 +187,35 @@ export function RoleLayout({ role }: { role: Role }) {
 function isDestinationActive(tabUrl: string, currentPath: string): boolean {
   if (currentPath === tabUrl) return true;
   if (tabUrl === "/student/dashboard") {
-    return currentPath === "/student/dashboard" || currentPath === "/student/find" || currentPath === "/student/ai";
+    return (
+      currentPath === "/student/dashboard" ||
+      currentPath === "/student/find" ||
+      currentPath === "/student/ai"
+    );
   }
   if (tabUrl === "/student/bookings") {
-    return currentPath.startsWith("/student/bookings") || currentPath.startsWith("/student/history") || currentPath.startsWith("/student/track") || currentPath.startsWith("/student/ride");
+    return (
+      currentPath.startsWith("/student/bookings") ||
+      currentPath.startsWith("/student/history") ||
+      currentPath.startsWith("/student/track") ||
+      currentPath.startsWith("/student/ride")
+    );
   }
   if (tabUrl === "/student/community") {
-    return currentPath.startsWith("/student/community") || currentPath.startsWith("/student/leaderboard") || currentPath.startsWith("/student/carbon") || currentPath.startsWith("/student/green") || currentPath.startsWith("/student/events");
+    return (
+      currentPath.startsWith("/student/community") ||
+      currentPath.startsWith("/student/leaderboard") ||
+      currentPath.startsWith("/student/carbon") ||
+      currentPath.startsWith("/student/green") ||
+      currentPath.startsWith("/student/events")
+    );
   }
   if (tabUrl === "/student/profile") {
-    return currentPath.startsWith("/student/profile") || currentPath.startsWith("/student/settings") || currentPath.startsWith("/student/messages");
+    return (
+      currentPath.startsWith("/student/profile") ||
+      currentPath.startsWith("/student/settings") ||
+      currentPath.startsWith("/student/messages")
+    );
   }
   if (tabUrl === "/driver/dashboard") {
     return currentPath === "/driver/dashboard";
@@ -175,28 +224,34 @@ function isDestinationActive(tabUrl: string, currentPath: string): boolean {
     return currentPath.startsWith("/driver/offer") || currentPath.startsWith("/driver/manage");
   }
   if (tabUrl === "/driver/today") {
-    return currentPath.startsWith("/driver/today") || currentPath.startsWith("/driver/requests") || currentPath.startsWith("/driver/history");
+    return (
+      currentPath.startsWith("/driver/today") ||
+      currentPath.startsWith("/driver/requests") ||
+      currentPath.startsWith("/driver/history")
+    );
   }
   if (tabUrl === "/driver/profile") {
-    return currentPath.startsWith("/driver/profile") || currentPath.startsWith("/driver/settings") || currentPath.startsWith("/driver/vehicles") || currentPath.startsWith("/driver/analytics") || currentPath.startsWith("/driver/messages");
+    return (
+      currentPath.startsWith("/driver/profile") ||
+      currentPath.startsWith("/driver/settings") ||
+      currentPath.startsWith("/driver/vehicles") ||
+      currentPath.startsWith("/driver/analytics") ||
+      currentPath.startsWith("/driver/messages")
+    );
   }
   // Admin Hub Mappings
   if (tabUrl === "/admin/dashboard") {
     return currentPath === "/admin/dashboard";
   }
-  if (tabUrl === "/admin/students") {
-    return currentPath.startsWith("/admin/students") || currentPath.startsWith("/admin/drivers") || currentPath.startsWith("/admin/vehicles") || currentPath.startsWith("/admin/users");
-  }
-  if (tabUrl === "/admin/sos") {
-    return currentPath.startsWith("/admin/sos");
-  }
-  if (tabUrl === "/admin/analytics") {
-    return currentPath.startsWith("/admin/analytics") || currentPath.startsWith("/admin/heatmap") || currentPath.startsWith("/admin/carbon") || currentPath.startsWith("/admin/reports") || currentPath.startsWith("/admin/announcements") || currentPath.startsWith("/admin/settings");
+  if (tabUrl.startsWith("/admin/")) {
+    // Each admin item highlights only for its own path (and sub-paths).
+    return currentPath === tabUrl || currentPath.startsWith(tabUrl + "/");
   }
   return currentPath.startsWith(tabUrl);
 }
 
-const BOTTOM_NAV_DESTINATIONS: Record<Role, { title: string; url: string; icon: string }[]> = {
+type BottomItem = { title: string; url: string; icon: string; roles?: string[] };
+const BOTTOM_NAV_DESTINATIONS: Record<Role, BottomItem[]> = {
   student: [
     { title: "Home", url: "/student/dashboard", icon: "Compass" },
     { title: "Activity", url: "/student/bookings", icon: "Clock" },
@@ -211,8 +266,20 @@ const BOTTOM_NAV_DESTINATIONS: Record<Role, { title: string; url: string; icon: 
   ],
   admin: [
     { title: "Dashboard", url: "/admin/dashboard", icon: "LayoutDashboard" },
-    { title: "Verify", url: "/admin/students", icon: "ShieldCheck" },
-    { title: "SOS Alerts", url: "/admin/sos", icon: "AlertTriangle" },
+    { title: "Users", url: "/admin/users", icon: "Users", roles: CAPABILITY_ROLES["users.read"] },
+    {
+      title: "Drivers",
+      url: "/admin/drivers",
+      icon: "Car",
+      roles: CAPABILITY_ROLES["drivers.read"],
+    },
+    { title: "Students", url: "/admin/students", icon: "ShieldCheck" },
+    {
+      title: "SOS",
+      url: "/admin/sos",
+      icon: "AlertTriangle",
+      roles: CAPABILITY_ROLES["sos.manage"],
+    },
     { title: "Analytics", url: "/admin/analytics", icon: "BarChart3" },
   ],
 };
@@ -224,8 +291,9 @@ function AuthenticatedLayout({ role }: { role: Role }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [dark, setDark] = useState<boolean | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const isFullBleedMapPage = pathname.includes('/track/') || pathname.endsWith('/track');
-  const bottomNavItems = BOTTOM_NAV_DESTINATIONS[role] || [];
+  const isFullBleedMapPage = pathname.includes("/track/") || pathname.endsWith("/track");
+  const member = useMember();
+  const bottomNavItems = visibleItems(BOTTOM_NAV_DESTINATIONS[role] || [], member);
 
   useEffect(() => {
     setDark(localStorage.getItem("greenride-theme") === "dark");
@@ -243,7 +311,12 @@ function AuthenticatedLayout({ role }: { role: Role }) {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className={cn("sticky top-0 z-30 w-full border-b border-border bg-background/95 backdrop-blur-md shadow-xs", isFullBleedMapPage && "hidden md:block")}>
+        <header
+          className={cn(
+            "sticky top-0 z-30 w-full border-b border-border bg-background/95 backdrop-blur-md shadow-xs",
+            isFullBleedMapPage && "hidden md:block",
+          )}
+        >
           {/* Dedicated status bar / camera punch hole clearance spacer on mobile */}
           <div className="h-[var(--sat)] w-full md:hidden pointer-events-none" aria-hidden="true" />
 
@@ -259,11 +332,18 @@ function AuthenticatedLayout({ role }: { role: Role }) {
               variant="outline"
               className="hidden gap-1.5 border-primary/30 bg-emerald-soft px-3 py-1 text-xs font-medium text-primary md:inline-flex"
             >
-              <span className="h-2 w-2 rounded-full bg-primary animate-pulse" /> {cfg.label} workspace
+              <span className="h-2 w-2 rounded-full bg-primary animate-pulse" /> {cfg.label}{" "}
+              workspace
             </Badge>
             <div className="ml-auto flex items-center gap-1 sm:gap-2">
               <Link
-                to={role === "admin" ? "/admin/sos" : role === "student" ? "/student/sos" : "/driver/today"}
+                to={
+                  role === "admin"
+                    ? "/admin/sos"
+                    : role === "student"
+                      ? "/student/sos"
+                      : "/driver/today"
+                }
                 aria-label="Emergency SOS Safety Shield"
                 className="inline-flex"
               >
@@ -317,12 +397,14 @@ function AuthenticatedLayout({ role }: { role: Role }) {
           </div>
         </header>
 
-        <main className={cn(
-          "flex-1 min-w-0 max-w-full overflow-x-hidden",
-          isFullBleedMapPage
-            ? "p-0 h-dvh md:p-0"
-            : "px-4 py-4 pb-[calc(var(--sab)+5.5rem)] md:px-8 md:py-8"
-        )}>
+        <main
+          className={cn(
+            "flex-1 min-w-0 max-w-full overflow-x-hidden",
+            isFullBleedMapPage
+              ? "p-0 h-dvh md:p-0"
+              : "px-4 py-4 pb-[calc(var(--sab)+5.5rem)] md:px-8 md:py-8",
+          )}
+        >
           <Outlet />
         </main>
 
@@ -331,7 +413,7 @@ function AuthenticatedLayout({ role }: { role: Role }) {
           aria-label="Mobile Navigation"
           className={cn(
             "fixed bottom-0 left-0 right-0 z-40 border-t border-border/80 bg-background/95 backdrop-blur-lg supports-[backdrop-filter]:bg-background/80 md:hidden shadow-lg pb-[var(--sab)]",
-            isFullBleedMapPage && "hidden"
+            isFullBleedMapPage && "hidden",
           )}
         >
           <div className="flex h-14 items-center justify-around px-2">
@@ -345,13 +427,13 @@ function AuthenticatedLayout({ role }: { role: Role }) {
                     "flex flex-1 flex-col items-center justify-center gap-0.5 py-1 min-h-[44px] rounded-xl transition-all select-none active:scale-95 touch-manipulation",
                     isActive
                       ? "text-primary font-semibold"
-                      : "text-muted-foreground hover:text-foreground"
+                      : "text-muted-foreground hover:text-foreground",
                   )}
                 >
                   <div
                     className={cn(
                       "flex h-7 w-14 items-center justify-center rounded-full transition-colors",
-                      isActive && "bg-primary/15 text-primary font-bold"
+                      isActive && "bg-primary/15 text-primary font-bold",
                     )}
                   >
                     <Icon name={item.icon} className="h-5 w-5" />

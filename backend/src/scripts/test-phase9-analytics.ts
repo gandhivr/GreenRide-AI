@@ -2,7 +2,7 @@ import http from 'http';
 import mongoose from 'mongoose';
 import app from '../app.js';
 import { connectDB } from '../config/db.js';
-import { User, UserRole, AccountStatus } from '../models/user.model.js';
+import { User, UserRole, AdminRole, AccountStatus } from '../models/user.model.js';
 import { DriverProfile, DriverStatus } from '../models/driverProfile.model.js';
 import { Vehicle, VehicleType, FuelType, VehicleVerificationStatus } from '../models/vehicle.model.js';
 import { Ride, RideStatus, RideType, RideVisibility } from '../models/ride.model.js';
@@ -44,6 +44,7 @@ async function runPhase9AnalyticsTest() {
       password: 'Password123!',
       phone: '9777777771',
       role: UserRole.ADMIN,
+      adminRole: AdminRole.SYSTEM_ADMIN,
       isVerified: true,
       accountStatus: AccountStatus.ACTIVE,
     });

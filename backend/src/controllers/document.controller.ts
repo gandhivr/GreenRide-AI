@@ -3,15 +3,20 @@ import path from 'path';
 import fs from 'fs';
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { ApiError } from '../utils/ApiError.util.js';
-import { UserRole } from '../models/user.model.js';
-import { DriverProfile } from '../models/driverProfile.model.js';
-import { Vehicle } from '../models/vehicle.model.js';
-import { User } from '../models/user.model.js';
+import mongoose from 'mongoose';
+import { UserRole, AdminRole } from '../models/user.model.js';
+import { AuditLog } from '../models/auditLog.model.js';
+import { AdminService } from '../services/admin.service.js';
+import { effectiveAdminRole } from '../utils/adminRole.util.js';
+import { findUserDocument } from '../utils/documentFile.util.js';
+
+const VIEW_AUDIT_WINDOW_MS = 10 * 60 * 1000;
 
 export class DocumentController {
   /**
    * GET /api/documents/serve?file=<filename>
-   * Protected document retrieval requiring authentication and owner/admin authorization.
+   * Owners read their own files. System / verification admins read a file only when it belongs to
+   * the `subject` user, and every such view is audited (deduplicated per 10 minutes).
    */
   static serveDocument = catchAsync(async (req: Request, res: Response): Promise<void> => {
     if (!req.user) {
@@ -29,71 +34,59 @@ export class DocumentController {
       throw new ApiError(400, 'Invalid document identifier');
     }
 
+    // Permission first: a missing file and an unauthorized one are indistinguishable (identical 404).
+    const notFound = () => new ApiError(404, 'Document not found');
+    const userId = req.user._id;
+    let auditSubject: string | null = null;
+    let auditKind = '';
+
+    const ownDoc = await findUserDocument(userId, fileName);
+    if (ownDoc) {
+      // Owners always keep access to their own files.
+    } else if (req.user.role === UserRole.ADMIN) {
+      const adminRole = effectiveAdminRole(req.user);
+      const subject = typeof req.query.subject === 'string' ? req.query.subject : '';
+      if (
+        (adminRole !== AdminRole.SYSTEM_ADMIN && adminRole !== AdminRole.VERIFICATION_REVIEWER) ||
+        !mongoose.isValidObjectId(subject)
+      ) {
+        throw notFound();
+      }
+      const doc = await findUserDocument(subject, fileName);
+      if (!doc) throw notFound();
+      auditSubject = subject;
+      auditKind = doc.kind;
+    } else {
+      throw notFound();
+    }
+
     // Check private_uploads directory first, then fallback to uploads directory for legacy files
     let targetPath = path.join(process.cwd(), 'private_uploads', fileName);
     if (!fs.existsSync(targetPath)) {
       const legacyPath = path.join(process.cwd(), 'uploads', fileName);
-      if (fs.existsSync(legacyPath)) {
-        targetPath = legacyPath;
-      } else {
-        throw new ApiError(404, 'Document not found');
-      }
+      if (!fs.existsSync(legacyPath)) throw notFound();
+      targetPath = legacyPath;
     }
 
-    // Authorization check
-    let authorized = false;
-
-    // 1. Admin users can access all documents
-    if (req.user.role === UserRole.ADMIN) {
-      authorized = true;
-    } else {
-      const userId = req.user._id;
-
-      // 2. Owner check in DriverProfile
-      const driverProfile = await DriverProfile.findOne({ userId });
-      if (driverProfile) {
-        const dpFields = [
-          driverProfile.licensePhotoFront,
-          driverProfile.licensePhotoBack,
-          driverProfile.studentIdCardFront,
-          driverProfile.studentIdCardBack,
-        ];
-        if (dpFields.some((field) => field && field.includes(fileName))) {
-          authorized = true;
-        }
+    // Only the explicit full-size view is audited; thumbnails/previews omit `audit=1`.
+    if (auditSubject && req.query.audit === '1') {
+      const recent = await AuditLog.exists({
+        adminId: userId,
+        action: 'DOCUMENT_VIEWED',
+        targetId: auditSubject,
+        'metadata.file': fileName,
+        createdAt: { $gte: new Date(Date.now() - VIEW_AUDIT_WINDOW_MS) },
+      });
+      if (!recent) {
+        await AdminService.logAction({
+          adminId: userId.toString(),
+          action: 'DOCUMENT_VIEWED',
+          targetType: 'USER',
+          targetId: auditSubject,
+          metadata: { file: fileName, kind: auditKind },
+          ipAddress: req.ip,
+        });
       }
-
-      // 3. Owner check in Vehicle
-      if (!authorized) {
-        const vehicle = await Vehicle.findOne({ userId });
-        if (vehicle) {
-          const vFields = [
-            vehicle.rcDocumentFront,
-            vehicle.rcDocumentBack,
-            vehicle.vehiclePhoto,
-            vehicle.insuranceDocument,
-          ];
-          if (vFields.some((field) => field && field.includes(fileName))) {
-            authorized = true;
-          }
-        }
-      }
-
-      // 4. Owner check in User profile
-      if (!authorized) {
-        const user = await User.findById(userId);
-        if (user) {
-          const uFields = [user.idCardFront, user.idCardBack, user.profileImage];
-          if (uFields.some((field) => field && field.includes(fileName))) {
-            authorized = true;
-          }
-        }
-      }
-    }
-
-    if (!authorized) {
-      // Return 404 disguised error to prevent document existence enumeration
-      throw new ApiError(404, 'Document not found');
     }
 
     const ext = path.extname(fileName).toLowerCase();
@@ -109,9 +102,18 @@ export class DocumentController {
 
     res.setHeader('Content-Type', contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Pragma', 'no-cache');
 
     const stream = fs.createReadStream(targetPath);
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.removeHeader('Content-Type');
+        res.status(404).json({ success: false, message: 'Document not found' });
+      }
+      stream.destroy();
+      if (res.headersSent && !res.writableEnded) res.destroy();
+    });
     stream.pipe(res);
   });
 }

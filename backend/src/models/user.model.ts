@@ -138,7 +138,6 @@ const userSchema: Schema<IUser> = new Schema(
     adminRole: {
       type: String,
       enum: Object.values(AdminRole),
-      default: AdminRole.SYSTEM_ADMIN,
       index: true,
     },
     isVerified: {

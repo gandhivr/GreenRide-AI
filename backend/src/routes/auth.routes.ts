@@ -20,6 +20,11 @@ router.use('/register', authRateLimiter);
 router.use('/login', authRateLimiter);
 router.use('/resend-otp', authRateLimiter);
 router.use('/verify-otp', authRateLimiter);
+// Password reset, token refresh and MFA were previously unthrottled (OTP brute-force risk).
+router.use('/forgot-password', authRateLimiter);
+router.use('/reset-password', authRateLimiter);
+router.use('/refresh-token', authRateLimiter);
+router.use('/mfa/verify', authRateLimiter);
 
 router.post(
   '/register/student',
@@ -35,7 +40,8 @@ router.post(
 
 router.post('/login', validate(loginSchema), AuthController.login);
 
-router.post('/logout', authenticate, AuthController.logout);
+// Not behind authenticate: an expired access token must still be able to revoke its refresh token.
+router.post('/logout', AuthController.logout);
 
 router.post(
   '/forgot-password',
@@ -68,7 +74,8 @@ router.post('/mfa/verify', AdminController.verifyMfa);
 
 router.get('/me', authenticate, AuthController.getMe);
 
-router.post('/complete-student-onboarding', authenticate, AuthController.completeStudentOnboarding);
+// NOTE: the legacy POST /complete-student-onboarding route was removed — it let any logged-in
+// user set themselves approved/active (bypassing admin rejection or suspension). Unused by the app.
 
 router.get('/settings', authenticate, AuthController.getUserSettings);
 router.patch('/settings', authenticate, AuthController.updateUserSettings);

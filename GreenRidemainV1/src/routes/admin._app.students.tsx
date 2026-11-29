@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { SecureDocumentImage } from "@/components/admin/DocumentViewer";
 
 export const Route = createFileRoute("/admin/_app/students")({
   component: AdminStudentsPage,
@@ -333,19 +334,21 @@ function AdminStudentsPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="rounded-2xl border p-2 bg-secondary/20">
                   <div className="font-semibold text-muted-foreground mb-1">ID Card Front</div>
-                  {(selectedNotification.idCardImages?.front || selectedNotification.userId?.idCardFront) ? <img
-                    src={selectedNotification.idCardImages?.front || selectedNotification.userId?.idCardFront}
+                  <SecureDocumentImage
+                    stored={selectedNotification.idCardImages?.front || selectedNotification.userId?.idCardFront}
+                    subjectId={String(selectedNotification.userId?._id ?? selectedNotification.userId ?? "")}
                     alt="Front ID"
                     className="rounded-xl max-h-48 w-full object-cover border"
-                  /> : <p>Front image unavailable</p>}
+                  />
                 </div>
                 <div className="rounded-2xl border p-2 bg-secondary/20">
                   <div className="font-semibold text-muted-foreground mb-1">ID Card Back</div>
-                  {(selectedNotification.idCardImages?.back || selectedNotification.userId?.idCardBack) ? <img
-                    src={selectedNotification.idCardImages?.back || selectedNotification.userId?.idCardBack}
+                  <SecureDocumentImage
+                    stored={selectedNotification.idCardImages?.back || selectedNotification.userId?.idCardBack}
+                    subjectId={String(selectedNotification.userId?._id ?? selectedNotification.userId ?? "")}
                     alt="Back ID"
                     className="rounded-xl max-h-48 w-full object-cover border"
-                  /> : <p>Back image unavailable</p>}
+                  />
                 </div>
               </div>
 

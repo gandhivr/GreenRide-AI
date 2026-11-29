@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import { authenticate, authorize } from '../middleware/auth.middleware.js';
 import { requireAdminRole } from '../middleware/rbac.middleware.js';
+import { authRateLimiter } from '../middleware/rateLimiter.js';
 import { User, UserRole, AdminRole } from '../models/user.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
 import { getAdminAnalytics } from '../controllers/analytics.controller.js';
 import { AdminController } from '../controllers/admin.controller.js';
+import { AdminDriversController } from '../controllers/adminDrivers.controller.js';
+import { AdminUsersController } from '../controllers/adminUsers.controller.js';
 import { Ride } from '../models/ride.model.js';
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { sendResponse } from '../utils/response.util.js';
@@ -13,7 +16,7 @@ const router = Router();
 
 // --- 1. MFA ENDPOINTS ---
 router.post('/admin/mfa/setup', authenticate, authorize(UserRole.ADMIN), AdminController.setupMfa);
-router.post('/admin/mfa/verify', AdminController.verifyMfa);
+router.post('/admin/mfa/verify', authRateLimiter, AdminController.verifyMfa);
 
 // --- 2. ACCOUNT CONTROLS & RBAC ---
 router.post(
@@ -36,6 +39,11 @@ router.post(
   requireAdminRole(AdminRole.SYSTEM_ADMIN),
   AdminController.blockUser
 );
+
+// Driver directory (read-only)
+const DRIVER_DIRECTORY_ROLES = [AdminRole.SYSTEM_ADMIN, AdminRole.VERIFICATION_REVIEWER, AdminRole.SAFETY_OPERATOR] as const;
+router.get('/admin/drivers', authenticate, requireAdminRole(...DRIVER_DIRECTORY_ROLES), AdminDriversController.list);
+router.get('/admin/drivers/:userId', authenticate, requireAdminRole(...DRIVER_DIRECTORY_ROLES), AdminDriversController.detail);
 
 router.post(
   '/admin/drivers/:id/revoke',
@@ -113,24 +121,9 @@ router.get(
 );
 
 // --- 7. CORE ANALYTICS & DIRECTORY ---
-router.get(
-  '/admin/users',
-  authenticate,
-  requireAdminRole(AdminRole.SYSTEM_ADMIN, AdminRole.SUPPORT_OPERATOR, AdminRole.VERIFICATION_REVIEWER),
-  catchAsync(async (req, res) => {
-    const page = Math.max(1, Math.min(100000, Number(req.query.page) || 1));
-    const users = await User.find({})
-      .select('fullName role adminRole accountStatus isVerified mfaEnabled createdAt')
-      .sort({ _id: -1 })
-      .skip((Math.floor(page) - 1) * 25)
-      .limit(25);
-    sendResponse(res, 200, 'Users', {
-      users,
-      page: Math.floor(page),
-      pages: Math.ceil((await User.countDocuments()) / 25),
-    });
-  })
-);
+const USER_DIRECTORY_ROLES = [AdminRole.SYSTEM_ADMIN, AdminRole.SUPPORT_OPERATOR, AdminRole.VERIFICATION_REVIEWER, AdminRole.SAFETY_OPERATOR] as const;
+router.get('/admin/users', authenticate, requireAdminRole(...USER_DIRECTORY_ROLES), AdminUsersController.list);
+router.get('/admin/users/:id', authenticate, requireAdminRole(...USER_DIRECTORY_ROLES), AdminUsersController.detail);
 
 router.get(
   '/admin/heatmap',

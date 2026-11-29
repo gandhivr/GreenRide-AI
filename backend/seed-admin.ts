@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
-import { User, UserRole } from './src/models/user.model.js';
+import { User, UserRole, AdminRole } from './src/models/user.model.js';
 
 dotenv.config();
+import { assertDemoSeedAllowed } from './src/utils/demoSeedGuard.js';
 
 const MONGO_URI = process.env.MONGO_URI || 'mongodb://localhost:27017/greenride_db';
 
@@ -25,6 +26,7 @@ async function seedAdmin() {
       email: adminEmail,
       password: adminPassword,
       role: UserRole.ADMIN,
+      adminRole: AdminRole.SYSTEM_ADMIN,
       isVerified: true,
       approvalStatus: 'approved',
       onboardingCompleted: true,
@@ -41,4 +43,5 @@ async function seedAdmin() {
   }
 }
 
+assertDemoSeedAllowed('seed-admin');
 seedAdmin();

@@ -52,6 +52,7 @@ function AdminLoginPage() {
       }
 
       localStorage.setItem("accessToken", data.data.accessToken);
+      if (data.data.refreshToken) localStorage.setItem("refreshToken", data.data.refreshToken);
       localStorage.setItem("userRole", data.data.user.role);
       if (data.data?.user) {
         localStorage.setItem("user", JSON.stringify(data.data.user));
@@ -87,6 +88,7 @@ function AdminLoginPage() {
       }
 
       localStorage.setItem("accessToken", data.data.accessToken);
+      if (data.data.refreshToken) localStorage.setItem("refreshToken", data.data.refreshToken);
       localStorage.setItem("userRole", data.data.user.role);
       if (data.data?.user) {
         localStorage.setItem("user", JSON.stringify(data.data.user));
@@ -111,7 +113,13 @@ function AdminLoginPage() {
           ? "Restricted access for campus operators and verified administrators."
           : "Enter the 6-digit code from your authenticator app or an 8-character recovery code."
       }
-      footer={<><Link to="/" className="text-primary hover:underline">Back to home</Link></>}
+      footer={
+        <>
+          <Link to="/" className="text-primary hover:underline">
+            Back to home
+          </Link>
+        </>
+      }
     >
       {step === "credentials" ? (
         <form onSubmit={handleCredentialsSubmit} className="space-y-4">
@@ -122,13 +130,15 @@ function AdminLoginPage() {
             </div>
           )}
           <div>
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Admin email</Label>
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+              Admin email
+            </Label>
             <div className="relative mt-1.5">
               <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input 
+              <Input
                 type="email"
-                className="pl-9" 
-                placeholder="admin@greenride.ai" 
+                className="pl-9"
+                placeholder="admin@greenride.ai"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -136,13 +146,15 @@ function AdminLoginPage() {
             </div>
           </div>
           <div>
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Password</Label>
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+              Password
+            </Label>
             <div className="relative mt-1.5">
               <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input 
-                className="pl-9" 
-                type="password" 
-                placeholder="••••••••" 
+              <Input
+                className="pl-9"
+                type="password"
+                placeholder="••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
@@ -150,9 +162,14 @@ function AdminLoginPage() {
             </div>
           </div>
           <div className="rounded-2xl border border-border/60 bg-secondary/40 p-3 text-xs text-muted-foreground flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-primary" /> An active administrator account is required.
+            <ShieldCheck className="h-4 w-4 text-primary" /> An active administrator account is
+            required.
           </div>
-          <Button type="submit" disabled={loading} className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow">
+          <Button
+            type="submit"
+            disabled={loading}
+            className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow"
+          >
             {loading ? "Authenticating..." : "Continue"} <ArrowRight className="ml-1 h-4 w-4" />
           </Button>
         </form>
@@ -165,13 +182,15 @@ function AdminLoginPage() {
             </div>
           )}
           <div>
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Authenticator Code / Recovery Code</Label>
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+              Authenticator Code / Recovery Code
+            </Label>
             <div className="relative mt-1.5">
               <KeyRound className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input 
+              <Input
                 type="text"
-                className="pl-9 font-mono tracking-widest uppercase text-center text-lg" 
-                placeholder="123456" 
+                className="pl-9 font-mono tracking-widest uppercase text-center text-lg"
+                placeholder="123456"
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
                 maxLength={10}
@@ -181,19 +200,28 @@ function AdminLoginPage() {
             </div>
           </div>
           <div className="rounded-2xl border border-border/60 bg-secondary/40 p-3 text-xs text-muted-foreground flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 text-primary" /> Two-factor authentication is enforced server-side.
+            <ShieldCheck className="h-4 w-4 text-primary" /> Two-factor authentication is enforced
+            server-side.
           </div>
           <div className="flex gap-2">
             <Button
               type="button"
               variant="outline"
-              onClick={() => { setStep("credentials"); setError(""); }}
+              onClick={() => {
+                setStep("credentials");
+                setError("");
+              }}
               className="w-1/3"
             >
               Back
             </Button>
-            <Button type="submit" disabled={loading || !mfaCode.trim()} className="w-2/3 bg-brand-gradient text-brand-foreground shadow-glow">
-              {loading ? "Verifying..." : "Verify & Sign In"} <ArrowRight className="ml-1 h-4 w-4" />
+            <Button
+              type="submit"
+              disabled={loading || !mfaCode.trim()}
+              className="w-2/3 bg-brand-gradient text-brand-foreground shadow-glow"
+            >
+              {loading ? "Verifying..." : "Verify & Sign In"}{" "}
+              <ArrowRight className="ml-1 h-4 w-4" />
             </Button>
           </div>
         </form>

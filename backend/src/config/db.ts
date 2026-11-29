@@ -3,6 +3,9 @@ import { env } from './env.js';
 import { logger } from './logger.js';
 import { StudentMaster } from '../models/studentMaster.model.js';
 import { ALL_LJ_STUDENTS } from '../data/ljStudents.data.js';
+import { isDemoSeedAllowed } from '../utils/demoSeedGuard.js';
+import { safeNormalizeAdminRoles } from '../services/adminRoleNormalization.service.js';
+import { lockPublicDemoAccounts, promoteConfiguredAdmins } from '../services/demoAccountLockdown.service.js';
 
 export const connectDB = async (): Promise<void> => {
   const maxRetries = 5;
@@ -35,7 +38,18 @@ export const connectDB = async (): Promise<void> => {
         logger.info(`[Auto-Seed Complete] StudentMaster total records now: ${newCount}`);
       }
 
-      // Auto-seed permanent test & demo user accounts (Driver, Student, Admin)
+      // Auto-seed demo accounts (Driver, Student, Admin) — LOCAL DEV DATABASES ONLY.
+      // These accounts use publicly known passwords; seeding them into a production or
+      // cloud database would give anyone admin access.
+      if (!isDemoSeedAllowed()) {
+        logger.info('[Auto-Seed Accounts] Skipped: demo accounts are only seeded into a local dev database.');
+        // Live database: lock demo accounts that older builds created with public passwords,
+        // and grant admin rights to the accounts listed in ADMIN_EMAILS.
+        await lockPublicDemoAccounts();
+        await promoteConfiguredAdmins();
+        await safeNormalizeAdminRoles();
+        return;
+      }
       try {
         const { seedDemoUsers } = await import('../scripts/seed-demo-users.js');
         const { seedTestAccounts } = await import('../scripts/seed-test-accounts.js');
@@ -45,6 +59,7 @@ export const connectDB = async (): Promise<void> => {
       } catch (seedErr) {
         logger.warn(`[Auto-Seed Accounts] Non-blocking warning during auto-seed: ${seedErr}`);
       }
+      await safeNormalizeAdminRoles();
 
       return;
     } catch (error) {

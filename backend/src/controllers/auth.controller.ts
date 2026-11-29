@@ -3,6 +3,27 @@ import { AuthService } from '../services/auth.service.js';
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { sendResponse } from '../utils/response.util.js';
 import { ApiError } from '../utils/ApiError.util.js';
+import { effectiveAdminRole } from '../utils/adminRole.util.js';
+
+/**
+ * The refresh token is SameSite=Strict: it is never sent on cross-site requests, so a hostile
+ * page can't ride it to read tokens from /auth/refresh-token. The frontend (a different site
+ * from the API) sends the refresh token explicitly in the request body instead.
+ */
+function refreshCookieOptions() {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict' as const,
+  };
+}
+
+export function setRefreshCookie(res: Response, token: string): void {
+  res.cookie('refreshToken', token, { ...refreshCookieOptions(), maxAge: 7 * 24 * 60 * 60 * 1000 });
+}
+
+const PENDING_SIGNUP_HINT =
+  'If you started signing up before, use the password from your first attempt — or use Forgot password after verifying.';
 
 export class AuthController {
   /**
@@ -18,6 +39,7 @@ export class AuthController {
     sendResponse(res, 201, 'Account registered successfully. Verification code sent to email.', {
       user,
       isVerified: false,
+      hint: PENDING_SIGNUP_HINT,
     });
   });
 
@@ -31,6 +53,7 @@ export class AuthController {
     sendResponse(res, 201, 'Driver registered successfully. Verification code sent to email.', {
       user,
       isVerified: false,
+      hint: PENDING_SIGNUP_HINT,
     });
   });
 
@@ -52,16 +75,12 @@ export class AuthController {
 
     const { user, tokens } = result;
 
-    res.cookie('refreshToken', tokens.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    setRefreshCookie(res, tokens.refreshToken);
 
     sendResponse(res, 200, 'Logged in successfully', {
       user,
       accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
     });
   });
 
@@ -69,11 +88,15 @@ export class AuthController {
    * POST /api/auth/logout
    */
   static logout = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    if (req.user) {
-      await AuthService.logout(req.user._id.toString());
-    }
+    // Public route: an expired access token must not prevent revoking the refresh token.
+    const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : undefined;
+    const refreshToken =
+      (typeof req.body?.refreshToken === 'string' && req.body.refreshToken) ||
+      (typeof req.cookies?.refreshToken === 'string' && req.cookies.refreshToken) ||
+      undefined;
+    await AuthService.logoutWithTokens({ accessToken: bearer, refreshToken });
 
-    res.clearCookie('refreshToken');
+    res.clearCookie('refreshToken', refreshCookieOptions());
     sendResponse(res, 200, 'Logged out successfully');
   });
 
@@ -81,7 +104,7 @@ export class AuthController {
    * POST /api/auth/refresh-token
    */
   static refreshToken = catchAsync(async (req: Request, res: Response): Promise<void> => {
-    const incomingRefreshToken = req.cookies.refreshToken || req.body.refreshToken;
+    const incomingRefreshToken = req.body?.refreshToken || req.cookies?.refreshToken;
 
     if (!incomingRefreshToken) {
       throw new ApiError(401, 'Refresh token is required');
@@ -89,15 +112,11 @@ export class AuthController {
 
     const tokens = await AuthService.refreshTokens(incomingRefreshToken);
 
-    res.cookie('refreshToken', tokens.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    setRefreshCookie(res, tokens.refreshToken);
 
     sendResponse(res, 200, 'Tokens refreshed successfully', {
       accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
     });
   });
 
@@ -136,16 +155,12 @@ export class AuthController {
     const { email, otp } = req.body;
     const { user, tokens } = await AuthService.verifyOtp(email, otp);
 
-    res.cookie('refreshToken', tokens.refreshToken, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    setRefreshCookie(res, tokens.refreshToken);
 
     sendResponse(res, 200, 'OTP verified successfully. Account is now active.', {
       user,
       accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
     });
   });
 
@@ -155,6 +170,7 @@ export class AuthController {
   static getMe = catchAsync(async (req: Request, res: Response): Promise<void> => {
     sendResponse(res, 200, 'Current user profile fetched successfully', {
       user: req.user,
+      effectiveAdminRole: req.user ? effectiveAdminRole(req.user) : undefined,
     });
   });
 

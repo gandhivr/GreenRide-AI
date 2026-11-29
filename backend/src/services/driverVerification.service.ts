@@ -11,6 +11,7 @@ import { User, IUser, UserRole } from '../models/user.model.js';
 import { StudentMaster } from '../models/studentMaster.model.js';
 import { logger } from '../config/logger.js';
 import { ApiError } from '../utils/ApiError.util.js';
+import { AdminService } from './admin.service.js';
 
 export interface VerificationResultSummary {
   verificationStatus: VerificationLifecycleStatus;
@@ -101,7 +102,8 @@ export class DriverVerificationService {
       let masterRecord = null;
       if (studentId) {
         masterRecord = await StudentMaster.findOne({
-          enrollmentNumber: new RegExp(`^${studentId.trim()}$`, 'i'),
+          // Escape user input: an unescaped value allowed regex injection / ReDoS (e.g. "(a+)+$").
+          enrollmentNumber: new RegExp(`^${studentId.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i'),
         });
       }
 
@@ -262,6 +264,11 @@ export class DriverVerificationService {
     driverProfile.verificationScore = score;
     driverProfile.verificationChecks = checks;
     driverProfile.mismatchReasons = mismatchReasons;
+    if (overallStatus === VerificationLifecycleStatus.VERIFIED) {
+      // Becoming VERIFIED by any path ends a previous revocation.
+      driverProfile.revokedAt = undefined;
+      driverProfile.revokedBy = undefined;
+    }
     await driverProfile.save();
 
     // Driver verification is intentionally independent from account access.
@@ -333,8 +340,10 @@ export class DriverVerificationService {
     driverProfileId: string,
     adminUserId: string,
     action: 'approve' | 'reject' | 'request_correction',
-    reason?: string
+    reason?: string,
+    ipAddress?: string
   ) {
+    if (!mongoose.isValidObjectId(driverProfileId)) throw new ApiError(404, 'DriverProfile not found');
     const dp = await DriverProfile.findById(driverProfileId);
     if (!dp) throw new ApiError(404, 'DriverProfile not found');
 
@@ -346,8 +355,15 @@ export class DriverVerificationService {
     dp.reviewedBy = new mongoose.Types.ObjectId(adminUserId);
     dp.reviewedAt = new Date();
 
+    const previousStatus = dp.verificationStatus;
+    // Approving a revoked profile is a reinstatement: the vehicle is reviewed separately.
+    // A normal reject -> resubmit -> approve is NOT a reinstatement.
+    const isReinstatement = !!dp.revokedAt;
+
     if (action === 'approve') {
       dp.verificationStatus = VerificationLifecycleStatus.VERIFIED;
+      dp.revokedAt = undefined;
+      dp.revokedBy = undefined;
       dp.studentVerificationStatus = DriverStudentVerificationStatus.STUDENT_VERIFIED;
       dp.licenseVerificationStatus = LicenseVerificationStatus.VALID;
       dp.vehicleVerified = true;
@@ -355,7 +371,7 @@ export class DriverVerificationService {
 
       user.vehicleUploaded = true;
 
-      if (vehicle) {
+      if (vehicle && !isReinstatement) {
         vehicle.verificationStatus = VehicleVerificationStatus.APPROVED;
         vehicle.rcVerificationStatus = VehicleVerificationStatus.APPROVED;
         await vehicle.save();
@@ -377,6 +393,16 @@ export class DriverVerificationService {
 
     await dp.save();
     await user.save();
+
+    await AdminService.logAction({
+      adminId: adminUserId,
+      action: `DRIVER_REVIEW_${action.toUpperCase()}`,
+      targetType: 'DRIVER',
+      targetId: user._id.toString(),
+      reason: reason || '',
+      metadata: { previousStatus, newStatus: dp.verificationStatus, driverProfileId: dp._id.toString(), reinstatement: action === 'approve' && isReinstatement },
+      ipAddress,
+    });
 
     logger.info(`[Admin Review Complete] Driver: ${user.email} | Action: ${action}`);
     return { driverProfile: dp, user };

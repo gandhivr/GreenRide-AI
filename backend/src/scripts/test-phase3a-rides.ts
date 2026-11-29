@@ -101,7 +101,7 @@ async function runPhase3AQA() {
       },
       departureTime: departureDate.toISOString(),
       availableSeats: 3,
-      pricePerSeat: 50,
+      pricePerSeat: 0, // GreenRide is free-only; non-zero fares are rejected by design
       rideVisibility: RideVisibility.PUBLIC,
       allowWomenOnly: false,
       allowLuggage: true,
@@ -196,7 +196,7 @@ async function runPhase3AQA() {
       },
       departureTime: new Date(Date.now() - 3600 * 1000), // 1h in past
       availableSeats: 2,
-      pricePerSeat: 30,
+      pricePerSeat: 0,
       rideStatus: RideStatus.UPCOMING,
       isDeleted: false,
     });

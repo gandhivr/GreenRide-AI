@@ -4,7 +4,7 @@ import { Booking, BookingStatus, IBooking } from '../models/booking.model.js';
 import { Ride, RideStatus, IRide } from '../models/ride.model.js';
 import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
 import { RatingReview } from '../models/ratingReview.model.js';
-import { GreenPoints, GreenPointReason } from '../models/greenPoints.model.js';
+import { GreenPoints, GreenPointsBalance, GreenPointReason } from '../models/greenPoints.model.js';
 import { CarbonSaving } from '../models/carbonSaving.model.js';
 import { User, UserRole, AccountStatus } from '../models/user.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
@@ -44,7 +44,85 @@ function decryptOtp(payload: string, secret: string): string | null {
   }
 }
 
+type LngLat = [number, number];
+
+/** Road-distance estimate between two [lng, lat] points: haversine x 1.3, at least 1 km. */
+export function estimateRoadDistanceKm(a: LngLat, b: LngLat): number {
+  const R = 6371;
+  const toRad = (d: number) => (d * Math.PI) / 180;
+  const dLat = toRad(b[1] - a[1]);
+  const dLon = toRad(b[0] - a[0]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLon / 2) ** 2;
+  const km = 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  return Math.max(1, km * 1.3);
+}
+
+const coordsOf = (p: any): LngLat | null => {
+  const c = p?.location?.coordinates;
+  return Array.isArray(c) && c.length === 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]) ? [c[0], c[1]] : null;
+};
+
 export class RideExecutionService {
+  /** Driver distance: the ride's stored estimate when positive, else a road estimate of source->destination. */
+  static rideDistanceKm(ride: Pick<IRide, 'estimatedDistance' | 'source' | 'destination'>): number {
+    if (ride.estimatedDistance && ride.estimatedDistance > 0) return Math.max(1, ride.estimatedDistance);
+    const a = coordsOf(ride.source);
+    const b = coordsOf(ride.destination);
+    return a && b ? estimateRoadDistanceKm(a, b) : 1;
+  }
+
+  /** Passenger distance: road estimate of their own pickup->drop when known, else the whole ride's distance. */
+  static async passengerDistanceKm(booking: IBooking, ride: IRide, session?: mongoose.ClientSession): Promise<number> {
+    if (booking.rideRequestId) {
+      const req = await RideRequest.findById(booking.rideRequestId).select('pickupPoint dropPoint').session(session || null);
+      const a = coordsOf(req?.pickupPoint);
+      const b = coordsOf(req?.dropPoint);
+      if (a && b) return estimateRoadDistanceKm(a, b);
+    }
+    return this.rideDistanceKm(ride);
+  }
+
+  /**
+   * Race-free Green Points award (idempotent per user+ride+reason). The balance is advanced with an
+   * atomic $inc on a per-user balance document, and the ledger row stores the resulting balance.
+   * Returns the new balance, or null if this ride was already awarded to the user.
+   */
+  static async awardGreenPoints(
+    userId: mongoose.Types.ObjectId | string,
+    rideId: mongoose.Types.ObjectId | string,
+    points: number,
+    session?: mongoose.ClientSession
+  ): Promise<number | null> {
+    const opts = session ? { session } : {};
+    if (await GreenPoints.exists({ userId, rideId, reason: GreenPointReason.RIDE_COMPLETED }).session(session || null)) {
+      return null;
+    }
+    await GreenPointsBalance.init();
+    if (!(await GreenPointsBalance.exists({ userId }).session(session || null))) {
+      // Seed from the legacy ledger so existing users keep their balance.
+      const last = await GreenPoints.findOne({ userId }).sort({ createdAt: -1 }).session(session || null);
+      try {
+        await GreenPointsBalance.updateOne({ userId }, { $setOnInsert: { balance: last ? last.currentBalance : 0 } }, { upsert: true, ...opts });
+      } catch (e: any) {
+        if (e.code !== 11000) throw e; // concurrent upsert won; the doc now exists
+      }
+    }
+    const updated = await GreenPointsBalance.findOneAndUpdate(
+      { userId },
+      { $inc: { balance: points } },
+      { new: true, ...opts }
+    );
+    const newBalance = updated!.balance;
+    await GreenPoints.create([{
+      userId,
+      earnedPoints: points,
+      spentPoints: 0,
+      currentBalance: newBalance,
+      reason: GreenPointReason.RIDE_COMPLETED,
+      rideId,
+    }], opts);
+    return newBalance;
+  }
   /**
    * Helper: Require verified driver
    */
@@ -419,10 +497,23 @@ export class RideExecutionService {
 
     const session = await mongoose.startSession();
     try {
-      session.startTransaction();
-      const result = await work(session);
-      await session.commitTransaction();
-      return result;
+      // Concurrent completions touching the same documents (e.g. a user's balance) raise
+      // TransientTransactionError write conflicts; the whole unit of work is safe to retry.
+      for (let attempt = 1; ; attempt++) {
+        try {
+          session.startTransaction();
+          const result = await work(session);
+          await session.commitTransaction();
+          return result;
+        } catch (err: any) {
+          if (session.inTransaction()) {
+            try { await session.abortTransaction(); } catch (_) {}
+          }
+          const transient = typeof err?.hasErrorLabel === 'function' && err.hasErrorLabel('TransientTransactionError');
+          if (!transient || attempt >= 5) throw err;
+          await new Promise((r) => setTimeout(r, 25 * attempt + Math.floor(Math.random() * 25)));
+        }
+      }
     } catch (error: any) {
       if (session.inTransaction()) {
         try { await session.abortTransaction(); } catch (_) {}
@@ -448,7 +539,7 @@ export class RideExecutionService {
       throw new ApiError(400, 'Invalid ride ID');
     }
 
-    return this.withTransaction(async (session) => {
+    const result = await this.withTransaction(async (session) => {
       const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false }).session(session || null);
       if (!ride) {
         throw new ApiError(404, 'Ride not found');
@@ -471,7 +562,7 @@ export class RideExecutionService {
       const bookings = await Booking.find({ rideId: ride._id }).session(session || null);
       let completedBookingsCount = 0;
 
-      const distanceKm = Math.max(1, ride.estimatedDistance || 5);
+      const rideDistanceKm = this.rideDistanceKm(ride);
 
       for (const booking of bookings) {
         if (booking.bookingStatus === BookingStatus.ONGOING || booking.otpVerified) {
@@ -480,23 +571,10 @@ export class RideExecutionService {
           await booking.save(session ? { session } : {});
           completedBookingsCount++;
 
+          const distanceKm = await this.passengerDistanceKm(booking, ride, session);
           // Award Passenger Green Points
           const passengerPoints = SUSTAINABILITY_CONFIG.PASSENGER_BASE_POINTS + Math.round(distanceKm * SUSTAINABILITY_CONFIG.POINTS_PER_KM);
-          const passengerLedger = await GreenPoints.findOne({ userId: booking.passengerId }).session(session || null).sort({ createdAt: -1 });
-          const currentBal = passengerLedger ? passengerLedger.currentBalance : 0;
-
-          try {
-            await GreenPoints.create([{
-              userId: booking.passengerId,
-              earnedPoints: passengerPoints,
-              spentPoints: 0,
-              currentBalance: currentBal + passengerPoints,
-              reason: GreenPointReason.RIDE_COMPLETED,
-              rideId: ride._id,
-            }], session ? { session } : {});
-          } catch (e: any) {
-            if (e.code !== 11000) throw e;
-          }
+          await this.awardGreenPoints(booking.passengerId, ride._id, passengerPoints, session);
 
           // Calculate Passenger Carbon Saving based on avoided individual commute
           const co2Saved = SUSTAINABILITY_CONFIG.AVOIDED_COMMUTE_EMISSION_FACTOR_KG_CO2_PER_KM * distanceKm * Math.max(1, booking.seatsBooked);
@@ -528,43 +606,26 @@ export class RideExecutionService {
       }
 
       // 3. Award Driver Green Points
-      const driverPoints = SUSTAINABILITY_CONFIG.DRIVER_BASE_POINTS + Math.round(distanceKm * SUSTAINABILITY_CONFIG.POINTS_PER_KM * Math.max(1, completedBookingsCount));
-      const driverLedger = await GreenPoints.findOne({ userId: ride.driverId }).session(session || null).sort({ createdAt: -1 });
-      const driverBal = driverLedger ? driverLedger.currentBalance : 0;
-
-      try {
-        await GreenPoints.create([{
-          userId: ride.driverId,
-          earnedPoints: driverPoints,
-          spentPoints: 0,
-          currentBalance: driverBal + driverPoints,
-          reason: GreenPointReason.RIDE_COMPLETED,
-          rideId: ride._id,
-        }], session ? { session } : {});
-      } catch (e: any) {
-        if (e.code !== 11000) throw e;
-      }
+      const driverPoints = SUSTAINABILITY_CONFIG.DRIVER_BASE_POINTS + Math.round(rideDistanceKm * SUSTAINABILITY_CONFIG.POINTS_PER_KM * Math.max(1, completedBookingsCount));
+      await this.awardGreenPoints(ride.driverId, ride._id, driverPoints, session);
 
       logger.info(`[RideExecutionService] Completed ride ${rideId} with ${completedBookingsCount} completed bookings.`);
 
-      const io = getIO();
-      if (io) {
-        io.to(`ride:${rideId}`).emit('ride_status_updated', {
-          rideId,
-          status: RideStatus.COMPLETED,
-          message: 'Ride has been completed safely.',
-        });
-        for (const b of bookings) {
-          io.to(`user:${b.passengerId.toString()}`).emit('ride_status_updated', {
-            rideId,
-            status: RideStatus.COMPLETED,
-            message: 'Ride has been completed safely.',
-          });
-        }
-      }
-
-      return { ride, completedBookingsCount };
+      const passengerIds = bookings.map((b) => b.passengerId.toString());
+      return { ride, completedBookingsCount, passengerIds };
     });
+
+    // Side effects run only after a successful commit (the work callback may be retried).
+    const io = getIO();
+    if (io) {
+      const payload = { rideId, status: RideStatus.COMPLETED, message: 'Ride has been completed safely.' };
+      io.to(`ride:${rideId}`).emit('ride_status_updated', payload);
+      for (const pid of result.passengerIds) {
+        io.to(`user:${pid}`).emit('ride_status_updated', { ...payload });
+      }
+    }
+
+    return { ride: result.ride, completedBookingsCount: result.completedBookingsCount };
   }
 
   /**
@@ -796,9 +857,10 @@ export class RideExecutionService {
    */
   static async getMyGreenPoints(userId: string) {
     const latest = await GreenPoints.findOne({ userId }).sort({ createdAt: -1 });
+    const balanceDoc = await GreenPointsBalance.findOne({ userId });
     const history = await GreenPoints.find({ userId }).sort({ createdAt: -1 }).limit(50);
     return {
-      currentBalance: latest ? latest.currentBalance : 0,
+      currentBalance: balanceDoc ? balanceDoc.balance : latest ? latest.currentBalance : 0,
       totalEarned: history.reduce((acc, h) => acc + h.earnedPoints, 0),
       history,
     };

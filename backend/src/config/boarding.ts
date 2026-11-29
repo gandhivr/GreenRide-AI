@@ -1,9 +1,22 @@
+import crypto from 'crypto';
 import { logger } from './logger.js';
 
 export const BOARDING_CONFIG = {
   // Dedicated environment variable for keyed HMAC-SHA256 OTP computation
   get BOARDING_OTP_SECRET() {
-    return process.env.BOARDING_OTP_SECRET || 'test-boarding-otp-secret-key-32chars-min';
+    const secret = process.env.BOARDING_OTP_SECRET;
+    if (secret) return secret;
+    // No dedicated secret configured: derive a separate key from the JWT secret the server
+    // already requires. It is never a publicly known value (unlike the old hardcoded
+    // fallback), and no extra deployment setting is needed.
+    const jwtSecret = process.env.JWT_ACCESS_SECRET;
+    if (jwtSecret) {
+      return crypto.createHmac('sha256', jwtSecret).update('greenride:boarding-otp:v1').digest('hex');
+    }
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('[FATAL] BOARDING_OTP_SECRET or JWT_ACCESS_SECRET must be set in production.');
+    }
+    return 'dev-only-boarding-otp-secret-not-for-production';
   },
   
   // Boarding OTP Validity & Windows
@@ -20,12 +33,26 @@ export const BOARDING_CONFIG = {
   RIDE_START_WINDOW_LATE_MINUTES: 120, // Driver can start up to 2 hours after scheduled departure
 };
 
+let warnedDevSecret = false;
+
 export function validateBoardingConfig(): void {
-  if (!BOARDING_CONFIG.BOARDING_OTP_SECRET) {
-    const errorMsg = '[FATAL STARTUP ERROR] BOARDING_OTP_SECRET environment variable is missing or empty. Application startup aborted for security.';
-    logger.error(errorMsg);
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error(errorMsg);
+  const dedicated = process.env.BOARDING_OTP_SECRET;
+  if (dedicated && dedicated.length >= 32) return;
+  if (process.env.JWT_ACCESS_SECRET) {
+    // A key derived from JWT_ACCESS_SECRET is used automatically — safe, no action needed.
+    if (dedicated && !warnedDevSecret) {
+      warnedDevSecret = true;
+      logger.warn('[Boarding] BOARDING_OTP_SECRET is shorter than 32 characters; consider a longer value.');
     }
+    return;
+  }
+  const errorMsg = '[FATAL] BOARDING_OTP_SECRET or JWT_ACCESS_SECRET must be set.';
+  if (process.env.NODE_ENV === 'production') {
+    logger.error(errorMsg);
+    throw new Error(errorMsg);
+  }
+  if (!warnedDevSecret) {
+    warnedDevSecret = true;
+    logger.warn(`${errorMsg} Using a dev-only key (development mode).`);
   }
 }
