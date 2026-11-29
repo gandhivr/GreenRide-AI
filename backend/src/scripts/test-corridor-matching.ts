@@ -5,6 +5,10 @@ import { Vehicle, VehicleVerificationStatus, VehicleType, FuelType } from '../mo
 import { Ride } from '../models/ride.model.js';
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 dotenv.config();
 

@@ -16,6 +16,10 @@ import { Booking, BookingStatus } from '../models/booking.model.js';
 import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
 import { RideBookingService } from '../services/rideBooking.service.js';
 import { ApiError } from '../utils/ApiError.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 const GREEN = '\x1b[32m';
 const RED = '\x1b[31m';

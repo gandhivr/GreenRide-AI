@@ -11,6 +11,21 @@ import { ApiError } from '../utils/ApiError.util.js';
 import { setRefreshCookie } from './auth.controller.js';
 import { effectiveAdminRole } from '../utils/adminRole.util.js';
 import crypto from 'crypto';
+import { z } from 'zod';
+import { AnnouncementAudience } from '../models/announcement.model.js';
+import { queueAnnouncementFanout } from '../services/announcementFanout.service.js';
+
+const createAnnouncementSchema = z.object({
+  title: z.string().trim().min(3, 'Title must be 3-200 characters').max(200, 'Title must be 3-200 characters'),
+  body: z.string().trim().min(5, 'Body must be 5-2000 characters').max(2000, 'Body must be 5-2000 characters'),
+  audience: z.nativeEnum(AnnouncementAudience),
+  expiresAt: z
+    .string()
+    .datetime({ message: 'expiresAt must be an ISO date' })
+    .transform((v) => new Date(v))
+    .refine((d) => d.getTime() > Date.now(), 'expiresAt must be in the future')
+    .optional(),
+});
 
 export class AdminController {
   // --- MFA FLOW ---
@@ -201,26 +216,35 @@ export class AdminController {
 
   /**
    * POST /api/admin/announcements
+   * Persists the announcement, responds 201, then fans out to recipients in the background.
    */
   static createAnnouncement = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+    const input = createAnnouncementSchema.parse(req.body);
     const authorId = req.user!._id.toString();
-    const announcement = await AdminService.createAnnouncement(authorId, req.body, req.ip);
-    sendResponse(res, 201, 'Announcement published successfully', { announcement });
+    const announcement = await AdminService.createAnnouncement(authorId, input, req.ip);
+    sendResponse(res, 201, 'Announcement published successfully', { announcement, fanout: 'queued' });
+    queueAnnouncementFanout(announcement._id.toString());
   });
 
   /**
-   * GET /api/announcements
-   * Public/Student/Driver view of published announcements
+   * GET /api/admin/announcements (announcement managers)
    */
-  static getAnnouncements = catchAsync(async (req: Request, res: Response) => {
-    const targetAudience = (req.query.audience as string) || undefined;
-    const isStaff = (req as AuthenticatedRequest).user?.role === UserRole.ADMIN;
-    const announcements = await AdminService.getAnnouncements(targetAudience, isStaff);
+  static listAnnouncementsAdmin = catchAsync(async (_req: AuthenticatedRequest, res: Response) => {
+    const announcements = await AdminService.listAnnouncementsForAdmin();
     sendResponse(res, 200, 'Announcements retrieved successfully', { announcements });
   });
 
   /**
-   * DELETE /api/admin/announcements/:id
+   * GET /api/announcements (authenticated)
+   * Audience is derived from the caller's role; the query string is ignored.
+   */
+  static getAnnouncements = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+    const announcements = await AdminService.getAnnouncementsForRole(req.user!.role);
+    sendResponse(res, 200, 'Announcements retrieved successfully', { announcements });
+  });
+
+  /**
+   * DELETE /api/admin/announcements/:id (archives; delivered copies are kept)
    */
   static archiveAnnouncement = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
     const announcementId = req.params.id as string;

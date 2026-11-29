@@ -6,6 +6,10 @@ import { canOfferRides, isAccountActive } from '../services/accessPolicy.service
 import { registerStudentSchema } from '../validators/auth.validator.js';
 import { AuthService } from '../services/auth.service.js';
 import { env } from '../config/env.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 const active = { isVerified: true, accountStatus: AccountStatus.ACTIVE };
 const unverified = { isVerified: false, accountStatus: AccountStatus.ACTIVE };

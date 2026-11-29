@@ -13,6 +13,10 @@ import { Chat } from '../models/chat.model.js';
 import { SOS, EmergencyStatus } from '../models/sos.model.js';
 import { generateAccessToken } from '../utils/jwt.util.js';
 import { logger } from '../config/logger.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 async function runPhase6CChatTest() {
   logger.info('============================================================');

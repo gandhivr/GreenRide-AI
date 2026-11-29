@@ -6,6 +6,10 @@ import { User, UserRole, AccountStatus } from '../models/user.model.js';
 import { Notification } from '../models/notification.model.js';
 import { generateAccessToken } from '../utils/jwt.util.js';
 import { logger } from '../config/logger.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 async function runNotificationCenterTest() {
   logger.info('============================================================');

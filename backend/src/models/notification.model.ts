@@ -48,6 +48,7 @@ export interface INotification extends Document {
   maxRetries: number;
   nextRetryAt?: Date;
   dedupKey?: string;
+  announcementId?: mongoose.Types.ObjectId;
   errorMessage?: string;
   sentAt?: Date;
   deliveredAt?: Date;
@@ -164,6 +165,10 @@ const notificationSchema: Schema<INotification> = new Schema(
       type: Date,
       index: true,
     },
+    announcementId: {
+      type: Schema.Types.ObjectId,
+      ref: 'Announcement',
+    },
     dedupKey: {
       type: String,
       sparse: true,
@@ -239,5 +244,10 @@ const notificationSchema: Schema<INotification> = new Schema(
 );
 
 notificationSchema.index({ userId: 1, isRead: 1, createdAt: -1 });
+// Fan-out idempotency: at most one delivered copy of an announcement per user.
+notificationSchema.index(
+  { announcementId: 1, userId: 1 },
+  { unique: true, partialFilterExpression: { announcementId: { $exists: true } } }
+);
 
 export const Notification = mongoose.model<INotification>('Notification', notificationSchema);

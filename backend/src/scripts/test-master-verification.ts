@@ -19,6 +19,10 @@ import { DriverCommuteProfile } from '../models/driverCommuteProfile.model.js';
 import { RecurringTemplateService } from '../services/recurringTemplate.service.js';
 import { RideBookingService } from '../services/rideBooking.service.js';
 import { RideExecutionService } from '../services/rideExecution.service.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 // Color formatting for test reporting
 const GREEN = '\x1b[32m';

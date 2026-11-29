@@ -35,6 +35,12 @@ const DRIVER_ITEMS: NavItem[] = [
 
 const ADMIN_ITEMS: NavItem[] = [
   { title: "Dashboard", url: "/admin/dashboard", icon: "LayoutDashboard" },
+  {
+    title: "Live Rides",
+    url: "/admin/rides",
+    icon: "Radio",
+    roles: CAPABILITY_ROLES["rides.monitor"],
+  },
   { title: "Users", url: "/admin/users", icon: "Users", roles: CAPABILITY_ROLES["users.read"] },
   { title: "Drivers", url: "/admin/drivers", icon: "Car", roles: CAPABILITY_ROLES["drivers.read"] },
   {
@@ -44,6 +50,13 @@ const ADMIN_ITEMS: NavItem[] = [
     roles: CAPABILITY_ROLES["students.verify"],
   },
   { title: "SOS", url: "/admin/sos", icon: "AlertTriangle", roles: CAPABILITY_ROLES["sos.manage"] },
+  {
+    title: "Announcements",
+    url: "/admin/announcements",
+    icon: "Megaphone",
+    roles: CAPABILITY_ROLES["announcements.manage"],
+  },
+  { title: "Carbon", url: "/admin/carbon", icon: "Leaf", roles: CAPABILITY_ROLES["carbon.read"] },
   { title: "Analytics", url: "/admin/analytics", icon: "BarChart3" },
 ];
 

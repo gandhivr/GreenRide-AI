@@ -8,6 +8,10 @@ import { Ride, RideStatus, RideVisibility, MusicPreference } from '../models/rid
 import { RideService } from '../services/ride.service.js';
 import { RideCronService } from '../services/rideCron.service.js';
 import { createRideSchema } from '../validations/ride.validation.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 /**
  * Comprehensive Phase 3A QA Audit & Validation Script for Ride Management Module

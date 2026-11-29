@@ -9,6 +9,10 @@ import { DriverVerificationService } from '../services/driverVerification.servic
 import { isAccountActive, canOfferRides } from '../services/accessPolicy.service.js';
 import { registerStudentSchema, resendOtpSchema, verifyOtpSchema } from '../validators/auth.validator.js';
 import { env } from '../config/env.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 async function runOnboardingTestSuite() {
   console.log('================================================================');

@@ -15,6 +15,10 @@ import { RideExecutionService } from "../services/rideExecution.service.js";
 import { RideTrackingService } from "../services/rideTracking.service.js";
 import { SosService } from "../services/sos.service.js";
 import { BOARDING_CONFIG } from "../config/boarding.js";
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 async function runPhase2JourneyTest() {
   console.log("=== STARTING GREENRIDE.AI PHASE 2 COMPLETE RIDE JOURNEY TEST ===");

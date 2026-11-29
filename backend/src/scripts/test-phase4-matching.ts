@@ -12,6 +12,10 @@ import { RideBookingService } from '../services/rideBooking.service.js';
 import { RideTrackingService } from '../services/rideTracking.service.js';
 import rideRoutes from '../routes/ride.routes.js';
 import { generateAccessToken } from '../utils/jwt.util.js';
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 async function run() {
   console.log('🚀 Starting Phase 4 Matching & Location Quality Test Suite...');

@@ -14,6 +14,10 @@ import { GreenPoints } from "../models/greenPoints.model.js";
 import { CarbonSaving } from "../models/carbonSaving.model.js";
 import { RatingReview } from "../models/ratingReview.model.js";
 import { generateAccessToken } from "../utils/jwt.util.js";
+import { assertIsolatedTestDb } from './_testDbGuard.js';
+
+// Never run this script against the dev database (see _testDbGuard.ts).
+assertIsolatedTestDb();
 
 const EVIDENCE_DIR = path.resolve(process.cwd(), "../E2E_SCREENSHOT_EVIDENCE");
 if (!fs.existsSync(EVIDENCE_DIR)) {

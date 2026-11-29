@@ -13,7 +13,11 @@ export type Capability =
   | "sos.manage"
   | "students.verify"
   | "analytics.read"
-  | "dashboard.read";
+  | "dashboard.read"
+  | "carbon.read"
+  | "rides.monitor"
+  | "rides.exactLocation"
+  | "announcements.manage";
 
 const ALL: AdminRoleKey[] = [
   "system_admin",
@@ -34,6 +38,10 @@ export const CAPABILITY_ROLES: Record<Capability, AdminRoleKey[]> = {
   "students.verify": ["system_admin", "verification_reviewer"], // queue shows student ID documents
   "analytics.read": ALL,
   "dashboard.read": ALL,
+  "carbon.read": ALL,
+  "rides.monitor": ["system_admin", "safety_operator"],
+  "rides.exactLocation": ["system_admin", "safety_operator"], // others get coarse (~110 m) positions
+  "announcements.manage": ["system_admin", "support_operator"],
 };
 
 export const ADMIN_ROLE_LABELS: Record<AdminRoleKey, string> = {

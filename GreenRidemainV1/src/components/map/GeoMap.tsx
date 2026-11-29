@@ -51,6 +51,8 @@ export interface GeoMapProps {
   className?: string;
   zoom?: number;
   showRecenterButton?: boolean;
+  /** Driver popup wording: 'passenger' (default, rating/ETA/pickup) or 'admin' (operational, no booking cues). */
+  driverPopupVariant?: "passenger" | "admin";
 }
 
 function createPickupMarkerIcon(L: any) {
@@ -229,6 +231,7 @@ function LiveDrivingCorridorVehicleMarker({
   LInstance,
   Marker,
   Popup,
+  popupVariant = "passenger",
 }: {
   driver: AvailableDriverMarker;
   routeCoordinates?: [number, number][];
@@ -237,7 +240,9 @@ function LiveDrivingCorridorVehicleMarker({
   LInstance: any;
   Marker: any;
   Popup: any;
+  popupVariant?: "passenger" | "admin";
 }) {
+  const isAdminPopup = popupVariant === "admin";
   const [currentCoords, setCurrentCoords] = useState<[number, number]>([driver.lat, driver.lng]);
   const [currentHeading, setCurrentHeading] = useState<number>(driver.heading || 0);
   const animFrameRef = useRef<number | null>(null);
@@ -368,7 +373,11 @@ function LiveDrivingCorridorVehicleMarker({
           >
             <span>{driver.driverName}</span>
             <span style={{ color: "#d97706", fontSize: "11px" }}>
-              {driver.driverRating ? `★ ${driver.driverRating.toFixed(1)}` : "New driver"}
+              {isAdminPopup
+                ? ""
+                : driver.driverRating
+                  ? `★ ${driver.driverRating.toFixed(1)}`
+                  : "New driver"}
             </span>
           </div>
           <div style={{ fontSize: "11px", color: "#64748b", marginTop: "2px" }}>
@@ -390,10 +399,19 @@ function LiveDrivingCorridorVehicleMarker({
               {driver.availableSeats} {driver.availableSeats === 1 ? "seat" : "seats"} left
             </span>
             <span style={{ color: "#0284c7", fontWeight: 700 }}>
-              {driver.speed ? `${Math.round(driver.speed)} km/h` : "Cruising Live"}
+              {driver.speed
+                ? `${Math.round(driver.speed)} km/h`
+                : isAdminPopup
+                  ? ""
+                  : "Cruising Live"}
             </span>
           </div>
-          {driver.etaMinutes !== undefined && (
+          {isAdminPopup && driver.rideStatus && (
+            <div style={{ fontSize: "10.5px", color: "#64748b", marginTop: "4px" }}>
+              {driver.source?.address} → {driver.destination?.address}
+            </div>
+          )}
+          {!isAdminPopup && driver.etaMinutes !== undefined && (
             <div
               style={{ fontSize: "10.5px", color: "#0284c7", fontWeight: 700, marginTop: "4px" }}
             >
@@ -419,6 +437,7 @@ export function GeoMap({
   className = "h-64 w-full rounded-2xl",
   zoom = 13,
   showRecenterButton = true,
+  driverPopupVariant = "passenger",
 }: GeoMapProps) {
   const [mounted, setMounted] = useState(false);
   const [LInstance, setLInstance] = useState<any>(null);
@@ -650,6 +669,7 @@ export function GeoMap({
             LInstance={LInstance}
             Marker={Marker}
             Popup={Popup}
+            popupVariant={driverPopupVariant}
           />
         ))}
 
