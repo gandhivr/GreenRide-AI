@@ -90,6 +90,7 @@ try {
         NODE_ENV: "test",
         SMTP_USER: "",
         SMTP_PASS: "",
+        BREVO_API_KEY: "", // never send real email from tests (dotenv won't override an existing var)
       },
     },
   );
