@@ -158,10 +158,20 @@ All other rows remain **not signed**.
 - N28: Google / Campus SSO buttons removed (in `b85f109`).
 - Tests added: admin-suspend-sockets (1), auth-rate-limits (2), driver-submit-guard (3).
 
-**Remaining in M2:** roster-backed passenger ID verification + `studentVerification` state/badge (S1, N15, S7);
-`fullName` lock after roster link (N4); fake UI success in ID upload / driver pending + hard-coded identities (N6);
-LJ email hints (N16, N37); admin MFA enrollment + `ADMIN_MFA_REQUIRED` + recovery (S4); one worktree run proving the
-M2c tests fail on `708cf49`; full backend suite; then M3, M4.
+**Done (slice M2d, commit `b19ad35`):** N6 — ID upload shows only the server result (no invented "100% AI verified",
+no local "verified" flag on failure); driver onboarding no longer fills a real-looking identity ("mock OCR") or uses
+one as a placeholder; the driver pending page starts neutral, not "VERIFIED 100". N16/N37 — email hints are
+`you@ljku.edu.in`; register only calls an LJ address a recognised campus email.
+
+**Remaining in M2 (in this order):**
+1. S1/N15/S7 — passenger ID: auto-approve only when OCR enrollment **and** name match a roster record, else manual
+   review; `User.studentVerification {status, rosterRecordId, reviewedBy, reason, at}` written by admin decisions;
+   "ID verified" vs "LJ email only" badge for drivers; migration of old approvals.
+2. N4 — `fullName` locked once roster-linked (admin correction with reason, audited).
+3. S4 — admin MFA enrollment page, `ADMIN_MFA_REQUIRED` (on in production) enroll-only session, System Admin can
+   reset another admin's MFA with a reason, salted recovery hashes, TOTP replay check.
+4. Failing-first worktree run of the new M2 tests on `708cf49`; full backend suite; web tests and build.
+Then M3 (document privacy + admin permissions, role-specific browser evidence) and M4 (SOS, role-specific evidence).
 
 ## 8a. Next step
 Finish M2 (list above), then M3 — document privacy + admin permissions.
