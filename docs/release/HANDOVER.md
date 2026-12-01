@@ -148,10 +148,20 @@ All other rows remain **not signed**.
   `app-debug.apk` 9.8 MB; synced config loads `https://greenride-ai.vercel.app`, cleartext off. It is a debug shell
   of the deployed site, not of this branch (M9 adds a debug-only server override for device tests).
 
+**Done (slice M2c, commits `f98b029`, `880a84d`):**
+- N11: suspend / block / reactivate / admin-role change disconnect the user's live sockets; chat re-checks standing.
+- S6: per-purpose auth limits (sign-in 10/account/network, codes 10/account, register 5/email, refresh own bucket,
+  generous per-network ceilings). N27: removed the express-rate-limit v8-only option (boot ValidationError gone).
+- N3/N5: `/submit` refuses revoked or reviewer-rejected drivers (`DriverProfile.adminRejectedAt`); placeholder licence
+  numbers, loose-format licence/RC strings, a missing expiry and unread names earn nothing; unread plates are stored
+  as `UNREAD-<ts>`. Old test that asserted self-reinstatement rewritten.
+- N28: Google / Campus SSO buttons removed (in `b85f109`).
+- Tests added: admin-suspend-sockets (1), auth-rate-limits (2), driver-submit-guard (3).
+
 **Remaining in M2:** roster-backed passenger ID verification + `studentVerification` state/badge (S1, N15, S7);
-driver `/submit` guard, no fabricated licence/RC values, `fullName` lock, fake UI success removal (N3–N6, N16, N37);
-Google/SSO buttons (N28); sockets disconnected on suspend/revoke (N11); split auth rate limits (S6);
-admin MFA enrollment + `ADMIN_MFA_REQUIRED` (S4).
+`fullName` lock after roster link (N4); fake UI success in ID upload / driver pending + hard-coded identities (N6);
+LJ email hints (N16, N37); admin MFA enrollment + `ADMIN_MFA_REQUIRED` + recovery (S4); one worktree run proving the
+M2c tests fail on `708cf49`; full backend suite; then M3, M4.
 
 ## 8a. Next step
 Finish M2 (list above), then M3 — document privacy + admin permissions.
