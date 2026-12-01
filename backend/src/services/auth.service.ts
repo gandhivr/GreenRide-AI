@@ -14,6 +14,7 @@ import { logger } from '../config/logger.js';
 
 import { isAccountActive } from './accessPolicy.service.js';
 import { EmailService } from './email.service.js';
+import { applyConfiguredAdmin } from './demoAccountLockdown.service.js';
 
 /**
  * Only college email addresses may register.
@@ -209,6 +210,12 @@ export class AuthService {
 
     if (user.accountStatus !== AccountStatus.ACTIVE) {
       throw new ApiError(403, `Account access is ${user.accountStatus}. Contact support for assistance.`);
+    }
+
+    // ADMIN_EMAILS: a listed, verified account becomes System Admin on sign-in (no restart needed).
+    if (applyConfiguredAdmin(user)) {
+      await user.save();
+      logger.info(`[Admin Bootstrap] Granted System Admin rights to ${user.email} at sign-in.`);
     }
 
     if (user.role === UserRole.ADMIN && user.mfaEnabled && user.mfaSecret) {
@@ -476,11 +483,16 @@ export class AuthService {
     user.otpExpiresAt = undefined;
     user.otpAttempts = 0;
     user.otpLockoutUntil = undefined;
+    // ADMIN_EMAILS: a listed address becomes System Admin once its email is verified.
+    const promotedToAdmin = applyConfiguredAdmin(user);
 
     // Issue tokens only after successful verification
     const tokens = this.generateUserTokens(user._id.toString(), user.role, user.tokenVersion);
     user.refreshToken = tokens.refreshToken;
     await user.save();
+    if (promotedToAdmin) {
+      logger.info(`[Admin Bootstrap] Granted System Admin rights to ${user.email} at email verification.`);
+    }
 
     const userObject = user.toObject();
     delete userObject.password;
