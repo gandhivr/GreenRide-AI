@@ -8,7 +8,7 @@ _Updated 1 Dec 2026. Durable checkpoint: what changed, evidence, open blockers, 
 |---|---|
 | Branch | `release/lj-demo-readiness` (local only — **nothing pushed**) |
 | Base | `fix/standalone-sos` @ `50b6930` + `origin/main` @ `d124e6c` (PR #4) merged → **`94aa1b4`** (M0 baseline commit) |
-| Commits on top | `f47fb8e` style (Prettier on the 9 web files touched, no behaviour change) · `68b8e50` M0 tooling · **`5647b56` M1 fixes** |
+| Commits on top (oldest → newest) | `f47fb8e` style (Prettier, web files touched in M1) · `68b8e50` M0 tooling · `5647b56` M1 fixes · `95f1799` M0/M1 docs + evidence · `d4dbd6c` style (Prettier, sign-in pages) · `b85f109` M2 codes + password reset · **`cfdea58` N41 live-tracking fix + E2E no-show mode** |
 | Untouched (not ours) | `GreenRidemainV1/src/routeTree.gen.ts` (line-ending drift only), `graphify-out/*` (graphify hook), untracked `PROJECT_OVERVIEW_AND_STATUS.md` |
 | Open PR | gandhivr/GreenRide-AI#5 (standalone SOS) — still open; this branch contains it |
 
@@ -82,6 +82,20 @@ booking `ongoing`, `otpVerified:false`; complete (footer showed "1 Riders (0 Boa
 
 Repeatable steps: [`docs/release/DEMO_SCRIPT.md`](DEMO_SCRIPT.md).
 
+### M1 re-verification on the M2 code (requested 1 Dec, evening)
+`node backend/e2e/m1-scheduled-trip.mjs --runs 1 --with-no-show` — Driver B publishes 2 seats; Rider One boards with
+the code; Rider Two is accepted but never shows a code. Fresh demo stack, Chrome, **simulated GPS labelled on every
+screenshot by the harness**.
+
+| Commit | Result | Detail |
+|---|---|---|
+| `b85f109` (latest M2 commit at the time) | **FAIL at "track"** | Rider's tracking page never joined the live ride room after acceptance → new defect **N41** |
+| **`cfdea58`** (N41 fixed; application code clean) | **PASS**, 36.9 s, 0 console errors | Rider One `completed`+verified, **exactly 1** points row (30); second complete → 400, still 1 row. **Rider Two `no_show`, 0 points rows**, notified "Trip closed: you were not marked on board". Driver B 1 row (40). Completion dialog said "1 of 2 passenger(s) verified on board"; toast "1 boarded passenger(s) credited … 1 not verified on board (no points)". |
+
+Record: `docs/release/evidence/m1-no-show/summary.json` (+ `key/`). N41: riders open tracking while the request is
+pending (room refused) and the page only retried on reconnect — now retries on `ride_accepted` / `ride_status_updated`
+and when polling sees the accepted trip; tracking step now ~1 s.
+
 ## 4. Other findings recorded this session (not yet fixed)
 | ID | Finding | Pri | Planned |
 |---|---|---|---|
@@ -142,6 +156,13 @@ admin MFA enrollment + `ADMIN_MFA_REQUIRED` (S4).
 ## 8a. Next step
 Finish M2 (list above), then M3 — document privacy + admin permissions.
 
-## 9. Rollback
-Local branch only. Revert in reverse order: `git revert 5647b56` (M1), `68b8e50` (M0 tooling), `f47fb8e` (formatting).
-No schema migration was run; the only schema change is the optional `Ride.startedAt` field.
+## 9. Rollback (current branch `release/lj-demo-readiness`, local only)
+- **Whole branch:** nothing is pushed or deployed — switch back with `git switch fix/standalone-sos` (or `main`);
+  the branch can be kept or deleted locally. Production is unaffected.
+- **One change at a time** (newest first; each is self-contained):
+  `git revert cfdea58` (N41 tracking join) · `git revert b85f109` (M2 codes/reset) · `git revert 5647b56` (M1 trip
+  fixes). Formatting (`d4dbd6c`, `f47fb8e`), tooling (`68b8e50`) and docs (`95f1799`) commits are safe to keep.
+- **Data:** no migration has been run. Additive fields only: `Ride.startedAt`, `User.otpPurpose` (both optional).
+  After reverting `b85f109`, codes issued while it was live are hashes the old code cannot read — affected users
+  simply request a new code (they expire in 10 minutes anyway).
+- **Demo stack:** `Ctrl+C` on `npm --prefix backend run demo:stack` deletes the throwaway database; nothing else to undo.
