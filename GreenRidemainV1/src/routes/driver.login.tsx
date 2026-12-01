@@ -105,7 +105,7 @@ function DriverLoginPage() {
             <Input
               type="email"
               className="pl-9 rounded-2xl"
-              placeholder="aditi@iit.ac.in"
+              placeholder="you@ljku.edu.in"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required

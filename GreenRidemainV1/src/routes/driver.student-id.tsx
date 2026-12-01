@@ -60,16 +60,8 @@ function DriverStudentIdPage() {
           setOcrFailed(true);
         }
       } else {
-        // Mock OCR extraction for instant local demo
-        setTimeout(() => {
-          setForm({
-            studentId: "24004500210087",
-            studentName: "Harshit Jain",
-            college: "LJ University",
-            course: "MSc(IT)",
-            academicYear: "2024-2026",
-          });
-        }, 1200);
+        // Not signed in (or no file): nothing was read. Never fill in someone else’s details.
+        setOcrFailed(true);
       }
     } catch (_err) {
       setOcrFailed(true);
@@ -155,7 +147,7 @@ function DriverStudentIdPage() {
               <Input
                 value={form.studentId}
                 onChange={(e) => setForm({ ...form, studentId: e.target.value })}
-                placeholder="24004500210087"
+                placeholder="Your enrollment number"
                 required
                 className="mt-1"
               />
@@ -165,7 +157,7 @@ function DriverStudentIdPage() {
               <Input
                 value={form.studentName}
                 onChange={(e) => setForm({ ...form, studentName: e.target.value })}
-                placeholder="Harshit Jain"
+                placeholder="Name exactly as printed"
                 required
                 className="mt-1"
               />

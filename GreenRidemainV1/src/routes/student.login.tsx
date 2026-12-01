@@ -105,7 +105,7 @@ function StudentLogin() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="h-11 pl-9 rounded-2xl"
-              placeholder="you@college.edu"
+              placeholder="you@ljku.edu.in"
               required
             />
           </div>

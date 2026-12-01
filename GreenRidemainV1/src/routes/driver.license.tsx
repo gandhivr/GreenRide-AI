@@ -64,15 +64,8 @@ function DriverLicensePage() {
           setOcrFailed(true);
         }
       } else {
-        setTimeout(() => {
-          setForm({
-            licenseName: "Harshit Jain",
-            drivingLicenseNumber: "GJ0120200048291",
-            validFrom: "2020-01-15",
-            validUntil: "2030-01-14",
-            vehicleClass: "LMV",
-          });
-        }, 1200);
+        // Not signed in (or no file): nothing was read. Never fill in someone else’s details.
+        setOcrFailed(true);
       }
     } catch (_err) {
       setOcrFailed(true);
@@ -169,7 +162,7 @@ function DriverLicensePage() {
             <Input
               value={form.licenseName}
               onChange={(e) => setForm({ ...form, licenseName: e.target.value })}
-              placeholder="Harshit Jain"
+              placeholder="Name exactly as printed"
               required
               className="mt-1"
             />
@@ -181,7 +174,7 @@ function DriverLicensePage() {
               <Input
                 value={form.drivingLicenseNumber}
                 onChange={(e) => setForm({ ...form, drivingLicenseNumber: e.target.value.toUpperCase() })}
-                placeholder="GJ0120200048291"
+                placeholder="e.g. GJ01 2020 0012345"
                 required
                 className="mt-1 font-mono uppercase"
               />

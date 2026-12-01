@@ -76,7 +76,7 @@ function Settings() {
           <div className="mt-4 grid gap-4 md:grid-cols-2">
             {[
               ["Display name", user?.fullName || "Student Commuter"],
-              ["Email", user?.email || "student@ljinstitutes.edu.in"],
+              ["Email", user?.email || "—"],
               ["Emergency contact", "Campus Safety · +91 79 2685 0000"],
               ["Home hostel / Landmark", "LJ Campus — Main Gate"]
             ].map(([l, v]) => (

@@ -66,18 +66,8 @@ function DriverVehiclePage() {
           setOcrFailed(true);
         }
       } else {
-        setTimeout(() => {
-          setForm({
-            ownerName: "Harshit Jain",
-            registrationNumber: "GJ01EV9857",
-            company: "Tata Motors",
-            model: "Nexon EV",
-            vehicleType: "ev_car",
-            fuelType: "electric",
-            color: "Electric Blue",
-            seatCapacity: "4",
-          });
-        }, 1200);
+        // Not signed in (or no file): nothing was read. Never fill in someone else’s details.
+        setOcrFailed(true);
       }
     } catch (_err) {
       setOcrFailed(true);
@@ -163,7 +153,7 @@ function DriverVehiclePage() {
               <Input
                 value={form.ownerName}
                 onChange={(e) => setForm({ ...form, ownerName: e.target.value })}
-                placeholder="Harshit Jain"
+                placeholder="Name exactly as printed"
                 required
                 className="mt-1"
               />
@@ -173,7 +163,7 @@ function DriverVehiclePage() {
               <Input
                 value={form.registrationNumber}
                 onChange={(e) => setForm({ ...form, registrationNumber: e.target.value.toUpperCase() })}
-                placeholder="GJ01EV9857"
+                placeholder="e.g. GJ01 AB 1234"
                 required
                 className="mt-1 font-mono uppercase"
               />

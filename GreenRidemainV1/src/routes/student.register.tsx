@@ -147,7 +147,7 @@ function RegisterStudent() {
             <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               className="h-11 pl-9 rounded-2xl"
-              placeholder="you@college.edu"
+              placeholder="you@ljku.edu.in"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required

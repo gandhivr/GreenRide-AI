@@ -63,7 +63,7 @@ export function LoginForm() {
         <Label className="text-xs uppercase tracking-wider text-muted-foreground">College email</Label>
         <div className="relative mt-1.5">
           <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-9" placeholder="ananya@iit.ac.in" />
+          <Input className="pl-9" placeholder="you@ljku.edu.in" />
         </div>
       </div>
       <div>

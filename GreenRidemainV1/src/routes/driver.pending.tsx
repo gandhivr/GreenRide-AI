@@ -22,18 +22,10 @@ function DriverPendingPage() {
     mismatchReasons: string[];
     rejectionReason?: string;
   }>({
-    verificationStatus: "VERIFIED",
-    verificationScore: 100,
-    verificationChecks: {
-      studentIdPresent: true,
-      studentMasterVerified: true,
-      licensePresent: true,
-      licenseFormatValid: true,
-      licenseNotExpired: true,
-      rcPresent: true,
-      rcFormatValid: true,
-      identityConsistent: true,
-    },
+    // Neutral until the server answers: never show "verified" before it is known.
+    verificationStatus: "UNDER_REVIEW",
+    verificationScore: 0,
+    verificationChecks: {},
     mismatchReasons: [],
   });
 

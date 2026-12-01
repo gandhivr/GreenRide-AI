@@ -58,48 +58,37 @@ function IdUpload() {
       if (front.file) formData.append("front", front.file);
       if (back.file) formData.append("back", back.file);
 
-      if (token && front.file) {
-        const res = await fetch(`${API_BASE_URL}/verification/upload-id`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          body: formData,
-        });
-
-        const data = await res.json();
-        if (res.ok && data.data) {
-          const { verifiedByAI, verificationScore, user, masterData } = data.data;
-          setVerificationResult({ score: verificationScore, verifiedByAI, masterData });
-          if (user) {
-            localStorage.setItem("user", JSON.stringify(user));
-          }
-        }
+      if (!token || !front.file) {
+        throw new Error("Please sign in and choose a photo of the front of your student ID.");
       }
-    } catch (_e) {
-      setVerificationResult({
-        score: 100,
-        verifiedByAI: true,
-        masterData: {
-          studentName: fullName,
-          enrollmentNumber: enrollmentNumber,
-          universityName: "LJ University",
+      const res = await fetch(`${API_BASE_URL}/verification/upload-id`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
         },
+        body: formData,
       });
-    } finally {
-      setOcrStatus("Database cross-reference complete!");
-      setTimeout(() => {
-        const existingUser = localStorage.getItem("user");
-        const userObj = existingUser ? JSON.parse(existingUser) : {};
-        userObj.fullName = fullName;
-        userObj.enrollmentNumber = enrollmentNumber;
-        userObj.isVerified = true;
-        userObj.studentIdUploaded = true;
-        userObj.approvalStatus = "pending";
-        userObj.onboardingCompleted = false;
-        localStorage.setItem("user", JSON.stringify(userObj));
-        navigate({ to: "/student/pending" });
-      }, 1500);
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.data) {
+        throw new Error(data?.message || "We couldn't check your ID right now. Nothing was submitted — please try again.");
+      }
+      // Only what the server decided is shown and stored: never an invented "verified" result.
+      const { verifiedByAI, verificationScore, user, masterData } = data.data;
+      setVerificationResult({ score: verificationScore, verifiedByAI, masterData });
+      if (user) {
+        localStorage.setItem("user", JSON.stringify(user));
+      }
+      setOcrStatus(
+        verifiedByAI
+          ? "Matched to the student roster."
+          : "Submitted. A reviewer will check your ID because it could not be matched automatically.",
+      );
+      setTimeout(() => navigate({ to: "/student/pending" }), 1500);
+    } catch (e) {
+      setVerificationResult(null);
+      setOcrStatus(e instanceof Error ? e.message : "Upload failed. Please try again.");
+      setSubmitting(false);
     }
   };
 

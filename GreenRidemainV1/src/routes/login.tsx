@@ -228,7 +228,7 @@ function LoginPage() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="student@college.edu or name@ljinstitutes.edu.in"
+                  placeholder="you@ljku.edu.in"
                   className="h-12 pl-10 rounded-2xl text-sm"
                   required
                   autoComplete="email"
