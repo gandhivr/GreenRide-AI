@@ -406,7 +406,7 @@ function AdminSOSPage() {
                         </label>
                         <textarea
                           rows={2}
-                          placeholder="Document security dispatch, phone call, or safe arrival confirmation…"
+                          placeholder="What did you do? e.g. phoned the student and confirmed they are safe, or told them to call 112"
                           value={resolutionNotes}
                           onChange={(e) => setResolutionNotes(e.target.value)}
                           className="w-full rounded-xl border border-border p-2 bg-secondary/30 text-xs"
