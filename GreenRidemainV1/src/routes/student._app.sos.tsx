@@ -62,6 +62,8 @@ const EMERGENCY_CATEGORIES = [
   { id: "route_deviation", label: "Route Deviation" },
 ];
 
+const isOpenIncident = (i: SOSIncident) => i.emergencyStatus === "triggered" || i.emergencyStatus === "acknowledged";
+
 function SOSPage() {
   const [holding, setHolding] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -332,7 +334,7 @@ function SOSPage() {
 
       {/* 3. Centerpiece: Tactile Emergency SOS Trigger */}
       <div className="relative overflow-hidden rounded-3xl border border-rose-500/30 bg-gradient-to-b from-rose-500/[0.04] via-card to-card p-6 shadow-md text-center">
-        {activeIncident ? (
+        {activeIncident && isOpenIncident(activeIncident) ? (
           <div className="space-y-4 py-2">
             <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-destructive/15 text-destructive animate-pulse">
               <AlertTriangle className="h-8 w-8" />
@@ -395,6 +397,13 @@ function SOSPage() {
           </div>
         ) : (
           <div className="flex flex-col items-center">
+            {activeIncident ? (
+              // A closed alert stays visible for reference, but never blocks raising a new one.
+              <div className="mb-5 w-full space-y-2 text-left">
+                <div className="text-xs font-semibold text-muted-foreground">Your last SOS alert</div>
+                <SosStatusPanel incident={activeIncident} />
+              </div>
+            ) : null}
             <div className="text-center mb-5">
               <h1 className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
                 Emergency SOS
