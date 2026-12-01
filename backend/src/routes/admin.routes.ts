@@ -28,6 +28,13 @@ router.post(
   AdminController.suspendUser
 );
 
+router.patch(
+  '/admin/users/:id/name',
+  authenticate,
+  requireAdminRole(AdminRole.SYSTEM_ADMIN, AdminRole.VERIFICATION_REVIEWER),
+  AdminController.correctUserName
+);
+
 router.post(
   '/admin/users/:id/reactivate',
   authenticate,

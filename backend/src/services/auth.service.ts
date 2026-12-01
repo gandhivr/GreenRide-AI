@@ -641,6 +641,26 @@ export class AuthService {
     };
   }
 
+  /** True when the account name has been matched against an identity record or is under review. */
+  static async nameIsIdentityLinked(user: IUser): Promise<boolean> {
+    const status = user.studentVerification?.status;
+    if (status === 'roster_verified' || status === 'admin_verified') return true;
+    const { DriverProfile, VerificationLifecycleStatus } = await import('../models/driverProfile.model.js');
+    return Boolean(
+      await DriverProfile.exists({
+        userId: user._id,
+        $or: [
+          { studentMasterRecordId: { $exists: true, $ne: null } },
+          {
+            verificationStatus: {
+              $in: [VerificationLifecycleStatus.VERIFIED, VerificationLifecycleStatus.UNDER_REVIEW, VerificationLifecycleStatus.MANUAL_REVIEW],
+            },
+          },
+        ],
+      })
+    );
+  }
+
   /**
    * Update safe user settings fields
    * Strictly forbids tampering with identity, verification, and role fields.
@@ -670,7 +690,16 @@ export class AuthService {
     }
 
     // Safe updates
-    if (typeof input.fullName === 'string' && input.fullName.trim().length >= 2) {
+    if (typeof input.fullName === 'string' && input.fullName.trim().length >= 2 && input.fullName.trim() !== user.fullName) {
+      // N4: once the name is tied to a checked identity (roster, reviewer, or a driver review that
+      // compares it with the licence), changing it would defeat that check. A reviewer corrects it
+      // (PATCH /api/admin/users/:id/name, audited).
+      if (await AuthService.nameIsIdentityLinked(user)) {
+        throw new ApiError(
+          409,
+          'Your name is linked to your verified student or driver record, so it cannot be changed here. Ask a verification reviewer to correct it.'
+        );
+      }
       user.fullName = input.fullName.trim();
     }
     if (typeof input.phone === 'string') {

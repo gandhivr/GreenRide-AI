@@ -82,6 +82,36 @@ export class AdminService {
   }
 
   /**
+   * N4: correct the name on an identity-linked account (the owner cannot change it themselves).
+   * Needs a reason; recorded in the audit log with the old and new name.
+   */
+  static async correctUserName(adminId: string, userId: string, fullName: string, reason: string, ipAddress?: string): Promise<IUser> {
+    const name = typeof fullName === 'string' ? fullName.trim().replace(/\s+/g, ' ') : '';
+    if (name.length < 2 || name.length > 100) throw new ApiError(400, 'Enter the corrected full name (2-100 characters)');
+    if (!reason || reason.trim().length < 5) {
+      throw new ApiError(400, 'A specific reason (minimum 5 characters) is required to correct a name');
+    }
+    const user = await User.findById(userId);
+    if (!user) throw new ApiError(404, 'User not found');
+    if (user._id.toString() === adminId) throw new ApiError(400, 'Another administrator must correct your own name');
+    await this.assertCanModerate(adminId, user, 'rename');
+    const previousName = user.fullName;
+    if (previousName === name) throw new ApiError(400, 'That is already the name on the account');
+    user.fullName = name;
+    await user.save();
+    await this.logAction({
+      adminId,
+      action: 'USER_NAME_CORRECTED',
+      targetType: 'USER',
+      targetId: user._id.toString(),
+      reason: reason.trim(),
+      metadata: { previousName, newName: name },
+      ipAddress,
+    });
+    return user;
+  }
+
+  /**
    * Suspend a user account with mandatory reason and immediate session invalidation
    */
   static async suspendUser(

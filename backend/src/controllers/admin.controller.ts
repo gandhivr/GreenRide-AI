@@ -130,6 +130,15 @@ export class AdminController {
   });
 
   /**
+   * PATCH /api/admin/users/:id/name  { fullName, reason }
+   */
+  static correctUserName = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+    const { fullName, reason } = req.body || {};
+    const user = await AdminService.correctUserName(req.user!._id.toString(), req.params.id as string, fullName, reason, req.ip);
+    sendResponse(res, 200, 'Name corrected', { user: { _id: user._id, fullName: user.fullName } });
+  });
+
+  /**
    * POST /api/admin/users/:id/reactivate
    */
   static reactivateUser = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
