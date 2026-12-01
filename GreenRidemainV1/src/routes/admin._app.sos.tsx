@@ -319,9 +319,11 @@ function AdminSOSPage() {
                           )}
                         </div>
                         <div className="text-muted-foreground text-[11px]">
-                          {incident.accuracyMeters
-                            ? `Accurate to ±${Math.round(incident.accuracyMeters)}m`
-                            : "No GPS snapshot provided"}
+                          {!incident.currentLocation
+                            ? "Ask the person where they are"
+                            : incident.accuracyMeters
+                              ? `Accurate to ±${Math.round(incident.accuracyMeters)} m`
+                              : "Accuracy not reported by the phone"}
                         </div>
                       </div>
                     </div>

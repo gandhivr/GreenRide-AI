@@ -348,7 +348,7 @@ function SOSPage() {
               <p className="text-xs text-muted-foreground mt-0.5">
                 Incident Reference:{" "}
                 <span className="font-mono font-bold text-foreground">
-                  #{activeIncident._id.slice(-8).toUpperCase()}
+                  #{activeIncident._id.slice(-6).toUpperCase()}
                 </span>
               </p>
             </div>
