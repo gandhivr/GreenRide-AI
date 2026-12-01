@@ -61,6 +61,17 @@ export interface IUser extends Document {
   ocrData?: Record<string, any>;
   verificationScore?: number;
   verifiedByAI?: boolean;
+  /**
+   * Student-ID (roster) verification, separate from email verification (isVerified). roster_verified:
+   * the card matched an independent roster record; admin_verified: a reviewer approved it.
+   */
+  studentVerification?: {
+    status: 'none' | 'pending' | 'roster_verified' | 'admin_verified' | 'rejected';
+    rosterRecordId?: mongoose.Types.ObjectId;
+    reviewedBy?: mongoose.Types.ObjectId;
+    reason?: string;
+    at?: Date;
+  };
   refreshToken?: string;
   otp?: string;
   /** What the pending one-time code may be used for (codes are stored as a keyed hash). */
@@ -193,6 +204,13 @@ const userSchema: Schema<IUser> = new Schema(
     ocrData: {
       type: Schema.Types.Mixed,
       default: {},
+    },
+    studentVerification: {
+      status: { type: String, enum: ['none', 'pending', 'roster_verified', 'admin_verified', 'rejected'], default: 'none' },
+      rosterRecordId: { type: Schema.Types.ObjectId, ref: 'StudentMaster' },
+      reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+      reason: { type: String },
+      at: { type: Date },
     },
     verificationScore: {
       type: Number,

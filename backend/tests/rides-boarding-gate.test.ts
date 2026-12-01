@@ -98,6 +98,10 @@ test('a passenger who boards with the code completes and earns points exactly on
   assert.equal(manifest.status, 200, JSON.stringify(manifest.json));
   const row = manifest.json.data.bookings.find((b: any) => String(b._id) === String(bookingId));
   assert.equal(row?.OTPVerified, true, 'manifest shows the passenger as boarded');
+  // The driver sees the passenger's name and whether the student ID was checked - nothing else
+  // from the identity record (no roster id, reviewer or reason).
+  assert.deepEqual(Object.keys(row.passengerId).sort(), ['_id', 'fullName', 'studentVerification']);
+  assert.deepEqual(Object.keys(row.passengerId.studentVerification), ['status']);
   assert.equal(row?.otpVerified, true);
 
   assert.equal((await server.api(`/rides/${ride._id}/start`, { method: 'PATCH', token: driverToken, body: {} })).status, 200);

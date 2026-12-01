@@ -50,6 +50,9 @@ const notificationTypes = [
   "RIDE_REQUEST_CANCELLED",
 ];
 
+/** What a driver may see about a passenger: the name and whether the student ID was checked (status only). */
+const PASSENGER_PUBLIC = "fullName studentVerification.status";
+
 export class RideBookingService {
   static async manifest(userId:string,rideId:string) {
     this.id(rideId);await this.driver(userId);
@@ -58,7 +61,7 @@ export class RideBookingService {
     // so the manifest used to report nobody as boarded. Both spellings are returned for older clients.
     const bookings = await Booking.find({rideId,driverId:userId})
       .select('passengerId seatsBooked bookingStatus otpVerified boardedAt')
-      .populate('passengerId','fullName')
+      .populate('passengerId',PASSENGER_PUBLIC)
       .sort({_id:1})
       .lean();
     return bookings.map((b:any)=>({...b,otpVerified:b.otpVerified===true,OTPVerified:b.otpVerified===true}));
@@ -516,7 +519,7 @@ export class RideBookingService {
   private static async requestResult(id: string) {
     return RideRequest.findById(id)
       .select(requestFields)
-      .populate("passengerId", "fullName")
+      .populate("passengerId", PASSENGER_PUBLIC)
       .populate({
         path: "rideId",
         select: rideFields,
@@ -930,7 +933,7 @@ export class RideBookingService {
     }
     const requests = await RideRequest.find(filter)
       .select(requestFields)
-      .populate("passengerId", "fullName")
+      .populate("passengerId", PASSENGER_PUBLIC)
       .populate({
         path: "rideId",
         select: rideFields,

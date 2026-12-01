@@ -3,9 +3,10 @@ import { apiRequest } from "@/lib/ride-api";
 import { verifyBoardingCode } from "@/lib/api/boarding";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PassengerIdBadge } from "@/components/ride/PassengerIdBadge";
 interface Passenger {
   _id: string;
-  passengerId: { fullName: string } | null;
+  passengerId: { fullName: string; studentVerification?: { status?: string } } | null;
   seatsBooked: number;
   bookingStatus: string;
   OTPVerified: boolean;
@@ -58,7 +59,8 @@ export function PassengerManifest({ rideId }: { rideId: string }) {
       {rows.map((p) => (
         <div key={p._id} className="rounded-xl border p-3">
           <p>
-            {p.passengerId?.fullName || "Passenger"} · {p.seatsBooked} seats ·{" "}
+            {p.passengerId?.fullName || "Passenger"}
+            <PassengerIdBadge status={p.passengerId?.studentVerification?.status} /> · {p.seatsBooked} seats ·{" "}
             {p.OTPVerified ? "Boarded" : p.bookingStatus}
           </p>
           {p.bookingStatus === "confirmed" && !p.OTPVerified && (

@@ -1,0 +1,127 @@
+import './helpers.js';
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { setupTestDb, startTestServer, disconnectDb, type TestServer } from './helpers.js';
+import { adminToken } from './admin-fixtures.js';
+
+/**
+ * M2 (failing-first for S1): automatic student-ID approval needs independent roster evidence —
+ * a roster record found by the enrollment number read from the card, whose name is on the card and
+ * matches the account. Self-typed numbers or a stray name token never auto-approve.
+ */
+const M: Record<string, any> = {};
+let ocrResult: any = {};
+let originalOcr: any;
+let srv: TestServer;
+
+before(async () => {
+  await setupTestDb();
+  srv = await startTestServer();
+  M.User = (await import('../src/models/user.model.js')).User;
+  M.StudentMaster = (await import('../src/models/studentMaster.model.js')).StudentMaster;
+  M.Verify = (await import('../src/services/verification.service.js')).VerificationService;
+  M.Ocr = (await import('../src/services/ocr.service.js')).OcrService;
+  originalOcr = M.Ocr.extractIdCardData;
+  M.Ocr.extractIdCardData = async () => ocrResult;
+});
+
+after(async () => {
+  M.Ocr.extractIdCardData = originalOcr;
+  await srv.close();
+  await disconnectDb();
+});
+
+async function student(email: string, fullName: string, enrollmentNumber?: string) {
+  await M.User.deleteOne({ email });
+  return M.User.create({ fullName, email, password: 'Roster-Test-1', role: 'Student', isVerified: true, accountStatus: 'active', enrollmentNumber });
+}
+
+const card = (enrollmentNumber: string, text: string) => ({
+  enrollmentNumber,
+  studentName: '',
+  universityName: 'LJ University',
+  mobileNumber: '',
+  rawTextFront: text,
+  rawTextBack: '',
+});
+
+test('a self-typed enrollment number with no roster record is never auto-approved', async () => {
+  const u = await student('self.typed@greenride.test', 'Synthetic Selftyped Person', 'SELF123456');
+  ocrResult = card('SELF123456', 'LJ UNIVERSITY STUDENT CARD Synthetic Selftyped Person SELF123456');
+  await M.Verify.verifyStudentIdCard(u._id.toString(), 'synthetic-front.png');
+  const saved = await M.User.findById(u._id);
+  assert.equal(saved.verifiedByAI, false, 'no independent record: a reviewer decides');
+  assert.equal(saved.studentVerification.status, 'pending');
+});
+
+test('a name found somewhere in the roster no longer forces approval', async () => {
+  await M.StudentMaster.deleteMany({ enrollmentNumber: 'DEMO-NAME1' });
+  await M.StudentMaster.create({ enrollmentNumber: 'DEMO-NAME1', studentName: 'Synthetic Namesake Person', universityName: 'LJ University' });
+  const u = await student('namesake@greenride.test', 'Synthetic Namesake Person');
+  ocrResult = card('', 'STUDENT CARD Synthetic Namesake Person');
+  await M.Verify.verifyStudentIdCard(u._id.toString(), 'synthetic-front.png');
+  const saved = await M.User.findById(u._id);
+  assert.equal(saved.verifiedByAI, false);
+  assert.equal(saved.studentVerification.status, 'pending');
+});
+
+test('card enrollment + name on card + matching account name is roster-verified', async () => {
+  await M.StudentMaster.deleteMany({ enrollmentNumber: 'DEMO-T01' });
+  const roster = await M.StudentMaster.create({ enrollmentNumber: 'DEMO-T01', studentName: 'Synthetic Match Person', universityName: 'LJ University' });
+  const u = await student('roster.match@greenride.test', 'Synthetic Match Person');
+  ocrResult = card('DEMO-T01', 'LJ UNIVERSITY Synthetic Match Person ENROLLMENT DEMO-T01');
+  await M.Verify.verifyStudentIdCard(u._id.toString(), 'synthetic-front.png');
+  const saved = await M.User.findById(u._id);
+  assert.equal(saved.verifiedByAI, true);
+  assert.equal(saved.studentVerification.status, 'roster_verified');
+  assert.equal(String(saved.studentVerification.rosterRecordId), String(roster._id));
+  assert.equal(saved.enrollmentNumber, 'DEMO-T01');
+});
+
+test('a reviewer decision is recorded on the account, with who decided and why (N15)', async () => {
+  const { token, user: reviewer } = await adminToken(srv, 'verification_reviewer');
+  const a = await student('review.approve@greenride.test', 'Synthetic Approve Person');
+  const ok = await srv.api(`/verification/approve/${a._id}`, { method: 'POST', token });
+  assert.equal(ok.status, 200);
+  const approved = await M.User.findById(a._id);
+  assert.equal(approved.studentVerification.status, 'admin_verified');
+  assert.equal(String(approved.studentVerification.reviewedBy), String(reviewer._id));
+
+  const b = await student('review.reject@greenride.test', 'Synthetic Reject Person');
+  const no = await srv.api(`/verification/reject/${b._id}`, { method: 'POST', token, body: { reason: 'Photo is blurred' } });
+  assert.equal(no.status, 200);
+  const rejected = await M.User.findById(b._id);
+  assert.equal(rejected.studentVerification.status, 'rejected');
+  assert.equal(rejected.studentVerification.reason, 'Photo is blurred');
+  assert.equal(rejected.isVerified, true, 'rejecting the optional ID never removes LJ-email access');
+});
+
+test('migration: reviewer approvals stay verified, old automatic approvals go back to a reviewer', async () => {
+  const { migrateStudentVerification } = await import('../src/scripts/migrate-student-verification.js');
+  const { Notification } = await import('../src/models/notification.model.js');
+  const legacy = async (email: string, status: 'approved' | 'rejected' | 'pending', verifiedByAI: boolean) => {
+    const u = await student(email, 'Synthetic Legacy Person');
+    await M.User.updateOne({ _id: u._id }, { $unset: { studentVerification: 1 }, $set: { verifiedByAI, studentIdUploaded: true } });
+    const n = await Notification.create({ userId: u._id, type: 'STUDENT_VERIFICATION', title: 'legacy', message: 'legacy', status, verifiedByAI, rejectionReason: status === 'rejected' ? 'Blurred' : undefined });
+    return { u, n };
+  };
+  const byReviewer = await legacy('legacy.reviewer@greenride.test', 'approved', false);
+  const byOldAi = await legacy('legacy.ai@greenride.test', 'approved', true);
+  const rejected = await legacy('legacy.rejected@greenride.test', 'rejected', false);
+
+  const dry = await migrateStudentVerification(false);
+  assert.ok(dry.admin_verified >= 1 && dry.reopenedForReview >= 1 && dry.rejected >= 1);
+  assert.equal((await M.User.findById(byOldAi.u._id).lean()).studentVerification, undefined, 'dry run changes nothing');
+
+  await migrateStudentVerification(true);
+  assert.equal((await M.User.findById(byReviewer.u._id)).studentVerification.status, 'admin_verified');
+  const ai = await M.User.findById(byOldAi.u._id);
+  assert.equal(ai.studentVerification.status, 'pending');
+  assert.equal(ai.verifiedByAI, false);
+  const reopened = await Notification.findById(byOldAi.n._id);
+  assert.equal(reopened!.status, 'pending', 'back in the reviewer queue');
+  const rej = await M.User.findById(rejected.u._id);
+  assert.equal(rej.studentVerification.status, 'rejected');
+  assert.equal(rej.studentVerification.reason, 'Blurred');
+  assert.equal(rej.isVerified, true);
+});

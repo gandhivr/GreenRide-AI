@@ -107,6 +107,9 @@ export class VerificationController {
       { $or: [{ userId: user._id }, { _id: idStr }] },
       { status: 'approved' }
     );
+    // The decision is recorded on the account itself (it used to change only the notification).
+    user.studentVerification = { status: 'admin_verified', reviewedBy: req.user!._id as any, at: new Date() };
+    await user.save();
 
     // Send Approval Email to Student
     await EmailService.sendApprovalEmail(user.email, user.fullName, user.universityName || 'LJ University');
@@ -149,6 +152,8 @@ export class VerificationController {
       { $or: [{ userId: user._id }, { _id: idStr }] },
       { status: 'rejected', rejectionReason: reason }
     );
+    user.studentVerification = { status: 'rejected', reviewedBy: req.user!._id as any, reason: String(reason), at: new Date() };
+    await user.save();
 
     // Send Rejection Email to Student
     await EmailService.sendRejectionEmail(user.email, user.fullName, reason);

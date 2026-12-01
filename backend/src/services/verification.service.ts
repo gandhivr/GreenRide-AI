@@ -83,21 +83,40 @@ export class VerificationService {
       user
     );
 
-    const verifiedByAI = score >= 85 || (masterRecord !== null && (enrollmentMatch || nameMatch));
+    // Auto-approval needs INDEPENDENT evidence (S1): a roster record found by the enrollment number
+    // READ FROM THE CARD, whose name appears in the card text AND matches the account name. A missing
+    // roster record, a self-typed enrollment number, or a name-only match always goes to a reviewer.
+    // (The score above is informational; it used to compare the card's number with itself.)
+    const cardEnrollment = String(ocrData.enrollmentNumber || '').trim().toUpperCase();
+    const rosterByCard = cardEnrollment ? await StudentMaster.findOne({ enrollmentNumber: cardEnrollment }) : null;
+    const cardText = `${ocrData.rawTextFront || ''}\n${ocrData.rawTextBack || ''}`.toLowerCase();
+    const nameTokens = (n: string) => n.toLowerCase().split(/[^a-z]+/).filter((t) => t.length >= 3);
+    const rosterTokens = rosterByCard ? nameTokens(rosterByCard.studentName) : [];
+    const accountTokens = new Set(nameTokens(user.fullName || ''));
+    const rosterNameOnCard = rosterTokens.length >= 2 && rosterTokens.every((t) => cardText.includes(t));
+    const accountMatchesRoster = rosterTokens.length >= 2 && rosterTokens.filter((t) => accountTokens.has(t)).length >= 2;
+    const verifiedByAI = Boolean(rosterByCard && rosterNameOnCard && accountMatchesRoster);
+    void enrollmentMatch;
+    void nameMatch;
 
     // 5. Update User Record
     user.studentIdUploaded = true;
     user.idCardFront = idCardFrontUrl;
     user.idCardBack = idCardBackUrl;
-    if (targetEnrollment) user.enrollmentNumber = targetEnrollment;
-    if (targetUniv) user.universityName = targetUniv;
+    if (verifiedByAI && rosterByCard) {
+      user.enrollmentNumber = rosterByCard.enrollmentNumber;
+      if (rosterByCard.universityName) user.universityName = rosterByCard.universityName;
+    }
     user.ocrData = ocrData;
-    user.verificationScore = verifiedByAI ? Math.max(score, 95) : score;
+    user.verificationScore = score;
     user.verifiedByAI = verifiedByAI;
+    user.studentVerification = verifiedByAI
+      ? { status: 'roster_verified', rosterRecordId: rosterByCard!._id, at: new Date() }
+      : { status: 'pending', at: new Date() };
     await user.save();
 
     // 6. Create Admin Notification
-    const finalScore = verifiedByAI ? Math.max(score, 95) : score;
+    const finalScore = score;
     const notification = await Notification.create({
       userId: user._id,
       type: 'STUDENT_VERIFICATION',

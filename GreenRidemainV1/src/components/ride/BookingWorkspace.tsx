@@ -4,6 +4,7 @@ import { apiRequest, campusDateTime, type PassengerRide } from "@/lib/ride-api";
 import { getBoardingCredential, cancelBooking, submitRideRating } from "@/lib/api/boarding";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { PassengerIdBadge } from "@/components/ride/PassengerIdBadge";
 import { toast } from "sonner";
 import { Radio, Compass, Car, CheckCircle2, KeyRound, Copy } from "lucide-react";
 import {
@@ -29,7 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 interface RequestView {
   _id: string;
   rideId: PassengerRide | null;
-  passengerId: { fullName: string };
+  passengerId: { fullName: string; studentVerification?: { status?: string } };
   seatsRequested: number;
   requestStatus: string;
   effectiveStatus: string;
@@ -260,7 +261,8 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                       : "Ride unavailable"}
                   </h3>
                   <p className="text-sm">
-                    {driver ? r.passengerId?.fullName : r.rideId?.driverId?.fullName} ·{" "}
+                    {driver ? r.passengerId?.fullName : r.rideId?.driverId?.fullName}
+                    {driver && <PassengerIdBadge status={r.passengerId?.studentVerification?.status} />} ·{" "}
                     {r.seatsRequested} seat(s)
                   </p>
                   <p className="text-xs text-muted-foreground">Requested {campusDateTime(r.requestTime)} IST</p>
