@@ -21,11 +21,16 @@ import {
   ExternalLink,
   ShieldCheck,
   Car,
-  Flashlight
+  Flashlight,
 } from "lucide-react";
 import { toast } from "sonner";
-import { triggerRideSOS, SOSIncident } from "@/lib/api/sos";
-import { apiRequest } from "@/lib/ride-api";
+import {
+  triggerRideSOS,
+  triggerStandaloneSOS,
+  SOSIncident,
+  type TriggerSOSPayload,
+} from "@/lib/api/sos";
+import { apiRequest, ApiRequestError } from "@/lib/ride-api";
 
 export const Route = createFileRoute("/student/_app/sos")({
   component: SOSPage,
@@ -62,27 +67,41 @@ function SOSPage() {
   const [selectedBookingId, setSelectedBookingId] = useState<string>("");
   const [emergencyType, setEmergencyType] = useState<string>("other");
   const [gpsStatus, setGpsStatus] = useState<string>("Locating device…");
-  const [coords, setCoords] = useState<{ latitude?: number; longitude?: number }>({});
+  // Real device location only. Never substitute a made-up position: responders would
+  // be sent to the wrong place. Without GPS the alert is still sent, just without location.
+  const [coords, setCoords] = useState<{
+    latitude?: number;
+    longitude?: number;
+    accuracyMeters?: number;
+  }>({});
   const [isStrobeActive, setIsStrobeActive] = useState(false);
+  const hasLocation = coords.latitude !== undefined && coords.longitude !== undefined;
 
-  // Acquire high accuracy GPS location immediately on mount
+  // Keep the GPS fix fresh while the page is open (the person may be moving)
   useEffect(() => {
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-          setGpsStatus(`GPS Active (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
-        },
-        () => {
-          setGpsStatus("Campus GPS Area: LJ University Sarkhej");
-          setCoords({ latitude: 22.9897, longitude: 72.4925 }); // LJ Campus fallback
-        },
-        { enableHighAccuracy: true, timeout: 5000, maximumAge: 10000 }
-      );
-    } else {
-      setGpsStatus("Campus Area: LJ University Sarkhej");
-      setCoords({ latitude: 22.9897, longitude: 72.4925 });
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGpsStatus("Location unavailable on this device. Alerts will be sent without GPS.");
+      return;
     }
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        setCoords({
+          latitude: pos.coords.latitude,
+          longitude: pos.coords.longitude,
+          accuracyMeters: pos.coords.accuracy,
+        });
+        setGpsStatus(
+          `GPS active (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}, ±${Math.round(pos.coords.accuracy)} m)`,
+        );
+      },
+      () => {
+        setGpsStatus(
+          "Location permission off or no GPS fix. Alerts will be sent without location.",
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 },
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
   }, []);
 
   // Screen strobe effect when activated
@@ -107,7 +126,7 @@ function SOSPage() {
             (b) =>
               b.rideId &&
               ["confirmed", "ongoing"].includes(b.bookingStatus) &&
-              !["cancelled", "completed", "expired"].includes(b.rideId.rideStatus)
+              !["cancelled", "completed", "expired"].includes(b.rideId.rideStatus),
           );
           setEligibleBookings(eligible);
           if (eligible.length > 0) {
@@ -121,48 +140,63 @@ function SOSPage() {
     loadBookings();
   }, []);
 
-  const currentBooking = eligibleBookings.find((b) => b._id === selectedBookingId) || eligibleBookings[0];
+  const currentBooking =
+    eligibleBookings.find((b) => b._id === selectedBookingId) || eligibleBookings[0];
 
   const handleTriggerSOS = async () => {
     if (isSubmitting) return;
 
     setIsSubmitting(true);
 
-    try {
-      if (currentBooking) {
-        // Linked to active ride
-        const response = await triggerRideSOS(currentBooking.rideId._id, {
-          emergencyType,
-          message: "Urgent passenger SOS triggered from mobile safety toolkit.",
-          latitude: coords.latitude,
-          longitude: coords.longitude,
-          accuracyMeters: 15,
-        });
+    const payload: TriggerSOSPayload = {
+      emergencyType,
+      ...(hasLocation
+        ? {
+            latitude: coords.latitude,
+            longitude: coords.longitude,
+            accuracyMeters:
+              coords.accuracyMeters !== undefined
+                ? Math.min(coords.accuracyMeters, 50000)
+                : undefined,
+          }
+        : {}),
+    };
 
-        setActiveIncident(response.incident);
-        toast.error("Emergency Alert Broadcasted", {
-          description: `Campus Security notified. Ref #${response.incident._id.slice(-6).toUpperCase()}`,
-        });
+    try {
+      let response: Awaited<ReturnType<typeof triggerStandaloneSOS>>;
+      if (currentBooking) {
+        try {
+          response = await triggerRideSOS(currentBooking.rideId._id, {
+            ...payload,
+            message: "Passenger SOS raised from the in-ride safety page.",
+          });
+        } catch (rideErr) {
+          // The server refused to attach the alert to this ride (e.g. outside the ride's
+          // time window). The emergency is still real, so raise it without the ride.
+          if (!(rideErr instanceof ApiRequestError) || rideErr.status >= 500) throw rideErr;
+          response = await triggerStandaloneSOS({
+            ...payload,
+            message: "Student SOS (could not be linked to their booked ride).",
+          });
+        }
       } else {
-        // Standalone Campus SOS (No digital ride attached)
-        const mockIncident: any = {
-          _id: "CAMPUS-" + Math.random().toString(36).substring(2, 8).toUpperCase(),
-          emergencyStatus: "active",
-          emergencyType,
-          createdAt: new Date().toISOString(),
-          currentLocation: {
-            address: "LJ University Campus Perimeter",
-            location: { type: "Point", coordinates: [coords.longitude || 72.4925, coords.latitude || 22.9897] },
-          },
-        };
-        setActiveIncident(mockIncident);
-        toast.error("Campus Security Alert Broadcasted", {
-          description: "Location transmitted to LJ Campus Control. Tap below to dial directly.",
+        response = await triggerStandaloneSOS({
+          ...payload,
+          message: "Student SOS raised while not on a ride.",
         });
       }
-    } catch (err: any) {
-      toast.error("Alert broadcasted locally", {
-        description: err.message || "Please call Campus Security directly using the buttons below.",
+
+      setActiveIncident(response.incident);
+      toast.error(response.isDuplicate ? "Your alert is already active" : "Emergency alert sent", {
+        description: `Campus admins have been alerted. Ref #${response.incident._id.slice(-6).toUpperCase()}. Call for help too if you can.`,
+      });
+    } catch (err: unknown) {
+      // Never pretend an alert went out when it didn't.
+      const reason =
+        err instanceof Error && err.message ? err.message : "Could not reach the server.";
+      toast.error("Alert NOT sent", {
+        description: `${reason} Call 112 or Campus Security now using the buttons above.`,
+        duration: 15000,
       });
     } finally {
       setIsSubmitting(false);
@@ -170,23 +204,31 @@ function SOSPage() {
   };
 
   const handleShareLocationWhatsApp = () => {
-    const lat = coords.latitude || 22.9897;
-    const lng = coords.longitude || 72.4925;
-    const mapsUrl = `https://maps.google.com/?q=${lat},${lng}`;
+    const locationLine = hasLocation
+      ? `My location: https://maps.google.com/?q=${coords.latitude},${coords.longitude}`
+      : "My phone could not get a GPS location. Please call me.";
     const text = encodeURIComponent(
-      `🚨 EMERGENCY SOS from GreenRide:\nI need immediate assistance at LJ Campus.\nMy Live Location: ${mapsUrl}\nRide status: ${
-        currentBooking ? "In Transit" : "Campus Area"
-      }`
+      `🚨 EMERGENCY SOS from GreenRide:\nI need immediate assistance.\n${locationLine}\nRide status: ${
+        currentBooking ? "On a GreenRide trip" : "Not on a ride"
+      }`,
     );
     window.open(`https://wa.me/?text=${text}`, "_blank");
   };
 
-  const handleCopyLocation = () => {
-    const lat = coords.latitude || 22.9897;
-    const lng = coords.longitude || 72.4925;
-    const text = `GreenRide SOS Location: https://maps.google.com/?q=${lat},${lng}`;
-    navigator.clipboard?.writeText(text);
-    toast.success("Location link copied to clipboard");
+  const handleCopyLocation = async () => {
+    if (!hasLocation) {
+      toast.error("No GPS location yet", {
+        description: "Turn on location for this app, then try again.",
+      });
+      return;
+    }
+    const text = `GreenRide SOS Location: https://maps.google.com/?q=${coords.latitude},${coords.longitude}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.success("Location link copied to clipboard");
+    } catch {
+      toast.error("Couldn't copy", { description: text });
+    }
   };
 
   return (
@@ -214,7 +256,7 @@ function SOSPage() {
             variant="outline"
             className="hidden sm:inline-flex gap-1.5 border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"
           >
-            <ShieldCheck className="h-3.5 w-3.5" /> 24/7 Security Connected
+            <ShieldCheck className="h-3.5 w-3.5" /> Alerts go to campus admins
           </Badge>
         </div>
       </div>
@@ -247,7 +289,9 @@ function SOSPage() {
             <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-gradient text-white shadow-xs">
               <Building2 className="h-5 w-5" />
             </div>
-            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">Campus Command</span>
+            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+              Campus Command
+            </span>
             <span className="text-[10px] text-muted-foreground">079 2689 0383</span>
           </a>
 
@@ -258,7 +302,9 @@ function SOSPage() {
             <div className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500 text-white shadow-xs">
               <HeartPulse className="h-5 w-5" />
             </div>
-            <span className="text-xs font-bold text-amber-700 dark:text-amber-300">Ambulance 108</span>
+            <span className="text-xs font-bold text-amber-700 dark:text-amber-300">
+              Ambulance 108
+            </span>
             <span className="text-[10px] text-muted-foreground">Medical Aid</span>
           </a>
 
@@ -291,23 +337,32 @@ function SOSPage() {
                 Emergency Dispatch Transmitted
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Incident Reference: <span className="font-mono font-bold text-foreground">#{activeIncident._id.slice(-8).toUpperCase()}</span>
+                Incident Reference:{" "}
+                <span className="font-mono font-bold text-foreground">
+                  #{activeIncident._id.slice(-8).toUpperCase()}
+                </span>
               </p>
             </div>
 
             <div className="rounded-2xl border border-border/80 bg-secondary/60 p-3.5 text-left text-xs space-y-2">
               <div className="flex justify-between items-center">
                 <span className="text-muted-foreground">Category:</span>
-                <span className="font-semibold capitalize text-foreground">{activeIncident.emergencyType.replace("_", " ")}</span>
+                <span className="font-semibold capitalize text-foreground">
+                  {activeIncident.emergencyType.replace("_", " ")}
+                </span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-muted-foreground">Dispatched At:</span>
-                <span className="font-semibold text-foreground">{new Date(activeIncident.createdAt).toLocaleTimeString()}</span>
+                <span className="font-semibold text-foreground">
+                  {new Date(activeIncident.createdAt).toLocaleTimeString()}
+                </span>
               </div>
               <div className="flex justify-between items-center text-primary">
                 <span>GPS Location:</span>
                 <span className="font-mono font-medium">
-                  {coords.latitude ? `${coords.latitude.toFixed(4)}, ${coords.longitude?.toFixed(4)}` : "LJ Campus Perimeter"}
+                  {activeIncident.currentLocation
+                    ? `${activeIncident.currentLocation.location.coordinates[1].toFixed(4)}, ${activeIncident.currentLocation.location.coordinates[0].toFixed(4)}`
+                    : "Not sent (no GPS)"}
                 </span>
               </div>
             </div>
@@ -334,7 +389,8 @@ function SOSPage() {
                 Emergency SOS
               </h1>
               <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
-                Tap to instantly broadcast your live GPS coordinates and ride manifest to LJ Campus Security Command.
+                Tap to instantly broadcast your live GPS coordinates and ride manifest to LJ Campus
+                Security Command.
               </p>
             </div>
 
@@ -347,10 +403,13 @@ function SOSPage() {
               onClick={handleTriggerSOS}
               whileTap={{ scale: 0.94 }}
               className={`relative grid h-48 w-48 sm:h-56 sm:w-56 place-items-center rounded-full text-white shadow-[0_20px_60px_-15px_rgba(239,68,68,0.7)] transition-all touch-manipulation select-none ${
-                isSubmitting ? "opacity-70 cursor-not-allowed" : "cursor-pointer active:shadow-inner"
+                isSubmitting
+                  ? "opacity-70 cursor-not-allowed"
+                  : "cursor-pointer active:shadow-inner"
               }`}
               style={{
-                background: "radial-gradient(circle at 35% 35%, #f87171 0%, #dc2626 55%, #991b1b 100%)",
+                background:
+                  "radial-gradient(circle at 35% 35%, #f87171 0%, #dc2626 55%, #991b1b 100%)",
               }}
               aria-label="Trigger Emergency SOS"
             >
@@ -395,7 +454,10 @@ function SOSPage() {
               {currentBooking ? "Connected Campus Ride" : "Campus Safety Context"}
             </span>
             {currentBooking && (
-              <Badge variant="outline" className="border-primary/40 bg-emerald-soft text-primary text-[10px] uppercase font-bold">
+              <Badge
+                variant="outline"
+                className="border-primary/40 bg-emerald-soft text-primary text-[10px] uppercase font-bold"
+              >
                 {currentBooking.bookingStatus}
               </Badge>
             )}
@@ -404,18 +466,32 @@ function SOSPage() {
           {currentBooking ? (
             <div className="rounded-2xl border border-border/60 bg-secondary/50 p-3 text-xs space-y-1.5">
               <div className="font-semibold text-foreground flex items-center justify-between">
-                <span>{currentBooking.rideId.source.address} &rarr; {currentBooking.rideId.destination.address}</span>
+                <span>
+                  {currentBooking.rideId.source.address} &rarr;{" "}
+                  {currentBooking.rideId.destination.address}
+                </span>
               </div>
               <div className="text-muted-foreground flex justify-between items-center text-[11px] pt-0.5">
-                <span>Driver: <strong className="text-foreground">{currentBooking.rideId.driverId?.fullName || "Assigned Driver"}</strong></span>
-                <span>Vehicle: <strong className="text-foreground">{currentBooking.rideId.vehicleId?.model || "Verified Vehicle"}</strong></span>
+                <span>
+                  Driver:{" "}
+                  <strong className="text-foreground">
+                    {currentBooking.rideId.driverId?.fullName || "Assigned Driver"}
+                  </strong>
+                </span>
+                <span>
+                  Vehicle:{" "}
+                  <strong className="text-foreground">
+                    {currentBooking.rideId.vehicleId?.model || "Verified Vehicle"}
+                  </strong>
+                </span>
               </div>
             </div>
           ) : (
             <div className="rounded-2xl bg-secondary/40 p-3 text-xs text-muted-foreground leading-relaxed">
               <p className="font-medium text-foreground">Standalone Campus Safety Mode</p>
               <p className="text-[11px] mt-0.5">
-                No active in-transit ride booking detected. SOS will dispatch your device GPS location and student credentials directly to Campus Security Command.
+                You're not on a booked ride right now. SOS will still alert campus admins with your
+                account details and your GPS location (if your phone shares it).
               </p>
             </div>
           )}
@@ -475,7 +551,8 @@ function SOSPage() {
           <CheckCircle2 className="h-4 w-4 text-emerald-500" /> LJ University Safety Guarantee
         </div>
         <p>
-          Emergency SOS events are logged in an immutable safety audit ledger. Campus Security Command receives instant real-time telemetry including GPS coordinates and student ID.
+          Every SOS is recorded and shown to campus safety admins with your name, phone and location
+          (if your phone shares it). In a life-threatening emergency, also call 112.
         </p>
       </div>
     </div>

@@ -33,6 +33,29 @@ export class SosController {
   });
 
   /**
+   * POST /api/sos
+   * Trigger (or idempotently return) an emergency SOS that is not tied to a ride
+   */
+  static triggerStandaloneSOS = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+    const parseResult = triggerSOSSchema.safeParse(req.body);
+    if (!parseResult.success) {
+      throw new ApiError(400, parseResult.error.issues.map((i) => i.message).join(', '));
+    }
+    const result = await SosService.triggerStandaloneSOS(req.user!, parseResult.data);
+
+    const statusCode = result.isDuplicate ? 200 : 201;
+    const message = result.isDuplicate
+      ? 'You already have an active emergency alert. Incident retrieved.'
+      : 'Emergency alert registered. Campus administrators have been alerted.';
+
+    sendResponse(res, statusCode, message, {
+      incident: result.incident,
+      isDuplicate: result.isDuplicate,
+      smsStatus: result.smsStatus,
+    });
+  });
+
+  /**
    * GET /api/sos/active
    * Admin: List active (non-terminal) SOS incidents
    */

@@ -151,7 +151,96 @@ export class SosService {
 
     logger.info(`[SosService] Emergency SOS triggered successfully! Incident ID: ${incident._id} by ${actorRole} ${user._id}`);
 
-    // 9. Non-blocking Secondary In-App Notifications
+    await SosService.alertResponders(
+      user,
+      actorRole,
+      incident,
+      `on ride from ${ride.source.address} to ${ride.destination.address}`,
+      ride._id.toString()
+    );
+
+    return {
+      incident,
+      isDuplicate: false,
+      smsStatus: 'SMS PROVIDER NOT CONFIGURED',
+    };
+  }
+
+  /**
+   * Emergency SOS with no ride attached (e.g. a student on campus or walking to a pickup).
+   * Any active student or driver may raise it. At most one active standalone alert per user;
+   * repeat taps return the existing incident. Alerts go out exactly like ride SOS.
+   */
+  static async triggerStandaloneSOS(user: IUser, input: TriggerSOSInput): Promise<SOSResult> {
+    if (!isAccountActive(user)) {
+      throw new ApiError(403, `Account is ${user.accountStatus}. Active account is required to trigger SOS.`);
+    }
+    if (user.role === UserRole.ADMIN) {
+      throw new ApiError(403, 'Admins cannot raise a personal SOS from the safety console');
+    }
+
+    const actorRole: ActorRole = user.role === UserRole.DRIVER ? 'driver' : 'passenger';
+    const activeFilter = {
+      rideId: null,
+      userId: user._id,
+      emergencyStatus: { $in: [EmergencyStatus.TRIGGERED, EmergencyStatus.ACKNOWLEDGED] },
+    };
+
+    const existingActive = await SOS.findOne(activeFilter);
+    if (existingActive) {
+      return { incident: existingActive, isDuplicate: true, smsStatus: 'SMS PROVIDER NOT CONFIGURED' };
+    }
+
+    let currentLocation: any = undefined;
+    if (input.latitude !== undefined && input.longitude !== undefined) {
+      currentLocation = {
+        address: input.address || 'Emergency GPS Location',
+        location: { type: 'Point', coordinates: [input.longitude, input.latitude] },
+      };
+    }
+
+    let incident: ISOS;
+    try {
+      incident = await SOS.create({
+        userId: user._id,
+        actorRole,
+        emergencyType: input.emergencyType || 'other',
+        currentLocation,
+        accuracyMeters: input.accuracyMeters,
+        emergencyMessage: input.message || 'EMERGENCY: Immediate assistance required!',
+        emergencyStatus: EmergencyStatus.TRIGGERED,
+      });
+    } catch (err: any) {
+      // The partial unique index on (rideId, userId) also covers rideId = null, so a
+      // concurrent double tap lands here; return the incident the other request created.
+      if (err.code === 11000) {
+        const concurrentActive = await SOS.findOne(activeFilter);
+        if (concurrentActive) {
+          return { incident: concurrentActive, isDuplicate: true, smsStatus: 'SMS PROVIDER NOT CONFIGURED' };
+        }
+      }
+      throw err;
+    }
+
+    logger.info(`[SosService] Standalone SOS triggered. Incident ID: ${incident._id} by ${actorRole} ${user._id}`);
+
+    const where = currentLocation ? 'with a GPS location (no ride attached)' : 'with no ride and no GPS location';
+    await SosService.alertResponders(user, actorRole, incident, where, null);
+
+    return { incident, isDuplicate: false, smsStatus: 'SMS PROVIDER NOT CONFIGURED' };
+  }
+
+  /**
+   * Secondary alerts for a newly created incident. Each step is isolated so a failure
+   * never loses the emergency record that was already saved.
+   */
+  private static async alertResponders(
+    user: IUser,
+    actorRole: ActorRole,
+    incident: ISOS,
+    context: string,
+    rideId: string | null
+  ): Promise<void> {
     try {
       // Notify actor
       await Notification.create({
@@ -173,7 +262,7 @@ export class SosService {
         await Notification.create({
           userId: admin._id,
           title: '🚨 CRITICAL: Active SOS Emergency Reported',
-          message: `Active emergency reported by ${user.fullName} (${actorRole}) on ride from ${ride.source.address} to ${ride.destination.address}.`,
+          message: `Active emergency reported by ${user.fullName} (${actorRole}) ${context}.`,
           type: 'ADMIN_SOS_ALERT',
           priority: NotificationPriority.URGENT,
           isRead: false,
@@ -184,14 +273,19 @@ export class SosService {
     }
 
     // 10. Non-blocking Secondary Email Alert (Sanitized, no sensitive PII/OTP)
+    // Only to an address the operators configured. There is deliberately no fallback address:
+    // a placeholder would mail a student's name to a domain nobody here controls.
+    const adminEmail = (process.env.ADMIN_ALERT_EMAIL || '').trim();
+    if (!adminEmail) {
+      logger.warn('[SosService] ADMIN_ALERT_EMAIL is not set; SOS alert email skipped (in-app admin alerts were still sent).');
+    }
     try {
-      if (EmailService && typeof EmailService.sendEmergencyAlertEmail === 'function') {
-        const adminEmail = process.env.ADMIN_ALERT_EMAIL || 'security@campus.edu';
+      if (adminEmail && EmailService && typeof EmailService.sendEmergencyAlertEmail === 'function') {
         await EmailService.sendEmergencyAlertEmail(
           adminEmail,
           user.fullName,
           actorRole,
-          ride._id.toString(),
+          rideId,
           incident.emergencyType
         );
       }
@@ -200,12 +294,6 @@ export class SosService {
     }
 
     logger.info('[SosService] SMS PROVIDER NOT CONFIGURED');
-
-    return {
-      incident,
-      isDuplicate: false,
-      smsStatus: 'SMS PROVIDER NOT CONFIGURED',
-    };
   }
 
   /**

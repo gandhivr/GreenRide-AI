@@ -12,6 +12,11 @@ const router = Router();
 router.post('/rides/:rideId/sos', authenticate, SosController.triggerSOS);
 
 /**
+ * Student / Driver: Trigger Emergency SOS with no ride attached
+ */
+router.post('/sos', authenticate, SosController.triggerStandaloneSOS);
+
+/**
  * Safety Operator / Admin: List active (non-terminal) SOS incidents
  */
 router.get(
