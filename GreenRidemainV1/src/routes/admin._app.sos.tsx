@@ -100,7 +100,15 @@ function AdminSOSPage() {
     try {
       const updated = await acknowledgeSOSIncident(id);
       setIncidents((prev) =>
-        prev.map((inc) => (inc._id === id ? { ...inc, emergencyStatus: updated.emergencyStatus, acknowledgedAt: updated.acknowledgedAt } : inc))
+        prev.map((inc) =>
+          inc._id === id
+            ? {
+                ...inc,
+                emergencyStatus: updated.emergencyStatus,
+                acknowledgedAt: updated.acknowledgedAt,
+              }
+            : inc,
+        ),
       );
       toast.success("Incident Acknowledged", {
         description: `Security team dispatch noted for incident #${id.slice(-6).toUpperCase()}.`,
@@ -153,7 +161,13 @@ function AdminSOSPage() {
             </span>
             {totalCount} Active {totalCount === 1 ? "Incident" : "Incidents"}
           </Badge>
-          <Button size="sm" variant="outline" onClick={fetchIncidents} disabled={loading} className="gap-1 rounded-xl">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={fetchIncidents}
+            disabled={loading}
+            className="gap-1 rounded-xl"
+          >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
           </Button>
         </div>
@@ -162,17 +176,23 @@ function AdminSOSPage() {
       {/* Metric Cards */}
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-3xl border border-destructive/30 bg-destructive/5 p-5">
-          <div className="text-xs font-semibold uppercase tracking-widest text-destructive">Active Emergencies</div>
+          <div className="text-xs font-semibold uppercase tracking-widest text-destructive">
+            Active Emergencies
+          </div>
           <div className="mt-1 text-3xl font-black text-destructive">{totalCount}</div>
           <div className="text-xs text-muted-foreground">Action required immediately</div>
         </div>
         <div className="rounded-3xl border border-border/60 bg-card p-5">
-          <div className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Security Channel</div>
+          <div className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            Security Channel
+          </div>
           <div className="mt-1 text-3xl font-black text-primary">24 / 7</div>
           <div className="text-xs text-muted-foreground">Direct Campus Dispatch Active</div>
         </div>
         <div className="rounded-3xl border border-border/60 bg-card p-5">
-          <div className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Audit Retention</div>
+          <div className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+            Audit Retention
+          </div>
           <div className="mt-1 text-3xl font-black text-foreground">100%</div>
           <div className="text-xs text-muted-foreground">Immutable historical record</div>
         </div>
@@ -241,32 +261,56 @@ function AdminSOSPage() {
                       <User className="h-4 w-4 text-muted-foreground" />
                       <div>
                         <div className="font-semibold">{incident.userId?.fullName}</div>
-                        <div className="text-muted-foreground">{incident.userId?.phone || "No phone"}</div>
+                        <div className="text-muted-foreground">
+                          {incident.userId?.phone || "No phone"}
+                        </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <Car className="h-4 w-4 text-muted-foreground" />
-                      <div>
-                        <div className="font-semibold truncate">
-                          {incident.rideId?.source?.address} &rarr; {incident.rideId?.destination?.address}
+                      {incident.rideId ? (
+                        <div>
+                          <div className="font-semibold truncate">
+                            {incident.rideId.source?.address} &rarr;{" "}
+                            {incident.rideId.destination?.address}
+                          </div>
+                          <div className="text-muted-foreground">
+                            Driver: {incident.rideId.driverId?.fullName || "Assigned Driver"}
+                          </div>
                         </div>
-                        <div className="text-muted-foreground">
-                          Driver: {incident.rideId?.driverId?.fullName || "Assigned Driver"}
+                      ) : (
+                        <div>
+                          <div className="font-semibold">Not on a ride</div>
+                          <div className="text-muted-foreground">
+                            Standalone SOS ({incident.actorRole})
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2">
                       <MapPin className="h-4 w-4 text-primary" />
                       <div>
                         <div className="font-semibold">
-                          {incident.currentLocation
-                            ? `GPS: ${incident.currentLocation.location.coordinates[1].toFixed(4)}°, ${incident.currentLocation.location.coordinates[0].toFixed(4)}°`
-                            : "Route Coordinate"}
+                          {incident.currentLocation ? (
+                            <a
+                              href={`https://maps.google.com/?q=${incident.currentLocation.location.coordinates[1]},${incident.currentLocation.location.coordinates[0]}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="underline underline-offset-2 hover:text-primary"
+                            >
+                              GPS: {incident.currentLocation.location.coordinates[1].toFixed(4)}°,{" "}
+                              {incident.currentLocation.location.coordinates[0].toFixed(4)}°
+                            </a>
+                          ) : (
+                            "No GPS location"
+                          )}
                         </div>
                         <div className="text-muted-foreground text-[11px]">
-                          {incident.accuracyMeters ? `Accurate to ±${Math.round(incident.accuracyMeters)}m` : "No GPS snapshot provided"}
+                          {incident.accuracyMeters
+                            ? `Accurate to ±${Math.round(incident.accuracyMeters)}m`
+                            : "No GPS snapshot provided"}
                         </div>
                       </div>
                     </div>
@@ -274,7 +318,8 @@ function AdminSOSPage() {
 
                   <div className="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
                     <span className="flex items-center gap-1">
-                      <Clock className="h-3 w-3" /> Reported {new Date(incident.createdAt).toLocaleTimeString()}
+                      <Clock className="h-3 w-3" /> Reported{" "}
+                      {new Date(incident.createdAt).toLocaleTimeString()}
                     </span>
                     {incident.acknowledgedAt && (
                       <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
@@ -312,7 +357,10 @@ function AdminSOSPage() {
                         size="sm"
                         variant="outline"
                         onClick={() => {
-                          const rId = typeof incident.rideId === "string" ? incident.rideId : (incident.rideId as any)._id;
+                          const rId =
+                            typeof incident.rideId === "string"
+                              ? incident.rideId
+                              : (incident.rideId as any)._id;
                           if (rId) openChatLog(rId);
                         }}
                         className="rounded-xl border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10"
@@ -324,7 +372,9 @@ function AdminSOSPage() {
                     <Button
                       size="sm"
                       disabled={actionInProgress}
-                      onClick={() => setResolvingId(resolvingId === incident._id ? null : incident._id)}
+                      onClick={() =>
+                        setResolvingId(resolvingId === incident._id ? null : incident._id)
+                      }
                       className="bg-brand-gradient text-brand-foreground rounded-xl"
                     >
                       <CheckCircle2 className="mr-1 h-3 w-3" /> Resolve
@@ -340,7 +390,9 @@ function AdminSOSPage() {
                         exit={{ opacity: 0, height: 0 }}
                         className="w-full mt-3 p-3.5 bg-background rounded-2xl border border-border space-y-2 text-xs"
                       >
-                        <label className="font-semibold block text-foreground">Resolution Summary / Action Notes:</label>
+                        <label className="font-semibold block text-foreground">
+                          Resolution Summary / Action Notes:
+                        </label>
                         <textarea
                           rows={2}
                           placeholder="Document security dispatch, phone call, or safe arrival confirmation…"
@@ -387,13 +439,21 @@ function AdminSOSPage() {
                     <Shield className="h-5 w-5" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-foreground">In-Ride Emergency Chat Audit</h3>
+                    <h3 className="text-base font-bold text-foreground">
+                      In-Ride Emergency Chat Audit
+                    </h3>
                     <p className="text-xs text-muted-foreground">
-                      Authorized emergency inspection for Ride #{viewingChatRideId.slice(-6).toUpperCase()}
+                      Authorized emergency inspection for Ride #
+                      {viewingChatRideId.slice(-6).toUpperCase()}
                     </p>
                   </div>
                 </div>
-                <Button size="icon" variant="ghost" className="rounded-full h-8 w-8" onClick={() => setViewingChatRideId(null)}>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="rounded-full h-8 w-8"
+                  onClick={() => setViewingChatRideId(null)}
+                >
                   <X className="h-4 w-4" />
                 </Button>
               </div>
@@ -401,7 +461,8 @@ function AdminSOSPage() {
               <div className="rounded-xl bg-amber-500/10 border border-amber-500/20 p-2.5 text-[11px] text-amber-700 dark:text-amber-300 flex items-center gap-2">
                 <Lock className="h-3.5 w-3.5 shrink-0" />
                 <span>
-                  Break-glass access enabled: Chat transcripts are unsealed strictly for safety investigation of this emergency incident.
+                  Break-glass access enabled: Chat transcripts are unsealed strictly for safety
+                  investigation of this emergency incident.
                 </span>
               </div>
 
@@ -411,22 +472,30 @@ function AdminSOSPage() {
                     Decrypting and loading ride messages…
                   </div>
                 ) : chatError ? (
-                  <div className="p-6 text-center text-xs text-destructive">
-                    {chatError}
-                  </div>
+                  <div className="p-6 text-center text-xs text-destructive">{chatError}</div>
                 ) : chatMessages.length === 0 ? (
                   <div className="p-8 text-center text-xs text-muted-foreground">
                     No messages were recorded in this ride prior to the emergency.
                   </div>
                 ) : (
                   chatMessages.map((m) => (
-                    <div key={m._id} className="p-3 rounded-xl bg-background border border-border/40 space-y-1">
+                    <div
+                      key={m._id}
+                      className="p-3 rounded-xl bg-background border border-border/40 space-y-1"
+                    >
                       <div className="flex items-center justify-between text-[11px]">
                         <span className="font-semibold text-foreground">
-                          {m.sender?.fullName || "User"} <Badge variant="outline" className="text-[9px] uppercase ml-1">{m.sender?.role || "Passenger"}</Badge>
+                          {m.sender?.fullName || "User"}{" "}
+                          <Badge variant="outline" className="text-[9px] uppercase ml-1">
+                            {m.sender?.role || "Passenger"}
+                          </Badge>
                         </span>
                         <span className="text-muted-foreground">
-                          {new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+                          {new Date(m.createdAt).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            second: "2-digit",
+                          })}
                         </span>
                       </div>
                       <p className="text-xs text-foreground font-medium">{m.message}</p>
@@ -436,7 +505,12 @@ function AdminSOSPage() {
               </div>
 
               <div className="flex justify-end pt-2">
-                <Button variant="secondary" size="sm" className="rounded-xl" onClick={() => setViewingChatRideId(null)}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="rounded-xl"
+                  onClick={() => setViewingChatRideId(null)}
+                >
                   Close Audit View
                 </Button>
               </div>

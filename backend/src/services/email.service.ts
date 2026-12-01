@@ -265,10 +265,11 @@ export class EmailService {
     toEmail: string,
     actorName: string,
     actorRole: string,
-    rideId: string,
+    rideId: string | null,
     emergencyType: string
   ): Promise<boolean> {
     const transporter = this.getTransporter();
+    const rideLabel = rideId ?? 'None (standalone SOS, not on a ride)';
 
     const htmlContent = `
       <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 500px; margin: 0 auto; border: 1px solid #f87171; border-radius: 16px; overflow: hidden; background-color: #ffffff;">
@@ -281,7 +282,7 @@ export class EmailService {
           <div style="background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 16px; margin: 16px 0;">
             <p style="margin: 4px 0;"><strong>Actor:</strong> ${actorName} (${actorRole})</p>
             <p style="margin: 4px 0;"><strong>Emergency Type:</strong> ${emergencyType}</p>
-            <p style="margin: 4px 0;"><strong>Ride ID:</strong> ${rideId}</p>
+            <p style="margin: 4px 0;"><strong>Ride ID:</strong> ${rideLabel}</p>
           </div>
           <p style="font-size: 13px; color: #6b7280;">Please log into the Admin Safety Console immediately to review.</p>
         </div>
@@ -297,7 +298,7 @@ export class EmailService {
       await transporter.sendMail({
         from: env.SMTP_FROM,
         to: toEmail,
-        subject: `[CRITICAL] Emergency SOS Alert on Ride ${rideId}`,
+        subject: rideId ? `[CRITICAL] Emergency SOS Alert on Ride ${rideId}` : '[CRITICAL] Emergency SOS Alert (not on a ride)',
         html: htmlContent,
       });
 

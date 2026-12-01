@@ -1,4 +1,4 @@
-import { apiRequest } from '../ride-api';
+import { apiRequest } from "../ride-api";
 
 export interface TriggerSOSPayload {
   emergencyType?: string;
@@ -12,7 +12,8 @@ export interface TriggerSOSPayload {
 export interface SOSIncident {
   _id: string;
   userId: { _id: string; fullName: string; email?: string; phone?: string; profileImage?: string };
-  rideId: {
+  /** Absent for a standalone SOS raised while not on a ride. */
+  rideId?: {
     _id: string;
     source: { address: string };
     destination: { address: string };
@@ -20,7 +21,7 @@ export interface SOSIncident {
     rideStatus: string;
     driverId?: { fullName: string; email?: string; phone?: string };
   };
-  actorRole: 'passenger' | 'driver';
+  actorRole: "passenger" | "driver";
   emergencyType: string;
   currentLocation?: { address: string; location: { type: string; coordinates: [number, number] } };
   accuracyMeters?: number;
@@ -38,7 +39,7 @@ export async function getGPSLocationSnapshot(timeoutMs = 2500): Promise<{
   longitude?: number;
   accuracyMeters?: number;
 }> {
-  if (typeof navigator === 'undefined' || !navigator.geolocation) {
+  if (typeof navigator === "undefined" || !navigator.geolocation) {
     return {};
   }
   try {
@@ -57,7 +58,7 @@ export async function getGPSLocationSnapshot(timeoutMs = 2500): Promise<{
           clearTimeout(timer);
           resolve({});
         },
-        { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 10000 }
+        { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 10000 },
       );
     });
   } catch {
@@ -68,8 +69,17 @@ export async function getGPSLocationSnapshot(timeoutMs = 2500): Promise<{
 export async function triggerRideSOS(rideId: string, payload: TriggerSOSPayload) {
   return apiRequest<{ incident: SOSIncident; isDuplicate: boolean; smsStatus: string }>(
     `/rides/${rideId}/sos`,
-    'POST',
-    payload
+    "POST",
+    payload,
+  );
+}
+
+/** SOS that is not tied to a ride (student on campus, walking to a pickup, etc.). */
+export async function triggerStandaloneSOS(payload: TriggerSOSPayload) {
+  return apiRequest<{ incident: SOSIncident; isDuplicate: boolean; smsStatus: string }>(
+    `/sos`,
+    "POST",
+    payload,
   );
 }
 
@@ -80,14 +90,14 @@ export async function triggerEmergencySOS(
     message?: string;
     includeGps?: boolean;
     gpsTimeoutMs?: number;
-  }
+  },
 ) {
   let coords = {};
   if (options?.includeGps !== false) {
     coords = await getGPSLocationSnapshot(options?.gpsTimeoutMs || 2500);
   }
   return triggerRideSOS(rideId, {
-    emergencyType: options?.emergencyType || 'other',
+    emergencyType: options?.emergencyType || "other",
     message: options?.message,
     ...coords,
   });
@@ -97,13 +107,20 @@ export async function getActiveSOSIncidents(page = 1, limit = 20) {
   return apiRequest<{
     incidents: SOSIncident[];
     pagination: { page: number; limit: number; totalCount: number; totalPages: number };
-  }>(`/sos/active?page=${page}&limit=${limit}`, 'GET');
+  }>(`/sos/active?page=${page}&limit=${limit}`, "GET");
 }
 
 export async function acknowledgeSOSIncident(incidentId: string) {
-  return apiRequest<SOSIncident>(`/sos/${incidentId}/acknowledge`, 'PATCH');
+  return apiRequest<SOSIncident>(`/sos/${incidentId}/acknowledge`, "PATCH");
 }
 
-export async function resolveSOSIncident(incidentId: string, resolutionNotes: string, status = 'resolved') {
-  return apiRequest<SOSIncident>(`/sos/${incidentId}/resolve`, 'PATCH', { resolutionNotes, status });
+export async function resolveSOSIncident(
+  incidentId: string,
+  resolutionNotes: string,
+  status = "resolved",
+) {
+  return apiRequest<SOSIncident>(`/sos/${incidentId}/resolve`, "PATCH", {
+    resolutionNotes,
+    status,
+  });
 }

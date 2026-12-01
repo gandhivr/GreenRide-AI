@@ -168,7 +168,7 @@ async function runAllTests() {
       availableSeats: 3,
       totalSeats: 3,
       bookedSeats: 0,
-      pricePerSeat: 50,
+      pricePerSeat: 0, // rides are free (model enforces max 0)
       rideStatus: status,
       rideType: RideType.SCHEDULED,
       isDeleted: false,
