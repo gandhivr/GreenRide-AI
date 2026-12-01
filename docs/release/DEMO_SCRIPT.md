@@ -1,8 +1,20 @@
-# GreenRide AI — Demo script (M1: scheduled trip, synthetic accounts)
+# GreenRide AI — Demo script for 4 December 2026 (scheduled trip, synthetic accounts)
 
-Everything below runs **locally** against a throwaway database with **clearly synthetic accounts**.
-No real student data, no real email (all email is a logged simulation), no production services.
-The web app is the development build; this is **not** a signed release.
+Everything below runs **locally** against a throwaway database with **clearly synthetic accounts**
+(`@greenride.test`, a reserved test domain). No real student data, no real email (alert and code
+emails are captured locally and never sent), no production services. The web app is the
+development build; this is **not** a signed release and **not** the deployed site.
+
+## 0. What is real and what is simulated — say this at the start
+
+| Item | In this demo |
+|---|---|
+| Accounts, students, drivers, admins | **Synthetic** (seeded by the demo stack) |
+| Database | **Throwaway** local MongoDB, deleted when the stack stops |
+| Email (sign-up codes, SOS alert email) | **Simulated** — written to the server log / a memory sink; nothing is sent |
+| **GPS / location** | **Simulated** unless you are physically moving: see §3. Automated runs paint a red **"TEST HARNESS · SIMULATED GPS (fixed point: Iscon Cross Roads)"** banner on every screen |
+| Admin two-factor codes | Real codes from an authenticator app when you demo it (§5b); the automated run **simulates the authenticator** and says so on screen |
+| ID card image (if shown) | **Synthetic** card printed "TEST DOCUMENT - NOT A REAL ID" |
 
 ## 1. Start the demo stack (clean checkout)
 
@@ -18,7 +30,8 @@ npm --prefix GreenRidemainV1 ci
 ```powershell
 npm --prefix backend run demo:stack
 ```
-(leave running — starts a private replica set on 127.0.0.1:27027, seeds synthetic accounts, API on :5055)
+(leave running — private replica set on 127.0.0.1:27027, synthetic accounts, API on :5055; it prints
+`admin two-factor: optional` — add `-- --admin-mfa` only for the two-factor segment in §5b)
 ```powershell
 npm --prefix GreenRidemainV1 run dev -- --mode demo --port 8085 --strictPort
 ```
@@ -26,50 +39,108 @@ npm --prefix GreenRidemainV1 run dev -- --mode demo --port 8085 --strictPort
 
 Stopping `demo:stack` (Ctrl+C) shuts the database down and deletes it; the next start is fresh.
 
+**Rehearsal smoke test (30 minutes before):**
+```powershell
+node backend/e2e/m1-scheduled-trip.mjs --runs 1 --with-no-show
+```
+It must end with `passed 1/1`. Then restart `demo:stack` so the audience sees a clean database.
+
 ## 2. Synthetic accounts (password for all: `GreenRideDemo#2026`, demo stack only)
 
 | Role | Email |
 |---|---|
-| Rider | `demo.rider1@greenride.test`, `demo.rider2@greenride.test` |
+| Riders | `demo.rider1@greenride.test`, `demo.rider2@greenride.test` |
 | Driver A (1 seat, scooter) | `demo.driver.a@greenride.test` |
-| Drivers B–E | `demo.driver.b@…` to `demo.driver.e@greenride.test` |
-| System Admin / Reviewer / Safety / Support | `demo.sysadmin@`, `demo.reviewer@`, `demo.safety@`, `demo.support@greenride.test` |
+| Driver B (3 seats) … Driver E | `demo.driver.b@…` to `demo.driver.e@greenride.test` |
+| System Admin / Verification Reviewer / Safety Operator / Support Operator | `demo.sysadmin@`, `demo.reviewer@`, `demo.safety@`, `demo.support@greenride.test` |
 
-Use **two browser windows that do not share storage** (e.g. a normal window for the driver at
-`http://127.0.0.1:8085` and another for the rider at `http://localhost:8085`, or two profiles).
+Use **separate browser profiles (or one normal + one InPrivate window) per person** so sign-ins do
+not share storage. A laptop and a phone browser on the same Wi-Fi also work if the phone can reach
+the laptop (not required).
 
-## 3. Walkthrough (≈5 minutes)
+## 3. Simulated GPS — how to set it for a manual demo (state it out loud)
+
+The driver's live position comes from **the browser's location**. A laptop on Wi-Fi gives an
+approximate position that does not move, so for the demo **set the location yourself and say so**:
+
+1. In the **driver's** window press `F12` → `⋮` (More tools) → **Sensors**.
+2. **Location → Other…** → latitude `23.0273`, longitude `72.5075` (Iscon Cross Roads). Leave
+   DevTools open.
+3. Say: *"The driver's position here is simulated on this laptop; on a phone it is the phone's GPS."*
+4. During step 9 below, change the Sensors location two or three times toward LJ Main Gate
+   (e.g. `23.0290, 72.5235` → `23.0335, 72.5400`) — the rider's map follows within a few seconds.
+
+The automated runs do the same thing (fixed start point, then small moves during tracking) and label
+every screenshot with the red harness banner, so evidence can never be mistaken for real GPS.
+
+## 4. Walkthrough (≈5 minutes)
 
 | # | Who | Action | What the audience should see |
 |---|---|---|---|
-| 1 | Driver | `/driver/login` → sign in as Driver A | Dashboard: driver **VERIFIED**, vehicle **approved** |
-| 2 | Driver | **Offer Ride** → pickup chip *Iscon Cross Roads* → destination: type `LJ Campus Main`, pick *LJ Campus Main Gate* from the list → keep the default time (≈30 min ahead) → **Publish Ride** | "Your ride has been published." Price is free (₹0) |
-| 3 | Rider | `/student/login` → sign in as Rider One → **Find** → pickup chip *Iscon Cross Roads* → destination *LJ Campus Main Gate* (pick from list) → **Search Available Rides** | Driver A's ride, 1 seat left |
-| 4 | Rider | **1-Click Request (Free)** | Tracking screen: "Waiting for … to accept" (no live map claims yet) |
-| 5 | Driver | **Activity → Incoming requests** → **Accept** | "Booking confirmed" |
+| 1 | Driver | `/driver/login` → sign in as **Driver A** | Dashboard: driver **VERIFIED**, vehicle **approved** |
+| 2 | Driver | **Offer Ride** → pickup chip *Iscon Cross Roads* → destination: type `LJ Campus Main`, pick *LJ Campus Main Gate* from the list → keep the default time (≈30 min ahead) → **Publish Ride** | "Your ride has been published." The ride is free (₹0) |
+| 3 | Rider | `/student/login` → **Rider One** → **Find** → pickup chip *Iscon Cross Roads* → destination *LJ Campus Main Gate* (pick from the list) → **Search Available Rides** | Driver A's ride, 1 seat left |
+| 4 | Rider | **1-Click Request (Free)** | Tracking screen: "Waiting for … to accept" |
+| 5 | Driver | **Activity → Incoming requests** → **Accept** — the request shows the rider with **LJ email only** or **ID verified** | "Booking confirmed" |
 | 6 | Rider | (same screen) | A 6-digit **boarding code** appears |
 | 7 | Driver | **Today** → **Manifest & Details** → **Verify boarding for Demo Rider One** → type the rider's code | Passenger row shows **Boarded** |
-| 8 | Driver | **Start Ride Now** | Ride starts; location sharing begins (browser asks for location permission) |
-| 9 | Rider | (tracking screen) | Live map: "Live location", distance and ETA to the drop |
-| 10 | Driver | **Complete Ride** → dialog explains only verified passengers earn points → **Yes, Complete Ride** | Toast: "1 boarded passenger(s) credited with Green Points." |
-| 11 | Rider | **Community / Green points** (or notifications) | Points added **once** for this ride |
+| 8 | Driver | **Start Ride Now** (browser asks for location → allow; position is the simulated one from §3) | Ride starts; location sharing begins |
+| 9 | Rider | (tracking screen) — move the simulated location as in §3 | Live map follows: distance and ETA to the drop |
+| 10 | Driver | **Complete Ride** → dialog says only code-verified passengers earn points → **Yes, Complete Ride** | Toast: "1 boarded passenger(s) credited with Green Points." |
+| 11 | Rider | **Community / Green points** (or the bell) | Points added **once** for this ride |
 
-Optional proof of the boarding gate: repeat 1–5, skip step 7, then start and complete — the rider is
-marked **not boarded**, gets **no points**, and receives a notification explaining why.
+**No-show (the boarding code really gates the trip)** — use **Driver B** (3 seats): publish, let
+Rider One *and* Rider Two request; accept both (set seats to 2 for the second if asked); verify only
+Rider One's code; start and complete. Rider One earns points once; **Rider Two is marked "not on
+board", gets no points and a notification saying why**; the completion dialog says "1 of 2
+passenger(s) verified on board". Automated: `node backend/e2e/m1-scheduled-trip.mjs --runs 1 --with-no-show`.
 
-## 4. Automated repeat (same steps, real browser UI)
+## 5. Optional segments (each ≈1–2 minutes; all role-specific, all synthetic)
 
-```powershell
-node backend/e2e/m1-scheduled-trip.mjs --runs 5
-```
-Two isolated browser sessions drive the steps above and record per-step timings, screenshots and a
-`summary.json` under `docs/release/evidence/m1/`. Browser geolocation is **emulated by the test
-harness** (driver at Iscon Cross Roads) so location sharing can be shown without a moving phone.
+**5a. SOS with honest status (student + Safety Operator).** Safety Operator signs in at
+`/admin/login` → **SOS** (keep it open). Rider One → **Account & Safety → SOS** → tap the SOS button.
+The rider sees *only what happened*: "Alert received (ref #…)", "Sent to 2 safety staff accounts",
+"1 of them had the app open", "Alert email simulated (demo setup: no real email was sent)",
+"Waiting for a Safety Operator to acknowledge". Safety Operator → **Refresh** → **Acknowledge** → the
+rider's page updates live → **Resolve** with a note → updates live again. Say: *GreenRide is not a
+24/7 service and has no link to campus security; 112 comes first.*
+Automated: `node backend/e2e/m4-sos-status.mjs`.
 
-## 5. Known limitations to state during the demo
+**5b. Admin two-factor (start the stack with `-- --admin-mfa`).** Verification Reviewer signs in →
+is sent to **Set up two-factor sign-in** (setup key + recovery codes) → add the key to an
+authenticator app → enter the code → dashboard. Opening any admin page before that sends them back to
+setup. Signing in again needs a **new** code; the same code twice is refused. A System Admin can
+**Reset two-factor** for another admin with a reason (audited); a Support Operator is not offered it.
+Automated (authenticator simulated by the harness): `node backend/e2e/m2-admin-mfa.mjs`.
 
-- Local development build and synthetic data; not the deployed site and not a signed Android release.
-- Alerts appear while the app is open (no push notifications when backgrounded or locked).
-- The one-tap "go online / request now" commute flow is milestone M6 and is **not** part of this demo
-  until it has its own passing evidence.
-- SOS: the screen now claims only that GreenRide received the alert; staged staff acknowledgement is M4.
+**5c. Private documents and admin permissions.** Rider Two → `/student/id-upload` → upload the
+synthetic card (the automated run generates one) → "Submitted. A reviewer will check your ID…".
+Verification Reviewer → **Users** → Rider Two → open the ID (dialog says viewing is recorded in the
+audit log). Support Operator → same user: no documents; **/admin/heatmap** shows a clear "Pickup
+heatmap is for Safety Operators and System Admins" card. Automated: `node backend/e2e/m3-documents-rbac.mjs`.
+
+## 6. Evidence on file (`docs/release/evidence/`)
+
+| Folder | What | Result |
+|---|---|---|
+| `m1/` | scheduled trip ×5 (M1 commit `5647b56`) | 5/5 PASS |
+| `m1-no-show/` | trip + no-show (`cfdea58`) | PASS |
+| `m1-final/` | trip + no-show on the current branch (see HANDOVER §3) | see HANDOVER |
+| `m2-admin-mfa/` | admin two-factor per role (`f4c1f7b`) | 10/10 PASS |
+| `m3-documents-rbac/` | private documents + permissions per role (`fd175d1`) | 9/9 PASS |
+| `m4-sos-status/` | SOS student + Safety Operator, live stages (`294c658`) | 12/12 PASS |
+
+## 7. Known limitations to state during the demo
+
+- Local development build, synthetic data, throwaway database; not the deployed site; **not** a
+  signed Android release.
+- **One-tap "go online / request now" (live dispatch, M6) is not demonstrated** — pending until it
+  has its own passing evidence. Only the scheduled trip is shown.
+- **Android: pending.** The existing debug APK opens the deployed site, not this branch; testing this
+  branch on the phone has not been done yet.
+- Location in the demo is **simulated** (§3). Real phones use their own GPS.
+- Alerts appear while the app is open; there are no push notifications when backgrounded or locked.
+- SOS is **not a 24/7 service**, has **no link to campus security or emergency services**, and its
+  email is simulated in the demo. LJ has not yet named an incident owner or a campus security number.
+- Institute/gate affiliation (M5), evening departure from the gate and same-gate pickups (M6) and the
+  remaining visible-feature clean-up (M7) are not part of this demo.

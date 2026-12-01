@@ -6,6 +6,8 @@ export const MATCHING = Object.freeze({
   maxRadiusMeters: 10000,
   timeToleranceMinutes: 60,
   maxTimeToleranceMinutes: 180,
+  /** A "today" search with no preferred time also shows rides leaving within this window, even past midnight. */
+  lateNightLookaheadMs: 3 * 60 * 60 * 1000,
   minimumScore: 40,
   weights: { route: 35, pickup: 25, time: 20, destination: 10, preferences: 10 },
 });
