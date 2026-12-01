@@ -52,8 +52,12 @@ function ErrorComponent({ error, reset }: { error: any; reset: () => void }) {
         </p>
         {error && (
           <div className="mt-4 max-h-60 overflow-auto rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-left font-mono text-xs text-destructive">
-            <div className="font-bold">{error.name}: {error.message}</div>
-            {error.stack && <pre className="mt-2 text-[10px] opacity-80 whitespace-pre-wrap">{error.stack}</pre>}
+            <div className="font-bold">
+              {error.name}: {error.message}
+            </div>
+            {error.stack && (
+              <pre className="mt-2 text-[10px] opacity-80 whitespace-pre-wrap">{error.stack}</pre>
+            )}
           </div>
         )}
         <div className="mt-6 flex flex-wrap justify-center gap-2">
@@ -82,12 +86,24 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" },
+      {
+        name: "viewport",
+        content:
+          "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover",
+      },
       { title: "GreenRide AI — Smart Campus Ride Sharing" },
-      { name: "description", content: "AI-powered ride sharing exclusively for verified university students. Cut traffic, save fuel, earn Green Points." },
+      {
+        name: "description",
+        content:
+          "AI-powered ride sharing exclusively for verified university students. Cut traffic, save fuel, earn Green Points.",
+      },
       { name: "author", content: "GreenRide AI" },
       { property: "og:title", content: "GreenRide AI — Smart Campus Ride Sharing" },
-      { property: "og:description", content: "The AI ride-sharing platform built for campuses. Verified students, safer rides, greener commutes." },
+      {
+        property: "og:description",
+        content:
+          "The AI ride-sharing platform built for campuses. Verified students, safer rides, greener commutes.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:site", content: "@GreenRideAI" },
@@ -97,7 +113,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap",
+      },
     ],
   }),
   shellComponent: RootShell,

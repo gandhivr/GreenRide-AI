@@ -17,9 +17,24 @@ import { RoadRoutePreview } from "@/components/ride/RoadRoutePreview";
 import { useLiveCorridorRadar } from "@/lib/useLiveCorridorRadar";
 import type { AvailableDriverMarker } from "@/components/map/GeoMap";
 import {
-  MapPin, Navigation, ChevronDown, ChevronUp, Search, Car, Clock,
-  ShieldCheck, ArrowRight, Star, Users, CheckCircle2, AlertTriangle, X,
-  Zap, Loader2, Leaf, RotateCw
+  MapPin,
+  Navigation,
+  ChevronDown,
+  ChevronUp,
+  Search,
+  Car,
+  Clock,
+  ShieldCheck,
+  ArrowRight,
+  Star,
+  Users,
+  CheckCircle2,
+  AlertTriangle,
+  X,
+  Zap,
+  Loader2,
+  Leaf,
+  RotateCw,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -86,7 +101,7 @@ function FindRide() {
           () => {
             // Permission denied or unavailable; graceful fallback
           },
-          { timeout: 5000 }
+          { timeout: 5000 },
         );
       }
     }
@@ -270,7 +285,7 @@ function FindRide() {
     setResult(null);
     try {
       const data = await rideRequest<RideSearchResult>(
-        `?${new URLSearchParams({ ...query, page: String(page), limit: "10" })}`
+        `?${new URLSearchParams({ ...query, page: String(page), limit: "10" })}`,
       );
       setResult(data);
       setSubmitted(query);
@@ -355,7 +370,7 @@ function FindRide() {
     };
     if (form.time) {
       query.preferredTime = new Date(
-        `${form.departureDate || new Date().toISOString().slice(0, 10)}T${form.time}:00+05:30`
+        `${form.departureDate || new Date().toISOString().slice(0, 10)}T${form.time}:00+05:30`,
       ).toISOString();
     }
     if (form.luggage) query.allowLuggage = "true";
@@ -411,7 +426,9 @@ function FindRide() {
     }
 
     if (!sLat || !sLng || !dLat || !dLng) {
-      toast.error("Coordinates Missing", { description: "Please pick pickup and destination from suggestions to enable broadcast." });
+      toast.error("Coordinates Missing", {
+        description: "Please pick pickup and destination from suggestions to enable broadcast.",
+      });
       return;
     }
 
@@ -429,16 +446,21 @@ function FindRide() {
           longitude: parseFloat(dLng),
         },
         seatsRequested: parseInt(form.availableSeats || "1", 10),
-        departureTime: form.departureDate ? new Date(`${form.departureDate}T${form.time || "08:00"}:00`) : new Date(),
+        departureTime: form.departureDate
+          ? new Date(`${form.departureDate}T${form.time || "08:00"}:00`)
+          : new Date(),
       });
       toast.success("Broadcast Sent to Nearby Drivers!", {
-        description: "Drivers who travel this route have been notified. Your ride is confirmed when the first driver accepts.",
+        description:
+          "Drivers who travel this route have been notified. Your ride is confirmed when the first driver accepts.",
       });
       setTimeout(() => {
         void navigate({ to: "/student/bookings" });
       }, 1000);
     } catch (e: any) {
-      toast.error("Broadcast Failed", { description: e?.message || "Unable to broadcast request." });
+      toast.error("Broadcast Failed", {
+        description: e?.message || "Unable to broadcast request.",
+      });
     } finally {
       setBroadcastBusy(false);
     }
@@ -455,7 +477,10 @@ function FindRide() {
               Verified peer rides across Ahmedabad campus corridors
             </p>
           </div>
-          <Badge variant="outline" className="border-primary/30 text-primary bg-emerald-soft text-xs font-semibold">
+          <Badge
+            variant="outline"
+            className="border-primary/30 text-primary bg-emerald-soft text-xs font-semibold"
+          >
             Real Match Score
           </Badge>
         </div>
@@ -463,7 +488,10 @@ function FindRide() {
         {/* Zero-Cost University Carpooling Policy Banner */}
         <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/20 px-3.5 py-2.5 flex items-center gap-2.5 text-xs text-emerald-800 dark:text-emerald-300 font-medium">
           <Leaf className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-          <span><strong>Free Campus Carpooling:</strong> All rides on GreenRide are 100% free of charge for students and faculty. No fares, splitting, or wallet transactions.</span>
+          <span>
+            <strong>Free Campus Carpooling:</strong> All rides on GreenRide are 100% free of charge
+            for students and faculty. No fares, splitting, or wallet transactions.
+          </span>
         </div>
 
         {/* 1-Click Campus Corridor Quick Search Bar (Strictly 1-Click to Results) */}
@@ -473,7 +501,9 @@ function FindRide() {
               <Zap className="h-3.5 w-3.5 fill-primary text-primary" />
               1-Click Campus Corridors
             </span>
-            <span className="text-[10px] text-muted-foreground font-medium">Instant search · 0 extra clicks</span>
+            <span className="text-[10px] text-muted-foreground font-medium">
+              Instant search · 0 extra clicks
+            </span>
           </div>
           <div className="flex flex-wrap gap-2">
             {[
@@ -640,7 +670,10 @@ function FindRide() {
             <span className="text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
               Live Corridor Radar
             </span>
-            <Badge variant="outline" className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 font-bold px-2 py-0">
+            <Badge
+              variant="outline"
+              className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 font-bold px-2 py-0"
+            >
               {liveDrivers.length} {liveDrivers.length === 1 ? "Driver" : "Drivers"} En Route
             </Badge>
           </div>
@@ -652,7 +685,7 @@ function FindRide() {
             disabled={radarLoading}
             className="h-7 px-2 text-[11px] rounded-xl text-muted-foreground hover:text-foreground font-semibold gap-1"
           >
-            <RotateCw className={`h-3 w-3 ${radarLoading ? 'animate-spin' : ''}`} />
+            <RotateCw className={`h-3 w-3 ${radarLoading ? "animate-spin" : ""}`} />
             <span className="hidden sm:inline">Refresh</span>
           </Button>
         </div>
@@ -676,20 +709,42 @@ function FindRide() {
                     {driver.vehicleType === "bike" ? (
                       <svg width="18" height="28" viewBox="0 0 28 50" fill="none">
                         <rect x="12" y="1" width="4" height="11" rx="2" fill="#94a3b8" />
-                        <path d="M3 13C3 11.5 8 10.5 14 10.5C20 10.5 25 11.5 25 13" stroke="#e2e8f0" strokeWidth="2.5" strokeLinecap="round" />
+                        <path
+                          d="M3 13C3 11.5 8 10.5 14 10.5C20 10.5 25 11.5 25 13"
+                          stroke="#e2e8f0"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                        />
                         <circle cx="14" cy="9.5" r="2.5" fill="#fef08a" />
-                        <path d="M10 14C10 12 12 11 14 11C16 11 18 12 18 14V20H10V14Z" fill="#0284c7" />
+                        <path
+                          d="M10 14C10 12 12 11 14 11C16 11 18 12 18 14V20H10V14Z"
+                          fill="#0284c7"
+                        />
                         <ellipse cx="14" cy="24" rx="6.5" ry="7" fill="#f59e0b" />
                         <ellipse cx="14" cy="27" rx="3.5" ry="2" fill="#d97706" />
                         <rect x="12" y="38" width="4" height="10" rx="2" fill="#94a3b8" />
                       </svg>
                     ) : (
                       <svg width="20" height="32" viewBox="0 0 34 56" fill="none">
-                        <path d="M4 12C4 6.5 7.5 2 17 2C26.5 2 30 6.5 30 12V44C30 48.5 26.5 52 17 52C7.5 52 4 48.5 4 44V12Z" fill="#1e293b" stroke="#475569" strokeWidth="1.2" />
-                        <path d="M5.5 13.5C5.5 8.5 8.5 4 17 4C25.5 4 28.5 8.5 28.5 13.5V16.5H5.5V13.5Z" fill="#334155" />
-                        <path d="M6.5 17.5C8 15.5 11 14.5 17 14.5C23 14.5 26 15.5 27.5 17.5L26 23.5H8L6.5 17.5Z" fill="#0284c7" />
+                        <path
+                          d="M4 12C4 6.5 7.5 2 17 2C26.5 2 30 6.5 30 12V44C30 48.5 26.5 52 17 52C7.5 52 4 48.5 4 44V12Z"
+                          fill="#1e293b"
+                          stroke="#475569"
+                          strokeWidth="1.2"
+                        />
+                        <path
+                          d="M5.5 13.5C5.5 8.5 8.5 4 17 4C25.5 4 28.5 8.5 28.5 13.5V16.5H5.5V13.5Z"
+                          fill="#334155"
+                        />
+                        <path
+                          d="M6.5 17.5C8 15.5 11 14.5 17 14.5C23 14.5 26 15.5 27.5 17.5L26 23.5H8L6.5 17.5Z"
+                          fill="#0284c7"
+                        />
                         <rect x="9.5" y="25.5" width="15" height="11" rx="2" fill="#10b981" />
-                        <path d="M8 39H26L27 43.5C26 44.5 22.5 45 17 45C11.5 45 8 44.5 7 43.5L8 39Z" fill="#0284c7" />
+                        <path
+                          d="M8 39H26L27 43.5C26 44.5 22.5 45 17 45C11.5 45 8 44.5 7 43.5L8 39Z"
+                          fill="#0284c7"
+                        />
                         <circle cx="17" cy="4" r="1.5" fill="#fef08a" />
                       </svg>
                     )}
@@ -700,10 +755,10 @@ function FindRide() {
                       {driver.driverName}
                     </div>
                     <div className="text-[10px] text-muted-foreground flex items-center gap-1.5">
-                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{driver.availableSeats} {driver.availableSeats === 1 ? 'seat' : 'seats'}</span>
-                      {driver.etaMinutes !== undefined && (
-                        <span>• ~{driver.etaMinutes}m</span>
-                      )}
+                      <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+                        {driver.availableSeats} {driver.availableSeats === 1 ? "seat" : "seats"}
+                      </span>
+                      {driver.etaMinutes !== undefined && <span>• ~{driver.etaMinutes}m</span>}
                     </div>
                   </div>
                 </button>
@@ -712,7 +767,8 @@ function FindRide() {
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">
-            Listening to corridor GPS signals... Active drivers on this road corridor will appear live on the map.
+            Listening to corridor GPS signals... Active drivers on this road corridor will appear
+            live on the map.
           </p>
         )}
       </div>
@@ -753,7 +809,8 @@ function FindRide() {
               </div>
               <h3 className="font-bold text-sm">No direct rides match this exact route yet</h3>
               <p className="text-xs text-muted-foreground max-w-md mx-auto">
-                Don't worry! You can send your request to drivers who regularly travel this route; if one accepts, your ride is confirmed.
+                Don't worry! You can send your request to drivers who regularly travel this route;
+                if one accepts, your ride is confirmed.
               </p>
               <div className="pt-2">
                 <Button
@@ -779,7 +836,10 @@ function FindRide() {
               </h3>
               <div className="grid gap-2 sm:grid-cols-2">
                 {result.suggestions.map((s, idx) => (
-                  <div key={idx} className="flex items-center justify-between rounded-xl border bg-card p-3 text-xs">
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between rounded-xl border bg-card p-3 text-xs"
+                  >
                     <div>
                       <div className="font-bold text-foreground">{s.title}</div>
                       <div className="text-[11px] text-muted-foreground">{s.description}</div>
@@ -815,7 +875,10 @@ function FindRide() {
                   <Badge className="bg-emerald-soft text-primary hover:bg-emerald-soft border-primary/30 text-[10px] font-bold">
                     {ride.matchScore}% Match · {ride.matchLabel}
                   </Badge>
-                  <Badge variant="outline" className="border-emerald-500/30 text-emerald-600 bg-emerald-500/10 font-bold text-[11px]">
+                  <Badge
+                    variant="outline"
+                    className="border-emerald-500/30 text-emerald-600 bg-emerald-500/10 font-bold text-[11px]"
+                  >
                     Free Campus Ride
                   </Badge>
                 </div>
@@ -834,7 +897,9 @@ function FindRide() {
                 <div className="flex items-center justify-between border-t border-border/60 pt-3 text-xs">
                   <div className="flex items-center gap-2">
                     <div className="grid h-7 w-7 place-items-center rounded-full bg-brand-gradient text-[10px] font-bold text-white">
-                      {ride.driverId.fullName ? ride.driverId.fullName.slice(0, 2).toUpperCase() : "DR"}
+                      {ride.driverId.fullName
+                        ? ride.driverId.fullName.slice(0, 2).toUpperCase()
+                        : "DR"}
                     </div>
                     <div>
                       <div className="font-semibold">{ride.driverId.fullName}</div>
@@ -846,7 +911,9 @@ function FindRide() {
 
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <div className="font-semibold text-primary">{ride.remainingSeats} seats left</div>
+                      <div className="font-semibold text-primary">
+                        {ride.remainingSeats} seats left
+                      </div>
                       <div className="text-[10px] text-muted-foreground">
                         {campusDateTime(ride.departureTime)} IST
                       </div>
@@ -915,7 +982,9 @@ function FindRide() {
                     <Badge className="bg-emerald-500 text-white font-bold text-xs">
                       Free Campus Ride · ₹0
                     </Badge>
-                    <span className="text-xs font-normal text-muted-foreground">({requestSeats} seat{requestSeats > 1 ? "s" : ""})</span>
+                    <span className="text-xs font-normal text-muted-foreground">
+                      ({requestSeats} seat{requestSeats > 1 ? "s" : ""})
+                    </span>
                   </div>
                 </div>
 
@@ -924,7 +993,8 @@ function FindRide() {
                     {selectedRide.source.address} → {selectedRide.destination.address}
                   </div>
                   <div className="text-muted-foreground flex items-center gap-1.5">
-                    <Clock className="h-3.5 w-3.5 text-primary" /> Departure: {campusDateTime(selectedRide.departureTime)} IST
+                    <Clock className="h-3.5 w-3.5 text-primary" /> Departure:{" "}
+                    {campusDateTime(selectedRide.departureTime)} IST
                   </div>
                 </div>
               </div>
@@ -934,7 +1004,9 @@ function FindRide() {
                 <div className="flex items-center justify-between rounded-2xl bg-secondary/30 p-3 text-xs">
                   <div className="flex items-center gap-2.5">
                     <div className="grid h-9 w-9 place-items-center rounded-full bg-brand-gradient text-xs font-bold text-white uppercase">
-                      {selectedRide.driverId.fullName ? selectedRide.driverId.fullName.slice(0, 2) : "DR"}
+                      {selectedRide.driverId.fullName
+                        ? selectedRide.driverId.fullName.slice(0, 2)
+                        : "DR"}
                     </div>
                     <div>
                       <div className="font-bold flex items-center gap-1">
@@ -949,7 +1021,9 @@ function FindRide() {
 
                   <div className="text-right">
                     <div className="font-semibold text-emerald-600">Verified Campus Driver</div>
-                    <div className="text-[10px] text-muted-foreground">{selectedRide.remainingSeats} seats available</div>
+                    <div className="text-[10px] text-muted-foreground">
+                      {selectedRide.remainingSeats} seats available
+                    </div>
                   </div>
                 </div>
 
@@ -983,7 +1057,9 @@ function FindRide() {
                       >
                         -
                       </Button>
-                      <span className="font-mono font-bold text-sm w-6 text-center">{requestSeats}</span>
+                      <span className="font-mono font-bold text-sm w-6 text-center">
+                        {requestSeats}
+                      </span>
                       <Button
                         type="button"
                         size="sm"
@@ -1012,7 +1088,8 @@ function FindRide() {
                     <CheckCircle2 className="h-8 w-8 mx-auto text-primary" />
                     <div className="font-bold text-sm text-foreground">Request Sent to Driver!</div>
                     <p className="text-xs text-muted-foreground">
-                      Seats are reserved once the driver accepts. You can track this ride's live status anytime.
+                      Seats are reserved once the driver accepts. You can track this ride's live
+                      status anytime.
                     </p>
                     <div className="pt-2 flex flex-col gap-2">
                       <Link to="/student/track/$id" params={{ id: selectedRide._id }}>
@@ -1049,7 +1126,9 @@ function FindRide() {
                     disabled={requestBusy || selectedRide.remainingSeats < 1}
                     className="flex-2 rounded-2xl h-11 bg-brand-gradient text-brand-foreground font-bold text-xs shadow-glow"
                   >
-                    {requestBusy ? "Submitting…" : `Request Free Ride (${requestSeats} Seat${requestSeats > 1 ? "s" : ""})`}
+                    {requestBusy
+                      ? "Submitting…"
+                      : `Request Free Ride (${requestSeats} Seat${requestSeats > 1 ? "s" : ""})`}
                   </Button>
                 </div>
               )}

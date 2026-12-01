@@ -49,32 +49,61 @@ test("401 and 403 are classified invalid; storage untouched; a later call can re
   let calls = 0;
   const fetchImpl = (async () => {
     calls++;
-    return calls === 1 ? jsonRes(401, { message: "no" }) : jsonRes(200, { data: { accessToken: "ok" } });
+    return calls === 1
+      ? jsonRes(401, { message: "no" })
+      : jsonRes(200, { data: { accessToken: "ok" } });
   }) as typeof fetch;
   const storage = memoryStorage({ refreshToken: "R1" });
-  assert.deepEqual(await refreshAccessToken({ apiBase: "http://x/api", fetchImpl, storage }), { status: "invalid" });
+  assert.deepEqual(await refreshAccessToken({ apiBase: "http://x/api", fetchImpl, storage }), {
+    status: "invalid",
+  });
   assert.equal(storage.getItem("accessToken"), null);
-  assert.deepEqual(await refreshAccessToken({ apiBase: "http://x/api", fetchImpl, storage }), { status: "ok", accessToken: "ok" });
+  assert.deepEqual(await refreshAccessToken({ apiBase: "http://x/api", fetchImpl, storage }), {
+    status: "ok",
+    accessToken: "ok",
+  });
   const f403 = (async () => jsonRes(403, {})) as typeof fetch;
-  assert.deepEqual(await refreshAccessToken({ apiBase: "http://x/api", fetchImpl: f403, storage }), { status: "invalid" });
+  assert.deepEqual(
+    await refreshAccessToken({ apiBase: "http://x/api", fetchImpl: f403, storage }),
+    { status: "invalid" },
+  );
 });
 
 test("429, 5xx and network errors are transient (must not log the user out)", async () => {
   for (const status of [429, 500, 502, 503]) {
     const fetchImpl = (async () => jsonRes(status, {})) as typeof fetch;
-    assert.deepEqual(await refreshAccessToken({ apiBase: "http://x/api", fetchImpl, storage: memoryStorage() }), { status: "transient" }, String(status));
+    assert.deepEqual(
+      await refreshAccessToken({ apiBase: "http://x/api", fetchImpl, storage: memoryStorage() }),
+      { status: "transient" },
+      String(status),
+    );
   }
-  const offline = (async () => { throw new Error("offline"); }) as typeof fetch;
-  assert.deepEqual(await refreshAccessToken({ apiBase: "http://x/api", fetchImpl: offline, storage: memoryStorage() }), { status: "transient" });
+  const offline = (async () => {
+    throw new Error("offline");
+  }) as typeof fetch;
+  assert.deepEqual(
+    await refreshAccessToken({
+      apiBase: "http://x/api",
+      fetchImpl: offline,
+      storage: memoryStorage(),
+    }),
+    { status: "transient" },
+  );
 });
 
 test("200 without an access token is treated as transient, not a logout", async () => {
   const fetchImpl = (async () => jsonRes(200, { data: {} })) as typeof fetch;
-  assert.deepEqual(await refreshAccessToken({ apiBase: "http://x/api", fetchImpl, storage: memoryStorage() }), { status: "transient" });
+  assert.deepEqual(
+    await refreshAccessToken({ apiBase: "http://x/api", fetchImpl, storage: memoryStorage() }),
+    { status: "transient" },
+  );
 });
 
 test("decideAfterRefresh: ok retries with the new token", () => {
-  assert.deepEqual(decideAfterRefresh({ status: "ok", accessToken: "N" }, "old", "N"), { action: "retry", token: "N" });
+  assert.deepEqual(decideAfterRefresh({ status: "ok", accessToken: "N" }, "old", "N"), {
+    action: "retry",
+    token: "N",
+  });
 });
 
 test("decideAfterRefresh: transient fails the request without clearing the session", () => {
@@ -87,5 +116,8 @@ test("decideAfterRefresh: invalid + storage unchanged clears the session", () =>
 });
 
 test("decideAfterRefresh: invalid but another tab already refreshed -> retry with its token", () => {
-  assert.deepEqual(decideAfterRefresh({ status: "invalid" }, "old", "tab2-new"), { action: "retry", token: "tab2-new" });
+  assert.deepEqual(decideAfterRefresh({ status: "invalid" }, "old", "tab2-new"), {
+    action: "retry",
+    token: "tab2-new",
+  });
 });

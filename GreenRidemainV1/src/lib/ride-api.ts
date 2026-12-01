@@ -15,7 +15,7 @@ export interface DriverRide {
   _id: string;
   source: RideLocation;
   destination: RideLocation;
-  intermediateStops?: { name: string; location: RideLocation['location']; stopOrder: number }[];
+  intermediateStops?: { name: string; location: RideLocation["location"]; stopOrder: number }[];
   departureTime: string;
   availableSeats: number;
   bookedSeats: number;
@@ -64,7 +64,6 @@ function getDynamicApiBase(): string {
 }
 
 export const API_BASE_URL: string = getDynamicApiBase();
-
 
 export interface MyRidesResponse {
   rides: DriverRide[];
@@ -138,7 +137,11 @@ export async function apiRequest<T>(path: string, method = "GET", body?: unknown
     if (response.status === 401 && !path.startsWith("/auth/")) {
       const result = await refreshAccessToken({ apiBase: API_BASE_URL });
       // If another tab already rotated the tokens, our refresh is rejected: use its token.
-      const decision = decideAfterRefresh(result, tokenAtStart, localStorage.getItem("accessToken"));
+      const decision = decideAfterRefresh(
+        result,
+        tokenAtStart,
+        localStorage.getItem("accessToken"),
+      );
       if (decision.action === "retry") response = await send(decision.token);
       else if (decision.action === "fail") refreshFailedTransiently = true;
     }
@@ -147,7 +150,8 @@ export async function apiRequest<T>(path: string, method = "GET", body?: unknown
   }
 
   // A temporary refresh problem (offline, 429, 5xx) must not sign the user out.
-  if (refreshFailedTransiently) throw new Error("Couldn't refresh your session right now. Please try again.");
+  if (refreshFailedTransiently)
+    throw new Error("Couldn't refresh your session right now. Please try again.");
 
   if (response.status === 401) {
     clearSessionAndNotify();

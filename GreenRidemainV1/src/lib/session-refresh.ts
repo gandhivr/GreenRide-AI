@@ -15,14 +15,10 @@ export interface RefreshOptions {
  * still be fine, so callers must not clear it.
  */
 export type RefreshResult =
-  | { status: "ok"; accessToken: string }
-  | { status: "invalid" }
-  | { status: "transient" };
+  { status: "ok"; accessToken: string } | { status: "invalid" } | { status: "transient" };
 
 export type RefreshDecision =
-  | { action: "retry"; token: string }
-  | { action: "fail" }
-  | { action: "clear" };
+  { action: "retry"; token: string } | { action: "fail" } | { action: "clear" };
 
 /**
  * Pure decision after a refresh attempt. `tokenAtStart` is the access token the failed request used;

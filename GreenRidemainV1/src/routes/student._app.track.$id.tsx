@@ -7,10 +7,29 @@ import { Badge } from "@/components/ui/badge";
 import { LiveRideMap } from "@/components/map/LiveRideMap";
 import { RideStatusTimeline } from "@/components/ride/RideStatusTimeline";
 import {
-  Phone, Share2, ShieldAlert, Clock, Route as RouteIcon,
-  MessageSquare, Star, Car, CheckCircle2, Copy, Radio, Compass,
-  AlertTriangle, Navigation, ArrowLeft, RefreshCw, XCircle, KeyRound,
-  ChevronUp, ChevronDown, Footprints, ShieldCheck, Zap
+  Phone,
+  Share2,
+  ShieldAlert,
+  Clock,
+  Route as RouteIcon,
+  MessageSquare,
+  Star,
+  Car,
+  CheckCircle2,
+  Copy,
+  Radio,
+  Compass,
+  AlertTriangle,
+  Navigation,
+  ArrowLeft,
+  RefreshCw,
+  XCircle,
+  KeyRound,
+  ChevronUp,
+  ChevronDown,
+  Footprints,
+  ShieldCheck,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getRideTracking, type RideTrackingStatus } from "@/lib/api/tracking";
@@ -23,7 +42,6 @@ import {
   AlertDialogContent,
   AlertDialogHeader,
   AlertDialogTitle,
-
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogCancel,
@@ -85,7 +103,11 @@ function TrackPage() {
   const lastRouteCalcRef = useRef<{ time: number; lat: number; lng: number } | null>(null);
 
   // Passenger's own location (permission-gated)
-  const [passengerGps, setPassengerGps] = useState<{ latitude: number; longitude: number; accuracyMeters?: number } | null>(null);
+  const [passengerGps, setPassengerGps] = useState<{
+    latitude: number;
+    longitude: number;
+    accuracyMeters?: number;
+  } | null>(null);
 
   // Boarding OTP & Passenger Reservation State
   const [boardingOtp, setBoardingOtp] = useState<string | null>(null);
@@ -132,12 +154,12 @@ function TrackPage() {
             if (prev) return prev;
             return {
               latitude: 23.0378,
-              longitude: 72.5080,
+              longitude: 72.508,
               accuracyMeters: 15,
             };
           });
         },
-        { enableHighAccuracy: true, timeout: 5000, maximumAge: 4000 }
+        { enableHighAccuracy: true, timeout: 5000, maximumAge: 4000 },
       );
 
       // Fallback timer if GPS lock is delayed indoors
@@ -146,7 +168,7 @@ function TrackPage() {
           if (prev) return prev;
           return {
             latitude: 23.0378,
-            longitude: 72.5080,
+            longitude: 72.508,
             accuracyMeters: 15,
           };
         });
@@ -154,7 +176,7 @@ function TrackPage() {
     } else {
       setPassengerGps({
         latitude: 23.0378,
-        longitude: 72.5080,
+        longitude: 72.508,
         accuracyMeters: 15,
       });
     }
@@ -300,7 +322,9 @@ function TrackPage() {
 
         const bMatch = bList.find((b: any) => {
           const rId = b.rideId?._id || b.rideId;
-          return rId === id && ["pending", "confirmed", "ongoing", "completed"].includes(b.bookingStatus);
+          return (
+            rId === id && ["pending", "confirmed", "ongoing", "completed"].includes(b.bookingStatus)
+          );
         });
 
         const rMatch = rList.find((r: any) => {
@@ -356,7 +380,10 @@ function TrackPage() {
   const currentDriverLng = liveDriverLocation?.longitude ?? tracking?.location?.longitude;
 
   useEffect(() => {
-    if (tracking?.rideStatus && ["completed", "cancelled", "expired"].includes(tracking.rideStatus)) {
+    if (
+      tracking?.rideStatus &&
+      ["completed", "cancelled", "expired"].includes(tracking.rideStatus)
+    ) {
       if (tracking.rideStatus === "completed") {
         setRemainingDistanceKm(0);
         setEtaMinutes(0);
@@ -367,8 +394,10 @@ function TrackPage() {
     const dLat = tracking?.route?.destination?.location?.coordinates?.[1] || 22.9961;
     const dLng = tracking?.route?.destination?.location?.coordinates?.[0] || 72.4862;
 
-    const curLat = currentDriverLat || tracking?.route?.source?.location?.coordinates?.[1] || 23.0373;
-    const curLng = currentDriverLng || tracking?.route?.source?.location?.coordinates?.[0] || 72.5074;
+    const curLat =
+      currentDriverLat || tracking?.route?.source?.location?.coordinates?.[1] || 23.0373;
+    const curLng =
+      currentDriverLng || tracking?.route?.source?.location?.coordinates?.[0] || 72.5074;
 
     const now = Date.now();
     const last = lastRouteCalcRef.current;
@@ -402,14 +431,18 @@ function TrackPage() {
   const handleCopyLink = () => {
     if (typeof window !== "undefined" && navigator?.clipboard) {
       navigator.clipboard.writeText(window.location.href);
-      toast.success("Ride tracking link copied", { description: "Share with family or emergency contacts." });
+      toast.success("Ride tracking link copied", {
+        description: "Share with family or emergency contacts.",
+      });
     }
   };
 
   const handleCopyOtp = () => {
     if (boardingOtp && typeof window !== "undefined" && navigator?.clipboard) {
       navigator.clipboard.writeText(boardingOtp);
-      toast.success("Boarding Code copied!", { description: `Code ${boardingOtp} copied to clipboard.` });
+      toast.success("Boarding Code copied!", {
+        description: `Code ${boardingOtp} copied to clipboard.`,
+      });
     }
   };
 
@@ -418,7 +451,9 @@ function TrackPage() {
     if (phone) {
       window.location.href = `tel:${phone}`;
     } else {
-      toast("Calling driver…", { description: `${tracking?.driver?.fullName || "Driver"} · secure campus line` });
+      toast("Calling driver…", {
+        description: `${tracking?.driver?.fullName || "Driver"} · secure campus line`,
+      });
     }
   };
 
@@ -448,7 +483,8 @@ function TrackPage() {
       }
     } catch (err: any) {
       toast.error("SOS Alert Failed", {
-        description: err?.message || "Failed to transmit emergency SOS. Contact campus security directly.",
+        description:
+          err?.message || "Failed to transmit emergency SOS. Contact campus security directly.",
       });
     } finally {
       setIsSubmittingSOS(false);
@@ -460,11 +496,15 @@ function TrackPage() {
     setIsCancelling(true);
     try {
       await cancelBooking(associatedBookingId, "Cancelled by passenger from live tracking");
-      toast.success("Booking cancelled successfully", { description: "Seats restored to campus pool." });
+      toast.success("Booking cancelled successfully", {
+        description: "Seats restored to campus pool.",
+      });
       setShowCancelModal(false);
       fetchTracking();
     } catch (err: any) {
-      toast.error("Cancellation failed", { description: err?.message || "Unable to cancel booking." });
+      toast.error("Cancellation failed", {
+        description: err?.message || "Unable to cancel booking.",
+      });
     } finally {
       setIsCancelling(false);
     }
@@ -475,10 +515,14 @@ function TrackPage() {
     setIsSubmittingRating(true);
     try {
       await submitRideRating(associatedBookingId, ratingStars, ratingComment);
-      toast.success("Thank you for your rating!", { description: "Your feedback helps keep campus rides safe." });
+      toast.success("Thank you for your rating!", {
+        description: "Your feedback helps keep campus rides safe.",
+      });
       setRatingDone(true);
     } catch (err: any) {
-      toast.error("Rating submission error", { description: err?.message || "Could not submit rating." });
+      toast.error("Rating submission error", {
+        description: err?.message || "Could not submit rating.",
+      });
     } finally {
       setIsSubmittingRating(false);
     }
@@ -501,15 +545,16 @@ function TrackPage() {
       }
     : { lat: 22.9961, lng: 72.4862, label: "Destination" };
 
-  const driverCoords = currentDriverLat && currentDriverLng
-    ? {
-        latitude: currentDriverLat,
-        longitude: currentDriverLng,
-        speed: liveDriverLocation?.speed ?? tracking?.location?.speed,
-        heading: liveDriverLocation?.heading ?? tracking?.location?.heading,
-        label: tracking?.driver?.fullName || "Campus Captain",
-      }
-    : null;
+  const driverCoords =
+    currentDriverLat && currentDriverLng
+      ? {
+          latitude: currentDriverLat,
+          longitude: currentDriverLng,
+          speed: liveDriverLocation?.speed ?? tracking?.location?.speed,
+          heading: liveDriverLocation?.heading ?? tracking?.location?.heading,
+          label: tracking?.driver?.fullName || "Campus Captain",
+        }
+      : null;
 
   const currentStatus = tracking?.rideStatus || "scheduled";
   const isRideCompleted = currentStatus === "completed";
@@ -518,14 +563,21 @@ function TrackPage() {
 
   const isPassengerBoarded = Boolean(passengerBooking?.otpVerified || passengerBooking?.boardedAt);
   const isConfirmed = Boolean(
-    (passengerBooking && ["confirmed", "scheduled", "upcoming"].includes(passengerBooking.bookingStatus) && !isPassengerBoarded && !isRideCompleted) ||
-    (associatedBookingId && !isPassengerBoarded && !isRideCompleted && !isRideCancelled && !isRideOngoing) ||
+    (passengerBooking &&
+      ["confirmed", "scheduled", "upcoming"].includes(passengerBooking.bookingStatus) &&
+      !isPassengerBoarded &&
+      !isRideCompleted) ||
+    (associatedBookingId &&
+      !isPassengerBoarded &&
+      !isRideCompleted &&
+      !isRideCancelled &&
+      !isRideOngoing) ||
     currentStatus === "confirmed" ||
-    currentStatus === "accepted"
+    currentStatus === "accepted",
   );
   const isPending = Boolean(
     (!passengerBooking && passengerRequest?.requestStatus === "pending") ||
-    (!passengerBooking && !associatedBookingId)
+    (!passengerBooking && !associatedBookingId),
   );
   const isOngoing = isRideOngoing || isPassengerBoarded;
   const isCompleted = isRideCompleted || passengerBooking?.bookingStatus === "completed";
@@ -541,7 +593,12 @@ function TrackPage() {
   // Distance from passenger to pickup point
   const walkingMeters = useMemo(() => {
     if (!passengerGps || !sourceCoords) return null;
-    return haversineMeters(passengerGps.latitude, passengerGps.longitude, sourceCoords.lat, sourceCoords.lng);
+    return haversineMeters(
+      passengerGps.latitude,
+      passengerGps.longitude,
+      sourceCoords.lat,
+      sourceCoords.lng,
+    );
   }, [passengerGps, sourceCoords]);
 
   return (
@@ -559,7 +616,11 @@ function TrackPage() {
           trackingActive={tracking?.trackingActive ?? true}
           bottomOffsetPx={bottomOffsetPx}
           vehicleType={tracking?.vehicle?.type === "car" ? "car" : "bike"}
-          vehicleModel={tracking?.vehicle ? `${tracking.vehicle.company || ""} ${tracking.vehicle.model || ""}`.trim() : "Campus EV"}
+          vehicleModel={
+            tracking?.vehicle
+              ? `${tracking.vehicle.company || ""} ${tracking.vehicle.model || ""}`.trim()
+              : "Campus EV"
+          }
           driverName={tracking?.driver?.fullName || "Campus Captain"}
           rideStatus={currentStatus}
           onCallDriver={handleCallDriver}
@@ -581,7 +642,9 @@ function TrackPage() {
             {/* Pill Notch */}
             <div
               onClick={() =>
-                setSheetSnap((curr) => (curr === "mini" ? "half" : curr === "half" ? "full" : "half"))
+                setSheetSnap((curr) =>
+                  curr === "mini" ? "half" : curr === "half" ? "full" : "half",
+                )
               }
               className="w-12 h-1.5 rounded-full bg-muted-foreground/35 mb-2 cursor-pointer hover:bg-muted-foreground/60 transition-colors"
             />
@@ -598,7 +661,9 @@ function TrackPage() {
                   type="button"
                   onClick={() => setSheetSnap("mini")}
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-all ${
-                    sheetSnap === "mini" ? "bg-primary text-white shadow-xs" : "text-muted-foreground hover:text-foreground"
+                    sheetSnap === "mini"
+                      ? "bg-primary text-white shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   Mini
@@ -607,7 +672,9 @@ function TrackPage() {
                   type="button"
                   onClick={() => setSheetSnap("half")}
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-all ${
-                    sheetSnap === "half" ? "bg-primary text-white shadow-xs" : "text-muted-foreground hover:text-foreground"
+                    sheetSnap === "half"
+                      ? "bg-primary text-white shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   Ride
@@ -616,7 +683,9 @@ function TrackPage() {
                   type="button"
                   onClick={() => setSheetSnap("full")}
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold transition-all ${
-                    sheetSnap === "full" ? "bg-primary text-white shadow-xs" : "text-muted-foreground hover:text-foreground"
+                    sheetSnap === "full"
+                      ? "bg-primary text-white shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   Details
@@ -627,7 +696,11 @@ function TrackPage() {
 
           <div
             className={`p-4 space-y-3.5 overflow-y-auto transition-all ${
-              sheetSnap === "half" ? "max-h-[44vh]" : sheetSnap === "full" ? "max-h-[78vh]" : "max-h-[140px]"
+              sheetSnap === "half"
+                ? "max-h-[44vh]"
+                : sheetSnap === "full"
+                  ? "max-h-[78vh]"
+                  : "max-h-[140px]"
             }`}
           >
             {/* 1. SNAP: MINI HEADER (Always visible in all snaps) */}
@@ -636,7 +709,9 @@ function TrackPage() {
               <div className="flex items-center gap-3">
                 <div className="relative">
                   <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-600 text-sm font-black text-white shadow-md">
-                    {tracking?.driver?.fullName ? tracking.driver.fullName.slice(0, 2).toUpperCase() : "DR"}
+                    {tracking?.driver?.fullName
+                      ? tracking.driver.fullName.slice(0, 2).toUpperCase()
+                      : "DR"}
                   </div>
                   <div className="absolute -bottom-1 -right-1 bg-slate-900 text-white rounded-full p-0.5 border border-white">
                     <Zap className="h-3 w-3 text-emerald-400 fill-emerald-400" />
@@ -645,7 +720,10 @@ function TrackPage() {
                 <div>
                   <div className="font-extrabold text-sm text-foreground flex items-center gap-1.5">
                     {tracking?.driver?.fullName || "Campus Captain"}
-                    <Badge variant="outline" className="text-[10px] py-0 px-1.5 h-4 bg-emerald-500/10 text-emerald-600 border-emerald-500/30">
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] py-0 px-1.5 h-4 bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
+                    >
                       Verified
                     </Badge>
                   </div>
@@ -676,9 +754,7 @@ function TrackPage() {
                   <span className="text-[9px] uppercase font-bold text-emerald-600 tracking-wider">
                     PIN
                   </span>
-                  <span className="text-sm font-mono font-bold text-emerald-500">
-                    ••••••
-                  </span>
+                  <span className="text-sm font-mono font-bold text-emerald-500">••••••</span>
                 </div>
               )}
             </div>
@@ -704,9 +780,13 @@ function TrackPage() {
                       <Clock className="h-5 w-5 animate-pulse" />
                     </div>
                     <div>
-                      <h4 className="font-bold text-sm text-foreground">Waiting for {tracking?.driver?.fullName || "the captain"} to accept your request</h4>
+                      <h4 className="font-bold text-sm text-foreground">
+                        Waiting for {tracking?.driver?.fullName || "the captain"} to accept your
+                        request
+                      </h4>
                       <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-                        Your request was notified to {tracking?.driver?.fullName || "Captain"}. Once accepted, your 6-digit Boarding Code will appear instantly on this screen!
+                        Your request was notified to {tracking?.driver?.fullName || "Captain"}. Once
+                        accepted, your 6-digit Boarding Code will appear instantly on this screen!
                       </p>
                     </div>
                     <div className="inline-block text-[11px] font-semibold text-amber-600 bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/20">
@@ -734,7 +814,9 @@ function TrackPage() {
                       <Badge className="bg-emerald-600 text-white font-extrabold text-[10px] tracking-wider px-2 py-0.5">
                         READY FOR BOARDING
                       </Badge>
-                      <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">Share code with captain</span>
+                      <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                        Share code with captain
+                      </span>
                     </div>
 
                     <div className="py-1">
@@ -760,7 +842,12 @@ function TrackPage() {
                       ) : (
                         <Button
                           size="sm"
-                          onClick={() => associatedBookingId && void getBoardingCredential(associatedBookingId).then((c) => setBoardingOtp(c.otp))}
+                          onClick={() =>
+                            associatedBookingId &&
+                            void getBoardingCredential(associatedBookingId).then((c) =>
+                              setBoardingOtp(c.otp),
+                            )
+                          }
                           className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
                         >
                           Show Boarding PIN
@@ -768,7 +855,8 @@ function TrackPage() {
                       )}
                     </div>
                     <p className="text-[11px] text-muted-foreground">
-                      Give this 6-digit code to {tracking?.driver?.fullName || "the captain"} to verify pickup and start the ride.
+                      Give this 6-digit code to {tracking?.driver?.fullName || "the captain"} to
+                      verify pickup and start the ride.
                     </p>
                   </div>
                 )}
@@ -781,7 +869,9 @@ function TrackPage() {
                         <Navigation className="h-3 w-3 text-primary" /> Distance Remaining
                       </div>
                       <div className="text-lg font-black text-foreground">
-                        {remainingDistanceKm !== null ? `${remainingDistanceKm.toFixed(1)} km` : "Tracking active"}
+                        {remainingDistanceKm !== null
+                          ? `${remainingDistanceKm.toFixed(1)} km`
+                          : "Tracking active"}
                       </div>
                     </div>
 
@@ -818,7 +908,9 @@ function TrackPage() {
                               className="p-1 text-amber-400 hover:scale-110 transition-transform"
                               aria-label={`${star} star`}
                             >
-                              <Star className={`h-6 w-6 ${star <= ratingStars ? "fill-amber-400" : "text-muted-foreground"}`} />
+                              <Star
+                                className={`h-6 w-6 ${star <= ratingStars ? "fill-amber-400" : "text-muted-foreground"}`}
+                              />
                             </button>
                           ))}
                         </div>
@@ -889,24 +981,31 @@ function TrackPage() {
                     <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 mt-1 shrink-0"></div>
                     <div>
                       <div className="font-bold text-foreground text-xs">Pickup Location</div>
-                      <div className="text-[11px] text-muted-foreground">{sourceCoords.label || "Pickup Point"}</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {sourceCoords.label || "Pickup Point"}
+                      </div>
                       {walkingMeters !== null && walkingMeters > 15 && (
                         <div className="text-[10px] text-blue-500 font-semibold flex items-center gap-1 mt-0.5">
-                          <Footprints className="h-3 w-3" /> ~{Math.round(walkingMeters)}m walk to pickup
+                          <Footprints className="h-3 w-3" /> ~{Math.round(walkingMeters)}m walk to
+                          pickup
                         </div>
                       )}
                     </div>
                   </div>
 
                   <div className="border-l-2 border-dashed border-border ml-1 pl-4 py-1 space-y-1">
-                    <div className="text-[10px] text-muted-foreground">Direct route along university arterial road</div>
+                    <div className="text-[10px] text-muted-foreground">
+                      Direct route along university arterial road
+                    </div>
                   </div>
 
                   <div className="flex items-start gap-2.5">
                     <div className="w-2.5 h-2.5 rounded-full bg-rose-500 mt-1 shrink-0"></div>
                     <div>
                       <div className="font-bold text-foreground text-xs">Destination</div>
-                      <div className="text-[11px] text-muted-foreground">{destCoords.label || "Campus Dropoff"}</div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {destCoords.label || "Campus Dropoff"}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -914,7 +1013,9 @@ function TrackPage() {
                 {/* Real-time Telemetry Diagnostics */}
                 {driverCoords && (
                   <div className="flex items-center justify-between text-[11px] bg-secondary/30 rounded-xl px-3 py-2 border border-border/40">
-                    <span>GPS: {driverCoords.latitude.toFixed(5)}, {driverCoords.longitude.toFixed(5)}</span>
+                    <span>
+                      GPS: {driverCoords.latitude.toFixed(5)}, {driverCoords.longitude.toFixed(5)}
+                    </span>
                     <span className="font-semibold text-foreground">
                       Speed: {Math.round(driverCoords.speed || 0)} km/h
                     </span>
@@ -927,7 +1028,9 @@ function TrackPage() {
                 {/* Campus Safety Notice */}
                 <div className="rounded-2xl bg-primary/5 border border-primary/20 p-2.5 text-[11px] flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
-                  <span>Campus Ride Protection is active. Every trip is logged with Campus Security.</span>
+                  <span>
+                    Campus Ride Protection is active. Every trip is logged with Campus Security.
+                  </span>
                 </div>
 
                 {/* Cancellation button */}
@@ -953,7 +1056,8 @@ function TrackPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Cancel this ride booking?</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to cancel? Your reserved seat will be restored to the campus pool for other students.
+              Are you sure you want to cancel? Your reserved seat will be restored to the campus
+              pool for other students.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

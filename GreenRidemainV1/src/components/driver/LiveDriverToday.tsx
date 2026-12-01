@@ -12,8 +12,19 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { PassengerManifest } from "./PassengerManifest";
 import {
-  Car, Navigation, Users, Clock, ShieldAlert, MessageSquare,
-  Play, CheckCircle2, Radio, AlertTriangle, RefreshCw, Phone, MapPin
+  Car,
+  Navigation,
+  Users,
+  Clock,
+  ShieldAlert,
+  MessageSquare,
+  Play,
+  CheckCircle2,
+  Radio,
+  AlertTriangle,
+  RefreshCw,
+  Phone,
+  MapPin,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -46,7 +57,10 @@ export function LiveDriverToday() {
 
   // Active navigation route state
   const [routePolyline, setRoutePolyline] = useState<[number, number][] | undefined>();
-  const [routeStats, setRouteStats] = useState<{ distanceKm: number; durationMinutes: number } | null>(null);
+  const [routeStats, setRouteStats] = useState<{
+    distanceKm: number;
+    durationMinutes: number;
+  } | null>(null);
   const [routeLoading, setRouteLoading] = useState(false);
 
   // Complete Ride confirmation modal
@@ -159,8 +173,10 @@ export function LiveDriverToday() {
           .filter((b) => b.bookingStatus === "confirmed" || b.bookingStatus === "ongoing")
           .map((b, idx) => {
             const name = b.passengerId?.fullName || `Passenger ${idx + 1}`;
-            const lat = b.pickupLocation?.coordinates?.[1] ?? ride?.source.location.coordinates[1] ?? 23.0373;
-            const lng = b.pickupLocation?.coordinates?.[0] ?? ride?.source.location.coordinates[0] ?? 72.5074;
+            const lat =
+              b.pickupLocation?.coordinates?.[1] ?? ride?.source.location.coordinates[1] ?? 23.0373;
+            const lng =
+              b.pickupLocation?.coordinates?.[0] ?? ride?.source.location.coordinates[0] ?? 72.5074;
             return { lat, lng, label: `${name} (${b.OTPVerified ? "Boarded" : "Pickup"})` };
           });
         setPassengerPoints(pts);
@@ -218,7 +234,13 @@ export function LiveDriverToday() {
     return () => {
       active = false;
     };
-  }, [ride?._id, ride?.source.location.coordinates, ride?.destination.location.coordinates, point?.lat, point?.lng]);
+  }, [
+    ride?._id,
+    ride?.source.location.coordinates,
+    ride?.destination.location.coordinates,
+    point?.lat,
+    point?.lng,
+  ]);
 
   function startSharing() {
     if (!ride) return;
@@ -286,10 +308,14 @@ export function LiveDriverToday() {
         }
       },
       (e) => {
-        setError(e.code === 1 ? "Location permission denied. Please allow GPS access in browser settings to share location." : "GPS signal lost.");
+        setError(
+          e.code === 1
+            ? "Location permission denied. Please allow GPS access in browser settings to share location."
+            : "GPS signal lost.",
+        );
         stopSharing();
       },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 1000 }
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 1000 },
     );
   }
 
@@ -299,7 +325,9 @@ export function LiveDriverToday() {
     setError("");
     try {
       await startRide(ride._id);
-      toast.success("Ride started successfully!", { description: "Drive safely and start location sharing." });
+      toast.success("Ride started successfully!", {
+        description: "Drive safely and start location sharing.",
+      });
       startSharing();
       await load();
     } catch (e: any) {
@@ -318,7 +346,9 @@ export function LiveDriverToday() {
       await completeRide(ride._id);
       stopSharing();
       setShowCompleteModal(false);
-      toast.success("Ride completed!", { description: "Passenger rewards and Green Points have been credited." });
+      toast.success("Ride completed!", {
+        description: "Passenger rewards and Green Points have been credited.",
+      });
       await load();
     } catch (e: any) {
       setError(e?.message || "Failed to complete ride.");
@@ -399,7 +429,8 @@ export function LiveDriverToday() {
             <Car className="h-10 w-10 mx-auto text-muted-foreground" />
             <h3 className="font-bold text-base">No active rides scheduled for today</h3>
             <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-              You haven't scheduled any rides departing today. Create a new corridor ride to begin hosting commuters.
+              You haven't scheduled any rides departing today. Create a new corridor ride to begin
+              hosting commuters.
             </p>
             <Link to="/driver/offer">
               <Button className="rounded-2xl bg-brand-gradient text-brand-foreground font-semibold text-xs mt-2">
@@ -477,8 +508,12 @@ export function LiveDriverToday() {
                         {/* Destination Pill */}
                         <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-slate-950/90 text-white px-3.5 py-1.5 shadow-xl border border-slate-800/90 backdrop-blur-md max-w-[calc(100%-120px)] truncate">
                           <span className="relative flex h-2 w-2 shrink-0">
-                            <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${sharing ? "bg-emerald-400" : "bg-slate-400"} opacity-75`}></span>
-                            <span className={`relative inline-flex rounded-full h-2 w-2 ${sharing ? "bg-emerald-500" : "bg-slate-400"}`}></span>
+                            <span
+                              className={`animate-ping absolute inline-flex h-full w-full rounded-full ${sharing ? "bg-emerald-400" : "bg-slate-400"} opacity-75`}
+                            ></span>
+                            <span
+                              className={`relative inline-flex rounded-full h-2 w-2 ${sharing ? "bg-emerald-500" : "bg-slate-400"}`}
+                            ></span>
                           </span>
                           <div className="text-xs font-bold truncate">
                             <span>{ride.destination.address}</span>
@@ -495,7 +530,7 @@ export function LiveDriverToday() {
                             const dLng = ride.destination.location.coordinates[0];
                             window.open(
                               `https://www.google.com/maps/dir/?api=1&origin=${sLat},${sLng}&destination=${dLat},${dLng}&travelmode=driving`,
-                              "_blank"
+                              "_blank",
                             );
                           }}
                           className="pointer-events-auto h-8 px-3 rounded-full text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xl border border-emerald-400/30 active:scale-95 transition-all"
@@ -518,7 +553,9 @@ export function LiveDriverToday() {
                           {sharing ? (
                             <>
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                              <span className="text-emerald-300 font-semibold">Broadcasting Live GPS</span>
+                              <span className="text-emerald-300 font-semibold">
+                                Broadcasting Live GPS
+                              </span>
                             </>
                           ) : (
                             <>
@@ -608,7 +645,11 @@ export function LiveDriverToday() {
                         </Button>
 
                         <Link to="/driver/messages">
-                          <Button variant="outline" size="sm" className="h-9 px-3 rounded-xl text-xs font-semibold gap-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-9 px-3 rounded-xl text-xs font-semibold gap-1"
+                          >
                             <MessageSquare className="h-3.5 w-3.5 text-primary" />
                             Chat
                           </Button>
@@ -630,8 +671,12 @@ export function LiveDriverToday() {
                       {showManifestDrawer && (
                         <div className="pt-2 border-t border-border/60 animate-in fade-in-0 duration-200">
                           <div className="mb-2">
-                            <h4 className="text-xs font-bold text-foreground">Passenger Boarding Verification</h4>
-                            <p className="text-[11px] text-muted-foreground">Enter student 6-digit OTP code to verify boarding.</p>
+                            <h4 className="text-xs font-bold text-foreground">
+                              Passenger Boarding Verification
+                            </h4>
+                            <p className="text-[11px] text-muted-foreground">
+                              Enter student 6-digit OTP code to verify boarding.
+                            </p>
                           </div>
                           <PassengerManifest rideId={ride._id} />
                         </div>
@@ -651,7 +696,11 @@ export function LiveDriverToday() {
                         </Badge>
                         <div className="text-xs text-muted-foreground">
                           <Clock className="inline mr-1 h-3.5 w-3.5 text-primary" />
-                          Departure: {new Date(ride.departureTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          Departure:{" "}
+                          {new Date(ride.departureTime).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
                         </div>
                       </div>
 
@@ -660,7 +709,11 @@ export function LiveDriverToday() {
                           {ride.source.address} → {ride.destination.address}
                         </h3>
                         <p className="text-xs text-muted-foreground mt-0.5">
-                          {ride.bookedSeats} passenger(s) booked · {ride.availableSeats - ride.bookedSeats} seats remaining · <span className="text-emerald-600 font-semibold">Free Campus Carpool (₹0)</span>
+                          {ride.bookedSeats} passenger(s) booked ·{" "}
+                          {ride.availableSeats - ride.bookedSeats} seats remaining ·{" "}
+                          <span className="text-emerald-600 font-semibold">
+                            Free Campus Carpool (₹0)
+                          </span>
                         </p>
                       </div>
 
@@ -704,7 +757,10 @@ export function LiveDriverToday() {
 
                         <div className="flex gap-2 sm:col-span-2">
                           <Link to="/driver/messages" className="flex-1">
-                            <Button variant="outline" className="w-full h-11 rounded-2xl text-xs font-semibold gap-1.5">
+                            <Button
+                              variant="outline"
+                              className="w-full h-11 rounded-2xl text-xs font-semibold gap-1.5"
+                            >
                               <MessageSquare className="h-4 w-4 text-primary" /> Chat
                             </Button>
                           </Link>
@@ -723,9 +779,12 @@ export function LiveDriverToday() {
                     {/* Full Passenger Manifest */}
                     <div className="rounded-3xl border border-border/80 bg-card p-5 sm:p-6 shadow-sm">
                       <div className="mb-4">
-                        <h3 className="font-bold text-base text-foreground">Passenger Manifest & Boarding Check</h3>
+                        <h3 className="font-bold text-base text-foreground">
+                          Passenger Manifest & Boarding Check
+                        </h3>
                         <p className="text-xs text-muted-foreground">
-                          Verify each student's 6-digit boarding code before departure to record their verified presence.
+                          Verify each student's 6-digit boarding code before departure to record
+                          their verified presence.
                         </p>
                       </div>
                       <PassengerManifest rideId={ride._id} />
@@ -744,7 +803,8 @@ export function LiveDriverToday() {
           <AlertDialogHeader>
             <AlertDialogTitle>Complete this ride?</AlertDialogTitle>
             <AlertDialogDescription>
-              Marking this ride complete will finalize passenger trips, issue Green Points, calculate carbon savings, and close the ride chat.
+              Marking this ride complete will finalize passenger trips, issue Green Points,
+              calculate carbon savings, and close the ride chat.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
