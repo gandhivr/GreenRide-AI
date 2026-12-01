@@ -98,7 +98,6 @@ const announcementCreateLimiter = rateLimit({
   message: { success: false, message: 'Too many announcement requests, please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
-  validate: { keyGeneratorIpFallback: false } as any,
 });
 router.post(
   '/admin/announcements',

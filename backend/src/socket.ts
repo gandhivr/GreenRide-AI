@@ -306,6 +306,14 @@ export function initializeSocket(httpServer: HttpServer): Server {
           socket.emit('chat_error', { message: 'Unauthenticated user' });
           return;
         }
+        // Re-check standing on every message: a socket opened before a suspension, block or session
+        // revocation must not keep talking (admin actions also disconnect such sockets).
+        const current = await User.findById(socket.user._id).select('isVerified accountStatus tokenVersion');
+        if (!current || !isAccountActive(current) || (current.tokenVersion || 0) !== (socket.user.tokenVersion || 0)) {
+          socket.emit('chat_error', { message: 'Your session has ended. Please sign in again.' });
+          socket.disconnect(true);
+          return;
+        }
 
         if (!rideId || typeof message !== 'string') {
           socket.emit('chat_error', { message: 'Invalid message payload' });

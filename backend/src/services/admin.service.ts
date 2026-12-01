@@ -10,6 +10,7 @@ import { Announcement, AnnouncementRateBucket, ICampusAnnouncement, Announcement
 import { ApiError } from '../utils/ApiError.util.js';
 import { logger } from '../config/logger.js';
 import { effectiveAdminRole } from '../utils/adminRole.util.js';
+import { getIO } from '../socket.js';
 import { sanitizeNotificationText } from './notification.service.js';
 import { audiencesForRole } from './announcementFanout.service.js';
 
@@ -27,6 +28,19 @@ export interface AuditLogOptions {
 const HOUR_MS = 60 * 60 * 1000;
 
 export class AdminService {
+  /**
+   * End every live socket of a user whose sessions were just revoked (suspend, block, reactivate,
+   * admin-role change all bump tokenVersion). HTTP already rejects their old token on the next
+   * request; this closes open real-time connections too (chat, live location, notifications).
+   */
+  private static endLiveSessions(userId: string): void {
+    try {
+      getIO()?.in(`user:${userId}`).disconnectSockets(true);
+    } catch (err: any) {
+      logger.warn(`[AdminService] could not disconnect live sessions for ${userId}: ${err?.message || err}`);
+    }
+  }
+
   /**
    * Log an immutable administrative action
    */
@@ -91,6 +105,7 @@ export class AdminService {
     user.sessionsRevokedAt = new Date();
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
+    this.endLiveSessions(user._id.toString());
 
     await this.logAction({
       adminId,
@@ -125,6 +140,7 @@ export class AdminService {
     user.sessionsRevokedAt = new Date();
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
+    this.endLiveSessions(user._id.toString());
 
     await this.logAction({
       adminId,
@@ -163,6 +179,7 @@ export class AdminService {
     user.sessionsRevokedAt = new Date();
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
+    this.endLiveSessions(user._id.toString());
 
     await this.logAction({
       adminId,
@@ -270,6 +287,7 @@ export class AdminService {
     targetUser.sessionsRevokedAt = new Date();
     targetUser.tokenVersion = (targetUser.tokenVersion || 0) + 1;
     await targetUser.save();
+    this.endLiveSessions(targetUser._id.toString());
 
     await this.logAction({
       adminId,
