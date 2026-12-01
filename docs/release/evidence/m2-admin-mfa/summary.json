@@ -1,0 +1,68 @@
+{
+  "scenario": "M2 admin two-factor (enrolment, sign-in, replay refused, role-limited reset)",
+  "commit": "f4c1f7b",
+  "appCodeDirty": false,
+  "startedAt": "2026-12-01T17:37:05.797Z",
+  "finishedAt": "2026-12-01T17:37:51.460Z",
+  "environment": {
+    "web": "http://localhost:8085",
+    "api": "http://localhost:5055/api",
+    "browser": "chrome.exe",
+    "headless": true,
+    "stack": "demo stack with --admin-mfa (synthetic accounts, throwaway DB)"
+  },
+  "authenticator": "SIMULATED by the harness (RFC 6238 from the on-page setup key)",
+  "results": [
+    {
+      "step": "admin page before enrolment redirects to two-factor setup",
+      "ok": true,
+      "detail": "/admin/login?enrol=1"
+    },
+    {
+      "step": "API refuses the enrolment-only session",
+      "ok": true,
+      "detail": "403 MFA_ENROLLMENT_REQUIRED"
+    },
+    {
+      "step": "reviewer enrolled with an authenticator code and reached the dashboard",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "sign-in with password + new authenticator code",
+      "ok": true,
+      "detail": "time step 59871555"
+    },
+    {
+      "step": "the same code cannot be used twice",
+      "ok": true,
+      "detail": "Invalid verification code. 4 attempts remaining."
+    },
+    {
+      "step": "Support Operator is not offered \"Reset two-factor\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "…and the API refuses it",
+      "ok": true,
+      "detail": "403"
+    },
+    {
+      "step": "System Admin reset the reviewer's two-factor with a reason",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "reset is in the audit log with the reason",
+      "ok": true,
+      "detail": "ADMIN_MFA_RESET · Lost phone; identity confirmed in person (demo)"
+    },
+    {
+      "step": "the reviewer's open session ended",
+      "ok": true,
+      "detail": "401"
+    }
+  ],
+  "passed": true
+}

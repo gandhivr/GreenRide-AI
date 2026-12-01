@@ -4,25 +4,64 @@
     {
       "name": "backend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "backend", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "backend",
+        "run",
+        "dev"
+      ],
       "port": 5000
     },
     {
       "name": "frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "GreenRidemainV1", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "GreenRidemainV1",
+        "run",
+        "dev"
+      ],
       "port": 8080
     },
     {
       "name": "demo-backend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "backend", "run", "demo:stack"],
+      "runtimeArgs": [
+        "--prefix",
+        "backend",
+        "run",
+        "demo:stack"
+      ],
+      "port": 5055
+    },
+    {
+      "name": "demo-backend-mfa",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "backend",
+        "run",
+        "demo:stack",
+        "--",
+        "--admin-mfa"
+      ],
       "port": 5055
     },
     {
       "name": "demo-frontend",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "GreenRidemainV1", "run", "dev", "--", "--mode", "demo", "--port", "8085", "--strictPort"],
+      "runtimeArgs": [
+        "--prefix",
+        "GreenRidemainV1",
+        "run",
+        "dev",
+        "--",
+        "--mode",
+        "demo",
+        "--port",
+        "8085",
+        "--strictPort"
+      ],
       "port": 8085
     }
   ]
