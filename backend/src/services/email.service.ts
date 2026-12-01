@@ -2,8 +2,64 @@ import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 
+type OutgoingMail = { from: string; to: string; subject: string; html: string };
+interface Mailer {
+  sendMail(mail: OutgoingMail): Promise<unknown>;
+}
+
+/** Brevo transactional email endpoint (HTTPS, port 443). */
+export const BREVO_SEND_URL = 'https://api.brevo.com/v3/smtp/email';
+const BREVO_TIMEOUT_MS = 15_000;
+
+/** "GreenRide AI <greenrideai@gmail.com>" -> { name, email }; a bare address -> { email }. */
+export function parseSender(from: string): { name?: string; email: string } {
+  const match = from.match(/^\s*"?([^"<]*?)"?\s*<\s*([^>\s]+)\s*>\s*$/);
+  if (!match) return { email: from.trim() };
+  const name = match[1].trim();
+  return name ? { name, email: match[2] } : { email: match[2] };
+}
+
+/**
+ * Sends through Brevo's HTTPS API. Render's free plan blocks outbound SMTP (25/465/587), so on
+ * the live server SMTP can never deliver; an HTTPS API can. The sender address in SMTP_FROM must
+ * be a verified sender in the Brevo account.
+ */
+export function createBrevoMailer(apiKey: string): Mailer {
+  return {
+    async sendMail({ from, to, subject, html }) {
+      const res = await fetch(BREVO_SEND_URL, {
+        method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json', 'api-key': apiKey },
+        body: JSON.stringify({ sender: parseSender(from), to: [{ email: to }], subject, htmlContent: html }),
+        signal: AbortSignal.timeout(BREVO_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        const detail = (await res.text().catch(() => '')).slice(0, 300);
+        throw new Error(`Brevo rejected the email (HTTP ${res.status})${detail ? `: ${detail}` : ''}`);
+      }
+      return res.json().catch(() => ({}));
+    },
+  };
+}
+
+/**
+ * Base URL for links inside emails. CLIENT_URL when configured; otherwise the live app in
+ * production (env.CLIENT_URL's default is a localhost URL, useless in a real inbox).
+ */
+export function appBaseUrl(): string {
+  const configured = (process.env.CLIENT_URL || '').trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  return process.env.NODE_ENV === 'production' ? 'https://greenride-ai.vercel.app' : 'http://localhost:8080';
+}
+
 export class EmailService {
-  private static getTransporter() {
+  /** Brevo when BREVO_API_KEY is set, otherwise SMTP (local dev / paid hosts), otherwise null. */
+  private static getTransporter(): Mailer | null {
+    const brevoKey = (process.env.BREVO_API_KEY || '').trim();
+    if (brevoKey) {
+      return createBrevoMailer(brevoKey);
+    }
+
     const smtpUser = process.env.SMTP_USER !== undefined ? process.env.SMTP_USER : env.SMTP_USER;
     const smtpPass = process.env.SMTP_PASS !== undefined ? process.env.SMTP_PASS : env.SMTP_PASS;
 
@@ -19,6 +75,10 @@ export class EmailService {
         user: smtpUser,
         pass: smtpPass,
       },
+      // Fail in seconds, not the 2-minute default, when a host blocks SMTP.
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
     });
   }
 
@@ -110,7 +170,7 @@ export class EmailService {
             </ul>
           </div>
 
-          <a href="http://localhost:8080/student/dashboard" style="display: inline-block; background-color: #10b981; color: white; padding: 14px 32px; border-radius: 10px; font-weight: 700; text-decoration: none; font-size: 15px;">
+          <a href="${appBaseUrl()}/student/dashboard" style="display: inline-block; background-color: #10b981; color: white; padding: 14px 32px; border-radius: 10px; font-weight: 700; text-decoration: none; font-size: 15px;">
             Access Student Dashboard →
           </a>
         </div>
@@ -170,7 +230,7 @@ export class EmailService {
             <p style="margin: 4px 0 0 0; color: #b91c1c; font-size: 14px;">${reason}</p>
           </div>
 
-          <a href="http://localhost:8080/student/id-upload" style="display: inline-block; background-color: #ef4444; color: white; padding: 12px 28px; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 14px;">
+          <a href="${appBaseUrl()}/student/id-upload" style="display: inline-block; background-color: #ef4444; color: white; padding: 12px 28px; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 14px;">
             Re-upload Student ID →
           </a>
         </div>
@@ -260,7 +320,7 @@ export class EmailService {
   ): Promise<boolean> {
     const transporter = this.getTransporter();
 
-    const appUrl = env.CLIENT_URL || 'http://localhost:5173';
+    const appUrl = appBaseUrl();
     const resolvedActionUrl = actionUrl
       ? (actionUrl.startsWith('http') ? actionUrl : `${appUrl}${actionUrl.startsWith('/') ? actionUrl : '/' + actionUrl}`)
       : appUrl;

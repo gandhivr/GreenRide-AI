@@ -13,7 +13,7 @@ Phase 1 provides the foundational microservice architecture, database schema, se
 4. [Database Schema (MongoDB / Mongoose)](#4-database-schema-mongodb--mongoose)
 5. [Security & Authentication Layer](#5-security--authentication-layer)
 6. [API Endpoints Reference](#6-api-endpoints-reference)
-7. [Email Service (Gmail SMTP)](#7-email-service-gmail-smtp)
+7. [Email Service (Brevo API / Gmail SMTP)](#7-email-service-brevo-api--gmail-smtp)
 8. [Local Development & Testing](#8-local-development--testing)
 9. [Error Handling & Logging](#9-error-handling--logging)
 
@@ -103,11 +103,14 @@ JWT_REFRESH_EXPIRATION=7d
 # CORS Allowed Origin
 CLIENT_URL=http://localhost:8080
 
-# Email Service (Nodemailer / Gmail SMTP)
+# Email Service
+# Live (Render free plan blocks SMTP): set BREVO_API_KEY. SMTP_FROM must be a verified Brevo sender.
+BREVO_API_KEY=
+# Local dev without Brevo: Gmail SMTP with an app password (never commit the real value).
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_USER=greenrideai@gmail.com
-SMTP_PASS=nwnlbfnirwdjgpzu
+SMTP_PASS=your_gmail_app_password
 SMTP_FROM="GreenRide AI <greenrideai@gmail.com>"
 ```
 
@@ -251,12 +254,14 @@ SMTP_FROM="GreenRide AI <greenrideai@gmail.com>"
 
 ---
 
-## 7. Email Service (Gmail SMTP)
+## 7. Email Service (Brevo API / Gmail SMTP)
 
-The backend uses **Nodemailer** configured with Gmail SMTP to deliver styled HTML verification emails.
+The backend sends styled HTML emails (OTP, approval, rejection, SOS, notifications) from `src/services/email.service.ts`.
 
-- **File**: [`src/services/email.service.ts`](file:///d:/Green_Campus_Ride/backend/src/services/email.service.ts)
-- **Fallback**: If SMTP credentials are missing, it safely logs the OTP to Winston logs (`logs/combined.log`) without interrupting the application flow.
+- **Live server: Brevo HTTPS API.** Render's free plan blocks outbound SMTP ports 25/465/587, so Gmail SMTP can never deliver from it. Set `BREVO_API_KEY` (Brevo → SMTP & API → API keys) and make sure the address in `SMTP_FROM` is a verified sender in Brevo (Senders, domains & dedicated IPs → Senders). When `BREVO_API_KEY` is set it is always used.
+- **Local dev:** without `BREVO_API_KEY`, Gmail SMTP (`SMTP_USER` + an app password in `SMTP_PASS`) is used.
+- **Fallback:** with neither configured, OTPs are only logged in development; in production sending fails and registration shows an error instead of pretending.
+- Links inside emails point to `CLIENT_URL` (set it to `https://greenride-ai.vercel.app` on Render).
 
 ---
 
