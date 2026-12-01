@@ -74,6 +74,10 @@ export class SosController {
    * GET /api/sos/:id
    * Admin or incident owner: Retrieve incident details
    */
+  static getMine = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+    sendResponse(res, 200, 'Your current SOS alert', { incident: await SosService.getMine(req.user!) });
+  });
+
   static getIncidentById = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
     const incidentId = req.params.id as string;
     const incident = await SosService.getIncidentById(req.user!, incidentId);

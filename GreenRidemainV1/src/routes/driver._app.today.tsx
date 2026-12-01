@@ -228,7 +228,7 @@ function TodayPage() {
       }
     } catch (err: any) {
       toast.error("Failed to transmit Driver SOS", {
-        description: err.message || "Please call Campus Security directly.",
+        description: err.message || "The alert was not sent. Call 112 now.",
       });
     } finally {
       setSosSubmitting(false);

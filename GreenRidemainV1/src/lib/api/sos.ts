@@ -32,6 +32,17 @@ export interface SOSIncident {
   acknowledgedBy?: { fullName: string };
   resolvedAt?: string;
   resolutionNotes?: string;
+  /** Evidence for each stage (M4): in-app staff alerts, live delivery, email provider result. */
+  delivery?: {
+    staffNotified?: { count?: number; at?: string };
+    liveDelivered?: { count?: number; at?: string };
+    email?: { status?: "not_configured" | "simulated" | "accepted" | "failed"; at?: string; attempts?: number };
+  };
+}
+
+/** The signed-in user's open alert (or one closed in the last 24 h), so the page survives a reload. */
+export async function getMySOS() {
+  return apiRequest<{ incident: SOSIncident | null }>(`/sos/mine`, "GET");
 }
 
 export async function getGPSLocationSnapshot(timeoutMs = 2500): Promise<{

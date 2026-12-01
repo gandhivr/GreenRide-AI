@@ -674,8 +674,8 @@ async function runAllTests() {
       );
       await createBooking(emailFailRide._id, studentEmailFail._id, driver1.user._id, BookingStatus.CONFIRMED);
 
-      const originalEmailSend = EmailService.sendEmergencyAlertEmail;
-      EmailService.sendEmergencyAlertEmail = (async () => {
+      const originalEmailSend = EmailService.sendEmergencyAlert;
+      EmailService.sendEmergencyAlert = (async () => {
         throw new Error('SIMULATED SMTP CONNECTION FAILURE');
       }) as any;
 
@@ -687,7 +687,7 @@ async function runAllTests() {
         const dbRecord = await SOS.findOne({ rideId: emailFailRide._id, userId: studentEmailFail._id });
         assert(dbRecord, 'SOS document must exist in database');
       } finally {
-        EmailService.sendEmergencyAlertEmail = originalEmailSend;
+        EmailService.sendEmergencyAlert = originalEmailSend;
       }
     })();
 
@@ -703,13 +703,13 @@ async function runAllTests() {
       await createBooking(bothFailRide._id, studentBothFail._id, driver1.user._id, BookingStatus.CONFIRMED);
 
       const originalNotifCreate = Notification.create;
-      const originalEmailSend = EmailService.sendEmergencyAlertEmail;
+      const originalEmailSend = EmailService.sendEmergencyAlert;
 
       Notification.create = (async () => {
         throw new Error('SIMULATED CONCURRENT NOTIFICATION OUTAGE');
       }) as any;
 
-      EmailService.sendEmergencyAlertEmail = (async () => {
+      EmailService.sendEmergencyAlert = (async () => {
         throw new Error('SIMULATED CONCURRENT SMTP OUTAGE');
       }) as any;
 
@@ -732,7 +732,7 @@ async function runAllTests() {
         assert(found, 'Active incident must appear in admin active queue');
       } finally {
         Notification.create = originalNotifCreate;
-        EmailService.sendEmergencyAlertEmail = originalEmailSend;
+        EmailService.sendEmergencyAlert = originalEmailSend;
       }
 
       // Verify normal notification behavior works again

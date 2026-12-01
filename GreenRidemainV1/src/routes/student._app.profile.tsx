@@ -185,7 +185,7 @@ function Profile() {
                   <div>
                     <div className="text-sm font-bold text-foreground flex items-center gap-2">
                       Safety Toolkit & SOS
-                      <span className="text-[10px] font-semibold text-rose-600 bg-rose-500/10 px-2 py-0.5 rounded-full">24/7 Shield</span>
+                      <span className="text-[10px] font-semibold text-rose-600 bg-rose-500/10 px-2 py-0.5 rounded-full">Call 112 in danger</span>
                     </div>
                     <div className="text-xs text-muted-foreground">Emergency hotline, live location distress signal, campus security</div>
                   </div>

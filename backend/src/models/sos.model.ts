@@ -44,6 +44,23 @@ export interface ISOS extends Document {
   resolvedAt?: Date;
   resolvedBy?: mongoose.Types.ObjectId;
   resolutionNotes?: string;
+  /**
+   * M4: evidence behind each stage the reporter sees. staffNotified = in-app alerts created for
+   * Safety Operators / System Admins; liveDelivered = how many of them had the app open; email =
+   * what the mail provider answered (simulated is never reported as sent).
+   */
+  delivery?: {
+    staffNotified?: { count: number; at?: Date };
+    liveDelivered?: { count: number; at?: Date };
+    email?: {
+      status?: 'not_configured' | 'simulated' | 'accepted' | 'failed';
+      at?: Date;
+      messageId?: string;
+      attempts?: number;
+      lastError?: string;
+      nextAttemptAt?: Date;
+    };
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -160,11 +177,24 @@ const sosSchema: Schema<ISOS> = new Schema(
       default: '',
       trim: true,
     },
+    delivery: {
+      staffNotified: { count: { type: Number, default: 0 }, at: { type: Date } },
+      liveDelivered: { count: { type: Number, default: 0 }, at: { type: Date } },
+      email: {
+        status: { type: String, enum: ['not_configured', 'simulated', 'accepted', 'failed'] },
+        at: { type: Date },
+        messageId: { type: String },
+        attempts: { type: Number, default: 0 },
+        lastError: { type: String },
+        nextAttemptAt: { type: Date },
+      },
+    },
   },
   {
     timestamps: true,
   }
 );
+sosSchema.index({ 'delivery.email.status': 1, 'delivery.email.nextAttemptAt': 1 });
 
 // 2D Sphere spatial index on location (sparse since location is optional)
 sosSchema.index({ 'currentLocation.location': '2dsphere' }, { sparse: true });

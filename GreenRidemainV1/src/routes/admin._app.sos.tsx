@@ -17,6 +17,7 @@ import {
   MessageSquare,
   Lock,
   X,
+  ShieldCheck,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -151,7 +152,7 @@ function AdminSOSPage() {
   return (
     <SectionPage
       title="SOS Reports & Incident Queue"
-      subtitle="Active campus emergency alerts requiring immediate security coordination."
+      subtitle="Open SOS alerts from students and drivers. Acknowledge each one, then resolve or mark it a false alarm."
       action={
         <div className="flex items-center gap-2">
           <Badge className="bg-destructive/10 text-destructive border-destructive/20 gap-1.5 px-3 py-1">
@@ -182,19 +183,14 @@ function AdminSOSPage() {
           <div className="mt-1 text-3xl font-black text-destructive">{totalCount}</div>
           <div className="text-xs text-muted-foreground">Action required immediately</div>
         </div>
-        <div className="rounded-3xl border border-border/60 bg-card p-5">
-          <div className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Security Channel
+        <div className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-5 sm:col-span-2">
+          <div className="text-xs font-semibold uppercase tracking-widest text-amber-700 dark:text-amber-300">
+            Coverage
           </div>
-          <div className="mt-1 text-3xl font-black text-primary">24 / 7</div>
-          <div className="text-xs text-muted-foreground">Direct Campus Dispatch Active</div>
-        </div>
-        <div className="rounded-3xl border border-border/60 bg-card p-5">
-          <div className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Audit Retention
+          <div className="mt-1 text-sm font-semibold text-foreground">
+            Not a 24/7 service. Alerts reach Safety Operators and System Admins in this app; there is
+            no link to campus security or emergency services. Call 112 for emergencies.
           </div>
-          <div className="mt-1 text-3xl font-black text-foreground">100%</div>
-          <div className="text-xs text-muted-foreground">Immutable historical record</div>
         </div>
       </div>
 
@@ -287,6 +283,21 @@ function AdminSOSPage() {
                           </div>
                         </div>
                       )}
+                    </div>
+
+                    <div className="flex items-center gap-2" data-testid="sos-delivery">
+                      <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+                      <div className="text-muted-foreground">
+                        Alerted {incident.delivery?.staffNotified?.count ?? 0} staff in app ·{" "}
+                        {incident.delivery?.liveDelivered?.count ?? 0} had it open · email{" "}
+                        {incident.delivery?.email?.status === "accepted"
+                          ? "accepted by provider"
+                          : incident.delivery?.email?.status === "simulated"
+                            ? "simulated (not sent)"
+                            : incident.delivery?.email?.status === "failed"
+                              ? `failed (retrying, attempt ${incident.delivery?.email?.attempts ?? 1})`
+                              : "not set up"}
+                      </div>
                     </div>
 
                     <div className="flex items-center gap-2">

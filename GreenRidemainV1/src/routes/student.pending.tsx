@@ -96,7 +96,7 @@ function Pending() {
       </div>
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/60 bg-secondary/40 p-3 text-xs text-muted-foreground">
-        <span>Need help? Our support team is online 24/7.</span>
+        <span>Need help? Contact the GreenRide team at LJ (support is not available 24/7).</span>
         <Button variant="outline" size="sm">Contact support</Button>
       </div>
 

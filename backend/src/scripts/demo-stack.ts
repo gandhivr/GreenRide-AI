@@ -142,7 +142,10 @@ async function main() {
     STUDENT_MASTER_SEED_FILE: path.join(here, 'demo', 'synthetic-roster.json'),
     ALLOWED_EMAIL_DOMAINS: 'ljku.edu.in,greenride.test',
     ADMIN_EMAILS: '',
-    ADMIN_ALERT_EMAIL: '',
+    // SOS alert email goes to a synthetic inbox and is captured by the sandbox sink: the status page
+    // honestly shows "simulated (no real email was sent)". Nothing reaches a mail provider.
+    ADMIN_ALERT_EMAIL: 'safety-inbox@greenride.test',
+    SOS_EMAIL_SINK: 'memory',
     BREVO_API_KEY: '',
     SMTP_HOST: '',
     SMTP_PORT: '',

@@ -27,10 +27,13 @@ import { toast } from "sonner";
 import {
   triggerRideSOS,
   triggerStandaloneSOS,
+  getMySOS,
   SOSIncident,
   type TriggerSOSPayload,
 } from "@/lib/api/sos";
-import { apiRequest, ApiRequestError } from "@/lib/ride-api";
+import { io, type Socket } from "socket.io-client";
+import { SosStatusPanel } from "@/components/safety/SosStatusPanel";
+import { apiRequest, ApiRequestError, API_BASE_URL } from "@/lib/ride-api";
 
 export const Route = createFileRoute("/student/_app/sos")({
   component: SOSPage,
@@ -76,6 +79,28 @@ function SOSPage() {
   }>({});
   const [isStrobeActive, setIsStrobeActive] = useState(false);
   const hasLocation = coords.latitude !== undefined && coords.longitude !== undefined;
+
+  // M4: an alert raised earlier (or from another page) is shown again after a reload, and each
+  // stage updates live as the server records new evidence (staff alerted, acknowledged, resolved).
+  useEffect(() => {
+    getMySOS()
+      .then((r) => {
+        if (r?.incident) setActiveIncident(r.incident);
+      })
+      .catch(() => undefined);
+    const token = localStorage.getItem("accessToken");
+    if (!token) return;
+    let socket: Socket | null = null;
+    try {
+      socket = io(API_BASE_URL.replace(/\/api\/?$/, ""), { auth: { token }, transports: ["websocket", "polling"], reconnectionAttempts: 5 });
+      socket.on("sos_status_updated", (incident: SOSIncident) => setActiveIncident(incident));
+    } catch {
+      // the page still works by reloading
+    }
+    return () => {
+      socket?.disconnect();
+    };
+  }, []);
 
   // Keep the GPS fix fresh while the page is open (the person may be moving)
   useEffect(() => {
@@ -187,15 +212,18 @@ function SOSPage() {
       }
 
       setActiveIncident(response.incident);
-      toast.error(response.isDuplicate ? "Your alert is already active" : "Emergency alert sent", {
-        description: `Campus admins have been alerted. Ref #${response.incident._id.slice(-6).toUpperCase()}. Call for help too if you can.`,
+      const staff = response.incident.delivery?.staffNotified?.count ?? 0;
+      toast.error(response.isDuplicate ? "Your alert is already active" : "Alert recorded", {
+        description: `Ref #${response.incident._id.slice(-6).toUpperCase()}. ${
+          staff > 0 ? `Sent to ${staff} safety staff in the GreenRide app.` : "No safety staff account can receive it yet."
+        } If you are in danger, call 112.`,
       });
     } catch (err: unknown) {
       // Never pretend an alert went out when it didn't.
       const reason =
         err instanceof Error && err.message ? err.message : "Could not reach the server.";
       toast.error("Alert NOT sent", {
-        description: `${reason} Call 112 or Campus Security now using the buttons above.`,
+        description: `${reason} Call 112 now using the button above.`,
         duration: 15000,
       });
     } finally {
@@ -256,7 +284,7 @@ function SOSPage() {
             variant="outline"
             className="hidden sm:inline-flex gap-1.5 border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-600 dark:text-emerald-400"
           >
-            <ShieldCheck className="h-3.5 w-3.5" /> Alerts go to campus admins
+            <ShieldCheck className="h-3.5 w-3.5" /> Not a 24/7 service: in danger call 112
           </Badge>
         </div>
       </div>
@@ -269,8 +297,11 @@ function SOSPage() {
           </span>
           <span className="text-[10px] text-muted-foreground">Toll-Free</span>
         </div>
+        <p className="text-[11px] text-muted-foreground">
+          Campus security number: not yet confirmed by LJ, so it is not listed here. Use 112.
+        </p>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5">
           <a
             href="tel:112"
             className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3 text-center transition-all active:scale-95 hover:bg-rose-500/15 touch-manipulation"
@@ -282,18 +313,6 @@ function SOSPage() {
             <span className="text-[10px] text-muted-foreground">National Helpline</span>
           </a>
 
-          <a
-            href="tel:07926890383"
-            className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-center transition-all active:scale-95 hover:bg-emerald-500/15 touch-manipulation"
-          >
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-brand-gradient text-white shadow-xs">
-              <Building2 className="h-5 w-5" />
-            </div>
-            <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-              Campus Command
-            </span>
-            <span className="text-[10px] text-muted-foreground">079 2689 0383</span>
-          </a>
 
           <a
             href="tel:108"
@@ -308,16 +327,6 @@ function SOSPage() {
             <span className="text-[10px] text-muted-foreground">Medical Aid</span>
           </a>
 
-          <a
-            href="tel:07926890384"
-            className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-sky-500/30 bg-sky-500/10 p-3 text-center transition-all active:scale-95 hover:bg-sky-500/15 touch-manipulation"
-          >
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-sky-500 text-white shadow-xs">
-              <Users className="h-5 w-5" />
-            </div>
-            <span className="text-xs font-bold text-sky-700 dark:text-sky-300">Student Safety</span>
-            <span className="text-[10px] text-muted-foreground">079 2689 0384</span>
-          </a>
         </div>
       </div>
 
@@ -334,7 +343,7 @@ function SOSPage() {
                 ALERT ACTIVE · {activeIncident.emergencyStatus.toUpperCase()}
               </Badge>
               <h2 className="mt-2 text-xl font-black tracking-tight text-destructive">
-                Emergency Dispatch Transmitted
+                SOS alert recorded
               </h2>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Incident Reference:{" "}
@@ -352,7 +361,7 @@ function SOSPage() {
                 </span>
               </div>
               <div className="flex justify-between items-center">
-                <span className="text-muted-foreground">Dispatched At:</span>
+                <span className="text-muted-foreground">Raised at:</span>
                 <span className="font-semibold text-foreground">
                   {new Date(activeIncident.createdAt).toLocaleTimeString()}
                 </span>
@@ -367,10 +376,12 @@ function SOSPage() {
               </div>
             </div>
 
+            <SosStatusPanel incident={activeIncident} />
+
             <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
-              <a href="tel:07926890383" className="flex-1">
+              <a href="tel:112" className="flex-1">
                 <Button className="w-full gap-2 rounded-xl bg-destructive hover:bg-destructive/90 text-white font-bold h-11">
-                  <Phone className="h-4 w-4" /> Call Campus Security Now
+                  <Phone className="h-4 w-4" /> Call 112 now
                 </Button>
               </a>
               <Button
@@ -389,8 +400,8 @@ function SOSPage() {
                 Emergency SOS
               </h1>
               <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
-                Tap to instantly broadcast your live GPS coordinates and ride manifest to LJ Campus
-                Security Command.
+                Tap to alert GreenRide safety staff (Safety Operators and System Admins), with your
+                location if your phone shares it. In danger, call 112 first.
               </p>
             </div>
 
@@ -548,11 +559,13 @@ function SOSPage() {
       {/* 6. Campus Safety Protocol Footer Note */}
       <div className="rounded-3xl border border-border/60 bg-card/60 p-4 text-[11px] text-muted-foreground space-y-1.5 leading-relaxed">
         <div className="font-semibold text-foreground flex items-center gap-1.5 text-xs">
-          <CheckCircle2 className="h-4 w-4 text-emerald-500" /> LJ University Safety Guarantee
+          <CheckCircle2 className="h-4 w-4 text-emerald-500" /> How GreenRide SOS works
         </div>
         <p>
-          Every SOS is recorded and shown to campus safety admins with your name, phone and location
-          (if your phone shares it). In a life-threatening emergency, also call 112.
+          Every SOS is recorded and shown to GreenRide safety staff (Safety Operators and System
+          Admins) with your name, phone and location if your phone shares it. The status above shows
+          only what has actually happened. GreenRide is not a 24/7 emergency service: in a
+          life-threatening emergency, call 112 first.
         </p>
       </div>
     </div>
