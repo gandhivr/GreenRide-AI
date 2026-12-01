@@ -1,0 +1,188 @@
+/**
+ * Synthetic demo seed for the local demo stack (see ../demo-stack.mjs).
+ *
+ * Creates clearly synthetic LJ accounts on the reserved `.test` domain (riders, Drivers A–E,
+ * one admin per sub-role). Every name starts with "Demo" and every roster id with "DEMO-".
+ * The shared password below is public and demo-only: this script refuses to run against
+ * anything except a loopback MongoDB database named `greenride_demo`.
+ *
+ * Idempotent: re-running updates the same accounts instead of duplicating them.
+ */
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import mongoose from 'mongoose';
+import { User, UserRole, AdminRole, AccountStatus } from '../../models/user.model.js';
+import {
+  DriverProfile,
+  VerificationLifecycleStatus,
+  DriverStudentVerificationStatus,
+  LicenseVerificationStatus,
+} from '../../models/driverProfile.model.js';
+import { Vehicle, VehicleType, FuelType, VehicleVerificationStatus } from '../../models/vehicle.model.js';
+import { StudentMaster } from '../../models/studentMaster.model.js';
+
+export const DEMO_PASSWORD = 'GreenRideDemo#2026';
+export const DEMO_DOMAIN = 'greenride.test';
+
+/** Refuse anything but a loopback database whose name is exactly greenride_demo. */
+export function demoDbProblem(uri: string | undefined, nodeEnv: string | undefined): string | null {
+  if (nodeEnv === 'production') return 'NODE_ENV is production.';
+  if (!uri) return 'MONGO_URI is not set.';
+  const m = /^mongodb:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\/([^?/]+)(\?.*)?$/.exec(uri);
+  if (!m) return 'MONGO_URI must be a loopback mongodb:// address.';
+  if (m[3] !== 'greenride_demo') return `database must be greenride_demo (got ${m[3]}).`;
+  return null;
+}
+
+interface DemoDriver {
+  key: string;
+  enrollment: string;
+  name: string;
+  vehicle: { type: VehicleType; fuel: FuelType; company: string; model: string; color: string; seats: number; plate: string };
+}
+
+const RIDERS = [
+  { email: `demo.rider1@${DEMO_DOMAIN}`, name: 'Demo Rider One', enrollment: 'DEMO-R01' },
+  { email: `demo.rider2@${DEMO_DOMAIN}`, name: 'Demo Rider Two', enrollment: 'DEMO-R02' },
+];
+
+// Driver A has exactly one approved passenger seat (two-wheeler), matching the release scenario.
+const DRIVERS: DemoDriver[] = [
+  { key: 'a', enrollment: 'DEMO-D0A', name: 'Demo Driver A', vehicle: { type: VehicleType.TWO_WHEELER, fuel: FuelType.PETROL, company: 'Demo', model: 'Scooter A', color: 'Grey', seats: 1, plate: 'DEMO0A0001' } },
+  { key: 'b', enrollment: 'DEMO-D0B', name: 'Demo Driver B', vehicle: { type: VehicleType.FOUR_WHEELER, fuel: FuelType.PETROL, company: 'Demo', model: 'Hatchback B', color: 'White', seats: 3, plate: 'DEMO0B0002' } },
+  { key: 'c', enrollment: 'DEMO-D0C', name: 'Demo Driver C', vehicle: { type: VehicleType.FOUR_WHEELER, fuel: FuelType.PETROL, company: 'Demo', model: 'Sedan C', color: 'Blue', seats: 3, plate: 'DEMO0C0003' } },
+  { key: 'd', enrollment: 'DEMO-D0D', name: 'Demo Driver D', vehicle: { type: VehicleType.EV_CAR, fuel: FuelType.ELECTRIC, company: 'Demo', model: 'EV D', color: 'Green', seats: 3, plate: 'DEMO0D0004' } },
+  { key: 'e', enrollment: 'DEMO-D0E', name: 'Demo Driver E', vehicle: { type: VehicleType.EV_SCOOTER, fuel: FuelType.ELECTRIC, company: 'Demo', model: 'EV Scooter E', color: 'Black', seats: 1, plate: 'DEMO0E0005' } },
+];
+
+const ADMINS = [
+  { email: `demo.sysadmin@${DEMO_DOMAIN}`, name: 'Demo System Admin', adminRole: AdminRole.SYSTEM_ADMIN },
+  { email: `demo.reviewer@${DEMO_DOMAIN}`, name: 'Demo Verification Reviewer', adminRole: AdminRole.VERIFICATION_REVIEWER },
+  { email: `demo.safety@${DEMO_DOMAIN}`, name: 'Demo Safety Operator', adminRole: AdminRole.SAFETY_OPERATOR },
+  { email: `demo.support@${DEMO_DOMAIN}`, name: 'Demo Support Operator', adminRole: AdminRole.SUPPORT_OPERATOR },
+];
+
+async function upsertUser(fields: Record<string, unknown> & { email: string }) {
+  let user = await User.findOne({ email: fields.email });
+  if (!user) user = new User(fields);
+  else user.set(fields);
+  user.password = DEMO_PASSWORD; // re-hashed by the model's save hook
+  await user.save();
+  return user;
+}
+
+export async function seedDemo(): Promise<void> {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const roster = JSON.parse(fs.readFileSync(path.join(here, 'synthetic-roster.json'), 'utf8')) as Array<Record<string, string>>;
+  for (const r of roster) {
+    await StudentMaster.findOneAndUpdate(
+      { enrollmentNumber: r.enrollmentNumber },
+      { ...r, sourceFile: 'synthetic-demo-roster' },
+      { upsert: true, new: true },
+    );
+  }
+
+  const common = {
+    isVerified: true,
+    approvalStatus: 'approved',
+    onboardingCompleted: true,
+    accountStatus: AccountStatus.ACTIVE,
+    universityName: 'LJ University',
+  };
+
+  for (const r of RIDERS) {
+    await upsertUser({ ...common, email: r.email, fullName: r.name, role: UserRole.STUDENT, enrollmentNumber: r.enrollment });
+  }
+
+  for (const d of DRIVERS) {
+    const master = await StudentMaster.findOne({ enrollmentNumber: d.enrollment });
+    const user = await upsertUser({
+      ...common,
+      email: `demo.driver.${d.key}@${DEMO_DOMAIN}`,
+      fullName: d.name,
+      role: UserRole.DRIVER,
+      enrollmentNumber: d.enrollment,
+    });
+    const profileFields = {
+      userId: user._id,
+      drivingLicenseNumber: `DEMO-DL-${d.key.toUpperCase()}0001`,
+      licenseExpiry: new Date(Date.now() + 365 * 24 * 3600 * 1000),
+      studentId: d.enrollment,
+      studentName: d.name,
+      college: 'LJ University',
+      studentMasterRecordId: master?._id,
+      verificationStatus: VerificationLifecycleStatus.VERIFIED,
+      studentVerificationStatus: DriverStudentVerificationStatus.STUDENT_VERIFIED,
+      licenseVerificationStatus: LicenseVerificationStatus.VALID,
+      verificationScore: 100,
+      verificationChecks: {
+        studentIdPresent: true,
+        studentMasterVerified: true,
+        licensePresent: true,
+        licenseFormatValid: true,
+        licenseNotExpired: true,
+        rcPresent: true,
+        rcFormatValid: true,
+        identityConsistent: true,
+      },
+      mismatchReasons: [],
+      vehicleVerified: true,
+    };
+    let profile = await DriverProfile.findOne({ userId: user._id });
+    if (!profile) profile = await DriverProfile.create(profileFields);
+    else {
+      profile.set(profileFields);
+      await profile.save();
+    }
+    const vehicleFields = {
+      driverProfileId: profile._id,
+      userId: user._id,
+      vehicleType: d.vehicle.type,
+      company: d.vehicle.company,
+      model: d.vehicle.model,
+      color: d.vehicle.color,
+      registrationNumber: d.vehicle.plate,
+      seatCapacity: d.vehicle.seats,
+      fuelType: d.vehicle.fuel,
+      verificationStatus: VehicleVerificationStatus.APPROVED,
+      rcVerificationStatus: VehicleVerificationStatus.APPROVED,
+    };
+    const vehicle = await Vehicle.findOne({ driverProfileId: profile._id });
+    if (!vehicle) await Vehicle.create(vehicleFields);
+    else {
+      vehicle.set(vehicleFields);
+      await vehicle.save();
+    }
+  }
+
+  for (const a of ADMINS) {
+    await upsertUser({ ...common, email: a.email, fullName: a.name, role: UserRole.ADMIN, adminRole: a.adminRole });
+  }
+}
+
+// CLI entry: `node ... tsx src/scripts/demo/seed-demo.ts` (run by demo-stack.mjs).
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const problem = demoDbProblem(process.env.MONGO_URI, process.env.NODE_ENV);
+  if (problem) {
+    console.error(`seed-demo refused: ${problem}`);
+    process.exit(1);
+  }
+  (async () => {
+    await mongoose.connect(process.env.MONGO_URI!);
+    await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
+    await seedDemo();
+    const counts = {
+      riders: RIDERS.length,
+      drivers: DRIVERS.length,
+      admins: ADMINS.length,
+      roster: await StudentMaster.countDocuments({}),
+    };
+    console.log(`[seed-demo] synthetic accounts ready ${JSON.stringify(counts)}`);
+    await mongoose.disconnect();
+  })().catch(async (err) => {
+    console.error('[seed-demo] failed:', err);
+    await mongoose.disconnect().catch(() => undefined);
+    process.exit(1);
+  });
+}

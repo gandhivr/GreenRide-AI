@@ -12,6 +12,18 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "GreenRidemainV1", "run", "dev"],
       "port": 8080
+    },
+    {
+      "name": "demo-backend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "backend", "run", "demo:stack"],
+      "port": 5055
+    },
+    {
+      "name": "demo-frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "GreenRidemainV1", "run", "dev", "--", "--mode", "demo", "--port", "8085", "--strictPort"],
+      "port": 8085
     }
   ]
 }

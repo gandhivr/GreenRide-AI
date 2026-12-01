@@ -88,6 +88,10 @@ try {
         MONGO_URI: uri + "?replicaSet=phase3c-test",
         TEST_MONGO_URI: uri + "?replicaSet=phase3c-test", // read by tests/helpers.ts
         NODE_ENV: "test",
+        // Throwaway signing keys: tests must run from a clean checkout (no backend/.env) and must
+        // never use anyone's real secrets. Tokens are minted and verified inside this run only.
+        JWT_ACCESS_SECRET: "test-only-jwt-access-secret-not-for-any-real-deployment",
+        JWT_REFRESH_SECRET: "test-only-jwt-refresh-secret-not-for-any-real-deployment",
         SMTP_USER: "",
         SMTP_PASS: "",
         BREVO_API_KEY: "", // never send real email from tests (dotenv won't override an existing var)

@@ -17,6 +17,15 @@ export const connectDB = async (): Promise<void> => {
       const conn = await mongoose.connect(uri);
       logger.info(`MongoDB Connected: ${conn.connection.host}`);
 
+      // DISABLE_AUTO_SEED=true (used by the synthetic demo stack): never load the private roster
+      // and never run the local account seeders, which force-verify every driver and vehicle.
+      // The demo seeds its own clearly synthetic accounts and keeps real verification gates.
+      if (process.env.DISABLE_AUTO_SEED === 'true') {
+        logger.info('[Auto-Seed] Disabled by DISABLE_AUTO_SEED=true (roster and demo accounts not touched).');
+        await safeNormalizeAdminRoles();
+        return;
+      }
+
       // Auto-seed StudentMaster if records count is low (e.g. initial setup or collaborator DB)
       const count = await StudentMaster.countDocuments({});
       if (count < 50) {
