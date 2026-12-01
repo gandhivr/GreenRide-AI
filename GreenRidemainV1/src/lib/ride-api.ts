@@ -163,6 +163,13 @@ export async function apiRequest<T>(path: string, method = "GET", body?: unknown
   }
 
   const result = await response.json().catch(() => null);
+  if (response.status === 403 && result?.code === "MFA_ENROLLMENT_REQUIRED") {
+    // S4: administrators must set up two-factor before anything else.
+    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/admin/login")) {
+      window.location.assign("/admin/login?enrol=1");
+    }
+    throw new ApiRequestError("Set up two-factor authentication to continue.", 403);
+  }
   if (!response.ok)
     throw new ApiRequestError(
       result?.message ||

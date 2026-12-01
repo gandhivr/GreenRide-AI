@@ -12,10 +12,12 @@ export const errorHandler = (
 ): void => {
   let statusCode = 500;
   let message = 'Internal Server Error';
+  let code: string | undefined;
 
   if (err instanceof ApiError) {
     statusCode = err.statusCode;
     message = err.message;
+    code = typeof err.code === 'string' ? err.code : undefined;
   } else if (err instanceof ZodError || err.name === 'ZodError') {
     statusCode = 400;
     message = (err as ZodError).issues
@@ -30,6 +32,7 @@ export const errorHandler = (
   res.status(statusCode).json({
     success: false,
     message,
+    ...(code ? { code } : {}),
     ...(env.NODE_ENV === 'development' && { stack: err.stack }),
   });
 };

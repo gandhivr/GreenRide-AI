@@ -15,6 +15,7 @@ import { logger } from '../config/logger.js';
 import { isAccountActive } from './accessPolicy.service.js';
 import { EmailService } from './email.service.js';
 import { applyConfiguredAdmin } from './demoAccountLockdown.service.js';
+import { mustEnrollMfa } from './mfa.service.js';
 
 /**
  * Only college email addresses may register.
@@ -261,12 +262,11 @@ export class AuthService {
     }
 
     if (user.role === UserRole.ADMIN && user.mfaEnabled && user.mfaSecret) {
-      const mfaToken = generateMfaSessionToken({ userId: user._id.toString(), email: user.email });
-      const userObject = user.toObject();
-      delete userObject.password;
-      delete userObject.refreshToken;
+      // N42: only the step-2 token and a minimal profile; the response used to carry the TOTP
+      // secret itself, so the password alone could generate valid codes.
+      const mfaToken = generateMfaSessionToken({ userId: user._id.toString(), email: user.email, tokenVersion: user.tokenVersion || 0 });
       return {
-        user: userObject,
+        user: { _id: user._id, fullName: user.fullName, email: user.email, role: user.role, mfaEnabled: true },
         mfaRequired: true,
         mfaToken,
       } as any;
@@ -276,11 +276,17 @@ export class AuthService {
     user.refreshToken = tokens.refreshToken;
     await user.save();
 
-    const userObject = user.toObject();
-    delete userObject.password;
-    delete userObject.refreshToken;
+    return { user: AuthService.safeUser(user), tokens, mfaEnrollmentRequired: mustEnrollMfa(user) } as any;
+  }
 
-    return { user: userObject, tokens };
+  /** A user document as JSON without any credential or one-time secret. */
+  static safeUser(user: IUser): Record<string, any> {
+    const o: Record<string, any> = user.toObject();
+    for (const k of [
+      'password', 'refreshToken', 'otp', 'otpPurpose', 'otpExpiresAt', 'otpLastSentAt', 'otpAttempts', 'otpLockoutUntil',
+      'mfaSecret', 'mfaRecoveryCodes', 'mfaAttempts', 'mfaLockoutUntil', 'mfaPendingSecret', 'mfaPendingRecoveryCodes', 'mfaLastUsedStep',
+    ]) delete o[k];
+    return o;
   }
 
   /**

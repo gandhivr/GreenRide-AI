@@ -3,6 +3,7 @@ import { Server, Socket } from 'socket.io';
 import { verifyAccessToken } from './utils/jwt.util.js';
 import { User, IUser, UserRole } from './models/user.model.js';
 import { isAccountActive } from './services/accessPolicy.service.js';
+import { mustEnrollMfa } from './services/mfa.service.js';
 import { Ride, RideStatus } from './models/ride.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from './models/driverProfile.model.js';
 import { Booking, BookingStatus } from './models/booking.model.js';
@@ -80,6 +81,11 @@ export function initializeSocket(httpServer: HttpServer): Server {
 
       if (user.mfaEnabled && !decoded.mfaVerified) {
         return next(new Error('Two-factor authentication is required'));
+      }
+
+      // S4: an admin who still has to set up two-factor gets no live admin feed (SOS, rides).
+      if (mustEnrollMfa(user)) {
+        return next(new Error('Set up two-factor authentication to continue'));
       }
 
       if (user.tokenVersion !== undefined && user.tokenVersion > 0 && (decoded.tokenVersion ?? 0) < user.tokenVersion) {

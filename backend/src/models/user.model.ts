@@ -85,6 +85,11 @@ export interface IUser extends Document {
   mfaRecoveryCodes?: string[];
   mfaAttempts?: number;
   mfaLockoutUntil?: Date;
+  /** Enrolment in progress: sealed secret + salted recovery-code hashes, active only once confirmed. */
+  mfaPendingSecret?: string;
+  mfaPendingRecoveryCodes?: string[];
+  /** Last accepted TOTP time step; a code from that step or earlier is a replay. */
+  mfaLastUsedStep?: number;
   tokenVersion?: number;
   sessionsRevokedAt?: Date;
   bio?: string;
@@ -269,6 +274,19 @@ const userSchema: Schema<IUser> = new Schema(
     },
     mfaLockoutUntil: {
       type: Date,
+      select: false,
+    },
+    mfaPendingSecret: {
+      type: String,
+      select: false,
+    },
+    mfaPendingRecoveryCodes: {
+      type: [String],
+      default: undefined,
+      select: false,
+    },
+    mfaLastUsedStep: {
+      type: Number,
       select: false,
     },
     tokenVersion: {

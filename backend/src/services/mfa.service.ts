@@ -1,30 +1,31 @@
 import crypto from 'node:crypto';
+import mongoose from 'mongoose';
 import { User, IUser, UserRole } from '../models/user.model.js';
+import { AuditLog } from '../models/auditLog.model.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import { logger } from '../config/logger.js';
+import { isAccountActive } from './accessPolicy.service.js';
 
 // Base32 Alphabet RFC 4648
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const STEP_SECONDS = 30;
+const MAX_ATTEMPTS = 5;
+const LOCKOUT_MS = 15 * 60 * 1000;
+const RECOVERY_CODE_COUNT = 8;
 
 function base32Encode(buffer: Buffer): string {
   let bits = 0;
   let value = 0;
   let output = '';
-
   for (let i = 0; i < buffer.length; i++) {
     value = (value << 8) | buffer[i];
     bits += 8;
-
     while (bits >= 5) {
       output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
       bits -= 5;
     }
   }
-
-  if (bits > 0) {
-    output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
-  }
-
+  if (bits > 0) output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
   return output;
 }
 
@@ -33,19 +34,16 @@ function base32Decode(base32: string): Buffer {
   let bits = 0;
   let value = 0;
   const bytes: number[] = [];
-
   for (let i = 0; i < clean.length; i++) {
     const idx = BASE32_ALPHABET.indexOf(clean[i]);
     if (idx === -1) continue;
     value = (value << 5) | idx;
     bits += 5;
-
     if (bits >= 8) {
       bytes.push((value >>> (bits - 8)) & 255);
       bits -= 8;
     }
   }
-
   return Buffer.from(bytes);
 }
 
@@ -58,140 +56,207 @@ function generateTOTP(secretBuffer: Buffer, counter: number): string {
   return code.toString().padStart(6, '0');
 }
 
-function hashRecoveryCode(code: string): string {
-  return crypto.createHash('sha256').update(code.trim().toUpperCase()).digest('hex');
+const sameText = (a: string, b: string) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+/**
+ * S4: is MFA mandatory for administrators? ADMIN_MFA_REQUIRED=true|false; unset means
+ * "required in production". An admin without MFA then gets an enrolment-only session.
+ */
+export function adminMfaRequired(env: Record<string, string | undefined> = process.env): boolean {
+  if (env.ADMIN_MFA_REQUIRED === 'true') return true;
+  if (env.ADMIN_MFA_REQUIRED === 'false') return false;
+  return env.NODE_ENV === 'production';
 }
+
+/** True when this admin must finish MFA enrolment before using anything else. */
+export function mustEnrollMfa(user: Pick<IUser, 'role' | 'mfaEnabled'>): boolean {
+  return user.role === UserRole.ADMIN && !user.mfaEnabled && adminMfaRequired();
+}
+
+/** Encryption key for TOTP secrets at rest: MFA_ENCRYPTION_KEY, else derived from the JWT secret. */
+function secretKey(): Buffer {
+  const configured = process.env.MFA_ENCRYPTION_KEY;
+  if (configured) return crypto.createHash('sha256').update(configured).digest();
+  const jwt = process.env.JWT_ACCESS_SECRET;
+  if (!jwt) throw new Error('[FATAL] MFA_ENCRYPTION_KEY or JWT_ACCESS_SECRET must be set.');
+  return crypto.createHmac('sha256', jwt).update('greenride:mfa-secret:v1').digest();
+}
+
+/** AES-256-GCM; the stored value never contains the base32 secret itself. */
+export function sealSecret(base32: string): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', secretKey(), iv);
+  const ct = Buffer.concat([cipher.update(base32, 'utf8'), cipher.final()]);
+  return `enc:v1:${iv.toString('base64')}:${cipher.getAuthTag().toString('base64')}:${ct.toString('base64')}`;
+}
+
+/** Reads a sealed secret; plaintext secrets from before encryption are still accepted. */
+export function openSecret(stored: string): string {
+  if (!stored.startsWith('enc:v1:')) return stored;
+  const [, , iv, tag, ct] = stored.split(':');
+  const decipher = crypto.createDecipheriv('aes-256-gcm', secretKey(), Buffer.from(iv, 'base64'));
+  decipher.setAuthTag(Buffer.from(tag, 'base64'));
+  return Buffer.concat([decipher.update(Buffer.from(ct, 'base64')), decipher.final()]).toString('utf8');
+}
+
+/** 10 base32 characters (50 bits) shown as XXXXX-XXXXX. */
+function newRecoveryCode(): string {
+  const raw = base32Encode(crypto.randomBytes(7)).slice(0, 10);
+  return `${raw.slice(0, 5)}-${raw.slice(5)}`;
+}
+
+const normaliseRecovery = (code: string) => code.trim().toUpperCase().replace(/[\s-]/g, '');
+
+/** Salted, slow hash (scrypt) so a database copy does not reveal usable codes. */
+export function hashRecoveryCode(code: string): string {
+  const salt = crypto.randomBytes(16);
+  const hash = crypto.scryptSync(normaliseRecovery(code), salt, 32);
+  return `rc1:${salt.toString('hex')}:${hash.toString('hex')}`;
+}
+
+function recoveryMatches(stored: string, code: string): boolean {
+  const clean = normaliseRecovery(code);
+  if (stored.startsWith('rc1:')) {
+    const [, salt, hash] = stored.split(':');
+    const candidate = crypto.scryptSync(clean, Buffer.from(salt, 'hex'), 32).toString('hex');
+    return sameText(candidate, hash);
+  }
+  // Legacy unsalted SHA-256 codes (issued before rc1) keep working until the admin re-enrols.
+  return /^[0-9a-f]{64}$/.test(stored) && sameText(crypto.createHash('sha256').update(code.trim().toUpperCase()).digest('hex'), stored);
+}
+
+/** Returns the time step a 6-digit code belongs to (current ±1), or null. */
+function matchedStep(base32: string, code: string, now: number): number | null {
+  if (!/^\d{6}$/.test(code)) return null;
+  const secret = base32Decode(base32);
+  const current = Math.floor(now / 1000 / STEP_SECONDS);
+  for (const step of [current - 1, current, current + 1]) {
+    if (sameText(generateTOTP(secret, step), code)) return step;
+  }
+  return null;
+}
+
+async function audit(userId: mongoose.Types.ObjectId, action: string, metadata: Record<string, unknown> = {}) {
+  try {
+    await AuditLog.create({ adminId: userId, action, targetType: 'USER', targetId: userId.toString(), reason: '', metadata });
+  } catch (err: any) {
+    logger.warn(`[MFA] audit write failed for ${action}: ${err?.message || err}`);
+  }
+}
+
+const MFA_FIELDS = '+mfaSecret +mfaRecoveryCodes +mfaAttempts +mfaLockoutUntil +mfaPendingSecret +mfaPendingRecoveryCodes +mfaLastUsedStep';
 
 export class MfaService {
   /**
-   * Setup MFA for an administrator account
-   * Generates a random base32 secret and 8 single-use recovery codes.
+   * Start (or restart) enrolment for an administrator. The new secret and recovery codes are kept
+   * PENDING until confirmEnrollment() sees a valid code, so an unfinished re-enrolment never locks
+   * out an admin whose current MFA works.
    */
-  static async setupMfa(userId: string): Promise<{
-    secret: string;
-    otpauthUri: string;
-    recoveryCodes: string[];
-  }> {
-    const user = await User.findById(userId).select('+password +mfaSecret +mfaRecoveryCodes');
+  static async setupMfa(userId: string): Promise<{ secret: string; otpauthUri: string; recoveryCodes: string[] }> {
+    const user = await User.findById(userId).select(MFA_FIELDS);
     if (!user) throw new ApiError(404, 'User not found');
-    if (user.role !== UserRole.ADMIN) {
-      throw new ApiError(403, 'MFA enrollment is restricted to administrators');
+    if (user.role !== UserRole.ADMIN) throw new ApiError(403, 'MFA enrollment is restricted to administrators');
+
+    const secret = base32Encode(crypto.randomBytes(20));
+    const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, newRecoveryCode);
+    user.mfaPendingSecret = sealSecret(secret);
+    user.mfaPendingRecoveryCodes = recoveryCodes.map(hashRecoveryCode);
+    await user.save();
+
+    const otpauthUri = `otpauth://totp/GreenRide-AI:${encodeURIComponent(user.email)}?secret=${secret}&issuer=GreenRide-AI&period=${STEP_SECONDS}&digits=6`;
+    logger.info(`[MFA] Enrolment started for admin ${user._id}`);
+    return { secret, otpauthUri, recoveryCodes };
+  }
+
+  private static async assertUsable(user: IUser) {
+    if (user.role !== UserRole.ADMIN) throw new ApiError(403, 'Two-factor sign-in is only for administrators');
+    if (!isAccountActive(user)) throw new ApiError(403, `Account access is ${user.accountStatus}`);
+    const lockout = user.mfaLockoutUntil?.getTime() ?? 0;
+    if (lockout > Date.now()) {
+      throw new ApiError(429, `Too many failed MFA attempts. Try again in ${Math.ceil((lockout - Date.now()) / 60000)} minutes.`);
     }
+  }
 
-    const secretBuffer = crypto.randomBytes(20);
-    const secret = base32Encode(secretBuffer);
-
-    // Generate 8 random recovery codes (8 chars each)
-    const rawRecoveryCodes: string[] = [];
-    const hashedRecoveryCodes: string[] = [];
-    for (let i = 0; i < 8; i++) {
-      const code = crypto.randomBytes(4).toString('hex').toUpperCase();
-      rawRecoveryCodes.push(code);
-      hashedRecoveryCodes.push(hashRecoveryCode(code));
+  private static async fail(user: IUser): Promise<never> {
+    const attempts = (user.mfaAttempts || 0) + 1;
+    user.mfaAttempts = attempts;
+    if (attempts >= MAX_ATTEMPTS) {
+      user.mfaLockoutUntil = new Date(Date.now() + LOCKOUT_MS);
+      user.mfaAttempts = 0;
+      await user.save();
+      logger.warn(`[MFA] Admin ${user._id} locked out after ${attempts} failed attempts.`);
+      throw new ApiError(429, 'Too many failed MFA attempts. Account locked for 15 minutes.');
     }
+    await user.save();
+    throw new ApiError(400, `Invalid verification code. ${MAX_ATTEMPTS - attempts} attempts remaining.`);
+  }
 
-    // Save pending secret (MFA is not enabled until verified)
-    user.mfaSecret = secret;
-    user.mfaRecoveryCodes = hashedRecoveryCodes;
+  /** Finish enrolment with a code from the NEW secret; the pending secret becomes the active one. */
+  static async confirmEnrollment(userId: string, code: string): Promise<IUser> {
+    const user = await User.findById(userId).select(MFA_FIELDS);
+    if (!user) throw new ApiError(404, 'User not found');
+    await this.assertUsable(user);
+    if (!user.mfaPendingSecret) throw new ApiError(400, 'No two-factor setup is in progress. Start setup again.');
+    const step = matchedStep(openSecret(user.mfaPendingSecret), String(code ?? '').trim(), Date.now());
+    if (step === null) return this.fail(user);
+
+    user.mfaSecret = user.mfaPendingSecret;
+    user.mfaRecoveryCodes = user.mfaPendingRecoveryCodes || [];
+    user.mfaPendingSecret = undefined;
+    user.mfaPendingRecoveryCodes = undefined;
+    user.mfaEnabled = true;
+    user.mfaLastUsedStep = step;
     user.mfaAttempts = 0;
     user.mfaLockoutUntil = undefined;
     await user.save();
-
-    const otpauthUri = `otpauth://totp/GreenRide-AI:${encodeURIComponent(user.email)}?secret=${secret}&issuer=GreenRide-AI`;
-
-    logger.info(`[MFA] Setup initiated for admin: ${user.email}`);
-
-    return {
-      secret,
-      otpauthUri,
-      recoveryCodes: rawRecoveryCodes,
-    };
+    await audit(user._id as mongoose.Types.ObjectId, 'ADMIN_MFA_ENROLLED', { recoveryCodes: user.mfaRecoveryCodes.length });
+    logger.info(`[MFA] Enrolment confirmed for admin ${user._id}`);
+    return user;
   }
 
   /**
-   * Verify TOTP code or Recovery Code
-   * Enforces 30s window +/- 1 step, replay prevention, and 5-attempt rate-limiting lockout.
+   * Second sign-in step: a 6-digit code from the active secret (each time step usable once), or a
+   * single-use recovery code (audited).
    */
-  static async verifyCode(
-    userId: string,
-    code: string
-  ): Promise<{ success: boolean; method: 'totp' | 'recovery'; user: IUser }> {
-    const user = await User.findById(userId).select('+mfaSecret +mfaRecoveryCodes +mfaAttempts +mfaLockoutUntil');
+  static async verifyLogin(userId: string, code: string): Promise<{ method: 'totp' | 'recovery'; user: IUser }> {
+    const user = await User.findById(userId).select(MFA_FIELDS);
     if (!user) throw new ApiError(404, 'User not found');
+    await this.assertUsable(user);
+    if (!user.mfaEnabled || !user.mfaSecret) throw new ApiError(400, 'Two-factor sign-in is not set up on this account');
 
-    const now = Date.now();
-
-    // 1. Check Lockout
-    if (user.mfaLockoutUntil && user.mfaLockoutUntil.getTime() > now) {
-      const remainingMins = Math.ceil((user.mfaLockoutUntil.getTime() - now) / 60000);
-      throw new ApiError(429, `Too many failed MFA attempts. Account locked for ${remainingMins} minutes.`);
-    }
-
-    if (!user.mfaSecret) {
-      throw new ApiError(400, 'MFA is not set up on this account');
-    }
-
-    const cleanCode = code.trim().toUpperCase();
-
-    // 2. Check if cleanCode matches an active 6-digit TOTP
-    if (/^\d{6}$/.test(cleanCode)) {
-      const secretBuf = base32Decode(user.mfaSecret);
-      const currentCounter = Math.floor(now / 1000 / 30);
-
-      // Check current counter and +/- 1 window
-      let valid = false;
-      for (let offset = -1; offset <= 1; offset++) {
-        const expectedCode = generateTOTP(secretBuf, currentCounter + offset);
-        if (expectedCode === cleanCode) {
-          valid = true;
-          break;
-        }
+    const clean = String(code ?? '').trim();
+    const step = matchedStep(openSecret(user.mfaSecret), clean, Date.now());
+    if (step !== null) {
+      if (user.mfaLastUsedStep !== undefined && user.mfaLastUsedStep !== null && step <= user.mfaLastUsedStep) {
+        // Replay (or an older code after a newer one was used): rejected and counted as a failure.
+        return this.fail(user);
       }
-
-      if (valid) {
-        user.mfaEnabled = true;
-        user.mfaAttempts = 0;
-        user.mfaLockoutUntil = undefined;
-        await user.save();
-        logger.info(`[MFA] Verified successfully via TOTP for admin: ${user.email}`);
-        return { success: true, method: 'totp', user };
-      }
+      user.mfaLastUsedStep = step;
+      user.mfaAttempts = 0;
+      user.mfaLockoutUntil = undefined;
+      if (!user.mfaSecret.startsWith('enc:v1:')) user.mfaSecret = sealSecret(user.mfaSecret);
+      await user.save();
+      return { method: 'totp', user };
     }
 
-    // 3. Check if cleanCode matches a hashed recovery code
-    const hashed = hashRecoveryCode(cleanCode);
-    const recoveryIndex = (user.mfaRecoveryCodes || []).indexOf(hashed);
-    if (recoveryIndex !== -1) {
-      // Consume the recovery code (single-use)
-      user.mfaRecoveryCodes!.splice(recoveryIndex, 1);
-      user.mfaEnabled = true;
+    const codes = user.mfaRecoveryCodes || [];
+    const index = clean.length >= 8 ? codes.findIndex((stored) => recoveryMatches(stored, clean)) : -1;
+    if (index !== -1) {
+      codes.splice(index, 1);
+      user.mfaRecoveryCodes = codes;
+      user.markModified('mfaRecoveryCodes');
       user.mfaAttempts = 0;
       user.mfaLockoutUntil = undefined;
       await user.save();
-      logger.info(`[MFA] Verified successfully via Recovery Code for admin: ${user.email}. Remaining codes: ${user.mfaRecoveryCodes!.length}`);
-      return { success: true, method: 'recovery', user };
+      await audit(user._id as mongoose.Types.ObjectId, 'ADMIN_MFA_RECOVERY_CODE_USED', { remaining: codes.length });
+      logger.warn(`[MFA] Recovery code used by admin ${user._id}; ${codes.length} left.`);
+      return { method: 'recovery', user };
     }
-
-    // 4. Record Failed Attempt & Apply Lockout
-    const attempts = (user.mfaAttempts || 0) + 1;
-    user.mfaAttempts = attempts;
-    if (attempts >= 5) {
-      user.mfaLockoutUntil = new Date(now + 15 * 60 * 1000); // 15 min lockout
-      await user.save();
-      logger.warn(`[MFA] Admin ${user.email} locked out after ${attempts} failed attempts.`);
-      throw new ApiError(429, 'Too many failed MFA attempts. Account locked for 15 minutes.');
-    }
-
-    await user.save();
-    throw new ApiError(400, `Invalid verification code. ${5 - attempts} attempts remaining.`);
+    return this.fail(user);
   }
 
-  /**
-   * Helper to verify a TOTP code given a secret buffer (useful in tests & verifications)
-   */
-  static generateCurrentTotp(secret: string): string {
-    const secretBuf = base32Decode(secret);
-    const currentCounter = Math.floor(Date.now() / 1000 / 30);
-    return generateTOTP(secretBuf, currentCounter);
+  /** Test/helper: the current code for a base32 secret. */
+  static generateCurrentTotp(secret: string, atMs = Date.now()): string {
+    return generateTOTP(base32Decode(secret), Math.floor(atMs / 1000 / STEP_SECONDS));
   }
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, ShieldOff, UserCheck } from "lucide-react";
+import { KeyRound, Loader2, ShieldOff, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,7 +65,7 @@ export type UserDetail = {
   auditTrail: AuditEntry[];
 };
 
-type Pending = { kind: "suspend" | "reactivate"; reason?: string } | null;
+type Pending = { kind: "suspend" | "reactivate" | "mfaReset"; reason?: string } | null;
 
 const COPY = {
   suspend: {
@@ -82,7 +82,16 @@ const COPY = {
     destructive: false,
     verb: "reactivated",
   },
+  mfaReset: {
+    title: "Reset two-factor",
+    description:
+      "Use this when an administrator lost their authenticator. They are signed out everywhere and must set up two-factor again at their next sign-in.",
+    confirm: "Reset two-factor",
+    destructive: true,
+    verb: "two-factor reset",
+  },
 } as const;
+const ACTION_PATH = { suspend: "suspend", reactivate: "reactivate", mfaReset: "mfa/reset" } as const;
 
 const dash = (v: unknown) => (v === undefined || v === null || v === "" ? "—" : String(v));
 const fmtDate = (v?: string) => (v ? new Date(v).toLocaleDateString() : "—");
@@ -160,6 +169,7 @@ export function UserDetailSheet({
   const canSuspend = can(adminRole, "users.suspend") && mayActOnTarget && active;
   const canReactivate = can(adminRole, "users.reactivate") && mayActOnTarget && !!user && !active;
   const canViewDocs = can(adminRole, "documents.view");
+  const canResetMfa = can(adminRole, "users.mfaReset") && !isSelf && targetIsAdmin && !!user?.mfaEnabled;
 
   const execute = async () => {
     if (!pending?.reason || !userId) return;
@@ -167,8 +177,8 @@ export function UserDetailSheet({
     const targetId = userId; // the id displayed when the action started
     setBusy(true);
     try {
-      await apiRequest(`/admin/users/${targetId}/${kind}`, "POST", { reason });
-      toast.success(`Account ${COPY[kind].verb}`);
+      await apiRequest(`/admin/users/${targetId}/${ACTION_PATH[kind]}`, "POST", { reason });
+      toast.success(kind === "mfaReset" ? "Two-factor reset" : `Account ${COPY[kind].verb}`);
       setPending(null);
       onChanged();
       if (currentId.current === targetId) await load();
@@ -329,8 +339,18 @@ export function UserDetailSheet({
               )}
             </section>
 
-            {canSuspend || canReactivate ? (
+            {canSuspend || canReactivate || canResetMfa ? (
               <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+                {canResetMfa ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setPending({ kind: "mfaReset" })}
+                  >
+                    <KeyRound className="mr-1 h-4 w-4" /> Reset two-factor
+                  </Button>
+                ) : null}
                 {canSuspend ? (
                   <Button
                     size="sm"

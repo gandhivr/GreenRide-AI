@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authenticate, authorize } from '../middleware/auth.middleware.js';
 import { requireAdminRole } from '../middleware/rbac.middleware.js';
 import rateLimit from 'express-rate-limit';
-import { authRateLimiter } from '../middleware/rateLimiter.js';
+import { mfaRateLimiter } from '../middleware/rateLimiter.js';
 import { User, UserRole, AdminRole } from '../models/user.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
 import { getAdminAnalytics } from '../controllers/analytics.controller.js';
@@ -18,7 +18,7 @@ const router = Router();
 
 // --- 1. MFA ENDPOINTS ---
 router.post('/admin/mfa/setup', authenticate, authorize(UserRole.ADMIN), AdminController.setupMfa);
-router.post('/admin/mfa/verify', authRateLimiter, AdminController.verifyMfa);
+router.post('/admin/mfa/verify', mfaRateLimiter, AdminController.verifyMfa);
 
 // --- 2. ACCOUNT CONTROLS & RBAC ---
 router.post(
@@ -26,6 +26,13 @@ router.post(
   authenticate,
   requireAdminRole(AdminRole.SYSTEM_ADMIN, AdminRole.SAFETY_OPERATOR),
   AdminController.suspendUser
+);
+
+router.post(
+  '/admin/users/:id/mfa/reset',
+  authenticate,
+  requireAdminRole(AdminRole.SYSTEM_ADMIN),
+  AdminController.resetAdminMfa
 );
 
 router.patch(

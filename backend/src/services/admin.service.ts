@@ -82,6 +82,41 @@ export class AdminService {
   }
 
   /**
+   * S4: a System Admin turns off another administrator's two-factor (lost device). The target is
+   * signed out everywhere and must enrol again at next sign-in (when MFA is required). Audited.
+   */
+  static async resetAdminMfa(adminId: string, userId: string, reason: string, ipAddress?: string): Promise<IUser> {
+    if (!reason || reason.trim().length < 5) {
+      throw new ApiError(400, 'A specific reason (minimum 5 characters) is required to reset two-factor');
+    }
+    if (userId === adminId) throw new ApiError(400, 'Use Security settings to set up your own two-factor again');
+    const user = await User.findById(userId);
+    if (!user) throw new ApiError(404, 'User not found');
+    if (user.role !== UserRole.ADMIN) throw new ApiError(400, 'Only administrator accounts use two-factor sign-in');
+    await this.assertCanModerate(adminId, user, 'reset two-factor for');
+    const wasEnabled = !!user.mfaEnabled;
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: { mfaEnabled: false, mfaAttempts: 0, sessionsRevokedAt: new Date() },
+        $unset: { mfaSecret: 1, mfaRecoveryCodes: 1, mfaPendingSecret: 1, mfaPendingRecoveryCodes: 1, mfaLastUsedStep: 1, mfaLockoutUntil: 1, refreshToken: 1 },
+        $inc: { tokenVersion: 1 },
+      }
+    );
+    this.endLiveSessions(user._id.toString());
+    await this.logAction({
+      adminId,
+      action: 'ADMIN_MFA_RESET',
+      targetType: 'USER',
+      targetId: user._id.toString(),
+      reason: reason.trim(),
+      metadata: { wasEnabled },
+      ipAddress,
+    });
+    return (await User.findById(user._id))!;
+  }
+
+  /**
    * N4: correct the name on an identity-linked account (the owner cannot change it themselves).
    * Needs a reason; recorded in the audit log with the old and new name.
    */

@@ -135,6 +135,10 @@ async function main() {
     JWT_REFRESH_SECRET: crypto.randomBytes(32).toString('hex'),
     BOARDING_OTP_SECRET: crypto.randomBytes(32).toString('hex'),
     DISABLE_AUTO_SEED: 'true',
+    // Admin two-factor is off for the walkthrough unless asked for (--admin-mfa or
+    // ADMIN_MFA_REQUIRED=true); the secret key is fresh per stack like the JWT secrets.
+    ADMIN_MFA_REQUIRED: process.argv.includes('--admin-mfa') || process.env.ADMIN_MFA_REQUIRED === 'true' ? 'true' : 'false',
+    MFA_ENCRYPTION_KEY: crypto.randomBytes(32).toString('hex'),
     STUDENT_MASTER_SEED_FILE: path.join(here, 'demo', 'synthetic-roster.json'),
     ALLOWED_EMAIL_DOMAINS: 'ljku.edu.in,greenride.test',
     ADMIN_EMAILS: '',
@@ -158,6 +162,9 @@ async function main() {
   console.log('[demo-stack] riders: demo.rider1@greenride.test, demo.rider2@greenride.test');
   console.log('[demo-stack] drivers: demo.driver.a … demo.driver.e @greenride.test');
   console.log('[demo-stack] admins: demo.sysadmin / demo.reviewer / demo.safety / demo.support @greenride.test');
+  console.log(
+    `[demo-stack] admin two-factor: ${process.env.ADMIN_MFA_REQUIRED === 'true' ? 'REQUIRED (each admin sets it up at first sign-in)' : 'optional (start with --admin-mfa to require it)'}`
+  );
   console.log(`[demo-stack] starting API on http://localhost:${API_PORT}/api (web origin ${WEB_ORIGIN}); emails are simulated`);
 
   daemon.on('exit', (code) => {
