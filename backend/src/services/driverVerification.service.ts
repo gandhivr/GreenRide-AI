@@ -71,6 +71,18 @@ export class DriverVerificationService {
     const driverProfile = await DriverProfile.findOne({ userId: driverUserId });
     if (!driverProfile) throw new ApiError(404, 'DriverProfile record not found');
 
+    // An admin decision stands until an admin reopens it: a revoked driver, or one a reviewer
+    // rejected, cannot re-verify themselves by submitting again ("request correction" reopens it).
+    if (driverProfile.revokedAt) {
+      throw new ApiError(403, 'Your driver access was revoked by the GreenRide team. Contact support to request a review.');
+    }
+    if (driverProfile.adminRejectedAt) {
+      throw new ApiError(
+        403,
+        `A reviewer rejected this driver application${driverProfile.rejectionReason ? ` (${driverProfile.rejectionReason})` : ''}. Contact support to request a review.`,
+      );
+    }
+
     const vehicle = await Vehicle.findOne({ driverProfileId: driverProfile._id });
     const userFullName = user.fullName || '';
 
@@ -156,13 +168,17 @@ export class DriverVerificationService {
     // 2. DRIVING LICENSE VERIFICATION (40 PTS MAX)
     // ----------------------------------------------------
     let licenseStatus = LicenseVerificationStatus.PENDING;
-    const dlNumber = driverProfile.drivingLicenseNumber || '';
-    const validUntil = driverProfile.validUntil || driverProfile.licenseExpiry;
+    // Upload handlers store placeholders (PENDING_<ts>, DL_<ts>, DL<ts>) when no licence was read;
+    // those are not licence numbers and earn nothing.
+    const rawDl = driverProfile.drivingLicenseNumber || '';
+    const dlNumber = /^(PENDING_|DL_)/i.test(rawDl) || /^DL\d{12,}$/i.test(rawDl) ? '' : rawDl;
+    // Only an expiry date read from / confirmed for the licence counts (no default expiry).
+    const validUntil = driverProfile.validUntil;
 
     if (dlNumber) {
       checks.licensePresent = true;
-      // Validate DL format (e.g. GJ0120200012345 or Indian DL regex)
-      const dlFormatValid = /^[A-Z]{2}[-\s]?\d{2}[-\s]?(?:19|20)?\d{7,11}$/i.test(dlNumber) || dlNumber.length >= 10;
+      // Indian DL format (e.g. GJ01 2020 0012345); any other string earns nothing.
+      const dlFormatValid = /^[A-Z]{2}[-\s]?\d{2}[-\s]?(?:19|20)?\d{7,11}$/i.test(dlNumber);
 
       if (dlFormatValid) {
         checks.licenseFormatValid = true;
@@ -181,9 +197,8 @@ export class DriverVerificationService {
         licenseStatus = LicenseVerificationStatus.EXPIRED;
         mismatchReasons.push(`CRITICAL: Driving License expired on ${new Date(validUntil).toLocaleDateString()}.`);
       } else {
-        licenseStatus = LicenseVerificationStatus.VALID;
-        checks.licenseNotExpired = true;
-        score += 15;
+        // No expiry date read or confirmed: a reviewer must check it (no points by default).
+        mismatchReasons.push('Driving License expiry date was not read or confirmed.');
       }
     } else {
       mismatchReasons.push('Driving License document or number missing.');
@@ -193,10 +208,11 @@ export class DriverVerificationService {
     // 3. VEHICLE RC VERIFICATION (20 PTS MAX)
     // ----------------------------------------------------
     if (vehicle) {
-      const regNo = vehicle.registrationNumber || '';
+      // "UNREAD-<ts>" marks an RC whose number OCR could not read (never an invented plate).
+      const regNo = /^UNREAD-/i.test(vehicle.registrationNumber || '') ? '' : vehicle.registrationNumber || '';
       if (regNo) {
         checks.rcPresent = true;
-        const regNoValid = /^[A-Z]{2}[-\s]?\d{2}[-\s]?[A-Z]{1,3}[-\s]?\d{4}$/i.test(regNo) || regNo.length >= 8;
+        const regNoValid = /^[A-Z]{2}[-\s]?\d{2}[-\s]?[A-Z]{1,3}[-\s]?\d{4}$/i.test(regNo);
         if (regNoValid) {
           checks.rcFormatValid = true;
           score += 20; // 20 pts for valid RC format
@@ -213,13 +229,19 @@ export class DriverVerificationService {
     // ----------------------------------------------------
     // 4. CROSS-DOCUMENT IDENTITY CONSISTENCY (10 PTS MAX)
     // ----------------------------------------------------
-    const dlName = driverProfile.licenseName || userFullName;
-    const rcOwnerName = vehicle?.ownerName || userFullName;
+    // Names must actually be read from the documents: defaulting a missing name to the account's own
+    // name made every application look "consistent". Missing names leave the check to a reviewer.
+    const dlName = (driverProfile.licenseName || '').trim();
+    const rcOwnerName = (vehicle?.ownerName || '').trim();
+    if (!dlName) mismatchReasons.push('Name on the Driving License was not read or confirmed.');
+    if (!rcOwnerName) mismatchReasons.push('Owner name on the vehicle RC was not read or confirmed.');
 
-    const simUserDL = this.calculateNameSimilarity(userFullName, dlName);
-    const simDLRC = this.calculateNameSimilarity(dlName, rcOwnerName);
+    const simUserDL = dlName ? this.calculateNameSimilarity(userFullName, dlName) : 0;
+    const simDLRC = dlName && rcOwnerName ? this.calculateNameSimilarity(dlName, rcOwnerName) : 0;
 
-    if (simUserDL >= 0.5 && simDLRC >= 0.5) {
+    if (!dlName || !rcOwnerName) {
+      // reasons recorded above; identity stays unconfirmed (manual review at best)
+    } else if (simUserDL >= 0.5 && simDLRC >= 0.5) {
       checks.identityConsistent = true;
       score += 10; // 10 pts for clean cross-document name consistency
     } else {
@@ -368,6 +390,7 @@ export class DriverVerificationService {
       dp.licenseVerificationStatus = LicenseVerificationStatus.VALID;
       dp.vehicleVerified = true;
       dp.rejectionReason = '';
+      dp.adminRejectedAt = undefined;
 
       user.vehicleUploaded = true;
 
@@ -380,6 +403,7 @@ export class DriverVerificationService {
       dp.verificationStatus = VerificationLifecycleStatus.REJECTED;
       dp.studentVerificationStatus = DriverStudentVerificationStatus.STUDENT_REJECTED;
       dp.rejectionReason = reason || 'Driver verification rejected by Administrator.';
+      dp.adminRejectedAt = new Date();
 
       if (vehicle) {
         vehicle.verificationStatus = VehicleVerificationStatus.REJECTED;
@@ -389,6 +413,7 @@ export class DriverVerificationService {
     } else if (action === 'request_correction') {
       dp.verificationStatus = VerificationLifecycleStatus.DETAILS_CONFIRMATION;
       dp.rejectionReason = reason || 'Please correct and resubmit document details.';
+      dp.adminRejectedAt = undefined; // reopened by a reviewer: the driver may resubmit
     }
 
     await dp.save();

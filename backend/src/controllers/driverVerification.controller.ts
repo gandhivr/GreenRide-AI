@@ -198,7 +198,8 @@ export class DriverVerificationController {
     }
 
     let vehicle = await Vehicle.findOne({ driverProfileId: driverProfile._id });
-    const regNo = ocrResult.registrationNumber || `GJ01AB${Math.floor(1000 + Math.random() * 9000)}`;
+    // OCR could not read the plate: store an explicit marker (never an invented registration number).
+    const regNo = ocrResult.registrationNumber || `UNREAD-${Date.now()}`;
 
     if (!vehicle) {
       vehicle = await Vehicle.create({

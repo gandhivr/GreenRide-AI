@@ -84,17 +84,22 @@ test('reject -> approve (no revocation) approves the vehicle like before', async
   assert.equal(v.rcVerificationStatus, 'approved');
 });
 
-test('automatic verification clears a stale revokedAt/revokedBy', async () => {
+// Previously this asserted that a revoked driver could re-verify themselves automatically (N3).
+// A revocation is an admin decision: only an admin approval lifts it.
+test('automatic verification never lifts an admin revocation', async () => {
   const { DriverVerificationService } = await import('../src/services/driverVerification.service.js');
   const { StudentMaster } = await import('../src/models/studentMaster.model.js');
   const d = await makeDriver({ status: 'MANUAL_REVIEW', revoked: true, studentId: 'LJ2024AUTO01' });
   await DriverProfile.updateOne({ _id: d.profile._id }, { $set: { revokedBy: adminUser._id } });
   await StudentMaster.create({ enrollmentNumber: 'LJ2024AUTO01', studentName: d.user.fullName, universityName: 'LJ University' });
-  const res = await DriverVerificationService.evaluateDriverVerification(d.user._id.toString());
-  assert.equal(res.verificationStatus, 'VERIFIED');
+  await assert.rejects(
+    () => DriverVerificationService.evaluateDriverVerification(d.user._id.toString()),
+    (e: any) => e?.statusCode === 403,
+  );
   const fresh = await DriverProfile.findById(d.profile._id);
-  assert.equal(fresh.revokedAt, undefined);
-  assert.equal(fresh.revokedBy, undefined);
+  assert.ok(fresh.revokedAt, 'revocation stays in place');
+  assert.ok(fresh.revokedBy);
+  assert.notEqual(fresh.verificationStatus, 'VERIFIED');
 });
 
 test('revoking a driver who is not currently VERIFIED is 409', async () => {
