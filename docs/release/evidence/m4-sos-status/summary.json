@@ -1,0 +1,78 @@
+{
+  "scenario": "M4 SOS staged status (student + Safety Operator, live updates)",
+  "commit": "294c658",
+  "appCodeDirty": false,
+  "startedAt": "2026-12-01T18:21:41.459Z",
+  "finishedAt": "2026-12-01T18:22:00.512Z",
+  "environment": {
+    "web": "http://localhost:8085",
+    "api": "http://localhost:5055/api",
+    "browser": "chrome.exe",
+    "headless": true,
+    "stack": "demo stack: synthetic accounts, ADMIN_ALERT_EMAIL=safety-inbox@greenride.test, SOS_EMAIL_SINK=memory (nothing sent)"
+  },
+  "gps": "SIMULATED by the harness (fixed point: Iscon Cross Roads), labelled on every screenshot",
+  "results": [
+    {
+      "step": "student sees \"received\" with a reference",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "staff stage shows the count of Safety/System staff alerted in the app",
+      "ok": true,
+      "detail": "Sent to 2 safety staff accounts in the GreenRide app"
+    },
+    {
+      "step": "live stage counts only staff who had the app open",
+      "ok": true,
+      "detail": "1 of them had the app open and got it instantly"
+    },
+    {
+      "step": "email stage says simulated, never sent",
+      "ok": true,
+      "detail": "Alert email simulated (demo setup: no real email was sent)"
+    },
+    {
+      "step": "acknowledgement is still pending",
+      "ok": true,
+      "detail": "Waiting for a Safety Operator to acknowledge"
+    },
+    {
+      "step": "no dispatch / campus-security claims and no unconfirmed numbers on the page",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "Safety Operator sees the alert and its delivery evidence",
+      "ok": true,
+      "detail": "Alerted 2 staff in app · 1 had it open · email simulated (not sent)"
+    },
+    {
+      "step": "the admin card never says \"no GPS\" when a location was sent",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "student page updates live when acknowledged (no reload)",
+      "ok": true,
+      "detail": "A Safety Operator acknowledged your alert at 11:51 PM"
+    },
+    {
+      "step": "student page updates live when resolved",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "after a reload the student still sees the outcome (GET /sos/mine)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "a closed alert never hides the SOS button",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "passed": true
+}
