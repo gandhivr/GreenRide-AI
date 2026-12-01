@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { User, UserRole, AdminRole, AccountStatus } from '../models/user.model.js';
+import { User, UserRole, AdminRole, AccountStatus, type IUser } from '../models/user.model.js';
 import { logger } from '../config/logger.js';
 
 /**
@@ -63,33 +63,50 @@ export async function lockPublicDemoAccounts(): Promise<number> {
   return locked;
 }
 
-/**
- * ADMIN_EMAILS="you@mail.ljku.edu.in,teammate@mail.ljku.edu.in"
- * Grants System Admin rights to these existing, verified accounts on startup. Only whoever
- * controls the server's environment settings can do this, so it is a safe way to get a
- * real admin after the demo admins are locked. The person must register (and verify their
- * email) in the app first, then log in with their own password.
- */
-export async function promoteConfiguredAdmins(): Promise<number> {
-  const emails = (process.env.ADMIN_EMAILS || '')
+/** Lower-cased addresses from ADMIN_EMAILS, read at call time. */
+export function configuredAdminEmails(): string[] {
+  return (process.env.ADMIN_EMAILS || '')
     .split(',')
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
+}
+
+/**
+ * Makes `user` a System Admin when its email is listed in ADMIN_EMAILS and the account is
+ * email-verified and active. Mutates `user` but does not save it; returns true when it changed it.
+ * Used at startup, at login and at OTP verification, so a listed admin who registers after the
+ * last deploy gets access on their next sign-in without a server restart.
+ */
+export function applyConfiguredAdmin(user: IUser): boolean {
+  if (!configuredAdminEmails().includes(String(user.email || '').toLowerCase())) return false;
+  if (!user.isVerified || user.accountStatus !== AccountStatus.ACTIVE) return false;
+  if (user.role === UserRole.ADMIN && user.adminRole === AdminRole.SYSTEM_ADMIN) return false;
+  user.role = UserRole.ADMIN;
+  user.adminRole = AdminRole.SYSTEM_ADMIN;
+  return true;
+}
+
+/**
+ * ADMIN_EMAILS="you@mail.ljku.edu.in,teammate@mail.ljku.edu.in"
+ * Grants System Admin rights to these existing, verified accounts on startup (and, via
+ * applyConfiguredAdmin, at login / OTP verification). Only whoever controls the server's
+ * environment settings can do this, so it is a safe way to get a real admin after the demo
+ * admins are locked. The person registers (and verifies their email) in the app, then signs in.
+ */
+export async function promoteConfiguredAdmins(): Promise<number> {
   let promoted = 0;
-  for (const email of emails) {
+  for (const email of configuredAdminEmails()) {
     try {
       const user = await User.findOne({ email });
       if (!user) {
-        logger.warn(`[Admin Bootstrap] ${email} has no account yet — register in the app first, then restart.`);
+        logger.warn(`[Admin Bootstrap] ${email} has no account yet — it becomes admin when it registers and signs in.`);
         continue;
       }
       if (!user.isVerified || user.accountStatus !== AccountStatus.ACTIVE) {
         logger.warn(`[Admin Bootstrap] ${email} must verify their email and be active before becoming admin.`);
         continue;
       }
-      if (user.role === UserRole.ADMIN && user.adminRole === AdminRole.SYSTEM_ADMIN) continue;
-      user.role = UserRole.ADMIN;
-      user.adminRole = AdminRole.SYSTEM_ADMIN;
+      if (!applyConfiguredAdmin(user)) continue;
       await user.save();
       promoted++;
       logger.info(`[Admin Bootstrap] Granted System Admin rights to ${email}.`);
