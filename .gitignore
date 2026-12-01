@@ -57,3 +57,6 @@ graphify-out/cache/
 graphify-out/2026-*/
 
 backend/tmp/
+
+# Full per-run E2E screenshot sets stay local (summary.json and key/ are committed)
+docs/release/evidence/*/run-*/

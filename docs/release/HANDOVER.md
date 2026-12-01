@@ -1,0 +1,124 @@
+# GreenRide AI — Release handover (checkpoint after M0 + M1)
+
+_Updated 1 Dec 2026. Durable checkpoint: what changed, evidence, open blockers, next step, rollback._
+
+## 1. Where things stand
+
+| Item | Value |
+|---|---|
+| Branch | `release/lj-demo-readiness` (local only — **nothing pushed**) |
+| Base | `fix/standalone-sos` @ `50b6930` + `origin/main` @ `d124e6c` (PR #4) merged → **`94aa1b4`** (M0 baseline commit) |
+| Commits on top | `f47fb8e` style (Prettier on the 9 web files touched, no behaviour change) · `68b8e50` M0 tooling · **`5647b56` M1 fixes** |
+| Untouched (not ours) | `GreenRidemainV1/src/routeTree.gen.ts` (line-ending drift only), `graphify-out/*` (graphify hook), untracked `PROJECT_OVERVIEW_AND_STATUS.md` |
+| Open PR | gandhivr/GreenRide-AI#5 (standalone SOS) — still open; this branch contains it |
+
+## 2. M0 baseline (merged commit `94aa1b4`, before any change)
+
+| Check | Result |
+|---|---|
+| Backend type-check `tsc --noEmit` | exit 0 |
+| Backend tests `npm test` (isolated replica set) | **32 test files · 209 tests · 209 pass · 0 fail · 0 skipped** · 327 s |
+| Frontend build `vite build` | exit 0 · 32 s (chunk-size warning only) |
+| Frontend lint `eslint .` | > 5 min (walks `android/`). With `--ignore-pattern "android/**"`: 22 s, 33 825 problems — 31 770 are CRLF-only `prettier/prettier` artifacts of `core.autocrlf=true` (repo stores LF); real: 1 826 formatting, 179 `no-explicit-any`, 8 `no-empty`, 4 `no-constant-condition`, 1 `prefer-const`, 1 `no-unused-expressions`, 36 warnings |
+| Earlier baseline on `50b6930` (pre-merge) | 204/204 pass |
+
+## 3. M1 — smallest complete trip (commit `5647b56`)
+
+### What changed
+| ID | Fix | Where |
+|---|---|---|
+| N2 | Start boards nobody; only code-verified passengers complete + earn points; others NO_SHOW (notified); driver points only if someone boarded | `backend/src/services/rideExecution.service.ts` |
+| N30 (new) | Unexpired code could revive a **cancelled** booking → status-checked conditional boarding | same |
+| N31 (new) | Re-start after a mid-trip arrival could **expire** an in-progress trip → `Ride.startedAt`, resume skips window | same + `models/ride.model.ts` |
+| N10 | Booking socket events queued and sent once **after commit** (were inside the transaction and repeated on retry) | `backend/src/services/rideBooking.service.ts` |
+| N21 | Direct request stores the rider's own pickup/drop, validated against the route (≤ 10 km, pickup before drop); old clients keep old behaviour | same + new `services/routeGeometry.ts` |
+| N32 (new) | Driver manifest never reported anyone as boarded (selected a virtual alias) → returns stored flag | same |
+| N7 (stop-gap) | Radar REST + socket: no `driverId` or route endpoints; campus-only rides no longer broadcast city-wide | `services/ride.service.ts`, `socket.ts` |
+| C4 | Removed unreachable start/complete/cancel handlers | `routes/ride.routes.ts` |
+| N29 (new) | Every role layout calls `/auth/me`; 401s on `/auth/*` skipped the refresh → **users signed out 15 min after login** | `GreenRidemainV1/src/lib/ride-api.ts`, `session-refresh.ts` |
+| N33 (new) | `<Toaster>` was never mounted → all **75** `toast()` messages in the app were invisible | `routes/__root.tsx` |
+| N20 | Typed text fuzzily matched to presets ("lj" → LJ coordinates); UTC date; 08:00 local default | `routes/student._app.find.tsx`, `lib/location-presets.ts` |
+| F9 (web) | Fabricated 98% score, ₹30 fare, invented ride card on radar pick | `routes/student._app.find.tsx` |
+| N17 + N36 (new) | Track page: invented passenger GPS, fake "Calling driver…", family-share claim, "dispatch notified", "Campus Security" and "arterial road" claims | `routes/student._app.track.$id.tsx`, `components/map/LiveRideMap.tsx` |
+| — | Driver completion dialog/toast say who boarded and who earns points; driver SOS wording honest | `components/driver/LiveDriverToday.tsx` |
+
+### Evidence
+**Failing-first** — the new tests run on the unmodified merged commit `94aa1b4` (temporary worktree):
+
+| Test | On `94aa1b4` | On `5647b56` |
+|---|---|---|
+| starting a ride boards nobody … NO_SHOW, no points | ✖ booking `ongoing`, expected `confirmed` | ✔ |
+| boards with code → completes, points exactly once (+ manifest shows Boarded) | ✔ (regression guard) | ✔ |
+| unexpired code cannot revive a cancelled booking | ✖ `200`, expected `409` | ✔ |
+| resuming after mid-trip arrival never expires the trip | ✖ `400`, expected `200` | ✔ |
+| request records rider's own pickup/drop; rejects reversed/off-route | ✖ stored "LJ University Main Gate" | ✔ |
+| accept announces once, only after commit, under retry | ✖ `ride_accepted` emitted **2×** | ✔ |
+| radar REST has no driver id / endpoints | ✖ exposes `driverId` | ✔ |
+| radar socket: no campus-only broadcast, no id/endpoints | ✖ broadcast campus-only ride with `driverId`, `source`, `destination` | ✔ |
+
+**Suites on `5647b56`:** backend **217/217 pass** (34 test files, 296 s, isolated replica set) · web unit tests **16/16** (`npm test`, incl. 2 new refresh-path tests that fail under the old rule) · `tsc --noEmit` exit 0 (backend + web) · `vite build` exit 0 (21 s).
+
+**Real-UI walkthrough ×5** — `node backend/e2e/m1-scheduled-trip.mjs --runs 5` on `5647b56`, demo stack (fresh DB),
+Chrome, two isolated browser contexts, desktop viewport, geolocation **emulated by the harness**:
+publish → find → request → accept → code shown → verify code → start → track → complete → points once.
+
+| Run | Result | Total |
+|---|---|---|
+| 1 | PASS | 34.1 s |
+| 2 | PASS | 26.9 s |
+| 3 | PASS | 27.1 s |
+| 4 | PASS | 26.4 s |
+| 5 | PASS | 26.5 s |
+
+Per-step automation time, min/median/max ms (includes 2 screenshots per step — not user-perceived latency):
+sign-in 4764/4899/6584 · publish 3458/4066/8496 · find 3387/3518/3859 · request 987/1000/1044 · accept 1576/1632/1783 ·
+code shown 3673/3782/4285 · verify 2436/2542/2788 · start 404/416/448 · track 3498/3769/3831 · complete 845/873/928 · points check 356/364/398.
+Console errors: 0 in every run. Database cross-check after the runs: 5 rides, each `completed` with one `completed`
++ code-verified booking and **exactly 2 points rows** (rider + driver); a second `complete` returned 400 in every run.
+Record: `docs/release/evidence/m1/summary.json`; key screenshots in `docs/release/evidence/m1/key/` (full sets kept locally).
+
+**Before-fix reproduction** (browser pane, synthetic accounts, demo stack at `94aa1b4` code): start without the code →
+booking `ongoing`, `otpVerified:false`; complete (footer showed "1 Riders (0 Boarded)") → rider **+30 points, 0.497 kg CO₂**.
+
+Repeatable steps: [`docs/release/DEMO_SCRIPT.md`](DEMO_SCRIPT.md).
+
+## 4. Other findings recorded this session (not yet fixed)
+| ID | Finding | Pri | Planned |
+|---|---|---|---|
+| N27 | `admin.routes.ts:94` passes `keyGeneratorIpFallback`, unknown to the installed `express-rate-limit` → validation error at every boot | P1 | M3 |
+| N28 | Student sign-in shows "Sign in with Google" / "Campus SSO" buttons; no OAuth/SSO exists (to verify) | P0 (false control) | M2 |
+| N34 | `npm test` needed someone's private `backend/.env` (JWT secrets) — **fixed in M0** | — | done |
+| N35 | Local auto-seeder force-verifies every driver and loads the private roster into any fresh local DB (demo now opts out) | P1 | M2/M3 |
+| N37 | Driver sign-in example email `aditi@iit.ac.in` (non-LJ) | P2 | M2 (with N16) |
+| N38 | Search score gives free points when no time/preferences → "100% match" labels | P2 | M6/M7 |
+| N39 | Forms used before hydration submit natively (`/driver/login?`); harmless reload, no data in URL | P2 | M7 |
+
+## 5. Deviations from the approved plan (with reason)
+- **N25 not done:** adding `android` to `eslint.config.js` ignores is blocked by the local `ecc` config-protection hook.
+  Equivalent without config change: `npx eslint . --ignore-pattern "android/**"`. Owner decision needed.
+- **D7 partly:** `GreenRidemainV1/.env.example` added; the fail-the-build-without-`VITE_API_URL` guard is moved to M9
+  (it would break local builds that rely on the default).
+- **Driver en-route/arrived buttons** not added in M1: not part of the 4-Dec walkthrough; backend endpoints exist. Folded into M6 (go-online flow).
+- **Booking without transactions in local development** still falls back to non-atomic writes (production and tests fail
+  closed); refusing in development would break every local setup without a replica set. The demo stack always uses transactions.
+- A format-on-edit hook re-formatted the nine web files with the repo's own Prettier config; the formatting is
+  isolated in `f47fb8e` so `5647b56` shows only logic changes.
+
+## 6. Sign-off rows with evidence now (see plan §4)
+P8 (scheduled search + direct request — real data, IST) · P11 (boarding code gates completion) · P12 (tracking, emulated GPS) ·
+P15 (points exactly once) · R11 (code verify, start, complete, no-show) · P20 (radar stop-gap only; full privacy is M6).
+All other rows remain **not signed**.
+
+## 7. Verdicts at this checkpoint
+- **Client demo: BLOCKED** — M1 walkthrough is repeatable (5/5), but identity trust (M2), document privacy + admin
+  permissions (M3) and SOS honesty (M4) are still open and are in the demo path.
+- **Controlled LJ pilot: BLOCKED** — all owner decisions in plan §2 are open (identity-data retention, passenger and
+  cross-institute policy, institute mapping, incident owner, hosting, mailbox, push, signing).
+
+## 8. Next step
+M2 — identity & account trust (purpose-bound hashed codes, real password reset, roster-backed ID verification,
+driver submit guard, suspension cuts sockets, split rate limits, admin MFA enrollment).
+
+## 9. Rollback
+Local branch only. Revert in reverse order: `git revert 5647b56` (M1), `68b8e50` (M0 tooling), `f47fb8e` (formatting).
+No schema migration was run; the only schema change is the optional `Ride.startedAt` field.
