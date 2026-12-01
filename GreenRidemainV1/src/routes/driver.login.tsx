@@ -113,7 +113,14 @@ function DriverLoginPage() {
           </div>
         </div>
         <div>
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground">Password</Label>
+          <div className="flex items-center justify-between">
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+              Password
+            </Label>
+            <Link to="/student/forgot" className="text-xs text-primary hover:underline">
+              Forgot password?
+            </Link>
+          </div>
           <div className="relative mt-1.5">
             <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input

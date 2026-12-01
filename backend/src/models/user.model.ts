@@ -63,6 +63,8 @@ export interface IUser extends Document {
   verifiedByAI?: boolean;
   refreshToken?: string;
   otp?: string;
+  /** What the pending one-time code may be used for (codes are stored as a keyed hash). */
+  otpPurpose?: 'signup' | 'reset';
   otpExpiresAt?: Date;
   otpLastSentAt?: Date;
   otpAttempts?: number;
@@ -206,6 +208,11 @@ const userSchema: Schema<IUser> = new Schema(
     },
     otp: {
       type: String,
+      select: false,
+    },
+    otpPurpose: {
+      type: String,
+      enum: ['signup', 'reset'],
       select: false,
     },
     otpExpiresAt: {

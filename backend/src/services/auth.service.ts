@@ -44,6 +44,48 @@ function safeOtpEquals(expected: string, provided: string): boolean {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+type OtpPurpose = 'signup' | 'reset';
+const OTP_TTL_MS = 10 * 60 * 1000;
+
+/** Key for one-time-code hashes: OTP_HASH_SECRET, else derived from the (required) JWT secret. */
+function otpHashKey(): string {
+  if (process.env.OTP_HASH_SECRET) return process.env.OTP_HASH_SECRET;
+  const jwt = process.env.JWT_ACCESS_SECRET;
+  if (!jwt) throw new Error('[FATAL] OTP_HASH_SECRET or JWT_ACCESS_SECRET must be set.');
+  return crypto.createHmac('sha256', jwt).update('greenride:otp:v1').digest('hex');
+}
+
+/**
+ * One-time codes are stored only as a keyed hash bound to the account email and its purpose: a
+ * database reader cannot use a stored code, and a password-reset code can never complete a
+ * sign-up (or the other way round).
+ */
+function hashOtp(email: string, purpose: OtpPurpose, code: string): string {
+  return crypto.createHmac('sha256', otpHashKey()).update(`${purpose}:${email.trim().toLowerCase()}:${code}`).digest('hex');
+}
+
+function otpMatches(user: Pick<IUser, 'email' | 'otp' | 'otpPurpose'>, purpose: OtpPurpose, code: string): boolean {
+  const submitted = String(code ?? '').trim();
+  if (!user.otp || !/^\d{6}$/.test(submitted)) return false;
+  if (user.otpPurpose) {
+    return user.otpPurpose === purpose && safeOtpEquals(user.otp, hashOtp(user.email, purpose, submitted));
+  }
+  // Legacy plaintext code issued before hashing shipped (expires at most 10 minutes after deploy).
+  return safeOtpEquals(user.otp, submitted);
+}
+
+/** Store a freshly generated code for `purpose`. Never clears an active brute-force lockout. */
+function issueOtp(user: IUser, purpose: OtpPurpose, code: string, now: Date): void {
+  user.otp = hashOtp(user.email, purpose, code);
+  user.otpPurpose = purpose;
+  user.otpExpiresAt = new Date(now.getTime() + OTP_TTL_MS);
+  user.otpLastSentAt = now;
+  user.otpAttempts = 0;
+}
+
+const lockedOut = (user: Pick<IUser, 'otpLockoutUntil'>, now: Date) =>
+  Boolean(user.otpLockoutUntil && user.otpLockoutUntil > now);
+
 interface RegisterDto {
   fullName: string;
   email: string;
@@ -78,7 +120,9 @@ export class AuthService {
   ): Promise<{ user: Partial<IUser> }> {
     const response = this.registrationResponse(dto, cleanEmail, role);
     const now = new Date();
-    if (existingUser.otpLastSentAt && now.getTime() - existingUser.otpLastSentAt.getTime() < 60_000) {
+    // Inside the cooldown, or while a brute-force lockout is active, silently send nothing new
+    // (re-registering must never be a way to reset the lockout).
+    if (lockedOut(existingUser, now) || (existingUser.otpLastSentAt && now.getTime() - existingUser.otpLastSentAt.getTime() < 60_000)) {
       return response;
     }
 
@@ -88,11 +132,7 @@ export class AuthService {
       throw new ApiError(500, "We couldn't send your verification code right now. Please try again.");
     }
 
-    existingUser.otp = otp;
-    existingUser.otpExpiresAt = new Date(now.getTime() + 10 * 60 * 1000);
-    existingUser.otpLastSentAt = now;
-    existingUser.otpAttempts = 0;
-    existingUser.otpLockoutUntil = undefined;
+    issueOtp(existingUser, 'signup', otp, now);
     await existingUser.save();
 
     return response;
@@ -105,7 +145,7 @@ export class AuthService {
   static async registerStudent(dto: RegisterDto): Promise<{ user: Partial<IUser> }> {
     const cleanEmail = dto.email.trim().toLowerCase();
     assertAllowedEmailDomain(cleanEmail);
-    const existingUser = await User.findOne({ email: cleanEmail }).select('+otpLastSentAt');
+    const existingUser = await User.findOne({ email: cleanEmail }).select('+otpLastSentAt +otpLockoutUntil');
 
     if (existingUser) {
       if (existingUser.isVerified) {
@@ -137,7 +177,8 @@ export class AuthService {
       approvalStatus: 'pending',
       onboardingCompleted: false,
       accountStatus: AccountStatus.ACTIVE,
-      otp,
+      otp: hashOtp(cleanEmail, 'signup', otp),
+      otpPurpose: 'signup',
       otpExpiresAt,
       otpLastSentAt,
       otpAttempts: 0,
@@ -153,7 +194,7 @@ export class AuthService {
   static async registerDriver(dto: RegisterDto): Promise<{ user: Partial<IUser> }> {
     const cleanEmail = dto.email.trim().toLowerCase();
     assertAllowedEmailDomain(cleanEmail);
-    const existingUser = await User.findOne({ email: cleanEmail }).select('+otpLastSentAt');
+    const existingUser = await User.findOne({ email: cleanEmail }).select('+otpLastSentAt +otpLockoutUntil');
 
     if (existingUser) {
       if (existingUser.isVerified) {
@@ -185,7 +226,8 @@ export class AuthService {
       approvalStatus: 'pending',
       onboardingCompleted: false,
       accountStatus: AccountStatus.ACTIVE,
-      otp,
+      otp: hashOtp(cleanEmail, 'signup', otp),
+      otpPurpose: 'signup',
       otpExpiresAt,
       otpLastSentAt,
       otpAttempts: 0,
@@ -322,13 +364,15 @@ export class AuthService {
   static async forgotPassword(email: string): Promise<{ message: string }> {
     const cleanEmail = email.trim().toLowerCase();
     const user = await User.findOne({ email: cleanEmail }).select('+otpLastSentAt +otpLockoutUntil');
-    if (!user) {
+    // Reset codes go only to verified, active accounts. Unknown, unverified, suspended or blocked
+    // accounts get the same generic answer and no code (a reset code never restores access).
+    if (!user || !user.isVerified || user.accountStatus !== AccountStatus.ACTIVE) {
       return { message: 'If the email exists, an OTP has been sent' };
     }
 
     const now = new Date();
     // Requesting a fresh code must not clear an active brute-force lockout.
-    if (user.otpLockoutUntil && user.otpLockoutUntil > now) {
+    if (lockedOut(user, now)) {
       throw new ApiError(429, 'Too many failed attempts. Please try again later.');
     }
     if (user.otpLastSentAt && now.getTime() - user.otpLastSentAt.getTime() < 60_000) {
@@ -336,18 +380,13 @@ export class AuthService {
     }
 
     const otp = crypto.randomInt(100000, 1000000).toString();
-    const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     const sent = await EmailService.sendOtpEmail(cleanEmail, otp);
     if (!sent) {
       throw new ApiError(500, "We couldn't send your verification code right now. Please try again.");
     }
 
-    user.otp = otp;
-    user.otpExpiresAt = otpExpiresAt;
-    user.otpLastSentAt = now;
-    user.otpAttempts = 0;
-    user.otpLockoutUntil = undefined;
+    issueOtp(user, 'reset', otp, now);
     await user.save();
 
     logger.info(`[FORGOT PASSWORD OTP] Reset code generated for ${cleanEmail}`);
@@ -370,25 +409,23 @@ export class AuthService {
       throw new ApiError(400, 'This account is already verified. Please sign in.');
     }
 
-    // Backend Rate Limiting Cooldown: 60 Seconds
+    // Backend Rate Limiting Cooldown: 60 Seconds; a resend never clears an active lockout.
     const now = new Date();
+    if (lockedOut(user, now)) {
+      throw new ApiError(429, 'Too many failed attempts. Please wait before requesting a new code.');
+    }
     if (user.otpLastSentAt && now.getTime() - user.otpLastSentAt.getTime() < 60_000) {
       throw new ApiError(429, 'Please wait before requesting another verification code.');
     }
 
     const otp = crypto.randomInt(100000, 1000000).toString();
-    const otpExpiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
     const sent = await EmailService.sendOtpEmail(cleanEmail, otp);
     if (!sent) {
       throw new ApiError(500, "We couldn't send your verification code right now. Please try again.");
     }
 
-    user.otp = otp;
-    user.otpExpiresAt = otpExpiresAt;
-    user.otpLastSentAt = now;
-    user.otpAttempts = 0;
-    user.otpLockoutUntil = undefined;
+    issueOtp(user, 'signup', otp, now);
     await user.save();
 
     logger.info(`[RESEND OTP] New verification code generated for ${cleanEmail}`);
@@ -400,14 +437,17 @@ export class AuthService {
    */
   static async resetPassword(email: string, otp: string, newPassword?: string): Promise<void> {
     const user = await User.findOne({ email: email.trim().toLowerCase() }).select(
-      '+otp +otpExpiresAt +otpAttempts +otpLockoutUntil +refreshToken'
+      '+otp +otpPurpose +otpExpiresAt +otpAttempts +otpLockoutUntil +refreshToken'
     );
     if (!user) {
       throw new ApiError(400, 'Invalid OTP or email');
     }
+    if (typeof newPassword !== 'string' || newPassword.length < 6) {
+      throw new ApiError(400, 'Choose a new password of at least 6 characters.');
+    }
 
     const now = new Date();
-    if (user.otpLockoutUntil && user.otpLockoutUntil > now) {
+    if (lockedOut(user, now)) {
       throw new ApiError(429, 'Too many failed attempts. Please request a new code later.');
     }
 
@@ -415,12 +455,14 @@ export class AuthService {
       throw new ApiError(400, 'OTP has expired. Request a new code.');
     }
 
-    if (!safeOtpEquals(user.otp, otp)) {
+    // Only a code issued by "forgot password" can reset a password (never a sign-up code).
+    if (!otpMatches(user, 'reset', otp)) {
       // Brute-force protection: 5 wrong guesses burns the code and locks resets for 15 min,
       // so an attacker gets at most 5 guesses per emailed code (1-in-200,000 odds).
       user.otpAttempts = (user.otpAttempts || 0) + 1;
       if (user.otpAttempts >= 5) {
         user.otp = undefined;
+        user.otpPurpose = undefined;
         user.otpExpiresAt = undefined;
         user.otpLockoutUntil = new Date(now.getTime() + 15 * 60 * 1000);
         await user.save();
@@ -432,6 +474,7 @@ export class AuthService {
 
     user.password = newPassword;
     user.otp = undefined;
+    user.otpPurpose = undefined;
     user.otpExpiresAt = undefined;
     user.otpAttempts = 0;
     user.otpLockoutUntil = undefined;
@@ -446,15 +489,27 @@ export class AuthService {
    */
   static async verifyOtp(email: string, otp: string): Promise<{ user: Partial<IUser>; tokens: AuthTokens }> {
     const cleanEmail = email.trim().toLowerCase();
-    const user = await User.findOne({ email: cleanEmail }).select('+otp +otpExpiresAt +otpAttempts +otpLockoutUntil');
+    const user = await User.findOne({ email: cleanEmail }).select('+otp +otpPurpose +otpExpiresAt +otpAttempts +otpLockoutUntil');
     if (!user) {
-      throw new ApiError(400, 'User with this email not found');
+      // Same answer as a wrong code: the response must not reveal whether an account exists.
+      throw new ApiError(400, 'The OTP you entered is incorrect or has expired. Please try again.');
+    }
+
+    // verify-otp only completes a SIGN-UP. A verified account never gets tokens from a one-time code
+    // here: a password-reset code used to sign people in without their password, reactivate
+    // suspended or blocked accounts, and skip admin two-factor authentication.
+    if (user.isVerified) {
+      throw new ApiError(400, 'This account is already verified. Please sign in.');
+    }
+    // An account an admin suspended or blocked stays that way, whatever code is presented.
+    if (user.accountStatus && user.accountStatus !== AccountStatus.ACTIVE) {
+      throw new ApiError(403, `Account access is ${user.accountStatus}. Contact support for assistance.`);
     }
 
     const now = new Date();
 
     // Check Lockout Status
-    if (user.otpLockoutUntil && user.otpLockoutUntil > now) {
+    if (lockedOut(user, now)) {
       throw new ApiError(429, 'Too many failed attempts. Please wait before trying again or request a new code.');
     }
 
@@ -463,8 +518,8 @@ export class AuthService {
       throw new ApiError(400, 'This OTP has expired. Request a new OTP.');
     }
 
-    // Check OTP Match (constant-time)
-    if (!user.otp || !safeOtpEquals(user.otp, otp)) {
+    // Check OTP Match (constant-time, sign-up codes only)
+    if (!otpMatches(user, 'signup', otp)) {
       user.otpAttempts = (user.otpAttempts || 0) + 1;
       if (user.otpAttempts >= 5) {
         user.otpLockoutUntil = new Date(now.getTime() + 15 * 60 * 1000); // 15 min cooldown lockout
@@ -476,10 +531,11 @@ export class AuthService {
     }
 
     user.isVerified = true;
-    user.accountStatus = AccountStatus.ACTIVE;
+    // accountStatus is deliberately left alone: a one-time code never changes account standing.
     user.approvalStatus = 'approved';
     user.onboardingCompleted = true;
     user.otp = undefined;
+    user.otpPurpose = undefined;
     user.otpExpiresAt = undefined;
     user.otpAttempts = 0;
     user.otpLockoutUntil = undefined;

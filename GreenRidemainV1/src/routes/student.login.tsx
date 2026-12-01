@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Mail, Lock, ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
-import { SocialAuth } from "@/components/student/SocialAuth";
 import { StatusFeedback, type FeedbackKind } from "@/components/student/StatusFeedback";
 import { API_BASE_URL } from "@/lib/ride-api";
 
@@ -154,11 +153,7 @@ function StudentLogin() {
             Sign in <ArrowRight className="ml-1 h-4 w-4" />
           </Button>
         </motion.div>
-        <div className="relative my-4 text-center text-xs text-muted-foreground">
-          <div className="absolute inset-x-0 top-1/2 -z-10 h-px bg-border" />
-          <span className="bg-card px-3">or continue with</span>
-        </div>
-        <SocialAuth label="Sign in" />
+        {/* Google / Campus SSO buttons removed: they had no handler and no such sign-in exists. */}
       </form>
     </StepShell>
   );

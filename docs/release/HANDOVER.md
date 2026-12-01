@@ -115,9 +115,32 @@ All other rows remain **not signed**.
 - **Controlled LJ pilot: BLOCKED** — all owner decisions in plan §2 are open (identity-data retention, passenger and
   cross-institute policy, institute mapping, incident owner, hosting, mailbox, push, signing).
 
-## 8. Next step
-M2 — identity & account trust (purpose-bound hashed codes, real password reset, roster-backed ID verification,
-driver submit guard, suspension cuts sockets, split rate limits, admin MFA enrollment).
+## 8. M2 — identity & account trust (in progress)
+
+**Done (slice M2a/M2b):**
+- N1/S2/N23: one-time codes are HMAC-hashed and bound to account + purpose (`signup` | `reset`; key
+  `OTP_HASH_SECRET`, else derived from the JWT secret). `verify-otp` only completes an **unverified sign-up**,
+  never touches `accountStatus`, and gives one generic answer for unknown emails; `forgot-password` issues codes
+  only to verified **active** accounts; reset issues no tokens and ends sessions; resend never clears a lockout.
+  Legacy plaintext codes (≤ 10 min old at deploy) are still honoured for their own purpose.
+- F3/C3: `/student/forgot` is a real two-step reset (email → code + new password); `/forgot-password` redirects
+  there; "Forgot password?" now on driver and admin sign-in too (student + generic already linked).
+- Evidence: `backend/tests/auth-otp-purpose.test.ts` — **4 of 5 fail on `95f1799`** (suspended account got a
+  reset code; reset code signed an MFA admin in through verify-otp; stored code = plaintext; resend cleared the
+  lockout), 5/5 pass after. `admin-bootstrap-login` updated to read the code from the simulated email.
+  Real-UI check on the demo stack: driver sign-in → Forgot password → code from the simulated-email log → new
+  password → "Password changed"; API: old password 401, new 200.
+- Android baseline (M0 item): `cap sync` + `gradlew assembleDebug` **BUILD SUCCESSFUL** (1 min 55 s), new
+  `app-debug.apk` 9.8 MB; synced config loads `https://greenride-ai.vercel.app`, cleartext off. It is a debug shell
+  of the deployed site, not of this branch (M9 adds a debug-only server override for device tests).
+
+**Remaining in M2:** roster-backed passenger ID verification + `studentVerification` state/badge (S1, N15, S7);
+driver `/submit` guard, no fabricated licence/RC values, `fullName` lock, fake UI success removal (N3–N6, N16, N37);
+Google/SSO buttons (N28); sockets disconnected on suspend/revoke (N11); split auth rate limits (S6);
+admin MFA enrollment + `ADMIN_MFA_REQUIRED` (S4).
+
+## 8a. Next step
+Finish M2 (list above), then M3 — document privacy + admin permissions.
 
 ## 9. Rollback
 Local branch only. Revert in reverse order: `git revert 5647b56` (M1), `68b8e50` (M0 tooling), `f47fb8e` (formatting).

@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Mail, User, GraduationCap, ArrowRight, Lock, Eye, EyeOff, Phone } from "lucide-react";
-import { SocialAuth } from "@/components/student/SocialAuth";
 import { cn } from "@/lib/utils";
 import { API_BASE_URL } from "@/lib/ride-api";
 
@@ -234,11 +233,7 @@ function RegisterStudent() {
         >
           {loading ? "Sending..." : "Send OTP"} <ArrowRight className="ml-1 h-4 w-4" />
         </Button>
-        <div className="relative my-4 text-center text-xs text-muted-foreground">
-          <div className="absolute inset-x-0 top-1/2 -z-10 h-px bg-border" />
-          <span className="bg-card px-3">or sign up with</span>
-        </div>
-        <SocialAuth label="Sign up" />
+        {/* Google / Campus SSO buttons removed: they had no handler and no such sign-up exists. */}
       </form>
     </StepShell>
   );
