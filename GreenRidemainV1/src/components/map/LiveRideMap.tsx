@@ -629,9 +629,9 @@ export function LiveRideMap({
 
     if (!animDriverCoords) {
       return {
-        headline: "Locating Driver…",
+        headline: "Waiting for driver location",
         distanceText: "--",
-        subtext: "Connecting to campus vehicle telemetry…",
+        subtext: "The driver hasn't shared a live location yet.",
         progressPercent: 10,
         isArrived: false,
       };
@@ -961,7 +961,7 @@ export function LiveRideMap({
 
             <span className="flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-              {isStale ? "Reconnecting GPS" : "Road-Snapped 60 FPS"}
+              {isStale ? "Location not updated recently" : "Live location"}
             </span>
           </div>
 

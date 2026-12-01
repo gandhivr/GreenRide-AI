@@ -101,6 +101,8 @@ export interface IRide extends Omit<Document, 'model'> {
   commuteType?: 'morning' | 'evening' | 'custom';
   isArrived?: boolean;
   arrivedAt?: Date;
+  /** First time the driver started this trip (re-starting after a mid-trip arrival keeps it). */
+  startedAt?: Date;
   rideStatus: RideStatus;
   rideType: RideType;
   rideVisibility: RideVisibility;
@@ -271,6 +273,9 @@ const rideSchema: Schema<IRide> = new Schema(
       default: false,
     },
     arrivedAt: {
+      type: Date,
+    },
+    startedAt: {
       type: Date,
     },
     rideStatus: {

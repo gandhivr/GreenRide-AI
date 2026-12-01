@@ -258,10 +258,12 @@ export function initializeSocket(httpServer: HttpServer): Server {
         // Broadcast to searching passengers on the radar — but only while the ride still has
         // free seats and is public, and only with a coarse position + short name (privacy).
         const radarSeats = Math.max(0, ride.availableSeats - ride.bookedSeats);
-        const radarVisible = radarSeats > 0 && (ride as any).rideVisibility !== 'private' && (ride as any).allowWomenOnly !== true;
+        // Fail closed: only public rides are on the campus-wide radar ('private' is not a visibility
+        // value, so the old `!== 'private'` check leaked campus-only and community-only rides).
+        const radarVisible = radarSeats > 0 && (ride as any).rideVisibility === 'public' && (ride as any).allowWomenOnly !== true;
+        // No permanent driver id and no route endpoints (which can be a home address) before booking.
         if (radarVisible) io.to('corridor_radar').emit('live_driver_moved', {
           rideId,
-          driverId: socket.user._id.toString(),
           driverName: radarDisplayName(socket.user.fullName),
           vehicleType: (ride.vehicleId as any)?.vehicleType || 'car',
           vehicleModel: (ride.vehicleId as any)?.model || 'Campus Ride',
@@ -271,8 +273,6 @@ export function initializeSocket(httpServer: HttpServer): Server {
           speed: speed ?? 0,
           availableSeats: Math.max(0, ride.availableSeats - ride.bookedSeats),
           pricePerSeat: ride.pricePerSeat,
-          source: ride.source,
-          destination: ride.destination,
           rideStatus: ride.rideStatus,
           updatedAt: new Date().toISOString(),
         });

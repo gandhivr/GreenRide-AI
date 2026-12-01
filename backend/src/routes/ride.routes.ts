@@ -49,7 +49,8 @@ router.get('/live-available', authenticate, authorizeRoles(UserRole.STUDENT, Use
  */
 router.get('/vehicles', authenticate, requireVerifiedDriver, RideController.getVehicles);
 router.get('/my/:id', authenticate, requireVerifiedDriver, RideController.getMyRide);
-router.patch('/:id/cancel', authenticate, requireVerifiedDriver, RideController.deleteRide);
+// PATCH /:id/cancel, /:id/start and /:id/complete live in rideExecution.routes.ts (mounted at /api
+// before this router), which handles every ride-lifecycle change with boarding and reward rules.
 router.get('/:id', authenticate, RideController.getRide);
 
 /**
@@ -70,18 +71,6 @@ router.patch(
  * @desc Soft delete a ride (Owner Driver only)
  */
 router.delete('/:id', authenticate, authorizeRoles(UserRole.DRIVER), requireVerifiedDriver, RideController.deleteRide);
-
-/**
- * @route PATCH /api/rides/:id/start
- * @desc Start a ride (upcoming -> active) (Owner Driver only)
- */
-router.patch('/:id/start', authenticate, authorizeRoles(UserRole.DRIVER), requireVerifiedDriver, RideController.startRide);
-
-/**
- * @route PATCH /api/rides/:id/complete
- * @desc Complete a ride (active -> completed) (Owner Driver only)
- */
-router.patch('/:id/complete', authenticate, authorizeRoles(UserRole.DRIVER), requireVerifiedDriver, RideController.completeRide);
 
 // Keep database details out of ride responses, including in development mode.
 const rideErrors: ErrorRequestHandler = (error, _req, res, _next) => {

@@ -11,7 +11,10 @@ import {
   type PassengerRide,
   apiRequest,
 } from "@/lib/ride-api";
-import { LOCATION_PRESETS, findMatchingPreset, getBrowserLocation } from "@/lib/location-presets";
+import { LOCATION_PRESETS, findExactPreset, getBrowserLocation } from "@/lib/location-presets";
+
+/** Today's date (YYYY-MM-DD) in India Standard Time — the day the backend searches on. */
+const istToday = () => new Date(Date.now() + 330 * 60 * 1000).toISOString().slice(0, 10);
 import { LocationSearchInput } from "@/components/location/LocationSearchInput";
 import { RoadRoutePreview } from "@/components/ride/RoadRoutePreview";
 import { useLiveCorridorRadar } from "@/lib/useLiveCorridorRadar";
@@ -63,8 +66,8 @@ function FindRide() {
   const [form, setForm] = useState(() => {
     const s = searchParams?.source || "";
     const d = searchParams?.destination || "";
-    const matchS = findMatchingPreset(s);
-    const matchD = findMatchingPreset(d);
+    const matchS = findExactPreset(s);
+    const matchD = findExactPreset(d);
     return {
       source: s,
       destination: d,
@@ -72,7 +75,7 @@ function FindRide() {
       sourceLat: matchS ? String(matchS.lat) : "",
       destinationLng: matchD ? String(matchD.lng) : "",
       destinationLat: matchD ? String(matchD.lat) : "",
-      departureDate: new Date().toISOString().slice(0, 10),
+      departureDate: istToday(),
       time: "",
       availableSeats: "1",
       pickupRadius: "2000",
@@ -111,8 +114,8 @@ function FindRide() {
     if (searchParams?.source || searchParams?.destination) {
       const s = searchParams.source || "";
       const d = searchParams.destination || "";
-      const matchS = findMatchingPreset(s);
-      const matchD = findMatchingPreset(d);
+      const matchS = findExactPreset(s);
+      const matchD = findExactPreset(d);
       const sLng = matchS ? String(matchS.lng) : "";
       const sLat = matchS ? String(matchS.lat) : "";
       const dLng = matchD ? String(matchD.lng) : "";
@@ -137,7 +140,7 @@ function FindRide() {
           sourceLat: sLat,
           destinationLng: dLng,
           destinationLat: dLat,
-          departureDate: new Date().toISOString().slice(0, 10),
+          departureDate: istToday(),
           availableSeats: "1",
           pickupRadius: "2000",
           destinationRadius: "2000",
@@ -181,42 +184,48 @@ function FindRide() {
     try {
       const res = await apiRequest<{ ride: any }>(`/rides/${driver.rideId}`);
       if (res?.ride) {
+        // No made-up match score: a radar pick has not been scored against this passenger's route.
         setSelectedRide({
           ...res.ride,
-          matchScore: 98,
-          matchLabel: "Live GPS En Route",
+          matchScore: undefined,
+          matchLabel: driver.isLiveGps ? "Sharing live location" : "Scheduled ride",
           remainingSeats: driver.availableSeats,
         });
         setRequestSeats(1);
         setRequestSuccess(false);
         setRequestError("");
       }
-    } catch {
-      setSelectedRide({
-        _id: driver.rideId,
-        driverId: {
-          _id: driver.driverId,
-          fullName: driver.driverName,
-          phone: driver.driverPhone,
-        },
-        vehicleId: {
-          vehicleType: driver.vehicleType,
-          model: driver.vehicleModel,
-          color: driver.vehicleColor,
-        },
-        source: driver.source || { address: "Pickup Point" },
-        destination: driver.destination || { address: "LJ Campus" },
-        departureTime: new Date().toISOString(),
-        availableSeats: driver.availableSeats,
-        remainingSeats: driver.availableSeats,
-        pricePerSeat: driver.pricePerSeat || 30,
-        matchScore: 98,
-        matchLabel: "Live GPS En Route",
+    } catch (e: any) {
+      // Never invent ride details (route, fare, score) when the ride can't be loaded.
+      setSelectedRide(null);
+      toast.error("Couldn't load this ride", {
+        description:
+          e?.message ||
+          "It may have filled up or been cancelled. Search again to see current rides.",
       });
-      setRequestSeats(1);
-      setRequestSuccess(false);
-      setRequestError("");
     }
+  };
+
+  /** The passenger's own pickup/drop from the last search, sent with a request so the driver sees it. */
+  const requestSegment = (): Record<string, unknown> => {
+    const q = submitted;
+    const pLat = parseFloat(q?.sourceLat ?? form.sourceLat);
+    const pLng = parseFloat(q?.sourceLng ?? form.sourceLng);
+    const dLat = parseFloat(q?.destinationLat ?? form.destinationLat);
+    const dLng = parseFloat(q?.destinationLng ?? form.destinationLng);
+    if (![pLat, pLng, dLat, dLng].every(Number.isFinite)) return {};
+    return {
+      pickupPoint: {
+        address: (q?.source ?? form.source) || "Selected pickup",
+        latitude: pLat,
+        longitude: pLng,
+      },
+      dropPoint: {
+        address: (q?.destination ?? form.destination) || "Selected destination",
+        latitude: dLat,
+        longitude: dLng,
+      },
+    };
   };
 
   // 1-Click Quick Corridor Search: Sets route and searches immediately (Click 1)
@@ -251,7 +260,7 @@ function FindRide() {
       sourceLat: sLat,
       destinationLng: dLng,
       destinationLat: dLat,
-      departureDate: form.departureDate || new Date().toISOString().slice(0, 10),
+      departureDate: form.departureDate || istToday(),
       availableSeats: form.availableSeats || "1",
       pickupRadius: form.pickupRadius || "2000",
       destinationRadius: form.destinationRadius || "2000",
@@ -265,6 +274,7 @@ function FindRide() {
     try {
       await apiRequest(`/rides/${ride._id}/requests`, "POST", {
         seatsRequested: 1,
+        ...requestSegment(),
       });
       toast.success("1-Click Ride Request Sent!", {
         description: `Requested 1 seat from ${ride.driverId.fullName}. Redirecting to Live Tracking...`,
@@ -331,7 +341,7 @@ function FindRide() {
 
     // Auto-fill coordinates from presets if typed without coordinates
     if (!sLng || !sLat) {
-      const matchedSource = findMatchingPreset(form.source);
+      const matchedSource = findExactPreset(form.source);
       if (!matchedSource) {
         setError("Please pick a pickup location from the suggestions list.");
         return;
@@ -341,7 +351,7 @@ function FindRide() {
       setForm((prev) => ({ ...prev, sourceLng: sLng, sourceLat: sLat }));
     }
     if (!dLng || !dLat) {
-      const matchedDest = findMatchingPreset(form.destination);
+      const matchedDest = findExactPreset(form.destination);
       if (!matchedDest) {
         setError("Please pick a destination from the suggestions list.");
         return;
@@ -357,20 +367,20 @@ function FindRide() {
     }
 
     const query: Record<string, string> = {
-      source: form.source || "LJ Campus",
-      destination: form.destination || "Iscon Cross Roads",
+      source: form.source || "Selected pickup",
+      destination: form.destination || "Selected destination",
       sourceLng: sLng,
       sourceLat: sLat,
       destinationLng: dLng,
       destinationLat: dLat,
-      departureDate: form.departureDate || new Date().toISOString().slice(0, 10),
+      departureDate: form.departureDate || istToday(),
       availableSeats: form.availableSeats,
       pickupRadius: form.pickupRadius,
       destinationRadius: form.destinationRadius,
     };
     if (form.time) {
       query.preferredTime = new Date(
-        `${form.departureDate || new Date().toISOString().slice(0, 10)}T${form.time}:00+05:30`,
+        `${form.departureDate || istToday()}T${form.time}:00+05:30`,
       ).toISOString();
     }
     if (form.luggage) query.allowLuggage = "true";
@@ -386,6 +396,7 @@ function FindRide() {
     try {
       await apiRequest(`/rides/${selectedRide._id}/requests`, "POST", {
         seatsRequested: requestSeats,
+        ...requestSegment(),
       });
       setRequestSuccess(true);
       toast.success("Ride request submitted!", {
@@ -411,14 +422,14 @@ function FindRide() {
     let dLat = form.destinationLat;
 
     if (!sLng || !sLat) {
-      const matchedSource = findMatchingPreset(form.source);
+      const matchedSource = findExactPreset(form.source);
       if (matchedSource) {
         sLng = String(matchedSource.lng);
         sLat = String(matchedSource.lat);
       }
     }
     if (!dLng || !dLat) {
-      const matchedDest = findMatchingPreset(form.destination);
+      const matchedDest = findExactPreset(form.destination);
       if (matchedDest) {
         dLng = String(matchedDest.lng);
         dLat = String(matchedDest.lat);
@@ -436,19 +447,21 @@ function FindRide() {
     try {
       await apiRequest("/ride-requests/broadcast", "POST", {
         pickupPoint: {
-          address: form.source || "Current Location",
+          address: form.source || "Selected pickup",
           latitude: parseFloat(sLat),
           longitude: parseFloat(sLng),
         },
         dropPoint: {
-          address: form.destination || "LJ Campus",
+          address: form.destination || "Selected destination",
           latitude: parseFloat(dLat),
           longitude: parseFloat(dLng),
         },
         seatsRequested: parseInt(form.availableSeats || "1", 10),
-        departureTime: form.departureDate
-          ? new Date(`${form.departureDate}T${form.time || "08:00"}:00`)
-          : new Date(),
+        // A chosen time is Ahmedabad time (IST); with no time chosen the request is for now.
+        departureTime:
+          form.departureDate && form.time
+            ? new Date(`${form.departureDate}T${form.time}:00+05:30`)
+            : new Date(),
       });
       toast.success("Broadcast Sent to Nearby Drivers!", {
         description:
@@ -976,7 +989,9 @@ function FindRide() {
               <div className="p-5 border-b border-border/60 bg-muted/20">
                 <div className="flex items-center justify-between">
                   <Badge className="bg-emerald-soft text-primary border-primary/30 text-xs font-bold">
-                    {selectedRide.matchScore}% Route Match
+                    {typeof selectedRide.matchScore === "number"
+                      ? `${selectedRide.matchScore}% Route Match`
+                      : selectedRide.matchLabel || "Ride details"}
                   </Badge>
                   <div className="flex items-center gap-1.5">
                     <Badge className="bg-emerald-500 text-white font-bold text-xs">

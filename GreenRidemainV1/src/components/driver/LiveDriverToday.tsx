@@ -75,6 +75,21 @@ export function LiveDriverToday() {
 
   const ride = rides.find((r) => r._id === selected);
 
+  // Refresh the manifest whenever the completion dialog opens, so its boarded / not-boarded
+  // counts reflect verifications made in the Manifest tab moments earlier.
+  useEffect(() => {
+    if (!showCompleteModal || !ride?._id) return;
+    let live = true;
+    apiRequest<{ bookings: any[] }>(`/rides/${ride._id}/bookings`)
+      .then((r) => {
+        if (live) setPassengersList(r.bookings || []);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [showCompleteModal, ride?._id]);
+
   // Maintain real-time WebSocket connection to ride room
   useEffect(() => {
     const token = localStorage.getItem("accessToken") || localStorage.getItem("token");
@@ -343,11 +358,16 @@ export function LiveDriverToday() {
     setBusy(true);
     setError("");
     try {
-      await completeRide(ride._id);
+      const result = await completeRide(ride._id);
       stopSharing();
       setShowCompleteModal(false);
-      toast.success("Ride completed!", {
-        description: "Passenger rewards and Green Points have been credited.",
+      const boarded = Number(result?.completedBookingsCount ?? 0);
+      const notBoarded = Number(result?.noShowCount ?? 0);
+      toast.success("Ride completed", {
+        description:
+          boarded > 0
+            ? `${boarded} boarded passenger(s) credited with Green Points.${notBoarded ? ` ${notBoarded} not verified on board (no points).` : ""}`
+            : "No passenger was verified on board, so no Green Points were issued for this trip.",
       });
       await load();
     } catch (e: any) {
@@ -367,8 +387,9 @@ export function LiveDriverToday() {
         emergencyType: "other",
         message: "Driver emergency triggered from Today Workspace screen",
       });
-      toast.success("Driver Emergency SOS Recorded", {
-        description: "Campus emergency dispatch has been alerted.",
+      toast.success("SOS received by GreenRide", {
+        description:
+          "GreenRide admins are alerted in the app — this is not an emergency service. Call 112 if anyone is in danger.",
       });
     } catch (e: any) {
       setError(e?.message || "Unable to transmit SOS");
@@ -803,8 +824,16 @@ export function LiveDriverToday() {
           <AlertDialogHeader>
             <AlertDialogTitle>Complete this ride?</AlertDialogTitle>
             <AlertDialogDescription>
-              Marking this ride complete will finalize passenger trips, issue Green Points,
-              calculate carbon savings, and close the ride chat.
+              {(() => {
+                const active = passengersList.filter(
+                  (p) => p.bookingStatus === "confirmed" || p.bookingStatus === "ongoing",
+                );
+                const boarded = active.filter((p) => p.OTPVerified || p.otpVerified).length;
+                const waiting = active.length - boarded;
+                return waiting > 0
+                  ? `${boarded} of ${active.length} passenger(s) verified on board. Only verified passengers earn Green Points and carbon savings; the other ${waiting} will be marked as not boarded. This also closes the ride chat.`
+                  : "Verified passengers earn Green Points and carbon savings, and the ride chat closes.";
+              })()}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

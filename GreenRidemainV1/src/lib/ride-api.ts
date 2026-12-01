@@ -1,4 +1,8 @@
-import { refreshAccessToken, decideAfterRefresh } from "./session-refresh";
+import {
+  refreshAccessToken,
+  decideAfterRefresh,
+  shouldAttemptSilentRefresh,
+} from "./session-refresh";
 
 export interface RideVehicle {
   registrationNumber?: string;
@@ -134,7 +138,7 @@ export async function apiRequest<T>(path: string, method = "GET", body?: unknown
     const tokenAtStart = token;
     response = await send(token);
     // Access tokens are short-lived: try one silent refresh + retry before ending the session.
-    if (response.status === 401 && !path.startsWith("/auth/")) {
+    if (response.status === 401 && shouldAttemptSilentRefresh(path)) {
       const result = await refreshAccessToken({ apiBase: API_BASE_URL });
       // If another tab already rotated the tokens, our refresh is rejected: use its token.
       const decision = decideAfterRefresh(

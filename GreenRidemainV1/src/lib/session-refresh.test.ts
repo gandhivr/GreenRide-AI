@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { refreshAccessToken, decideAfterRefresh } from "./session-refresh.ts";
+import {
+  refreshAccessToken,
+  decideAfterRefresh,
+  shouldAttemptSilentRefresh,
+} from "./session-refresh.ts";
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const m = new Map(Object.entries(initial));
@@ -120,4 +124,35 @@ test("decideAfterRefresh: invalid but another tab already refreshed -> retry wit
     action: "retry",
     token: "tab2-new",
   });
+});
+
+// Regression (N29): every role layout calls GET /auth/me; skipping the refresh for all /auth/*
+// paths signed users out 15 minutes after their access token was issued.
+test("shouldAttemptSilentRefresh: signed-in /auth endpoints refresh before ending the session", () => {
+  for (const path of [
+    "/auth/me",
+    "/auth/settings",
+    "/auth/sessions/revoke-others",
+    "/rides/my",
+    "/ride-requests/incoming",
+  ]) {
+    assert.equal(shouldAttemptSilentRefresh(path), true, path);
+  }
+});
+
+test("shouldAttemptSilentRefresh: auth-flow endpoints never trigger a refresh", () => {
+  for (const path of [
+    "/auth/login",
+    "/auth/logout",
+    "/auth/register/student",
+    "/auth/register/driver",
+    "/auth/refresh-token",
+    "/auth/verify-otp",
+    "/auth/resend-otp",
+    "/auth/forgot-password",
+    "/auth/reset-password",
+    "/auth/mfa/verify",
+  ]) {
+    assert.equal(shouldAttemptSilentRefresh(path), false, path);
+  }
 });

@@ -21,6 +21,18 @@ export type RefreshDecision =
   { action: "retry"; token: string } | { action: "fail" } | { action: "clear" };
 
 /**
+ * Auth-flow endpoints answer 401 for wrong credentials or codes, not for an expired access token,
+ * so a silent refresh there would be wrong. Every other path — including signed-in /auth/me and
+ * /auth/settings — must refresh once before the session is treated as over.
+ */
+const AUTH_FLOW_PATH =
+  /^\/auth\/(login|logout|register|refresh-token|verify-otp|resend-otp|forgot-password|reset-password|mfa\/verify)(\/|\?|$)/;
+
+export function shouldAttemptSilentRefresh(path: string): boolean {
+  return !AUTH_FLOW_PATH.test(path);
+}
+
+/**
  * Pure decision after a refresh attempt. `tokenAtStart` is the access token the failed request used;
  * `tokenNow` is what localStorage holds now. If another tab already rotated the tokens (our refresh
  * token was then rejected), use its access token instead of wiping the shared session.

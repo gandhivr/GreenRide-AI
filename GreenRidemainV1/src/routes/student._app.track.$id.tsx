@@ -133,59 +133,31 @@ function TrackPage() {
   const [isSubmittingRating, setIsSubmittingRating] = useState(false);
   const [ratingDone, setRatingDone] = useState(false);
 
-  // 1. Fetch Passenger GPS with continuous watch and graceful indoor fallback
+  // 1. Passenger GPS (continuous watch). If location is denied or unavailable we show no
+  //    passenger marker at all — never a made-up position.
   useEffect(() => {
     let watchId: number | null = null;
-    let fallbackTimer: NodeJS.Timeout | null = null;
 
     if (typeof navigator !== "undefined" && "geolocation" in navigator) {
       watchId = navigator.geolocation.watchPosition(
         (pos) => {
-          if (fallbackTimer) clearTimeout(fallbackTimer);
           setPassengerGps({
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
-            accuracyMeters: pos.coords.accuracy || 12,
+            accuracyMeters: pos.coords.accuracy || undefined,
           });
         },
         () => {
-          // Indoor / simulator fallback near pickup point (~80m away)
-          setPassengerGps((prev) => {
-            if (prev) return prev;
-            return {
-              latitude: 23.0378,
-              longitude: 72.508,
-              accuracyMeters: 15,
-            };
-          });
+          // Denied / unavailable: keep the last real fix (if any); otherwise stay null.
         },
         { enableHighAccuracy: true, timeout: 5000, maximumAge: 4000 },
       );
-
-      // Fallback timer if GPS lock is delayed indoors
-      fallbackTimer = setTimeout(() => {
-        setPassengerGps((prev) => {
-          if (prev) return prev;
-          return {
-            latitude: 23.0378,
-            longitude: 72.508,
-            accuracyMeters: 15,
-          };
-        });
-      }, 4000);
-    } else {
-      setPassengerGps({
-        latitude: 23.0378,
-        longitude: 72.508,
-        accuracyMeters: 15,
-      });
     }
 
     return () => {
       if (watchId !== null && typeof navigator !== "undefined") {
         navigator.geolocation.clearWatch(watchId);
       }
-      if (fallbackTimer) clearTimeout(fallbackTimer);
     };
   }, []);
 
@@ -431,8 +403,9 @@ function TrackPage() {
   const handleCopyLink = () => {
     if (typeof window !== "undefined" && navigator?.clipboard) {
       navigator.clipboard.writeText(window.location.href);
-      toast.success("Ride tracking link copied", {
-        description: "Share with family or emergency contacts.",
+      // Honest scope: this page needs this passenger's sign-in, so it is not a family share link.
+      toast.success("Ride link copied", {
+        description: "It opens only when you are signed in to this GreenRide account.",
       });
     }
   };
@@ -451,8 +424,9 @@ function TrackPage() {
     if (phone) {
       window.location.href = `tel:${phone}`;
     } else {
-      toast("Calling driver…", {
-        description: `${tracking?.driver?.fullName || "Driver"} · secure campus line`,
+      toast("Phone number not shared", {
+        description:
+          "This driver hasn't shared a phone number. Use the in-ride chat to reach them.",
       });
     }
   };
@@ -461,8 +435,8 @@ function TrackPage() {
     if (isSubmittingSOS) return;
     try {
       setIsSubmittingSOS(true);
-      toast.info("Transmitting emergency alert…", {
-        description: "Acquiring GPS snapshot and contacting campus security dispatch.",
+      toast.info("Sending SOS to GreenRide…", {
+        description: "If you are in immediate danger, call 112 now.",
       });
 
       const result = await triggerEmergencySOS(id, {
@@ -476,9 +450,11 @@ function TrackPage() {
           description: `An alert is already active for this ride. Ref: #${result.incident?._id ? result.incident._id.slice(-6).toUpperCase() : "ACTIVE"}`,
         });
       } else {
-        toast.success("EMERGENCY SOS TRANSMITTED", {
-          description: `Campus security & emergency dispatch notified. Ref: #${result.incident?._id ? result.incident._id.slice(-6).toUpperCase() : "NEW"}`,
-          duration: 8000,
+        // Only what is proven: the server stored the incident. Staff notification/acknowledgement
+        // are shown separately once evidenced (M4). This is not a police or ambulance service.
+        toast.success("SOS received by GreenRide", {
+          description: `Ref #${result.incident?._id ? result.incident._id.slice(-6).toUpperCase() : "NEW"}. GreenRide admins are alerted in the app — this is not an emergency service. Call 112 if you are in danger.`,
+          duration: 10000,
         });
       }
     } catch (err: any) {
@@ -995,7 +971,7 @@ function TrackPage() {
 
                   <div className="border-l-2 border-dashed border-border ml-1 pl-4 py-1 space-y-1">
                     <div className="text-[10px] text-muted-foreground">
-                      Direct route along university arterial road
+                      Route shown is approximate
                     </div>
                   </div>
 
@@ -1029,7 +1005,7 @@ function TrackPage() {
                 <div className="rounded-2xl bg-primary/5 border border-primary/20 p-2.5 text-[11px] flex items-center gap-2">
                   <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
                   <span>
-                    Campus Ride Protection is active. Every trip is logged with Campus Security.
+                    Active trips are visible to GreenRide safety staff. In an emergency, call 112.
                   </span>
                 </div>
 

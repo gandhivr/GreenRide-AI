@@ -89,10 +89,39 @@ export const LOCATION_PRESETS: LocationPreset[] = [
 import { Capacitor } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
 import {
+  AHMEDABAD_LOCATIONS,
   findMatchingAhmedabadLocation,
   snapOrFormatGpsLocation,
   getNearestAhmedabadLocation,
 } from "./ahmedabad-locations";
+
+/**
+ * Exact (case-insensitive) lookup by preset or known-place name — never a fuzzy guess.
+ * Used for deep links and typed text, so a partial word ("lj", "ga") can never silently become
+ * a real location; anything else must be picked from the suggestions list or the map.
+ */
+export function findExactPreset(text: string): LocationPreset | undefined {
+  const q = (text || "")
+    .trim()
+    .toLowerCase()
+    .replace(/,\s*ahmedabad$/, "")
+    .trim();
+  if (!q) return undefined;
+  const preset = LOCATION_PRESETS.find(
+    (p) => p.name.toLowerCase() === q || p.address.toLowerCase() === q,
+  );
+  if (preset) return preset;
+  const place = AHMEDABAD_LOCATIONS.find((l) => l.name.toLowerCase() === q);
+  return place
+    ? {
+        id: place.id,
+        name: place.name,
+        address: `${place.name}, ${place.area}, ${place.city}`,
+        lng: place.longitude,
+        lat: place.latitude,
+      }
+    : undefined;
+}
 
 /**
  * Finds a matching location preset by name or keyword.

@@ -812,10 +812,10 @@ export class RideService {
       const remainingSeats = Math.max(0, r.availableSeats - r.bookedSeats);
 
       // Privacy: the radar is visible to every student, so never expose phone, licence plate,
-      // full name or an exact position. Phone/plate are only shown inside a confirmed booking.
+      // full name, a permanent driver id, route endpoints (often a home) or an exact position.
+      // Phone/plate/route are only shown inside a confirmed booking.
       drivers.push({
         rideId: r._id.toString(),
-        driverId: driverObj._id.toString(),
         driverName: radarDisplayName(driverObj.fullName),
         driverRating: pData?.rating ?? undefined,
         vehicleType: vehicleObj?.vehicleType || 'car',
@@ -828,14 +828,6 @@ export class RideService {
         isLiveGps,
         availableSeats: remainingSeats,
         pricePerSeat: r.pricePerSeat,
-        source: {
-          address: r.source.address,
-          coords: r.source.location.coordinates,
-        },
-        destination: {
-          address: r.destination.address,
-          coords: r.destination.location.coordinates,
-        },
         departureTime: r.departureTime,
         rideStatus: r.rideStatus,
         distanceToPickupKm,

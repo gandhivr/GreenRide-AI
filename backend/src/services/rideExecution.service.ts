@@ -57,6 +57,16 @@ export function estimateRoadDistanceKm(a: LngLat, b: LngLat): number {
   return Math.max(1, km * 1.3);
 }
 
+/** Ride states in which a confirmed passenger may still board (incl. later pickups mid-trip). */
+const BOARDABLE_RIDE_STATUSES: RideStatus[] = [
+  RideStatus.SCHEDULED,
+  RideStatus.UPCOMING,
+  RideStatus.DRIVER_EN_ROUTE,
+  RideStatus.DRIVER_ARRIVED,
+  RideStatus.ONGOING,
+  RideStatus.ACTIVE,
+];
+
 const coordsOf = (p: any): LngLat | null => {
   const c = p?.location?.coordinates;
   return Array.isArray(c) && c.length === 2 && Number.isFinite(c[0]) && Number.isFinite(c[1]) ? [c[0], c[1]] : null;
@@ -230,6 +240,16 @@ export class RideExecutionService {
       throw new ApiError(400, 'Boarding has already been verified for this passenger');
     }
 
+    // Only a confirmed booking on an active ride can board. A cancelled / no-show / completed
+    // booking may still hold an unexpired code hash, which must never bring it back to life.
+    if (booking.bookingStatus !== BookingStatus.CONFIRMED) {
+      throw new ApiError(409, 'This booking is no longer waiting to board (it was cancelled, completed or marked as not boarded).');
+    }
+    const boardingRide = await Ride.findById(booking.rideId).select('rideStatus');
+    if (!boardingRide || !BOARDABLE_RIDE_STATUSES.includes(boardingRide.rideStatus)) {
+      throw new ApiError(409, 'Boarding is only possible while the ride is active.');
+    }
+
     if (!booking.rideOTPHash || !booking.otpExpiresAt) {
       throw new ApiError(400, 'Passenger has not generated a active boarding code yet');
     }
@@ -253,14 +273,19 @@ export class RideExecutionService {
       throw new ApiError(400, 'Invalid boarding code. Please check and try again.');
     }
 
-    // Success: Mark Boarded & Transition Booking to ONGOING
-    booking.otpVerified = true;
-    booking.bookingStatus = BookingStatus.ONGOING;
-    booking.boardedAt = new Date();
-    booking.rideOTPHash = undefined; // Single-use consumption
-    booking.rideOTP = undefined;
-    booking.rideOTPEncrypted = undefined;
-    await booking.save();
+    // Success: mark boarded with a conditional update, so a cancellation that lands between the
+    // checks above and this write wins cleanly instead of being overwritten.
+    const boarded = await Booking.findOneAndUpdate(
+      { _id: booking._id, bookingStatus: BookingStatus.CONFIRMED, otpVerified: { $ne: true } },
+      {
+        $set: { otpVerified: true, bookingStatus: BookingStatus.ONGOING, boardedAt: new Date() },
+        $unset: { rideOTPHash: 1, rideOTP: 1, rideOTPEncrypted: 1 }, // single-use code
+      },
+      { new: true },
+    );
+    if (!boarded) {
+      throw new ApiError(409, 'Boarding could not be confirmed because this booking just changed. Refresh and try again.');
+    }
 
     // Dispatch Notification
     await Notification.create({
@@ -272,7 +297,7 @@ export class RideExecutionService {
     });
 
     logger.info(`[RideExecutionService] Passenger boarded successfully for booking ${bookingId}`);
-    return booking;
+    return boarded;
   }
 
   /**
@@ -362,37 +387,46 @@ export class RideExecutionService {
       throw new ApiError(400, `Cannot start ride in status '${ride.rideStatus}'. Must be scheduled or arrived.`);
     }
 
-    const now = Date.now();
-    const depTime = ride.departureTime.getTime();
-    const earlyLimit = depTime - BOARDING_CONFIG.RIDE_START_WINDOW_EARLY_MINUTES * 60 * 1000;
-    const lateLimit = depTime + BOARDING_CONFIG.RIDE_START_WINDOW_LATE_MINUTES * 60 * 1000;
+    // A trip that already started (driver arrived at a later pickup, then continues) resumes;
+    // the departure window only applies to the first start, so it can never expire a trip in progress.
+    const resuming = Boolean(ride.startedAt);
+    if (!resuming) {
+      const now = Date.now();
+      const depTime = ride.departureTime.getTime();
+      const earlyLimit = depTime - BOARDING_CONFIG.RIDE_START_WINDOW_EARLY_MINUTES * 60 * 1000;
+      const lateLimit = depTime + BOARDING_CONFIG.RIDE_START_WINDOW_LATE_MINUTES * 60 * 1000;
 
-    if (now < earlyLimit) {
-      throw new ApiError(400, `Too early to start ride. Departure window opens ${BOARDING_CONFIG.RIDE_START_WINDOW_EARLY_MINUTES} minutes before scheduled departure.`);
-    }
-    if (now > lateLimit) {
-      ride.rideStatus = RideStatus.EXPIRED;
-      await ride.save();
-      throw new ApiError(400, 'Ride departure window has expired.');
+      if (now < earlyLimit) {
+        throw new ApiError(400, `Too early to start ride. Departure window opens ${BOARDING_CONFIG.RIDE_START_WINDOW_EARLY_MINUTES} minutes before scheduled departure.`);
+      }
+      if (now > lateLimit) {
+        ride.rideStatus = RideStatus.EXPIRED;
+        await ride.save();
+        throw new ApiError(400, 'Ride departure window has expired.');
+      }
+      ride.startedAt = new Date();
     }
 
     ride.rideStatus = RideStatus.ONGOING;
     await ride.save();
 
-    // Notify and transition all confirmed/boarded passengers
+    // Starting the trip boards nobody. A passenger is on board only once the driver verifies
+    // their boarding code; anyone still CONFIRMED can board at a later pickup and is marked
+    // NO_SHOW (no points) if the ride completes before that.
     const bookings = await Booking.find({ rideId: ride._id, bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] } });
-    for (const b of bookings) {
-      if (b.bookingStatus === BookingStatus.CONFIRMED) {
-        b.bookingStatus = BookingStatus.ONGOING;
-        await b.save();
+    if (!resuming) {
+      for (const b of bookings) {
+        const boarded = b.bookingStatus === BookingStatus.ONGOING && b.otpVerified === true;
+        await Notification.create({
+          userId: b.passengerId,
+          title: boarded ? 'Ride Started! 🛣️' : 'Your driver has started the trip',
+          message: boarded
+            ? `Your ride from ${ride.source.address} to ${ride.destination.address} is now ongoing.`
+            : 'Show your 6-digit boarding code when the driver reaches your pickup. You are not on board until the driver verifies it.',
+          type: 'RIDE_UPDATE',
+          isRead: false,
+        });
       }
-      await Notification.create({
-        userId: b.passengerId,
-        title: 'Ride Started! 🛣️',
-        message: `Your ride from ${ride.source.address} to ${ride.destination.address} is now ongoing.`,
-        type: 'RIDE_UPDATE',
-        isRead: false,
-      });
     }
 
     const io = getIO();
@@ -532,7 +566,7 @@ export class RideExecutionService {
     }
   }
 
-  static async completeRide(driverId: string, rideId: string): Promise<{ ride: IRide; completedBookingsCount: number }> {
+  static async completeRide(driverId: string, rideId: string): Promise<{ ride: IRide; completedBookingsCount: number; noShowCount: number }> {
     await this.requireVerifiedDriver(driverId);
 
     if (!mongoose.isValidObjectId(rideId)) {
@@ -564,8 +598,12 @@ export class RideExecutionService {
 
       const rideDistanceKm = this.rideDistanceKm(ride);
 
+      let noShowCount = 0;
       for (const booking of bookings) {
-        if (booking.bookingStatus === BookingStatus.ONGOING || booking.otpVerified) {
+        // Only a passenger whose boarding code the driver verified is on board. (Older builds moved
+        // everyone to ONGOING at start without a code; those bookings are not treated as boarded.)
+        const boarded = booking.otpVerified === true && booking.bookingStatus === BookingStatus.ONGOING;
+        if (boarded) {
           booking.bookingStatus = BookingStatus.COMPLETED;
           booking.completedTime = new Date();
           await booking.save(session ? { session } : {});
@@ -599,20 +637,30 @@ export class RideExecutionService {
             isRead: false,
           }], session ? { session } : {});
 
-        } else if (booking.bookingStatus === BookingStatus.CONFIRMED) {
+        } else if (booking.bookingStatus === BookingStatus.CONFIRMED || booking.bookingStatus === BookingStatus.ONGOING) {
           booking.bookingStatus = BookingStatus.NO_SHOW;
           await booking.save(session ? { session } : {});
+          noShowCount++;
+          await Notification.create([{
+            userId: booking.passengerId,
+            title: 'Trip closed: you were not marked on board',
+            message: 'The driver completed this ride without verifying your boarding code, so no Green Points or carbon savings were recorded for you.',
+            type: 'RIDE_UPDATE',
+            isRead: false,
+          }], session ? { session } : {});
         }
       }
 
-      // 3. Award Driver Green Points
-      const driverPoints = SUSTAINABILITY_CONFIG.DRIVER_BASE_POINTS + Math.round(rideDistanceKm * SUSTAINABILITY_CONFIG.POINTS_PER_KM * Math.max(1, completedBookingsCount));
-      await this.awardGreenPoints(ride.driverId, ride._id, driverPoints, session);
+      // 3. Award Driver Green Points — only for a ride that actually carried a verified passenger.
+      if (completedBookingsCount > 0) {
+        const driverPoints = SUSTAINABILITY_CONFIG.DRIVER_BASE_POINTS + Math.round(rideDistanceKm * SUSTAINABILITY_CONFIG.POINTS_PER_KM * completedBookingsCount);
+        await this.awardGreenPoints(ride.driverId, ride._id, driverPoints, session);
+      }
 
-      logger.info(`[RideExecutionService] Completed ride ${rideId} with ${completedBookingsCount} completed bookings.`);
+      logger.info(`[RideExecutionService] Completed ride ${rideId}: ${completedBookingsCount} boarded, ${noShowCount} not boarded.`);
 
       const passengerIds = bookings.map((b) => b.passengerId.toString());
-      return { ride, completedBookingsCount, passengerIds };
+      return { ride, completedBookingsCount, noShowCount, passengerIds };
     });
 
     // Side effects run only after a successful commit (the work callback may be retried).
@@ -625,7 +673,7 @@ export class RideExecutionService {
       }
     }
 
-    return { ride: result.ride, completedBookingsCount: result.completedBookingsCount };
+    return { ride: result.ride, completedBookingsCount: result.completedBookingsCount, noShowCount: result.noShowCount };
   }
 
   /**
