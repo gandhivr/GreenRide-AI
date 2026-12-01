@@ -315,6 +315,11 @@ export class DriverVerificationService {
       await vehicle.save();
     }
 
+    if (overallStatus === VerificationLifecycleStatus.VERIFIED || overallStatus === VerificationLifecycleStatus.REJECTED) {
+      const { DocumentStore } = await import('./documentStore.service.js');
+      await DocumentStore.markDecided(user._id);
+    }
+
     logger.info(`[Driver Verification Evaluated] User: ${user.email} | Score: ${score}/100 | Status: ${overallStatus}`);
 
     return {
@@ -418,6 +423,10 @@ export class DriverVerificationService {
 
     await dp.save();
     await user.save();
+    if (action === 'approve' || action === 'reject') {
+      const { DocumentStore } = await import('./documentStore.service.js');
+      await DocumentStore.markDecided(user._id);
+    }
 
     await AdminService.logAction({
       adminId: adminUserId,

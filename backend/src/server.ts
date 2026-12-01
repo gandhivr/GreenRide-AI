@@ -55,6 +55,16 @@ const startServer = async () => {
     const expiryInterval = setInterval(expireStale, 5 * 60 * 1000);
     expiryInterval.unref();
 
+    // Private documents: delete photos 30 days after their review decision; clear failed temp uploads.
+    const { DocumentStore } = await import('./services/documentStore.service.js');
+    const documentHousekeeping = () =>
+      Promise.all([DocumentStore.purgeExpired(), DocumentStore.sweepTemp()]).catch((err) => {
+        logger.warn(`[Document Retention] ${err?.message || err}`);
+      });
+    void documentHousekeeping();
+    const documentInterval = setInterval(documentHousekeeping, 6 * 60 * 60 * 1000);
+    documentInterval.unref();
+
     // In production, multi-document ACID transactions are strictly required.
     const { checkTransactionSupport } = await import('./config/db.js');
     const transactionsSupported = await checkTransactionSupport();

@@ -148,22 +148,28 @@ const USER_DIRECTORY_ROLES = [AdminRole.SYSTEM_ADMIN, AdminRole.SUPPORT_OPERATOR
 router.get('/admin/users', authenticate, requireAdminRole(...USER_DIRECTORY_ROLES), AdminUsersController.list);
 router.get('/admin/users/:id', authenticate, requireAdminRole(...USER_DIRECTORY_ROLES), AdminUsersController.detail);
 
+// C7: ride starting points are often homes. Safety/System only, rounded to ~1 km cells, and a cell
+// with fewer than 3 rides is not shown at all.
 router.get(
   '/admin/heatmap',
   authenticate,
-  authorize(UserRole.ADMIN),
-  catchAsync(async (req, res) => {
-    const points = await Ride.aggregate([
-      { $match: { isDeleted: false } },
-      { $group: { _id: '$source.location.coordinates', count: { $sum: 1 } } },
-      { $sort: { count: -1 } },
-      { $limit: 200 },
-    ]);
-    sendResponse(res, 200, 'Pickup density', {
-      points: points
-        .filter((p) => Array.isArray(p._id) && p._id.length === 2)
-        .map((p) => ({ lng: p._id[0], lat: p._id[1], count: p.count })),
-    });
+  requireAdminRole(AdminRole.SYSTEM_ADMIN, AdminRole.SAFETY_OPERATOR),
+  catchAsync(async (_req, res) => {
+    const cell = (v: number) => Math.round(v * 100) / 100;
+    const rides = await Ride.find({ isDeleted: false }).select('source.location.coordinates').lean();
+    const counts = new Map<string, { lng: number; lat: number; count: number }>();
+    for (const r of rides as any[]) {
+      const c = r?.source?.location?.coordinates;
+      if (!Array.isArray(c) || c.length !== 2) continue;
+      const lng = cell(c[0]);
+      const lat = cell(c[1]);
+      const key = `${lng},${lat}`;
+      const cur = counts.get(key) || { lng, lat, count: 0 };
+      cur.count += 1;
+      counts.set(key, cur);
+    }
+    const points = [...counts.values()].filter((p) => p.count >= 3).sort((a, b) => b.count - a.count).slice(0, 200);
+    sendResponse(res, 200, 'Pickup density (about 1 km cells; cells with fewer than 3 rides hidden)', { points, cellKm: 1.1, minCount: 3 });
   })
 );
 

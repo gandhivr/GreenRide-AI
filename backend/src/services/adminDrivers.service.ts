@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { withDocumentState } from './documentStore.service.js';
 import { DriverProfile, VerificationLifecycleStatus as S } from '../models/driverProfile.model.js';
 import { Vehicle } from '../models/vehicle.model.js';
 import { User } from '../models/user.model.js';
@@ -103,7 +104,7 @@ export class AdminDriversService {
 
     const [vehicles, documents, history] = await Promise.all([
       Vehicle.find({ userId }).sort({ createdAt: 1 }).lean(),
-      withDocs ? documentsForUser(userId) : Promise.resolve([]),
+      withDocs ? documentsForUser(userId).then(withDocumentState) : Promise.resolve([]),
       AuditLog.find({ targetId: userId, $or: [{ targetType: 'DRIVER' }, { action: 'DOCUMENT_VIEWED' }] })
         .sort({ createdAt: -1 })
         .limit(50)

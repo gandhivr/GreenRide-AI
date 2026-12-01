@@ -22,12 +22,17 @@ export class StudentMasterController {
     const ext = fileName.split('.').pop()?.toLowerCase();
 
     let summary;
-    if (ext === 'csv') {
-      summary = await CsvImportService.importCsv(filePath, fileName);
-    } else if (ext === 'pdf') {
-      summary = await PdfImportService.importPdf(filePath, fileName);
-    } else {
-      throw new ApiError(400, 'Unsupported file format. Please upload a PDF or CSV file.');
+    try {
+      if (ext === 'csv') {
+        summary = await CsvImportService.importCsv(filePath, fileName);
+      } else if (ext === 'pdf') {
+        summary = await PdfImportService.importPdf(filePath, fileName);
+      } else {
+        throw new ApiError(400, 'Unsupported file format. Please upload a PDF or CSV file.');
+      }
+    } finally {
+      // The roster sheet is personal data: it is never kept after the import.
+      await import('fs').then((fs) => fs.promises.unlink(filePath)).catch(() => undefined);
     }
 
     sendResponse(res, 200, 'Attendance sheet imported successfully', {

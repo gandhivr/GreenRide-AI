@@ -9,6 +9,7 @@ import { catchAsync } from '../utils/catchAsync.util.js';
 import { sendResponse } from '../utils/response.util.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import { validateMagicBytes } from '../middleware/upload.middleware.js';
+import { DocumentStore } from '../services/documentStore.service.js';
 
 export class VerificationController {
   /**
@@ -110,6 +111,7 @@ export class VerificationController {
     // The decision is recorded on the account itself (it used to change only the notification).
     user.studentVerification = { status: 'admin_verified', reviewedBy: req.user!._id as any, at: new Date() };
     await user.save();
+    await DocumentStore.markDecided(user._id);
 
     // Send Approval Email to Student
     await EmailService.sendApprovalEmail(user.email, user.fullName, user.universityName || 'LJ University');
@@ -154,6 +156,7 @@ export class VerificationController {
     );
     user.studentVerification = { status: 'rejected', reviewedBy: req.user!._id as any, reason: String(reason), at: new Date() };
     await user.save();
+    await DocumentStore.markDecided(user._id);
 
     // Send Rejection Email to Student
     await EmailService.sendRejectionEmail(user.email, user.fullName, reason);

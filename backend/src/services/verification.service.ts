@@ -2,7 +2,7 @@ import { StudentMaster, IStudentMaster } from '../models/studentMaster.model.js'
 import { User, IUser } from '../models/user.model.js';
 import { Notification } from '../models/notification.model.js';
 import { ExtractedOcrResult, OcrService } from './ocr.service.js';
-import { CloudinaryService } from './cloudinary.service.js';
+import { DocumentStore } from './documentStore.service.js';
 import { logger } from '../config/logger.js';
 
 export interface VerificationResult {
@@ -28,15 +28,17 @@ export class VerificationService {
       throw new Error('User not found');
     }
 
-    // 1. Upload files to Cloudinary / Local Disk
-    const idCardFrontUrl = await CloudinaryService.uploadFile(frontFilePath, 'id_cards_front');
-    let idCardBackUrl = '';
-    if (backFilePath) {
-      idCardBackUrl = await CloudinaryService.uploadFile(backFilePath, 'id_cards_back');
-    }
-
-    // 2. Perform Multi-Orientation OCR
+    // 1. OCR reads the temp files FIRST (S3: the old order uploaded - and deleted - them before OCR).
     const ocrData = await OcrService.extractIdCardData(frontFilePath, backFilePath);
+
+    // 2. Then the images go to private storage (re-encoded, EXIF stripped); never a public URL.
+    const typeOf = (p: string) => (p.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/*');
+    const replaced = [user.idCardFront, backFilePath ? user.idCardBack : undefined];
+    const idCardFrontUrl = await DocumentStore.persist({ path: frontFilePath, mimetype: typeOf(frontFilePath) }, { userId: user._id, kind: 'id_card_front' });
+    let idCardBackUrl = backFilePath ? '' : user.idCardBack || '';
+    if (backFilePath) {
+      idCardBackUrl = await DocumentStore.persist({ path: backFilePath, mimetype: typeOf(backFilePath) }, { userId: user._id, kind: 'id_card_back' });
+    }
 
     // 3. Search StudentMaster database using Fuzzy / Candidate matching
     let masterRecord: IStudentMaster | null = null;
@@ -114,6 +116,9 @@ export class VerificationService {
       ? { status: 'roster_verified', rosterRecordId: rosterByCard!._id, at: new Date() }
       : { status: 'pending', at: new Date() };
     await user.save();
+    for (const ref of replaced) await DocumentStore.discard(ref);
+    // A roster match is a decision: the photos are deleted after the retention period.
+    if (verifiedByAI) await DocumentStore.markDecided(user._id);
 
     // 6. Create Admin Notification
     const finalScore = score;

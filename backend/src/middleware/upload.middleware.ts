@@ -3,14 +3,17 @@ import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
 
-const privateUploadDir = path.join(process.cwd(), 'private_uploads');
+// Temporary only: every upload is read (OCR), re-encoded into private database storage and deleted
+// (DocumentStore). Older files directly in private_uploads/ are legacy and read-only.
+const privateUploadDir = path.join(process.cwd(), 'private_uploads', 'tmp');
 if (!fs.existsSync(privateUploadDir)) {
   fs.mkdirSync(privateUploadDir, { recursive: true });
 }
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
-    cb(null, privateUploadDir);
+    // Re-created on demand: a cleaned or wiped folder must not break uploads until a restart.
+    fs.mkdir(privateUploadDir, { recursive: true }, (err) => cb(err, privateUploadDir));
   },
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();

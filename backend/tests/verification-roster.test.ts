@@ -1,6 +1,9 @@
 import './helpers.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import sharp from 'sharp';
 import { setupTestDb, startTestServer, disconnectDb, type TestServer } from './helpers.js';
 import { adminToken } from './admin-fixtures.js';
 
@@ -36,6 +39,13 @@ async function student(email: string, fullName: string, enrollmentNumber?: strin
   return M.User.create({ fullName, email, password: 'Roster-Test-1', role: 'Student', isVerified: true, accountStatus: 'active', enrollmentNumber });
 }
 
+/** A real (blank, synthetic) image: storage re-encodes the upload, so the file must exist. */
+async function syntheticCard() {
+  const p = path.join(os.tmpdir(), `gr-card-${Date.now()}-${Math.random().toString(36).slice(2)}.png`);
+  await sharp({ create: { width: 640, height: 400, channels: 3, background: '#e5e7eb' } }).png().toFile(p);
+  return p;
+}
+
 const card = (enrollmentNumber: string, text: string) => ({
   enrollmentNumber,
   studentName: '',
@@ -48,7 +58,7 @@ const card = (enrollmentNumber: string, text: string) => ({
 test('a self-typed enrollment number with no roster record is never auto-approved', async () => {
   const u = await student('self.typed@greenride.test', 'Synthetic Selftyped Person', 'SELF123456');
   ocrResult = card('SELF123456', 'LJ UNIVERSITY STUDENT CARD Synthetic Selftyped Person SELF123456');
-  await M.Verify.verifyStudentIdCard(u._id.toString(), 'synthetic-front.png');
+  await M.Verify.verifyStudentIdCard(u._id.toString(), await syntheticCard());
   const saved = await M.User.findById(u._id);
   assert.equal(saved.verifiedByAI, false, 'no independent record: a reviewer decides');
   assert.equal(saved.studentVerification.status, 'pending');
@@ -59,7 +69,7 @@ test('a name found somewhere in the roster no longer forces approval', async () 
   await M.StudentMaster.create({ enrollmentNumber: 'DEMO-NAME1', studentName: 'Synthetic Namesake Person', universityName: 'LJ University' });
   const u = await student('namesake@greenride.test', 'Synthetic Namesake Person');
   ocrResult = card('', 'STUDENT CARD Synthetic Namesake Person');
-  await M.Verify.verifyStudentIdCard(u._id.toString(), 'synthetic-front.png');
+  await M.Verify.verifyStudentIdCard(u._id.toString(), await syntheticCard());
   const saved = await M.User.findById(u._id);
   assert.equal(saved.verifiedByAI, false);
   assert.equal(saved.studentVerification.status, 'pending');
@@ -70,7 +80,7 @@ test('card enrollment + name on card + matching account name is roster-verified'
   const roster = await M.StudentMaster.create({ enrollmentNumber: 'DEMO-T01', studentName: 'Synthetic Match Person', universityName: 'LJ University' });
   const u = await student('roster.match@greenride.test', 'Synthetic Match Person');
   ocrResult = card('DEMO-T01', 'LJ UNIVERSITY Synthetic Match Person ENROLLMENT DEMO-T01');
-  await M.Verify.verifyStudentIdCard(u._id.toString(), 'synthetic-front.png');
+  await M.Verify.verifyStudentIdCard(u._id.toString(), await syntheticCard());
   const saved = await M.User.findById(u._id);
   assert.equal(saved.verifiedByAI, true);
   assert.equal(saved.studentVerification.status, 'roster_verified');

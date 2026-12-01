@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { withDocumentState } from './documentStore.service.js';
 import { User, UserRole, AccountStatus } from '../models/user.model.js';
 import { DriverProfile } from '../models/driverProfile.model.js';
 import { Vehicle } from '../models/vehicle.model.js';
@@ -69,7 +70,7 @@ export class AdminUsersService {
     ] = await Promise.all([
       DriverProfile.findOne({ userId }).lean(),
       Vehicle.find({ userId }).sort({ createdAt: 1 }).lean(),
-      withDocs ? documentsForUser(userId) : Promise.resolve([]),
+      withDocs ? documentsForUser(userId).then(withDocumentState) : Promise.resolve([]),
       Booking.countDocuments({ passengerId: userId }),
       Ride.countDocuments({ driverId: userId, isDeleted: false }),
       SOS.countDocuments({ userId }),

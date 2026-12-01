@@ -4,6 +4,9 @@ import { apiRequest, getDriverRides, type DriverRide } from "@/lib/ride-api";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
 import { GeoMap } from "@/components/map/GeoMap";
+import { ApiRequestError } from "@/lib/ride-api";
+import { ForbiddenState } from "@/components/admin/ForbiddenState";
+import { useMember } from "@/components/role/RoleLayout";
 export function LiveVehicles() {
   const [data, setData] = useState<any>(null),
     [error, setError] = useState("");
@@ -106,19 +109,26 @@ export function LiveUsers() {
   );
 }
 export function LiveHeatmap() {
+  const member = useMember();
   const [points, setPoints] = useState<{ lat: number; lng: number; count: number }[] | null>(null),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [forbidden, setForbidden] = useState(false);
   useEffect(() => {
     apiRequest<{ points: { lat: number; lng: number; count: number }[] }>("/admin/heatmap")
       .then((r) => setPoints(r.points))
-      .catch((e) => setError(e.message));
+      .catch((e) => {
+        if (e instanceof ApiRequestError && e.status === 403) setForbidden(true);
+        else setError(e.message);
+      });
   }, []);
   return (
     <SectionPage
       title="Campus pickup density"
-      subtitle="Recorded ride origins; marker size reflects ride count."
+      subtitle="Where rides start, in cells of about 1 km. Areas with fewer than 3 rides are hidden so no one's home can be picked out."
     >
-      {error ? (
+      {forbidden ? (
+        <ForbiddenState role={member?.effectiveAdminRole} title="Pickup heatmap is for Safety Operators and System Admins" />
+      ) : error ? (
         <p role="alert">{error}</p>
       ) : !points ? (
         <p>Loading pickup density…</p>

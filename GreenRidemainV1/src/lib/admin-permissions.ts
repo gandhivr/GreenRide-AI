@@ -18,7 +18,9 @@ export type Capability =
   | "carbon.read"
   | "rides.monitor"
   | "rides.exactLocation"
-  | "announcements.manage";
+  | "announcements.manage"
+  | "heatmap.read"
+  | "roster.import";
 
 const ALL: AdminRoleKey[] = [
   "system_admin",
@@ -44,6 +46,8 @@ export const CAPABILITY_ROLES: Record<Capability, AdminRoleKey[]> = {
   "rides.monitor": ["system_admin", "safety_operator"],
   "rides.exactLocation": ["system_admin", "safety_operator"], // others get coarse (~110 m) positions
   "announcements.manage": ["system_admin", "support_operator"],
+  "heatmap.read": ["system_admin", "safety_operator"], // ~1 km cells, sparse cells hidden
+  "roster.import": ["system_admin"], // reviewers can search the roster but not replace it
 };
 
 export const ADMIN_ROLE_LABELS: Record<AdminRoleKey, string> = {

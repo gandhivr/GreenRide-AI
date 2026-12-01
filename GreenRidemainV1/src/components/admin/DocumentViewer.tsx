@@ -9,7 +9,19 @@ import {
 } from "@/components/ui/dialog";
 import { storedFileName, useSecureDocument } from "@/lib/secure-document";
 
-export type DriverDocument = { kind: string; label: string; file: string };
+/** state comes from the server: where the file is now (see DocumentStore on the backend). */
+export type DriverDocument = {
+  kind: string;
+  label: string;
+  file: string;
+  state?: "stored" | "legacy" | "not_retained" | "missing";
+};
+
+function goneLabel(state: DriverDocument["state"]) {
+  if (state === "not_retained") return "Deleted 30 days after the review decision";
+  if (state === "missing") return "File missing: ask for a new upload";
+  return null;
+}
 
 function isPdf(contentType: string | null, file: string) {
   return contentType === "application/pdf" || file.toLowerCase().endsWith(".pdf");
@@ -24,8 +36,21 @@ function Thumb({
   subjectId: string;
   onOpen: () => void;
 }) {
-  const state = useSecureDocument(doc.file, subjectId);
+  const gone = goneLabel(doc.state);
+  const state = useSecureDocument(gone ? null : doc.file, subjectId);
   const pdf = isPdf(state.contentType, doc.file);
+  if (gone) {
+    return (
+      <div className="flex flex-col overflow-hidden rounded-xl border border-dashed border-border/60 bg-card text-left">
+        <div className="grid h-24 w-full place-items-center bg-secondary/40 px-2 text-center">
+          <span className="flex flex-col items-center gap-1 text-xs text-muted-foreground">
+            <ImageOff className="h-5 w-5" /> {gone}
+          </span>
+        </div>
+        <div className="px-2.5 py-1.5 text-xs font-medium">{doc.label}</div>
+      </div>
+    );
+  }
   return (
     <button
       type="button"
@@ -53,7 +78,7 @@ function Thumb({
 }
 
 function FullView({ doc, subjectId }: { doc: DriverDocument; subjectId: string }) {
-  // Only the full-size view is recorded in the audit log; thumbnails are not.
+  // Every admin view (thumbnail or full size) is recorded in the audit log by the server.
   const state = useSecureDocument(doc.file, subjectId, { audit: true });
   if (state.status === "unavailable")
     return <p className="p-6 text-center text-sm text-muted-foreground">Unavailable</p>;

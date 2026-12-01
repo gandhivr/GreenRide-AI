@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
+import { effectiveAdminRole } from '../utils/adminRole.util.js';
 import { SOS, ISOS, EmergencyStatus, ActorRole } from '../models/sos.model.js';
 import { Ride, RideStatus } from '../models/ride.model.js';
 import { Booking, BookingStatus } from '../models/booking.model.js';
-import { User, UserRole, AccountStatus, IUser } from '../models/user.model.js';
+import { User, UserRole, AccountStatus, IUser, AdminRole } from '../models/user.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
 import { Notification, NotificationPriority } from '../models/notification.model.js';
 import { isAccountActive, canOfferRides } from './accessPolicy.service.js';
@@ -358,13 +359,34 @@ export class SosService {
     }
 
     const isOwner = incident.userId && (incident.userId._id ? incident.userId._id.toString() : incident.userId.toString()) === user._id.toString();
-    const isAdmin = user.role === UserRole.ADMIN;
+    const adminRole = effectiveAdminRole(user);
+    const isSafetyAdmin = adminRole === AdminRole.SAFETY_OPERATOR || adminRole === AdminRole.SYSTEM_ADMIN;
 
-    if (!isOwner && !isAdmin) {
-      throw new ApiError(403, 'You are not authorized to view this emergency incident');
+    if (!isOwner && !isSafetyAdmin) {
+      throw new ApiError(403, 'Only Safety Operators and System Admins can open emergency incidents');
     }
 
     return incident;
+  }
+
+  /**
+   * N12: who may read/post in a ride's chat because of an SOS. Safety Operators may read and post,
+   * System Admins may read, while an incident on the ride is open or resolved < 24 h ago.
+   */
+  static async adminIncidentChatAccess(user: IUser, rideId: string): Promise<'none' | 'read' | 'write'> {
+    const adminRole = effectiveAdminRole(user);
+    if (adminRole !== AdminRole.SAFETY_OPERATOR && adminRole !== AdminRole.SYSTEM_ADMIN) return 'none';
+    if (!mongoose.isValidObjectId(rideId)) return 'none';
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const incident = await SOS.exists({
+      rideId,
+      $or: [
+        { emergencyStatus: { $nin: [EmergencyStatus.RESOLVED, EmergencyStatus.FALSE_ALARM] } },
+        { resolvedAt: { $gte: since } },
+      ],
+    });
+    if (!incident) return 'none';
+    return adminRole === AdminRole.SAFETY_OPERATOR ? 'write' : 'read';
   }
 
   /**

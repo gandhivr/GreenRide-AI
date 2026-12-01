@@ -11,6 +11,7 @@ import { Vehicle, VehicleVerificationStatus, VehicleType, FuelType } from '../mo
 import { User } from '../models/user.model.js';
 import { logger } from '../config/logger.js';
 import { validateMagicBytes } from '../middleware/upload.middleware.js';
+import { DocumentStore } from '../services/documentStore.service.js';
 
 export class DriverVerificationController {
   /**
@@ -47,13 +48,15 @@ export class DriverVerificationController {
       });
     }
 
-    driverProfile.studentIdCardFront = `/api/documents/serve?file=${frontFile.filename}`;
-    if (backFile) driverProfile.studentIdCardBack = `/api/documents/serve?file=${backFile.filename}`;
+    const replacedStudentId = [driverProfile.studentIdCardFront, backFile ? driverProfile.studentIdCardBack : undefined];
+    driverProfile.studentIdCardFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'student_id_front' });
+    if (backFile) driverProfile.studentIdCardBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'student_id_back' });
     if (ocrResult.enrollmentNumber) driverProfile.studentId = ocrResult.enrollmentNumber;
     if (ocrResult.studentName) driverProfile.studentName = ocrResult.studentName;
     if (ocrResult.universityName) driverProfile.college = ocrResult.universityName;
     driverProfile.verificationStatus = VerificationLifecycleStatus.OCR_PROCESSING;
     await driverProfile.save();
+    for (const ref of replacedStudentId) await DocumentStore.discard(ref);
 
     sendResponse(res, 200, 'Student ID card uploaded and parsed successfully', {
       extracted: ocrResult,
@@ -118,8 +121,12 @@ export class DriverVerificationController {
       });
     }
 
-    driverProfile.licensePhotoFront = `/api/documents/serve?file=${frontFile.filename}`;
-    if (backFile) driverProfile.licensePhotoBack = `/api/documents/serve?file=${backFile.filename}`;
+    const replacedLicence = [driverProfile.licensePhotoFront, backFile ? driverProfile.licensePhotoBack : undefined];
+    driverProfile.licensePhotoFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'license_front' });
+    if (backFile) driverProfile.licensePhotoBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'license_back' });
+    res.on('finish', () => {
+      if (res.statusCode < 400) void Promise.all(replacedLicence.map((ref) => DocumentStore.discard(ref)));
+    });
     if (ocrResult.licenseNumber) driverProfile.drivingLicenseNumber = ocrResult.licenseNumber;
     if (ocrResult.licenseName) driverProfile.licenseName = ocrResult.licenseName;
     if (ocrResult.validFrom) driverProfile.validFrom = ocrResult.validFrom;
@@ -215,8 +222,12 @@ export class DriverVerificationController {
       });
     }
 
-    vehicle.rcDocumentFront = `/api/documents/serve?file=${frontFile.filename}`;
-    if (backFile) vehicle.rcDocumentBack = `/api/documents/serve?file=${backFile.filename}`;
+    const replacedRc = [vehicle.rcDocumentFront, backFile ? vehicle.rcDocumentBack : undefined];
+    vehicle.rcDocumentFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'rc_front' });
+    if (backFile) vehicle.rcDocumentBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'rc_back' });
+    res.on('finish', () => {
+      if (res.statusCode < 400) void Promise.all(replacedRc.map((ref) => DocumentStore.discard(ref)));
+    });
     if (ocrResult.ownerName) vehicle.ownerName = ocrResult.ownerName;
     if (ocrResult.registrationNumber) vehicle.registrationNumber = ocrResult.registrationNumber;
     if (ocrResult.vehicleModel) (vehicle as any).model = ocrResult.vehicleModel;

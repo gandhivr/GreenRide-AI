@@ -57,6 +57,12 @@ const ADMIN_ITEMS: NavItem[] = [
     roles: CAPABILITY_ROLES["announcements.manage"],
   },
   { title: "Carbon", url: "/admin/carbon", icon: "Leaf", roles: CAPABILITY_ROLES["carbon.read"] },
+  {
+    title: "Pickup Heatmap",
+    url: "/admin/heatmap",
+    icon: "Map",
+    roles: CAPABILITY_ROLES["heatmap.read"],
+  },
   { title: "Analytics", url: "/admin/analytics", icon: "BarChart3" },
 ];
 
