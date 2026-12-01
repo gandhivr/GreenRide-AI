@@ -94,6 +94,8 @@ function TrackPage() {
   } | null>(null);
   const [secondsSinceUpdate, setSecondsSinceUpdate] = useState<number>(0);
   const [socketConnected, setSocketConnected] = useState(false);
+  const socketRef = useRef<Socket | null>(null);
+  const joinedRoomRef = useRef(false);
 
   // Road route and ETA (Geoapify)
   const [routePolyline, setRoutePolyline] = useState<[number, number][]>([]);
@@ -170,11 +172,23 @@ function TrackPage() {
       auth: { token },
       reconnectionAttempts: 8,
     });
+    socketRef.current = socket;
 
+    // Riders usually open this page while their request is still pending, when the server refuses
+    // the room. Retry once the booking is accepted, otherwise live updates never arrive.
+    const joinRide = () => {
+      if (!joinedRoomRef.current) socket.emit("join_room", { rideId: id });
+    };
     socket.on("connect", () => {
       setSocketConnected(true);
-      socket.emit("join_room", { rideId: id });
+      joinedRoomRef.current = false;
+      joinRide();
     });
+    socket.on("joined_room", (data: any) => {
+      if (String(data?.rideId) === String(id)) joinedRoomRef.current = true;
+    });
+    socket.on("ride_accepted", joinRide);
+    socket.on("ride_status_updated", joinRide);
 
     socket.on("driver_location_broadcast", (data: any) => {
       if (data && typeof data.latitude === "number" && typeof data.longitude === "number") {
@@ -190,11 +204,13 @@ function TrackPage() {
 
     socket.on("disconnect", () => {
       setSocketConnected(false);
+      joinedRoomRef.current = false;
     });
 
     return () => {
       socket.off("driver_location_broadcast");
       socket.disconnect();
+      socketRef.current = null;
     };
   }, [id]);
 
@@ -216,6 +232,10 @@ function TrackPage() {
     try {
       const raw = (await getRideTracking(id)) as RideTrackingStatus | AwaitingDriverPayload;
       setTrackingError(null);
+      // Accepted trip but not yet in the live room (e.g. the accept event was missed): join now.
+      if (!("status" in raw && raw.status === "awaiting_driver") && !joinedRoomRef.current) {
+        socketRef.current?.emit("join_room", { rideId: id });
+      }
       if ("status" in raw && raw.status === "awaiting_driver") {
         // Request not accepted yet: calm "waiting" state (no live data, no error banner); polling continues.
         setTracking({
