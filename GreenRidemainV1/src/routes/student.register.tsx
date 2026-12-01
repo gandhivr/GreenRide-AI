@@ -67,7 +67,9 @@ function RegisterStudent() {
       const data = await res.json();
 
       if (!res.ok) {
-        setErrorMsg(data.message || "Registration failed. An account with this email may already exist.");
+        setErrorMsg(
+          data.message || "Registration failed. An account with this email may already exist.",
+        );
         setLoading(false);
         return;
       }
@@ -94,7 +96,14 @@ function RegisterStudent() {
       currentStep={0}
       title="Create your student account"
       subtitle="Verify your email to activate passenger access. This takes under a minute."
-      footer={<>Already registered? <Link to="/student/login" className="font-semibold text-primary hover:underline">Sign in</Link></>}
+      footer={
+        <>
+          Already registered?{" "}
+          <Link to="/student/login" className="font-semibold text-primary hover:underline">
+            Sign in
+          </Link>
+        </>
+      }
     >
       <form className="space-y-4" onSubmit={handleSubmit}>
         {errorMsg && (
@@ -104,7 +113,9 @@ function RegisterStudent() {
         )}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">First name</Label>
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+              First name
+            </Label>
             <div className="relative mt-1.5">
               <User className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -117,7 +128,9 @@ function RegisterStudent() {
             </div>
           </div>
           <div>
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Last name</Label>
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+              Last name
+            </Label>
             <Input
               className="mt-1.5 h-11 rounded-2xl"
               placeholder="Last Name"
@@ -128,7 +141,9 @@ function RegisterStudent() {
           </div>
         </div>
         <div>
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground">College email</Label>
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+            College email
+          </Label>
           <div className="relative mt-1.5">
             <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -154,7 +169,9 @@ function RegisterStudent() {
             </div>
           </div>
           <div>
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">College</Label>
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+              College
+            </Label>
             <div className="relative mt-1.5">
               <GraduationCap className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -178,7 +195,11 @@ function RegisterStudent() {
               placeholder="Create a strong password"
               required
             />
-            <button type="button" onClick={() => setShow(!show)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+            <button
+              type="button"
+              onClick={() => setShow(!show)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
+            >
               {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
@@ -188,7 +209,10 @@ function RegisterStudent() {
                 <motion.span
                   key={i}
                   animate={{ opacity: i < strength.score ? 1 : 0.25 }}
-                  className={cn("h-1.5 flex-1 rounded-full", i < strength.score ? strength.color : "bg-secondary")}
+                  className={cn(
+                    "h-1.5 flex-1 rounded-full",
+                    i < strength.score ? strength.color : "bg-secondary",
+                  )}
                 />
               ))}
             </div>
@@ -197,9 +221,17 @@ function RegisterStudent() {
         </div>
         <label className="flex items-start gap-2 text-xs text-muted-foreground">
           <Checkbox checked={agree} onCheckedChange={(v) => setAgree(!!v)} className="mt-0.5" />
-          <span>I agree to the <a className="text-primary hover:underline">Terms</a> and the <a className="text-primary hover:underline">Privacy Policy</a>. I confirm I am a currently-enrolled student.</span>
+          <span>
+            I agree to the <a className="text-primary hover:underline">Terms</a> and the{" "}
+            <a className="text-primary hover:underline">Privacy Policy</a>. I confirm I am a
+            currently-enrolled student.
+          </span>
         </label>
-        <Button type="submit" disabled={!agree || loading} className="mt-1 h-11 w-full rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow">
+        <Button
+          type="submit"
+          disabled={!agree || loading}
+          className="mt-1 h-11 w-full rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow"
+        >
           {loading ? "Sending..." : "Send OTP"} <ArrowRight className="ml-1 h-4 w-4" />
         </Button>
         <div className="relative my-4 text-center text-xs text-muted-foreground">
