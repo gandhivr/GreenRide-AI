@@ -383,13 +383,12 @@ function TrackPage() {
       return;
     }
 
-    const dLat = tracking?.route?.destination?.location?.coordinates?.[1] || 22.9961;
-    const dLng = tracking?.route?.destination?.location?.coordinates?.[0] || 72.4862;
-
-    const curLat =
-      currentDriverLat || tracking?.route?.source?.location?.coordinates?.[1] || 23.0373;
-    const curLng =
-      currentDriverLng || tracking?.route?.source?.location?.coordinates?.[0] || 72.5074;
+    // Only real coordinates: never route from or to a made-up point while data is still loading.
+    const dLat = tracking?.route?.destination?.location?.coordinates?.[1];
+    const dLng = tracking?.route?.destination?.location?.coordinates?.[0];
+    const curLat = currentDriverLat || tracking?.route?.source?.location?.coordinates?.[1];
+    const curLng = currentDriverLng || tracking?.route?.source?.location?.coordinates?.[0];
+    if (!dLat || !dLng || !curLat || !curLng) return;
 
     const now = Date.now();
     const last = lastRouteCalcRef.current;
@@ -625,6 +624,11 @@ function TrackPage() {
           onShare={handleCopyLink}
           onRefresh={() => fetchTracking()}
           boardingPin={boardingOtp || undefined}
+          roadEstimate={
+            remainingDistanceKm !== null && etaMinutes !== null
+              ? { distanceKm: remainingDistanceKm, minutes: etaMinutes }
+              : null
+          }
           mapSkin="voyager"
           className="h-full w-full"
         />

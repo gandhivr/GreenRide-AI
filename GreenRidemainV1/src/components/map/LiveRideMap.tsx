@@ -60,6 +60,8 @@ export interface LiveRideMapProps {
   mapSkin?: "voyager" | "dark" | "positron";
   className?: string;
   onRefreshRoute?: () => void;
+  /** Road-route distance/ETA to the drop that the page also shows (N48: one set of numbers per screen). */
+  roadEstimate?: { distanceKm: number; minutes: number } | null;
 }
 
 /**
@@ -526,6 +528,7 @@ export function LiveRideMap({
   mapSkin = "voyager",
   className = "h-full w-full",
   onRefreshRoute,
+  roadEstimate = null,
 }: LiveRideMapProps) {
   const [mounted, setMounted] = useState(false);
   const [LInstance, setLInstance] = useState<any>(null);
@@ -658,7 +661,17 @@ export function LiveRideMap({
 
     const effectiveSpeedKmH = currentSpeed > 8 ? Math.max(currentSpeed, 15) : 24;
     const metersPerMinute = (effectiveSpeedKmH * 1000) / 60;
-    const minutes = Math.max(1, Math.round(remMeters / metersPerMinute));
+    // N48: during the trip, use the page's road-route estimate (the same numbers as its trip card) so the
+    // rider never sees two different distances or ETAs on one screen.
+    const useRoad =
+      isTripOngoing &&
+      !!roadEstimate &&
+      Number.isFinite(roadEstimate.distanceKm) &&
+      Number.isFinite(roadEstimate.minutes);
+    if (useRoad) remMeters = roadEstimate!.distanceKm * 1000;
+    const minutes = useRoad
+      ? Math.max(1, Math.round(roadEstimate!.minutes))
+      : Math.max(1, Math.round(remMeters / metersPerMinute));
 
     let headline = "";
     if (remMeters < 75) {
@@ -693,6 +706,7 @@ export function LiveRideMap({
     routeCoordinates,
     currentSpeed,
     driverName,
+    roadEstimate,
   ]);
 
   const trafficText = useMemo(() => {
