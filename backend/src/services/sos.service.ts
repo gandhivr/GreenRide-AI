@@ -300,26 +300,15 @@ export class SosService {
       logger.warn(`[SosService] live push failed: ${err.message}`);
     }
 
-    // Email only to an address the operators configured; no fallback address.
+    // Email only to an address the operators configured; no fallback address. It is sent in the
+    // background (review #25): the reporter's confirmation never waits on a mail provider.
     const adminEmail = (process.env.ADMIN_ALERT_EMAIL || '').trim();
     if (!adminEmail) {
       logger.warn('[SosService] ADMIN_ALERT_EMAIL is not set; SOS alert email not configured (in-app alerts still sent).');
     } else {
-      const result: { status: 'simulated' | 'accepted' | 'failed'; messageId?: string; error?: string } = await EmailService.sendEmergencyAlert(
-        adminEmail,
-        user.fullName,
-        actorRole,
-        rideId,
-        incident.emergencyType
-      ).catch((err: any) => ({ status: 'failed' as const, error: String(err?.message || err) }));
-      delivery.email = {
-        status: result.status,
-        at: new Date(),
-        attempts: 1,
-        ...(result.messageId ? { messageId: result.messageId } : {}),
-        ...(result.status === 'failed' ? { lastError: result.error, nextAttemptAt: new Date(Date.now() + 60_000) } : {}),
-      };
+      delivery.email = { status: 'sending', attempts: 0 };
     }
+    delivery.recordedAt = new Date();
 
     try {
       await Notification.create({
@@ -338,9 +327,49 @@ export class SosService {
     }
 
     logger.info('[SosService] SMS PROVIDER NOT CONFIGURED');
-    const updated = await SOS.findByIdAndUpdate(incident._id, { $set: { delivery } }, { new: true });
+    let updated: ISOS | null = null;
+    try {
+      updated = await SOS.findByIdAndUpdate(incident._id, { $set: { delivery } }, { new: true });
+    } catch (err: any) {
+      logger.warn(`[SosService] could not record delivery evidence: ${err.message}`);
+    }
     await SosService.emitStatus(updated);
+    if (adminEmail) {
+      void SosService.sendAlertEmail(String(incident._id), adminEmail, user.fullName, actorRole, rideId, incident.emergencyType, 1);
+    }
     return updated || incident;
+  }
+
+  /** One alert-email attempt; records the provider's real answer and pushes it to the reporter. */
+  private static async sendAlertEmail(
+    incidentId: string,
+    to: string,
+    actorName: string,
+    actorRole: string,
+    rideId: string | null,
+    emergencyType: string,
+    attempt: number
+  ): Promise<void> {
+    try {
+      const result: { status: 'simulated' | 'accepted' | 'failed'; messageId?: string; error?: string } = await EmailService.sendEmergencyAlert(
+        to,
+        actorName,
+        actorRole,
+        rideId,
+        emergencyType
+      ).catch((err: any) => ({ status: 'failed' as const, error: String(err?.message || err) }));
+      const email: any = { status: result.status, at: new Date(), attempts: attempt };
+      if (result.messageId) email.messageId = result.messageId;
+      if (result.status === 'failed') {
+        email.lastError = result.error;
+        if (attempt >= 5) email.status = 'gave_up';
+        else email.nextAttemptAt = new Date(Date.now() + 60_000 * 2 ** (attempt - 1));
+      }
+      const updated = await SOS.findByIdAndUpdate(incidentId, { $set: { 'delivery.email': email } }, { new: true });
+      await SosService.emitStatus(updated);
+    } catch (err: any) {
+      logger.warn(`[SosService] alert email step failed: ${err?.message || err}`);
+    }
   }
 
   /** What the person who raised the alert may see (no staff names, no internal errors). */
@@ -354,10 +383,12 @@ export class SosService {
       emergencyType: incident.emergencyType,
       emergencyStatus: incident.emergencyStatus,
       currentLocation: incident.currentLocation,
+      accuracyMeters: incident.accuracyMeters,
       createdAt: incident.createdAt,
       acknowledgedAt: incident.acknowledgedAt,
       resolvedAt: incident.resolvedAt,
       delivery: {
+        recordedAt: d.recordedAt,
         staffNotified: { count: d.staffNotified?.count ?? 0, at: d.staffNotified?.at },
         liveDelivered: { count: d.liveDelivered?.count ?? 0, at: d.liveDelivered?.at },
         email: { status: d.email?.status || 'not_configured', at: d.email?.at, attempts: d.email?.attempts ?? 0 },
@@ -390,36 +421,53 @@ export class SosService {
     return SosService.forReporter(incident);
   }
 
-  /** Retries failed alert emails (backoff 1, 2, 4, 8 min; 5 attempts). Returns how many were tried. */
+  private static retryRunning = false;
+
+  /**
+   * Retries failed alert emails (backoff 1, 2, 4, 8 min; 5 attempts in all) for alerts staff have not
+   * answered yet. Each incident is claimed atomically before sending, so overlapping runs or instances
+   * never send twice. Returns how many were tried.
+   */
   static async retryFailedAlertEmails(now = new Date()): Promise<number> {
-    const adminEmail = (process.env.ADMIN_ALERT_EMAIL || '').trim();
-    if (!adminEmail) return 0;
-    const due = await SOS.find({
-      'delivery.email.status': 'failed',
-      'delivery.email.attempts': { $lt: 5 },
-      'delivery.email.nextAttemptAt': { $lte: now },
-    }).populate('userId', 'fullName');
-    for (const incident of due) {
-      const d: any = (incident as any).delivery;
-      const attempts = (d.email.attempts || 0) + 1;
-      const owner: any = incident.userId;
-      const result = await EmailService.sendEmergencyAlert(
-        adminEmail,
-        owner?.fullName || 'GreenRide user',
-        incident.actorRole,
-        incident.rideId ? String(incident.rideId) : null,
-        incident.emergencyType
-      ).catch((err: any) => ({ status: 'failed' as const, error: String(err?.message || err), messageId: undefined }));
-      const email: any = { status: result.status, at: new Date(), attempts };
-      if (result.messageId) email.messageId = result.messageId;
-      if (result.status === 'failed') {
-        email.lastError = result.error;
-        email.nextAttemptAt = new Date(now.getTime() + 60_000 * 2 ** (attempts - 1));
+    if (SosService.retryRunning) return 0;
+    SosService.retryRunning = true;
+    try {
+      const adminEmail = (process.env.ADMIN_ALERT_EMAIL || '').trim();
+      if (!adminEmail) {
+        // Nowhere to send any more: say so instead of "retrying" forever.
+        await SOS.updateMany({ 'delivery.email.status': 'failed' }, { $set: { 'delivery.email.status': 'gave_up' } });
+        return 0;
       }
-      const updated = await SOS.findByIdAndUpdate(incident._id, { $set: { 'delivery.email': email } }, { new: true });
-      await SosService.emitStatus(updated);
+      const due = await SOS.find({
+        emergencyStatus: EmergencyStatus.TRIGGERED,
+        'delivery.email.status': 'failed',
+        'delivery.email.nextAttemptAt': { $lte: now },
+      }).populate('userId', 'fullName');
+      let tried = 0;
+      for (const incident of due) {
+        const prev = (incident as any).delivery?.email || {};
+        const claimed = await SOS.findOneAndUpdate(
+          { _id: incident._id, 'delivery.email.status': 'failed', 'delivery.email.attempts': prev.attempts ?? 0 },
+          { $set: { 'delivery.email.status': 'sending' } },
+          { new: true }
+        );
+        if (!claimed) continue;
+        tried += 1;
+        const owner: any = incident.userId;
+        await SosService.sendAlertEmail(
+          String(incident._id),
+          adminEmail,
+          owner?.fullName || 'GreenRide user',
+          incident.actorRole,
+          incident.rideId ? String(incident.rideId) : null,
+          incident.emergencyType,
+          (prev.attempts ?? 0) + 1
+        );
+      }
+      return tried;
+    } finally {
+      SosService.retryRunning = false;
     }
-    return due.length;
   }
 
   /**
@@ -490,6 +538,8 @@ export class SosService {
     if (!isOwner && !isSafetyAdmin) {
       throw new ApiError(403, 'Only Safety Operators and System Admins can open emergency incidents');
     }
+    // The reporter never sees staff names or internal mail errors (review #17).
+    if (!isSafetyAdmin) return SosService.forReporter(incident) as any;
 
     return incident;
   }
@@ -524,7 +574,7 @@ export class SosService {
     }
 
     // Atomic conditional transition from TRIGGERED -> ACKNOWLEDGED
-    const updated = await SOS.findOneAndUpdate(
+    let updated = await SOS.findOneAndUpdate(
       { _id: incidentId, emergencyStatus: EmergencyStatus.TRIGGERED },
       {
         $set: {
@@ -538,11 +588,16 @@ export class SosService {
 
     if (updated) {
       logger.info(`[SosService] Incident ${incidentId} acknowledged by admin ${adminUser._id}`);
+      await SOS.updateOne(
+        { _id: updated._id, 'delivery.email.status': { $in: ['failed', 'sending'] } },
+        { $set: { 'delivery.email.status': 'stopped' }, $unset: { 'delivery.email.nextAttemptAt': '' } }
+      );
+      updated = (await SOS.findById(updated._id)) || updated;
       try {
         await Notification.create({
           userId: updated.userId,
           title: 'Your SOS was acknowledged',
-          message: 'A GreenRide Safety Operator has seen your alert. If you are in danger, keep calling 112.',
+          message: 'GreenRide safety staff have seen your alert. If you are in danger, keep calling 112.',
           type: 'SOS_ALERT',
           priority: NotificationPriority.HIGH,
           isRead: false,
@@ -590,7 +645,7 @@ export class SosService {
     }
 
     // Atomic conditional transition from non-terminal -> terminal
-    const updated = await SOS.findOneAndUpdate(
+    let updated = await SOS.findOneAndUpdate(
       {
         _id: incidentId,
         emergencyStatus: { $in: [EmergencyStatus.TRIGGERED, EmergencyStatus.ACKNOWLEDGED] },
@@ -608,13 +663,18 @@ export class SosService {
 
     if (updated) {
       logger.info(`[SosService] Incident ${incidentId} resolved as ${targetStatus} by admin ${adminUser._id}`);
+      await SOS.updateOne(
+        { _id: updated._id, 'delivery.email.status': { $in: ['failed', 'sending'] } },
+        { $set: { 'delivery.email.status': 'stopped' }, $unset: { 'delivery.email.nextAttemptAt': '' } }
+      );
+      updated = (await SOS.findById(updated._id)) || updated;
 
       // Notify the original user of resolution
       try {
         await Notification.create({
           userId: updated.userId,
           title: 'Emergency SOS Resolved ✅',
-          message: `Your SOS alert was closed as ${targetStatus === EmergencyStatus.FALSE_ALARM ? 'a false alarm' : 'resolved'} by a GreenRide Safety Operator. Notes: "${resolutionNotes.trim()}"`,
+          message: `Your SOS alert was closed as ${targetStatus === EmergencyStatus.FALSE_ALARM ? 'a false alarm' : 'resolved'} by GreenRide safety staff. Notes: "${resolutionNotes.trim()}"`,
           type: 'SOS_RESOLVED',
           priority: NotificationPriority.HIGH,
           isRead: false,

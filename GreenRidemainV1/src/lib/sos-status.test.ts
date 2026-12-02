@@ -8,8 +8,16 @@ const base = {
   emergencyStatus: "triggered",
 };
 
-test("nothing claims delivery that the server did not record", () => {
+const rec = "2026-12-01T10:00:01.000Z";
+
+test("before the staff alerts are recorded, nothing says 'nobody' yet", () => {
   const stages = sosStages({ ...base });
+  assert.equal(stages.find((s) => s.key === "staff")!.text, "Alerting GreenRide safety staff...");
+  assert.equal(stages.find((s) => s.key === "staff")!.state, "waiting");
+});
+
+test("nothing claims delivery that the server did not record", () => {
+  const stages = sosStages({ ...base, delivery: { recordedAt: rec } });
   const text = stages.map((s) => s.text).join(" | ");
   assert.match(text, /No safety staff account is set up to receive alerts\. Call 112\./);
   assert.match(text, /not set up by LJ yet/);
@@ -21,6 +29,7 @@ test("a simulated email is never reported as sent", () => {
   const stages = sosStages({
     ...base,
     delivery: {
+      recordedAt: rec,
       staffNotified: { count: 2 },
       liveDelivered: { count: 1 },
       email: { status: "simulated" },
@@ -30,7 +39,7 @@ test("a simulated email is never reported as sent", () => {
   assert.equal(email.state, "waiting");
   assert.match(email.text, /simulated .*no real email was sent/);
   assert.match(stages.find((s) => s.key === "staff")!.text, /Sent to 2 safety staff accounts/);
-  assert.match(stages.find((s) => s.key === "live")!.text, /1 of them had the app open/);
+  assert.match(stages.find((s) => s.key === "live")!.text, /1 of them had GreenRide open and were alerted on screen/);
 });
 
 test("each later stage appears only with its own evidence", () => {
@@ -53,4 +62,14 @@ test("each later stage appears only with its own evidence", () => {
     resolvedAt: "2026-12-01T10:10:00.000Z",
   });
   assert.match(closed.find((s) => s.key === "closed")!.text, /false alarm/);
+});
+
+test("email that is sending, gave up, or was stopped after staff responded is said plainly", () => {
+  const e = (status: any) => sosStages({ ...base, delivery: { recordedAt: rec, email: { status } } }).find((s) => s.key === "email")!;
+  assert.match(e("sending").text, /Sending the alert email/);
+  assert.equal(e("gave_up").state, "warning");
+  assert.match(e("gave_up").text, /could not be sent/);
+  assert.match(e("stopped").text, /already responded/);
+  const acked = sosStages({ ...base, acknowledgedAt: "2026-12-01T10:03:00.000Z" });
+  assert.match(acked.find((s) => s.key === "ack")!.text, /^GreenRide safety staff acknowledged/);
 });

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { io, Socket } from "socket.io-client";
 import { getDriverRides, apiRequest, API_BASE_URL, type DriverRide } from "@/lib/ride-api";
 import { updateDriverLocation, getRideTracking } from "@/lib/api/tracking";
-import { triggerRideSOS } from "@/lib/api/sos";
+import { triggerRideSOS, triggerStandaloneSOS, getGPSLocationSnapshot } from "@/lib/api/sos";
 import { startRide, completeRide } from "@/lib/api/boarding";
 import { GeoMap, type GeoPoint } from "@/components/map/GeoMap";
 import { getRoadRoute, type GeoRouteResult } from "@/lib/api/geo";
@@ -383,16 +383,24 @@ export function LiveDriverToday() {
     setBusy(true);
     setError("");
     try {
-      await triggerRideSOS(ride._id, {
-        emergencyType: "other",
-        message: "Driver emergency triggered from Today Workspace screen",
-      });
+      const gps = await getGPSLocationSnapshot(2500);
+      const payload = { emergencyType: "other", message: "Driver emergency triggered from Today Workspace screen", ...gps };
+      let res;
+      try {
+        res = await triggerRideSOS(ride._id, payload);
+      } catch (rideErr: any) {
+        // The ride refused it (e.g. outside its window): the emergency is still real.
+        if (typeof rideErr?.status === "number" && rideErr.status >= 500) throw rideErr;
+        res = await triggerStandaloneSOS({ ...payload, message: "Driver SOS (could not be linked to the ride)." });
+      }
+      const staff = res?.incident?.delivery?.staffNotified?.count ?? 0;
       toast.success("SOS received by GreenRide", {
-        description:
-          "GreenRide admins are alerted in the app — this is not an emergency service. Call 112 if anyone is in danger.",
+        description: `${
+          staff > 0 ? `Sent to ${staff} GreenRide safety staff in the app.` : "No safety staff account can receive it yet."
+        } This is not an emergency service: call 112 if anyone is in danger.`,
       });
     } catch (e: any) {
-      setError(e?.message || "Unable to transmit SOS");
+      setError(`${e?.message ? `${e.message} ` : ""}The alert was not sent. Call 112 now.`);
     } finally {
       setBusy(false);
     }

@@ -95,7 +95,14 @@ function SOSPage() {
     let socket: Socket | null = null;
     try {
       socket = io(API_BASE_URL.replace(/\/api\/?$/, ""), { auth: { token }, transports: ["websocket", "polling"], reconnectionAttempts: 5 });
-      socket.on("sos_status_updated", (incident: SOSIncident) => setActiveIncident(incident));
+      socket.on("sos_status_updated", (incident: SOSIncident) =>
+        setActiveIncident((shown) => {
+          // Only the alert on screen is updated; a push about another (e.g. older) alert never
+          // replaces an open one.
+          if (!shown || shown._id === incident._id) return incident;
+          return isOpenIncident(shown) ? shown : isOpenIncident(incident) ? incident : shown;
+        }),
+      );
     } catch {
       // the page still works by reloading
     }
@@ -466,7 +473,7 @@ function SOSPage() {
       </div>
 
       {/* 4. Active Ride Context / Standalone Campus Safety Banner */}
-      {!activeIncident && (
+      {!(activeIncident && isOpenIncident(activeIncident)) && (
         <div className="rounded-3xl border border-border/70 bg-card p-4 shadow-sm space-y-3">
           <div className="flex items-center justify-between text-xs font-bold text-foreground">
             <span className="flex items-center gap-1.5">

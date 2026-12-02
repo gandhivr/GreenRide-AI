@@ -50,10 +50,11 @@ export interface ISOS extends Document {
    * what the mail provider answered (simulated is never reported as sent).
    */
   delivery?: {
+    recordedAt?: Date;
     staffNotified?: { count: number; at?: Date };
     liveDelivered?: { count: number; at?: Date };
     email?: {
-      status?: 'not_configured' | 'simulated' | 'accepted' | 'failed';
+      status?: 'not_configured' | 'sending' | 'simulated' | 'accepted' | 'failed' | 'gave_up' | 'stopped';
       at?: Date;
       messageId?: string;
       attempts?: number;
@@ -178,10 +179,14 @@ const sosSchema: Schema<ISOS> = new Schema(
       trim: true,
     },
     delivery: {
+      /** Set once the staff alerts were actually sent: before that, 0 means "not yet", not "nobody" (review #26). */
+      recordedAt: { type: Date },
       staffNotified: { count: { type: Number, default: 0 }, at: { type: Date } },
       liveDelivered: { count: { type: Number, default: 0 }, at: { type: Date } },
       email: {
-        status: { type: String, enum: ['not_configured', 'simulated', 'accepted', 'failed'] },
+        // sending: in progress; gave_up: 5 failed attempts or no address any more; stopped: staff had
+        // already responded, so retrying would only repeat a resolved alarm (reviews #21/#23/#25).
+        status: { type: String, enum: ['not_configured', 'sending', 'simulated', 'accepted', 'failed', 'gave_up', 'stopped'] },
         at: { type: Date },
         messageId: { type: String },
         attempts: { type: Number, default: 0 },

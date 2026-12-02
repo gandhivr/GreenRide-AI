@@ -222,8 +222,8 @@ function TodayPage() {
       if (res.isDuplicate) {
         toast.info("Active SOS incident already logged for this ride.");
       } else {
-        toast.error("Emergency SOS Alert Transmitted", {
-          description: "Campus security dispatch and emergency response notified.",
+        toast.error("SOS alert recorded", {
+          description: "GreenRide safety staff are alerted in the app. This is not an emergency service: call 112.",
         });
       }
     } catch (err: any) {

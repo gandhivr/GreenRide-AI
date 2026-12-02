@@ -73,24 +73,23 @@ test('stages carry their own evidence; only Safety/System staff are alerted; liv
   const mine = await srv.api('/sos/mine', { token });
   assert.equal(mine.status, 200);
   assert.equal(mine.json.data.incident._id, incident._id, 'a reload shows the alert again');
-  const note = await M.Notification.findOne({ userId: incident.userId, type: 'SOS_ALERT' }).sort({ createdAt: -1 });
+  const reporterId = (await M.SOS.findById(incident._id)).userId;
+  const note = await M.Notification.findOne({ userId: reporterId, type: 'SOS_ALERT' }).sort({ createdAt: -1 });
   assert.match(note.message, /Sent to \d+ GreenRide safety staff\. If you are in danger, call 112\./);
   assert.doesNotMatch(note.message, /campus security/i);
 });
 
-test('with no mail provider the alert email is "simulated", never reported as sent (N14)', async () => {
-  process.env.ADMIN_ALERT_EMAIL = 'safety-inbox@greenride.test';
-  try {
-    const r = await srv.api('/sos', { method: 'POST', token: await student(), body: { emergencyType: 'medical' } });
-    assert.equal(r.json.data.incident.delivery.email.status, 'simulated');
-    assert.equal(r.json.data.incident.delivery.email.messageId, undefined);
-  } finally {
-    delete process.env.ADMIN_ALERT_EMAIL;
+/** The alert email is sent in the background now (review #25): wait for its recorded outcome. */
+async function emailOf(id: string, until: (status: string) => boolean = (st) => st !== 'sending') {
+  for (let i = 0; i < 100; i++) {
+    const doc = await M.SOS.findById(id);
+    const email = doc?.delivery?.email;
+    if (email?.status && until(email.status)) return email;
+    await new Promise((r) => setTimeout(r, 50));
   }
-});
-
-test('a failed alert email is retried and recovers; the reporter sees each attempt', async () => {
-  process.env.ADMIN_ALERT_EMAIL = 'safety-inbox@greenride.test';
+  throw new Error('alert email outcome never recorded');
+}
+function stubMailer(behaviour: (n: number) => any) {
   const sent: string[] = [];
   let calls = 0;
   const original = (M.Email as any).getTransporter;
@@ -98,30 +97,105 @@ test('a failed alert email is retried and recovers; the reporter sees each attem
     async sendMail(mail: { to: string }) {
       sent.push(mail.to);
       calls += 1;
-      if (calls === 1) throw new Error('provider unavailable (synthetic)');
-      return { messageId: '<synthetic-1@greenride.test>' };
+      return behaviour(calls);
     },
+  });
+  return { sent, calls: () => calls, restore: () => ((M.Email as any).getTransporter = original) };
+}
+
+test('with no mail provider the alert email is "simulated", never reported as sent (N14)', async () => {
+  process.env.ADMIN_ALERT_EMAIL = 'safety-inbox@greenride.test';
+  try {
+    const r = await srv.api('/sos', { method: 'POST', token: await student(), body: { emergencyType: 'medical' } });
+    assert.ok(['sending', 'simulated'].includes(r.json.data.incident.delivery.email.status), 'the response does not wait for the mail provider');
+    const email = await emailOf(r.json.data.incident._id);
+    assert.equal(email.status, 'simulated');
+    assert.equal(email.messageId, undefined);
+  } finally {
+    delete process.env.ADMIN_ALERT_EMAIL;
+  }
+});
+
+test('a failed alert email is retried and recovers; the reporter sees each attempt', async () => {
+  process.env.ADMIN_ALERT_EMAIL = 'safety-inbox@greenride.test';
+  const mail = stubMailer((n) => {
+    if (n === 1) throw new Error('provider unavailable (synthetic)');
+    return { messageId: '<synthetic-1@greenride.test>' };
   });
   try {
     const token = await student();
     const reporterSocket = await connect(token);
     const r = await srv.api('/sos', { method: 'POST', token, body: { emergencyType: 'other' } });
-    const first = r.json.data.incident.delivery.email;
+    const first = await emailOf(r.json.data.incident._id);
     assert.equal(first.status, 'failed');
     assert.equal(first.attempts, 1);
     assert.ok(first.nextAttemptAt, 'retry scheduled');
 
-    const update = new Promise<any>((resolve) => reporterSocket.once('sos_status_updated', resolve));
-    const tried = await M.Sos.retryFailedAlertEmails(new Date(Date.now() + 5 * 60_000));
-    assert.ok(tried >= 1);
+    const update = new Promise<any>((resolve) => reporterSocket.on('sos_status_updated', (x: any) => x.delivery?.email?.status === 'accepted' && resolve(x)));
+    // Two overlapping runs claim the incident once (review #22).
+    const [a, b] = await Promise.all([
+      M.Sos.retryFailedAlertEmails(new Date(Date.now() + 5 * 60_000)),
+      M.Sos.retryFailedAlertEmails(new Date(Date.now() + 5 * 60_000)),
+    ]);
+    assert.equal(a + b, 1, 'sent once');
     const after = await M.SOS.findById(r.json.data.incident._id);
     assert.equal(after.delivery.email.status, 'accepted');
     assert.equal(after.delivery.email.messageId, '<synthetic-1@greenride.test>');
     assert.equal(after.delivery.email.attempts, 2);
+    assert.equal(mail.calls(), 2);
     assert.equal((await update).delivery.email.status, 'accepted', 'reporter sees the recovery');
-    assert.deepEqual([...new Set(sent)], ['safety-inbox@greenride.test'], 'only the configured (synthetic) inbox');
+    assert.deepEqual([...new Set(mail.sent)], ['safety-inbox@greenride.test'], 'only the configured (synthetic) inbox');
   } finally {
-    (M.Email as any).getTransporter = original;
+    mail.restore();
+    delete process.env.ADMIN_ALERT_EMAIL;
+  }
+});
+
+test('review #21/#23: no retry once staff responded; no address any more means "could not be sent"', async () => {
+  process.env.ADMIN_ALERT_EMAIL = 'safety-inbox@greenride.test';
+  const mail = stubMailer(() => {
+    throw new Error('provider unavailable (synthetic)');
+  });
+  try {
+    const safety = await adminToken(srv, 'safety_operator');
+    const r1 = await srv.api('/sos', { method: 'POST', token: await student(), body: { emergencyType: 'other' } });
+    assert.equal((await emailOf(r1.json.data.incident._id)).status, 'failed');
+    assert.equal((await srv.api(`/sos/${r1.json.data.incident._id}/acknowledge`, { method: 'PATCH', token: safety.token })).status, 200);
+    assert.equal((await M.SOS.findById(r1.json.data.incident._id)).delivery.email.status, 'stopped');
+    const callsBefore = mail.calls();
+    await M.Sos.retryFailedAlertEmails(new Date(Date.now() + 60 * 60_000));
+    assert.equal(mail.calls(), callsBefore, 'no CRITICAL email after staff acknowledged');
+
+    const r2 = await srv.api('/sos', { method: 'POST', token: await student(), body: { emergencyType: 'other' } });
+    assert.equal((await emailOf(r2.json.data.incident._id)).status, 'failed');
+    delete process.env.ADMIN_ALERT_EMAIL;
+    await M.Sos.retryFailedAlertEmails(new Date(Date.now() + 60 * 60_000));
+    assert.equal((await M.SOS.findById(r2.json.data.incident._id)).delivery.email.status, 'gave_up');
+  } finally {
+    mail.restore();
+    delete process.env.ADMIN_ALERT_EMAIL;
+  }
+});
+
+test('review #17/#24: the reporter never receives staff names or internal mail errors', async () => {
+  process.env.ADMIN_ALERT_EMAIL = 'safety-inbox@greenride.test';
+  const mail = stubMailer(() => {
+    throw new Error('SMTP 535 secret-host.internal rejected credentials (synthetic)');
+  });
+  try {
+    const token = await student();
+    const r = await srv.api('/sos', { method: 'POST', token, body: { emergencyType: 'other' } });
+    await emailOf(r.json.data.incident._id);
+    const safety = await adminToken(srv, 'safety_operator');
+    await srv.api(`/sos/${r.json.data.incident._id}/acknowledge`, { method: 'PATCH', token: safety.token });
+    const own = await srv.api(`/sos/${r.json.data.incident._id}`, { token });
+    assert.equal(own.status, 200);
+    const raw = JSON.stringify(own.json) + JSON.stringify(r.json);
+    assert.ok(!raw.includes('secret-host.internal'), 'no provider error text');
+    assert.ok(!raw.includes('Admin safety_operator'), 'no staff name');
+    assert.equal(own.json.data.delivery.email.lastError, undefined);
+  } finally {
+    mail.restore();
     delete process.env.ADMIN_ALERT_EMAIL;
   }
 });

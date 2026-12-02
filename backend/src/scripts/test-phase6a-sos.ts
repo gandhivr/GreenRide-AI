@@ -675,7 +675,12 @@ async function runAllTests() {
       await createBooking(emailFailRide._id, studentEmailFail._id, driver1.user._id, BookingStatus.CONFIRMED);
 
       const originalEmailSend = EmailService.sendEmergencyAlert;
+      let stubCalls = 0;
+      // The alert email is only attempted when an alert inbox is configured (review #40: without this
+      // the stub was never reached and the test passed for the wrong reason).
+      process.env.ADMIN_ALERT_EMAIL = 'safety-inbox@greenride.test';
       EmailService.sendEmergencyAlert = (async () => {
+        stubCalls += 1;
         throw new Error('SIMULATED SMTP CONNECTION FAILURE');
       }) as any;
 
@@ -684,10 +689,18 @@ async function runAllTests() {
           emergencyType: 'medical',
         });
         assert.equal(res.status, 201, 'SOS creation must succeed even if EmailService fails');
-        const dbRecord = await SOS.findOne({ rideId: emailFailRide._id, userId: studentEmailFail._id });
+        let dbRecord: any = null;
+        for (let i = 0; i < 100 && (dbRecord?.delivery?.email?.status ?? 'sending') === 'sending'; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+          dbRecord = await SOS.findOne({ rideId: emailFailRide._id, userId: studentEmailFail._id });
+        }
         assert(dbRecord, 'SOS document must exist in database');
+        assert.equal(stubCalls, 1, 'the failing email step really ran');
+        assert.equal(dbRecord.delivery.email.status, 'failed');
+        assert.equal(dbRecord.delivery.email.attempts, 1);
       } finally {
         EmailService.sendEmergencyAlert = originalEmailSend;
+        delete process.env.ADMIN_ALERT_EMAIL;
       }
     })();
 

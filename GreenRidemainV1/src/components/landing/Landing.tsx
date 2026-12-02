@@ -406,7 +406,7 @@ function Features() {
     {
       icon: Zap,
       title: "Live Tracking & SOS",
-      desc: "Real-time moving route with one-tap emergency SOS to campus security dispatch.",
+      desc: "Real-time moving route and an SOS that alerts GreenRide safety staff in the app (call 112 in danger).",
     },
     {
       icon: Users,

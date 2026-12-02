@@ -471,15 +471,20 @@ function TrackPage() {
       } else {
         // Only what is proven: the server stored the incident. Staff notification/acknowledgement
         // are shown separately once evidenced (M4). This is not a police or ambulance service.
+        const staff = result.incident?.delivery?.staffNotified?.count ?? 0;
         toast.success("SOS received by GreenRide", {
-          description: `Ref #${result.incident?._id ? result.incident._id.slice(-6).toUpperCase() : "NEW"}. GreenRide admins are alerted in the app — this is not an emergency service. Call 112 if you are in danger.`,
-          duration: 10000,
+          description: `Ref #${result.incident?._id ? result.incident._id.slice(-6).toUpperCase() : "NEW"}. ${
+            staff > 0
+              ? `Sent to ${staff} GreenRide safety staff in the app.`
+              : "No safety staff account can receive it yet."
+          } This is not an emergency service: call 112 if you are in danger. Follow it on the SOS page.`,
+          duration: 12000,
         });
       }
     } catch (err: any) {
       toast.error("SOS Alert Failed", {
         description:
-          err?.message || "Failed to transmit emergency SOS. Contact campus security directly.",
+          (err?.message ? `${err.message} ` : "") + "The alert was not sent. Call 112 now.",
       });
     } finally {
       setIsSubmittingSOS(false);

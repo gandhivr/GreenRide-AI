@@ -127,6 +127,13 @@ function AdminSOSPage() {
   };
 
   useEffect(() => {
+    const onAlert = () => void fetchIncidents();
+    window.addEventListener("greenride:sos_alert", onAlert);
+    return () => window.removeEventListener("greenride:sos_alert", onAlert);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     fetchIncidents();
   }, [page]);
 
@@ -146,7 +153,7 @@ function AdminSOSPage() {
         ),
       );
       toast.success("Incident Acknowledged", {
-        description: `Security team dispatch noted for incident #${id.slice(-6).toUpperCase()}.`,
+        description: `Incident #${id.slice(-6).toUpperCase()}: the person who raised it now sees it was acknowledged.`,
       });
     } catch (err: any) {
       toast.error("Acknowledgement failed", { description: err.message });
@@ -330,7 +337,13 @@ function AdminSOSPage() {
                             ? "simulated (not sent)"
                             : incident.delivery?.email?.status === "failed"
                               ? `failed (retrying, attempt ${incident.delivery?.email?.attempts ?? 1})`
-                              : "not set up"}
+                              : incident.delivery?.email?.status === "sending"
+                                ? "sending"
+                                : incident.delivery?.email?.status === "gave_up"
+                                  ? "could not be sent"
+                                  : incident.delivery?.email?.status === "stopped"
+                                    ? "stopped (staff responded)"
+                                    : "not set up"}
                       </div>
                     </div>
 

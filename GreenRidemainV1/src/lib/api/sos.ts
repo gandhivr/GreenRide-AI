@@ -36,7 +36,12 @@ export interface SOSIncident {
   delivery?: {
     staffNotified?: { count?: number; at?: string };
     liveDelivered?: { count?: number; at?: string };
-    email?: { status?: "not_configured" | "simulated" | "accepted" | "failed"; at?: string; attempts?: number };
+    recordedAt?: string;
+    email?: {
+      status?: "not_configured" | "sending" | "simulated" | "accepted" | "failed" | "gave_up" | "stopped";
+      at?: string;
+      attempts?: number;
+    };
   };
 }
 

@@ -3,10 +3,11 @@
  * recorded. Nothing here says "dispatched" or "security alerted" unless that actually happened.
  */
 export type SosDelivery = {
+  recordedAt?: string;
   staffNotified?: { count?: number; at?: string };
   liveDelivered?: { count?: number; at?: string };
   email?: {
-    status?: "not_configured" | "simulated" | "accepted" | "failed";
+    status?: "not_configured" | "sending" | "simulated" | "accepted" | "failed" | "gave_up" | "stopped";
     at?: string;
     attempts?: number;
   };
@@ -33,13 +34,17 @@ export function sosStages(incident: SosIncidentLike): SosStage[] {
   const ref = incident._id.slice(-6).toUpperCase();
   const closed =
     incident.emergencyStatus === "resolved" || incident.emergencyStatus === "false_alarm";
+  // Until the server says the staff alerts went out, 0 means "not yet", not "nobody" (review #26).
+  const recorded = !!d.recordedAt;
   const stages: SosStage[] = [
     {
       key: "received",
       state: "done",
       text: `Alert received by GreenRide at ${time(incident.createdAt)} (ref #${ref})`,
     },
-    staff > 0
+    !recorded
+      ? { key: "staff", state: "waiting", text: "Alerting GreenRide safety staff..." }
+      : staff > 0
       ? {
           key: "staff",
           state: "done",
@@ -50,11 +55,13 @@ export function sosStages(incident: SosIncidentLike): SosStage[] {
           state: "warning",
           text: "No safety staff account is set up to receive alerts. Call 112.",
         },
-    live > 0
+    !recorded
+      ? { key: "live", state: "waiting", text: "Checking who has the app open..." }
+      : live > 0
       ? {
           key: "live",
           state: "done",
-          text: `${live} of them had the app open and got it instantly`,
+          text: `${live} of them had GreenRide open and were alerted on screen`,
         }
       : {
           key: "live",
@@ -75,6 +82,12 @@ export function sosStages(incident: SosIncidentLike): SosStage[] {
       state: "warning",
       text: `Alert email failed; retrying${d.email?.attempts ? ` (attempt ${d.email.attempts})` : ""}`,
     });
+  else if (email === "sending")
+    stages.push({ key: "email", state: "waiting", text: "Sending the alert email..." });
+  else if (email === "gave_up")
+    stages.push({ key: "email", state: "warning", text: "The alert email could not be sent" });
+  else if (email === "stopped")
+    stages.push({ key: "email", state: "waiting", text: "Alert email not needed: safety staff already responded" });
   else if (email === "simulated")
     stages.push({
       key: "email",
@@ -88,14 +101,14 @@ export function sosStages(incident: SosIncidentLike): SosStage[] {
       ? {
           key: "ack",
           state: "done",
-          text: `A Safety Operator acknowledged your alert at ${time(incident.acknowledgedAt)}`,
+          text: `GreenRide safety staff acknowledged your alert at ${time(incident.acknowledgedAt)}`,
         }
       : {
           key: "ack",
           state: closed ? "done" : "waiting",
           text: closed
-            ? "Closed by a Safety Operator"
-            : "Waiting for a Safety Operator to acknowledge",
+            ? "Closed by GreenRide safety staff"
+            : "Waiting for GreenRide safety staff to acknowledge",
         },
   );
   if (closed) {

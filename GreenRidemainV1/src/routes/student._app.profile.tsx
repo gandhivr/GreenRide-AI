@@ -187,7 +187,7 @@ function Profile() {
                       Safety Toolkit & SOS
                       <span className="text-[10px] font-semibold text-rose-600 bg-rose-500/10 px-2 py-0.5 rounded-full">Call 112 in danger</span>
                     </div>
-                    <div className="text-xs text-muted-foreground">Emergency hotline, live location distress signal, campus security</div>
+                    <div className="text-xs text-muted-foreground">Call 112 first; SOS alerts GreenRide safety staff in the app</div>
                   </div>
                 </div>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />

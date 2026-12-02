@@ -23,10 +23,10 @@ export class SosController {
     const statusCode = result.isDuplicate ? 200 : 201;
     const message = result.isDuplicate
       ? 'An active emergency alert is already recorded for this ride. Incident retrieved.'
-      : 'Emergency alert successfully registered. Campus security and administrators have been alerted.';
+      : 'SOS alert recorded. GreenRide safety staff are alerted in the app; this is not an emergency service - call 112 if you are in danger.';
 
     sendResponse(res, statusCode, message, {
-      incident: result.incident,
+      incident: SosService.forReporter(result.incident),
       isDuplicate: result.isDuplicate,
       smsStatus: result.smsStatus,
     });
@@ -46,10 +46,10 @@ export class SosController {
     const statusCode = result.isDuplicate ? 200 : 201;
     const message = result.isDuplicate
       ? 'You already have an active emergency alert. Incident retrieved.'
-      : 'Emergency alert registered. Campus administrators have been alerted.';
+      : 'SOS alert recorded. GreenRide safety staff are alerted in the app; this is not an emergency service - call 112 if you are in danger.';
 
     sendResponse(res, statusCode, message, {
-      incident: result.incident,
+      incident: SosService.forReporter(result.incident),
       isDuplicate: result.isDuplicate,
       smsStatus: result.smsStatus,
     });

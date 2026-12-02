@@ -56,7 +56,7 @@ function Settings() {
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               <Field label="Display name" placeholder={user?.fullName || "Verified Campus Driver"} />
               <Field label="Phone / SMS" placeholder={user?.phone || "+91 98••• 21"} />
-              <Field label="Emergency contact" placeholder="Campus Security · +91 79 2685 0000" />
+              <Field label="Emergency contact" placeholder="Name and phone of someone you trust" />
               <Field label="Campus Affiliation" placeholder="LJ University Host Driver" />
             </div>
           </div>
