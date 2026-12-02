@@ -13,7 +13,14 @@ test("menu/action capabilities mirror the server's role checks", () => {
 });
 
 test("a support operator is offered none of the restricted actions", () => {
-  for (const c of ["heatmap.read", "roster.import", "users.mfaReset", "documents.view", "sos.manage", "students.verify"] as const) {
+  for (const c of [
+    "heatmap.read",
+    "roster.import",
+    "users.mfaReset",
+    "documents.view",
+    "sos.manage",
+    "students.verify",
+  ] as const) {
     assert.equal(can("support_operator", c), false, c);
   }
   assert.equal(can(undefined, "heatmap.read"), false);

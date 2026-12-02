@@ -2,7 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { sosStages } from "./sos-status.ts";
 
-const base = { _id: "64f0c0ffee0000000000abcd", createdAt: "2026-12-01T10:00:00.000Z", emergencyStatus: "triggered" };
+const base = {
+  _id: "64f0c0ffee0000000000abcd",
+  createdAt: "2026-12-01T10:00:00.000Z",
+  emergencyStatus: "triggered",
+};
 
 test("nothing claims delivery that the server did not record", () => {
   const stages = sosStages({ ...base });
@@ -14,7 +18,14 @@ test("nothing claims delivery that the server did not record", () => {
 });
 
 test("a simulated email is never reported as sent", () => {
-  const stages = sosStages({ ...base, delivery: { staffNotified: { count: 2 }, liveDelivered: { count: 1 }, email: { status: "simulated" } } });
+  const stages = sosStages({
+    ...base,
+    delivery: {
+      staffNotified: { count: 2 },
+      liveDelivered: { count: 1 },
+      email: { status: "simulated" },
+    },
+  });
   const email = stages.find((s) => s.key === "email")!;
   assert.equal(email.state, "waiting");
   assert.match(email.text, /simulated .*no real email was sent/);
@@ -23,12 +34,23 @@ test("a simulated email is never reported as sent", () => {
 });
 
 test("each later stage appears only with its own evidence", () => {
-  const acked = sosStages({ ...base, acknowledgedAt: "2026-12-01T10:03:00.000Z", delivery: { email: { status: "accepted", at: "2026-12-01T10:00:05.000Z" } } });
+  const acked = sosStages({
+    ...base,
+    acknowledgedAt: "2026-12-01T10:03:00.000Z",
+    delivery: { email: { status: "accepted", at: "2026-12-01T10:00:05.000Z" } },
+  });
   assert.equal(acked.find((s) => s.key === "ack")!.state, "done");
   assert.equal(acked.find((s) => s.key === "email")!.state, "done");
-  assert.equal(acked.some((s) => s.key === "closed"), false);
+  assert.equal(
+    acked.some((s) => s.key === "closed"),
+    false,
+  );
   const failed = sosStages({ ...base, delivery: { email: { status: "failed", attempts: 2 } } });
   assert.equal(failed.find((s) => s.key === "email")!.state, "warning");
-  const closed = sosStages({ ...base, emergencyStatus: "false_alarm", resolvedAt: "2026-12-01T10:10:00.000Z" });
+  const closed = sosStages({
+    ...base,
+    emergencyStatus: "false_alarm",
+    resolvedAt: "2026-12-01T10:10:00.000Z",
+  });
   assert.match(closed.find((s) => s.key === "closed")!.text, /false alarm/);
 });

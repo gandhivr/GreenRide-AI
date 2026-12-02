@@ -5,7 +5,11 @@
 export type SosDelivery = {
   staffNotified?: { count?: number; at?: string };
   liveDelivered?: { count?: number; at?: string };
-  email?: { status?: "not_configured" | "simulated" | "accepted" | "failed"; at?: string; attempts?: number };
+  email?: {
+    status?: "not_configured" | "simulated" | "accepted" | "failed";
+    at?: string;
+    attempts?: number;
+  };
 };
 
 export type SosIncidentLike = {
@@ -27,14 +31,31 @@ export function sosStages(incident: SosIncidentLike): SosStage[] {
   const staff = d.staffNotified?.count ?? 0;
   const live = d.liveDelivered?.count ?? 0;
   const ref = incident._id.slice(-6).toUpperCase();
-  const closed = incident.emergencyStatus === "resolved" || incident.emergencyStatus === "false_alarm";
+  const closed =
+    incident.emergencyStatus === "resolved" || incident.emergencyStatus === "false_alarm";
   const stages: SosStage[] = [
-    { key: "received", state: "done", text: `Alert received by GreenRide at ${time(incident.createdAt)} (ref #${ref})` },
+    {
+      key: "received",
+      state: "done",
+      text: `Alert received by GreenRide at ${time(incident.createdAt)} (ref #${ref})`,
+    },
     staff > 0
-      ? { key: "staff", state: "done", text: `Sent to ${staff} safety staff account${staff === 1 ? "" : "s"} in the GreenRide app` }
-      : { key: "staff", state: "warning", text: "No safety staff account is set up to receive alerts. Call 112." },
+      ? {
+          key: "staff",
+          state: "done",
+          text: `Sent to ${staff} safety staff account${staff === 1 ? "" : "s"} in the GreenRide app`,
+        }
+      : {
+          key: "staff",
+          state: "warning",
+          text: "No safety staff account is set up to receive alerts. Call 112.",
+        },
     live > 0
-      ? { key: "live", state: "done", text: `${live} of them had the app open and got it instantly` }
+      ? {
+          key: "live",
+          state: "done",
+          text: `${live} of them had the app open and got it instantly`,
+        }
       : {
           key: "live",
           state: "waiting",
@@ -42,16 +63,40 @@ export function sosStages(incident: SosIncidentLike): SosStage[] {
         },
   ];
   const email = d.email?.status;
-  if (email === "accepted") stages.push({ key: "email", state: "done", text: `Alert email accepted by the mail service at ${time(d.email?.at)}` });
+  if (email === "accepted")
+    stages.push({
+      key: "email",
+      state: "done",
+      text: `Alert email accepted by the mail service at ${time(d.email?.at)}`,
+    });
   else if (email === "failed")
-    stages.push({ key: "email", state: "warning", text: `Alert email failed; retrying${d.email?.attempts ? ` (attempt ${d.email.attempts})` : ""}` });
-  else if (email === "simulated") stages.push({ key: "email", state: "waiting", text: "Alert email simulated (demo setup: no real email was sent)" });
+    stages.push({
+      key: "email",
+      state: "warning",
+      text: `Alert email failed; retrying${d.email?.attempts ? ` (attempt ${d.email.attempts})` : ""}`,
+    });
+  else if (email === "simulated")
+    stages.push({
+      key: "email",
+      state: "waiting",
+      text: "Alert email simulated (demo setup: no real email was sent)",
+    });
   else stages.push({ key: "email", state: "waiting", text: "Alert email is not set up by LJ yet" });
 
   stages.push(
     incident.acknowledgedAt
-      ? { key: "ack", state: "done", text: `A Safety Operator acknowledged your alert at ${time(incident.acknowledgedAt)}` }
-      : { key: "ack", state: closed ? "done" : "waiting", text: closed ? "Closed by a Safety Operator" : "Waiting for a Safety Operator to acknowledge" },
+      ? {
+          key: "ack",
+          state: "done",
+          text: `A Safety Operator acknowledged your alert at ${time(incident.acknowledgedAt)}`,
+        }
+      : {
+          key: "ack",
+          state: closed ? "done" : "waiting",
+          text: closed
+            ? "Closed by a Safety Operator"
+            : "Waiting for a Safety Operator to acknowledge",
+        },
   );
   if (closed) {
     stages.push({

@@ -4,11 +4,7 @@
  * separate and optional, so the badge says which of the two the driver can rely on.
  */
 export type StudentVerificationStatus =
-  | "none"
-  | "pending"
-  | "roster_verified"
-  | "admin_verified"
-  | "rejected";
+  "none" | "pending" | "roster_verified" | "admin_verified" | "rejected";
 
 export function passengerIdLabel(status?: string | null): { text: string; verified: boolean } {
   if (status === "roster_verified" || status === "admin_verified") {

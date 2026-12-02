@@ -6,7 +6,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import { Upload, FileCheck2, ArrowRight, ShieldCheck, X, Camera, Loader2, Sparkles, CheckCircle2, UserCheck, CreditCard, Building2 } from "lucide-react";
+import {
+  Upload,
+  FileCheck2,
+  ArrowRight,
+  ShieldCheck,
+  X,
+  Camera,
+  Loader2,
+  Sparkles,
+  CheckCircle2,
+  UserCheck,
+  CreditCard,
+  Building2,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { API_BASE_URL } from "@/lib/ride-api";
 
@@ -29,7 +42,12 @@ function IdUpload() {
   const [verificationResult, setVerificationResult] = useState<{
     score: number;
     verifiedByAI: boolean;
-    masterData?: { studentName: string; enrollmentNumber: string; universityName: string; division?: string };
+    masterData?: {
+      studentName: string;
+      enrollmentNumber: string;
+      universityName: string;
+      division?: string;
+    };
   } | null>(null);
 
   useEffect(() => {
@@ -43,7 +61,8 @@ function IdUpload() {
     }
   }, []);
 
-  const canSubmit = front.progress === 100 && fullName.trim().length > 2 && enrollmentNumber.trim().length >= 5;
+  const canSubmit =
+    front.progress === 100 && fullName.trim().length > 2 && enrollmentNumber.trim().length >= 5;
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
@@ -71,7 +90,10 @@ function IdUpload() {
 
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.data) {
-        throw new Error(data?.message || "We couldn't check your ID right now. Nothing was submitted — please try again.");
+        throw new Error(
+          data?.message ||
+            "We couldn't check your ID right now. Nothing was submitted — please try again.",
+        );
       }
       // Only what the server decided is shown and stored: never an invented "verified" result.
       const { verifiedByAI, verificationScore, user, masterData } = data.data;
@@ -101,13 +123,17 @@ function IdUpload() {
       subtitle="Enter your official student details & upload your campus ID card for instant database verification."
       footer={
         <span className="flex items-center justify-center gap-2 text-xs">
-          <ShieldCheck className="h-4 w-4 text-primary" /> Verified against LJ University Official Master Database
+          <ShieldCheck className="h-4 w-4 text-primary" /> Verified against LJ University Official
+          Master Database
         </span>
       }
     >
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
-          <Label htmlFor="fullName" className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+          <Label
+            htmlFor="fullName"
+            className="text-xs font-semibold text-foreground flex items-center gap-1.5"
+          >
             <UserCheck className="h-3.5 w-3.5 text-primary" /> Student Full Name
           </Label>
           <Input
@@ -120,7 +146,10 @@ function IdUpload() {
         </div>
 
         <div className="space-y-2">
-          <Label htmlFor="enrollment" className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+          <Label
+            htmlFor="enrollment"
+            className="text-xs font-semibold text-foreground flex items-center gap-1.5"
+          >
             <CreditCard className="h-3.5 w-3.5 text-primary" /> Enrollment Number
           </Label>
           <Input
@@ -154,19 +183,30 @@ function IdUpload() {
         <div className="mt-4 rounded-2xl border border-primary/30 bg-emerald-soft p-3.5 text-xs">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2 font-semibold text-primary">
-              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4" />
+              )}
               {ocrStatus}
             </span>
             {verificationResult && (
               <span className="flex items-center gap-1 font-bold text-primary">
-                <Sparkles className="h-3.5 w-3.5" /> Score: {verificationResult.score}% {verificationResult.verifiedByAI ? "(AI Verified)" : ""}
+                <Sparkles className="h-3.5 w-3.5" /> Score: {verificationResult.score}%{" "}
+                {verificationResult.verifiedByAI ? "(AI Verified)" : ""}
               </span>
             )}
           </div>
           {verificationResult?.masterData && (
             <div className="mt-2 text-muted-foreground pt-2 border-t border-primary/20 grid grid-cols-2 gap-2">
-              <div><strong className="text-foreground">Matched DB Record:</strong> {verificationResult.masterData.studentName}</div>
-              <div><strong className="text-foreground">Enrollment:</strong> {verificationResult.masterData.enrollmentNumber}</div>
+              <div>
+                <strong className="text-foreground">Matched DB Record:</strong>{" "}
+                {verificationResult.masterData.studentName}
+              </div>
+              <div>
+                <strong className="text-foreground">Enrollment:</strong>{" "}
+                {verificationResult.masterData.enrollmentNumber}
+              </div>
             </div>
           )}
         </div>
@@ -184,7 +224,15 @@ function IdUpload() {
   );
 }
 
-function DropZone({ label, side, onChange }: { label: string; side: SideState; onChange: (v: SideState) => void }) {
+function DropZone({
+  label,
+  side,
+  onChange,
+}: {
+  label: string;
+  side: SideState;
+  onChange: (v: SideState) => void;
+}) {
   const ref = useRef<HTMLInputElement>(null);
 
   function handleFile(f: File) {
@@ -213,7 +261,9 @@ function DropZone({ label, side, onChange }: { label: string; side: SideState; o
       onClick={() => ref.current?.click()}
       className={cn(
         "group relative flex min-h-[180px] cursor-pointer flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed p-5 text-center transition-all",
-        done ? "border-primary/40 bg-emerald-soft" : "border-border/60 bg-secondary/40 hover:border-primary/40 hover:bg-emerald-soft",
+        done
+          ? "border-primary/40 bg-emerald-soft"
+          : "border-border/60 bg-secondary/40 hover:border-primary/40 hover:bg-emerald-soft",
       )}
     >
       <input
@@ -240,7 +290,13 @@ function DropZone({ label, side, onChange }: { label: string; side: SideState; o
             </div>
             <div>
               <div className="text-sm font-semibold">{label}</div>
-              <div className="text-xs text-muted-foreground">Drop, click, or <span className="inline-flex items-center gap-1 text-primary"><Camera className="h-3 w-3" />take a photo</span></div>
+              <div className="text-xs text-muted-foreground">
+                Drop, click, or{" "}
+                <span className="inline-flex items-center gap-1 text-primary">
+                  <Camera className="h-3 w-3" />
+                  take a photo
+                </span>
+              </div>
             </div>
           </motion.div>
         ) : (
@@ -251,7 +307,11 @@ function DropZone({ label, side, onChange }: { label: string; side: SideState; o
             className="w-full"
           >
             <div className="mx-auto grid h-10 w-10 place-items-center rounded-2xl bg-primary/15 text-primary">
-              {done ? <FileCheck2 className="h-5 w-5" /> : <Loader2 className="h-5 w-5 animate-spin" />}
+              {done ? (
+                <FileCheck2 className="h-5 w-5" />
+              ) : (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              )}
             </div>
             <div className="mt-2 flex items-center justify-center gap-2 text-sm font-semibold">
               {label} {done && <span className="text-primary">· uploaded</span>}
