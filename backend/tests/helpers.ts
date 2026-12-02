@@ -7,6 +7,20 @@
  */
 process.env.NODE_ENV = 'test';
 process.env.MONGO_URI = process.env.TEST_MONGO_URI || 'mongodb://127.0.0.1:27017/greenride_test';
+// Also when a test file is run on its own (without with-test-replica.mjs): no real email, ever, and
+// uploads in a temp folder this process owns - never the developer's backend/private_uploads.
+process.env.SMTP_USER = '';
+process.env.SMTP_PASS = '';
+process.env.BREVO_API_KEY = '';
+for (const key of ['ADMIN_ALERT_EMAIL', 'SOS_EMAIL_SINK', 'ADMIN_MFA_REQUIRED', 'DOCUMENT_STORE_CAP_MB']) {
+  if (process.env[key] === undefined) process.env[key] = '';
+}
+if (!process.env.UPLOAD_ROOT) {
+  const { mkdtempSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  process.env.UPLOAD_ROOT = mkdtempSync(join(tmpdir(), 'greenride-test-uploads-'));
+}
 
 import http from 'http';
 import type { AddressInfo } from 'net';

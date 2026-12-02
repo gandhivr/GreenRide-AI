@@ -34,10 +34,19 @@ export class VerificationService {
     // 2. Then the images go to private storage (re-encoded, EXIF stripped); never a public URL.
     const typeOf = (p: string) => (p.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/*');
     const replaced = [user.idCardFront, backFilePath ? user.idCardBack : undefined];
-    const idCardFrontUrl = await DocumentStore.persist({ path: frontFilePath, mimetype: typeOf(frontFilePath) }, { userId: user._id, kind: 'id_card_front' });
+    const created: string[] = [];
+    let idCardFrontUrl = '';
     let idCardBackUrl = backFilePath ? '' : user.idCardBack || '';
-    if (backFilePath) {
-      idCardBackUrl = await DocumentStore.persist({ path: backFilePath, mimetype: typeOf(backFilePath) }, { userId: user._id, kind: 'id_card_back' });
+    try {
+      idCardFrontUrl = await DocumentStore.persist({ path: frontFilePath, mimetype: typeOf(frontFilePath) }, { userId: user._id, kind: 'id_card_front' });
+      created.push(idCardFrontUrl);
+      if (backFilePath) {
+        idCardBackUrl = await DocumentStore.persist({ path: backFilePath, mimetype: typeOf(backFilePath) }, { userId: user._id, kind: 'id_card_back' });
+        created.push(idCardBackUrl);
+      }
+    } catch (err) {
+      for (const ref of created) await DocumentStore.discard(ref); // no orphan files (review #9)
+      throw err;
     }
 
     // 3. Search StudentMaster database using Fuzzy / Candidate matching
@@ -129,10 +138,17 @@ export class VerificationService {
     user.studentVerification = verifiedByAI
       ? { status: 'roster_verified', rosterRecordId: rosterByCard!._id, at: new Date() }
       : { status: 'pending', at: new Date() };
-    await user.save();
+    try {
+      await user.save();
+    } catch (err) {
+      for (const ref of created) await DocumentStore.discard(ref);
+      throw err;
+    }
     for (const ref of replaced) await DocumentStore.discard(ref);
-    // A roster match is a decision: the photos are deleted after the retention period.
-    if (verifiedByAI) await DocumentStore.markDecided(user._id);
+    // A roster match is a decision (photos deleted after the retention period); otherwise the whole
+    // card - including a back side kept from an earlier upload - is under review again (review #8).
+    if (verifiedByAI) await DocumentStore.markDecided([idCardFrontUrl, idCardBackUrl]);
+    else await DocumentStore.reopen([idCardFrontUrl, idCardBackUrl]);
 
     // 6. Create Admin Notification (earlier submissions still waiting are superseded by this one)
     await Notification.updateMany(

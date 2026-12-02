@@ -95,6 +95,14 @@ try {
         SMTP_USER: "",
         SMTP_PASS: "",
         BREVO_API_KEY: "", // never send real email from tests (dotenv won't override an existing var)
+        // App settings a developer's backend/.env could otherwise fill in (dotenv never overrides a
+        // key that exists, even when empty): every test starts from known values.
+        ADMIN_ALERT_EMAIL: "",
+        SOS_EMAIL_SINK: "",
+        ADMIN_MFA_REQUIRED: "",
+        DOCUMENT_STORE_CAP_MB: "",
+        // Uploads go into this run's own temp folder (deleted below), never backend/private_uploads.
+        UPLOAD_ROOT: join(directory, "uploads"),
       },
     },
   );

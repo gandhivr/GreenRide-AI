@@ -315,9 +315,11 @@ export class DriverVerificationService {
       await vehicle.save();
     }
 
-    if (overallStatus === VerificationLifecycleStatus.VERIFIED || overallStatus === VerificationLifecycleStatus.REJECTED) {
-      const { DocumentStore } = await import('./documentStore.service.js');
-      await DocumentStore.markDecided(user._id);
+    {
+      const { DocumentStore, driverDocumentRefs } = await import('./documentStore.service.js');
+      const refs = await driverDocumentRefs(user._id);
+      if (overallStatus === VerificationLifecycleStatus.VERIFIED || overallStatus === VerificationLifecycleStatus.REJECTED) await DocumentStore.markDecided(refs);
+      else await DocumentStore.reopen(refs); // still (or again) under review: keep the photos
     }
 
     logger.info(`[Driver Verification Evaluated] User: ${user.email} | Score: ${score}/100 | Status: ${overallStatus}`);
@@ -423,9 +425,11 @@ export class DriverVerificationService {
 
     await dp.save();
     await user.save();
-    if (action === 'approve' || action === 'reject') {
-      const { DocumentStore } = await import('./documentStore.service.js');
-      await DocumentStore.markDecided(user._id);
+    {
+      const { DocumentStore, driverDocumentRefs } = await import('./documentStore.service.js');
+      const refs = await driverDocumentRefs(user._id);
+      if (action === 'approve' || action === 'reject') await DocumentStore.markDecided(refs);
+      else await DocumentStore.reopen(refs); // correction requested: the case is open again
     }
 
     await AdminService.logAction({

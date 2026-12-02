@@ -8,7 +8,8 @@ import { makeDriver, adminToken } from './admin-fixtures.js';
 
 let server: TestServer;
 let AuditLog: any;
-const uploadDir = path.join(process.cwd(), 'private_uploads');
+// Legacy (pre-GridFS) files live under the run's own UPLOAD_ROOT, never the developer's folder.
+const uploadDir = path.join(process.env.UPLOAD_ROOT || process.cwd(), 'private_uploads');
 const created: string[] = [];
 
 function tempFile(name: string, body = 'fake-image-bytes') {

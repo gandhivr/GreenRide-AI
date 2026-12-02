@@ -5,15 +5,14 @@ import crypto from 'crypto';
 
 // Temporary only: every upload is read (OCR), re-encoded into private database storage and deleted
 // (DocumentStore). Older files directly in private_uploads/ are legacy and read-only.
-const privateUploadDir = path.join(process.cwd(), 'private_uploads', 'tmp');
-if (!fs.existsSync(privateUploadDir)) {
-  fs.mkdirSync(privateUploadDir, { recursive: true });
-}
+// UPLOAD_ROOT lets tests use a folder they own instead of the developer's backend/ folder.
+const privateUploadDir = () => path.join(process.env.UPLOAD_ROOT || process.cwd(), 'private_uploads', 'tmp');
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
     // Re-created on demand: a cleaned or wiped folder must not break uploads until a restart.
-    fs.mkdir(privateUploadDir, { recursive: true }, (err) => cb(err, privateUploadDir));
+    const dir = privateUploadDir();
+    fs.mkdir(dir, { recursive: true }, (err) => cb(err, dir));
   },
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();

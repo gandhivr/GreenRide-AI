@@ -11,7 +11,7 @@ import { Vehicle, VehicleVerificationStatus, VehicleType, FuelType } from '../mo
 import { User } from '../models/user.model.js';
 import { logger } from '../config/logger.js';
 import { validateMagicBytes } from '../middleware/upload.middleware.js';
-import { DocumentStore } from '../services/documentStore.service.js';
+import { DocumentStore, driverDocumentRefs, removeRequestUploads } from '../services/documentStore.service.js';
 
 export class DriverVerificationController {
   /**
@@ -20,6 +20,7 @@ export class DriverVerificationController {
    */
   static uploadStudentId = catchAsync(async (req: Request, res: Response): Promise<void> => {
     if (!req.user) throw new ApiError(401, 'Unauthorized');
+    res.on('close', () => void removeRequestUploads(req));
 
     const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
     const frontFile = files?.['front']?.[0] || files?.['idCardFront']?.[0];
@@ -49,14 +50,30 @@ export class DriverVerificationController {
     }
 
     const replacedStudentId = [driverProfile.studentIdCardFront, backFile ? driverProfile.studentIdCardBack : undefined];
-    driverProfile.studentIdCardFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'student_id_front' });
-    if (backFile) driverProfile.studentIdCardBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'student_id_back' });
+    const created: string[] = [];
+    try {
+      driverProfile.studentIdCardFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'student_id_front' });
+      created.push(driverProfile.studentIdCardFront);
+      if (backFile) {
+        driverProfile.studentIdCardBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'student_id_back' });
+        created.push(driverProfile.studentIdCardBack);
+      }
+    } catch (err) {
+      for (const ref of created) await DocumentStore.discard(ref);
+      throw err;
+    }
     if (ocrResult.enrollmentNumber) driverProfile.studentId = ocrResult.enrollmentNumber;
     if (ocrResult.studentName) driverProfile.studentName = ocrResult.studentName;
     if (ocrResult.universityName) driverProfile.college = ocrResult.universityName;
     driverProfile.verificationStatus = VerificationLifecycleStatus.OCR_PROCESSING;
-    await driverProfile.save();
+    try {
+      await driverProfile.save();
+    } catch (err) {
+      for (const ref of created) await DocumentStore.discard(ref);
+      throw err;
+    }
     for (const ref of replacedStudentId) await DocumentStore.discard(ref);
+    await DocumentStore.reopen(await driverDocumentRefs(req.user._id));
 
     sendResponse(res, 200, 'Student ID card uploaded and parsed successfully', {
       extracted: ocrResult,
@@ -94,6 +111,7 @@ export class DriverVerificationController {
    */
   static uploadLicense = catchAsync(async (req: Request, res: Response): Promise<void> => {
     if (!req.user) throw new ApiError(401, 'Unauthorized');
+    res.on('close', () => void removeRequestUploads(req));
 
     const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
     const frontFile = files?.['front']?.[0] || files?.['licenseFront']?.[0];
@@ -122,11 +140,18 @@ export class DriverVerificationController {
     }
 
     const replacedLicence = [driverProfile.licensePhotoFront, backFile ? driverProfile.licensePhotoBack : undefined];
-    driverProfile.licensePhotoFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'license_front' });
-    if (backFile) driverProfile.licensePhotoBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'license_back' });
-    res.on('finish', () => {
-      if (res.statusCode < 400) void Promise.all(replacedLicence.map((ref) => DocumentStore.discard(ref)));
-    });
+    const created: string[] = [];
+    try {
+      driverProfile.licensePhotoFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'license_front' });
+      created.push(driverProfile.licensePhotoFront);
+      if (backFile) {
+        driverProfile.licensePhotoBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'license_back' });
+        created.push(driverProfile.licensePhotoBack);
+      }
+    } catch (err) {
+      for (const ref of created) await DocumentStore.discard(ref);
+      throw err;
+    }
     if (ocrResult.licenseNumber) driverProfile.drivingLicenseNumber = ocrResult.licenseNumber;
     if (ocrResult.licenseName) driverProfile.licenseName = ocrResult.licenseName;
     if (ocrResult.validFrom) driverProfile.validFrom = ocrResult.validFrom;
@@ -136,7 +161,14 @@ export class DriverVerificationController {
     }
     if (ocrResult.vehicleClass) driverProfile.vehicleClass = ocrResult.vehicleClass;
     driverProfile.verificationStatus = VerificationLifecycleStatus.OCR_PROCESSING;
-    await driverProfile.save();
+    try {
+      await driverProfile.save();
+    } catch (err) {
+      for (const ref of created) await DocumentStore.discard(ref);
+      throw err;
+    }
+    for (const ref of replacedLicence) await DocumentStore.discard(ref);
+    await DocumentStore.reopen(await driverDocumentRefs(req.user._id));
 
     sendResponse(res, 200, 'Driving License uploaded and parsed successfully', {
       extracted: ocrResult,
@@ -177,6 +209,7 @@ export class DriverVerificationController {
    */
   static uploadRc = catchAsync(async (req: Request, res: Response): Promise<void> => {
     if (!req.user) throw new ApiError(401, 'Unauthorized');
+    res.on('close', () => void removeRequestUploads(req));
 
     const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
     const frontFile = files?.['front']?.[0] || files?.['rcFront']?.[0];
@@ -223,16 +256,30 @@ export class DriverVerificationController {
     }
 
     const replacedRc = [vehicle.rcDocumentFront, backFile ? vehicle.rcDocumentBack : undefined];
-    vehicle.rcDocumentFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'rc_front' });
-    if (backFile) vehicle.rcDocumentBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'rc_back' });
-    res.on('finish', () => {
-      if (res.statusCode < 400) void Promise.all(replacedRc.map((ref) => DocumentStore.discard(ref)));
-    });
+    const created: string[] = [];
+    try {
+      vehicle.rcDocumentFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'rc_front' });
+      created.push(vehicle.rcDocumentFront);
+      if (backFile) {
+        vehicle.rcDocumentBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'rc_back' });
+        created.push(vehicle.rcDocumentBack);
+      }
+    } catch (err) {
+      for (const ref of created) await DocumentStore.discard(ref);
+      throw err;
+    }
     if (ocrResult.ownerName) vehicle.ownerName = ocrResult.ownerName;
     if (ocrResult.registrationNumber) vehicle.registrationNumber = ocrResult.registrationNumber;
     if (ocrResult.vehicleModel) (vehicle as any).model = ocrResult.vehicleModel;
     vehicle.ocrData = ocrResult;
-    await vehicle.save();
+    try {
+      await vehicle.save();
+    } catch (err) {
+      for (const ref of created) await DocumentStore.discard(ref);
+      throw err;
+    }
+    for (const ref of replacedRc) await DocumentStore.discard(ref);
+    await DocumentStore.reopen(await driverDocumentRefs(req.user._id));
 
     sendResponse(res, 200, 'Vehicle RC uploaded and parsed successfully', {
       extracted: ocrResult,
