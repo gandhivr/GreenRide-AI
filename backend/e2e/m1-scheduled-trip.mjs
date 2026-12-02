@@ -188,7 +188,8 @@ async function runOnce(browser, n) {
       await dp.getByRole('button', { name: /Manifest & Details/ }).click();
       await dp.getByRole('button', { name: 'Verify boarding for Demo Rider One' }).click();
       await dp.getByLabel('Passenger boarding code').fill(code);
-      await dp.getByText(/Demo Rider One · 1 seats · Boarded/).first().waitFor({ timeout: 20_000 });
+      // The row also carries the passenger's ID badge ("LJ email only" / "ID verified") since M2.
+      await dp.getByText(/Demo Rider One\s*(LJ email only|ID verified)?\s*· 1 seats · Boarded/).first().waitFor({ timeout: 20_000 });
     });
     await step('start', async () => {
       await dp.getByRole('button', { name: 'Start Ride Now' }).first().click();

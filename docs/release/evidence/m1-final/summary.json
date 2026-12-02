@@ -1,0 +1,76 @@
+{
+  "scenario": "Scheduled trip via real web UI: one boarded rider + one no-show rider",
+  "commit": "d9ae11e",
+  "uncommittedCodeChanges": false,
+  "started": "2026-12-02T05:26:52.254Z",
+  "finished": "2026-12-02T05:27:47.811Z",
+  "web": "http://localhost:8085",
+  "api": "http://localhost:5055/api",
+  "browser": "chrome.exe",
+  "driver": "demo.driver.b@greenride.test",
+  "riders": [
+    "demo.rider1@greenride.test",
+    "demo.rider2@greenride.test (no-show)"
+  ],
+  "geolocation": "SIMULATED by the test harness (fixed point at Iscon Cross Roads); labelled on every screenshot",
+  "passed": 1,
+  "runs": 1,
+  "results": [
+    {
+      "run": 1,
+      "result": "PASS",
+      "rideId": "6b0fac30572b7009a04527e7",
+      "checks": {
+        "rider1PointsRows": 1,
+        "secondCompleteStatus": 400,
+        "rider1PointsRowsAfterRetry": 1,
+        "rider2PointsRows": 0,
+        "rider2ToldNotBoarded": true
+      },
+      "totalMs": 52609,
+      "steps": [
+        {
+          "step": "sign-in",
+          "ms": 10117
+        },
+        {
+          "step": "publish",
+          "ms": 10635
+        },
+        {
+          "step": "request",
+          "ms": 15190
+        },
+        {
+          "step": "accept",
+          "ms": 5084
+        },
+        {
+          "step": "boarding-code-shown",
+          "ms": 971
+        },
+        {
+          "step": "verify-code",
+          "ms": 4439
+        },
+        {
+          "step": "start",
+          "ms": 1059
+        },
+        {
+          "step": "track",
+          "ms": 1263
+        },
+        {
+          "step": "complete",
+          "ms": 1681
+        },
+        {
+          "step": "points-once",
+          "ms": 1342
+        }
+      ],
+      "consoleErrors": []
+    }
+  ]
+}
