@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { AuthController } from '../controllers/auth.controller.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { authenticate } from '../middleware/auth.middleware.js';
-import { codeRateLimiter, loginRateLimiter, refreshRateLimiter, registerRateLimiter } from '../middleware/rateLimiter.js';
+import { codeRateLimiter, loginRateLimiter, refreshRateLimiter, registerRateLimiter, mfaRateLimiter } from '../middleware/rateLimiter.js';
 import {
   registerStudentSchema,
   registerDriverSchema,
@@ -24,7 +24,7 @@ router.use('/verify-otp', codeRateLimiter);
 router.use('/forgot-password', codeRateLimiter);
 router.use('/reset-password', codeRateLimiter);
 router.use('/refresh-token', refreshRateLimiter);
-router.use('/mfa/verify', codeRateLimiter);
+router.use('/mfa/verify', mfaRateLimiter); // same per-account limit as /admin/mfa/verify (N43)
 
 router.post(
   '/register/student',

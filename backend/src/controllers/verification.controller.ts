@@ -103,11 +103,12 @@ export class VerificationController {
       throw new ApiError(404, 'Student user not found');
     }
 
-    // Mark notifications as approved
-    await Notification.updateMany(
-      { $or: [{ userId: user._id }, { _id: idStr }] },
-      { status: 'approved' }
-    );
+    // Only an open submission can be decided (a stale queue item cannot override a newer decision).
+    const open = { userId: user._id, type: 'STUDENT_VERIFICATION', status: 'pending' };
+    if (!(await Notification.exists(open))) {
+      throw new ApiError(409, 'This student ID has no submission waiting for review (it was already decided or replaced).');
+    }
+    await Notification.updateMany(open, { status: 'approved' });
     // The decision is recorded on the account itself (it used to change only the notification).
     user.studentVerification = { status: 'admin_verified', reviewedBy: req.user!._id as any, at: new Date() };
     await user.save();
@@ -149,11 +150,11 @@ export class VerificationController {
       throw new ApiError(404, 'Student user not found');
     }
 
-    // Mark notifications as rejected
-    await Notification.updateMany(
-      { $or: [{ userId: user._id }, { _id: idStr }] },
-      { status: 'rejected', rejectionReason: reason }
-    );
+    const open = { userId: user._id, type: 'STUDENT_VERIFICATION', status: 'pending' };
+    if (!(await Notification.exists(open))) {
+      throw new ApiError(409, 'This student ID has no submission waiting for review (it was already decided or replaced).');
+    }
+    await Notification.updateMany(open, { status: 'rejected', rejectionReason: reason });
     user.studentVerification = { status: 'rejected', reviewedBy: req.user!._id as any, reason: String(reason), at: new Date() };
     await user.save();
     await DocumentStore.markDecided(user._id);

@@ -90,7 +90,10 @@ test('card enrollment + name on card + matching account name is roster-verified'
 
 test('a reviewer decision is recorded on the account, with who decided and why (N15)', async () => {
   const { token, user: reviewer } = await adminToken(srv, 'verification_reviewer');
+  const { Notification } = await import('../src/models/notification.model.js');
+  const submit = (u: any) => Notification.create({ userId: u._id, type: 'STUDENT_VERIFICATION', title: 't', message: 'm', status: 'pending', verifiedByAI: false });
   const a = await student('review.approve@greenride.test', 'Synthetic Approve Person');
+  await submit(a);
   const ok = await srv.api(`/verification/approve/${a._id}`, { method: 'POST', token });
   assert.equal(ok.status, 200);
   const approved = await M.User.findById(a._id);
@@ -98,6 +101,7 @@ test('a reviewer decision is recorded on the account, with who decided and why (
   assert.equal(String(approved.studentVerification.reviewedBy), String(reviewer._id));
 
   const b = await student('review.reject@greenride.test', 'Synthetic Reject Person');
+  await submit(b);
   const no = await srv.api(`/verification/reject/${b._id}`, { method: 'POST', token, body: { reason: 'Photo is blurred' } });
   assert.equal(no.status, 200);
   const rejected = await M.User.findById(b._id);
@@ -134,4 +138,34 @@ test('migration: reviewer approvals stay verified, old automatic approvals go ba
   assert.equal(rej.studentVerification.status, 'rejected');
   assert.equal(rej.studentVerification.reason, 'Blurred');
   assert.equal(rej.isVerified, true);
+});
+
+test('review #33: a decision needs an open submission; a new upload supersedes the older one', async () => {
+  const { token } = await adminToken(srv, 'verification_reviewer');
+  const { Notification } = await import('../src/models/notification.model.js');
+  const u = await student('review.stale@greenride.test', 'Synthetic Stale Person');
+  const none = await srv.api(`/verification/approve/${u._id}`, { method: 'POST', token });
+  assert.equal(none.status, 409, 'nothing waiting for review');
+  ocrResult = card('', 'nothing readable');
+  await M.Verify.verifyStudentIdCard(u._id.toString(), await syntheticCard());
+  await M.Verify.verifyStudentIdCard(u._id.toString(), await syntheticCard());
+  const subs = await Notification.find({ userId: u._id, type: 'STUDENT_VERIFICATION' }).sort({ createdAt: 1 });
+  assert.deepEqual(subs.map((n: any) => n.status), ['superseded', 'pending']);
+});
+
+test('review #34/#36/#35: a claimed roster record, extra name words, and no roster data back to the uploader', async () => {
+  await M.StudentMaster.deleteMany({ enrollmentNumber: 'DEMO-T02' });
+  await M.StudentMaster.create({ enrollmentNumber: 'DEMO-T02', studentName: 'Synthetic Claim Person', universityName: 'LJ University', mobileNumber: '9000000002' });
+  ocrResult = card('DEMO-T02', 'LJ UNIVERSITY Synthetic Claim Person DEMO-T02');
+  const first = await student('claim.first@greenride.test', 'Synthetic Claim Person');
+  const r1 = await M.Verify.verifyStudentIdCard(first._id.toString(), await syntheticCard());
+  assert.equal(r1.verifiedByAI, true);
+  assert.equal(r1.masterData, undefined, 'roster fields are never returned to the uploader');
+  const second = await student('claim.second@greenride.test', 'Synthetic Claim Person');
+  const r2 = await M.Verify.verifyStudentIdCard(second._id.toString(), await syntheticCard());
+  assert.equal(r2.verifiedByAI, false, 'the same roster record cannot verify a second account');
+  const extra = await student('claim.extra@greenride.test', 'Synthetic Claim Person Impostor');
+  await M.User.updateMany({ email: { $in: ['claim.first@greenride.test'] } }, { $set: { 'studentVerification.status': 'pending' } });
+  const r3 = await M.Verify.verifyStudentIdCard(extra._id.toString(), await syntheticCard());
+  assert.equal(r3.verifiedByAI, false, 'an account name with words the roster lacks goes to a reviewer');
 });

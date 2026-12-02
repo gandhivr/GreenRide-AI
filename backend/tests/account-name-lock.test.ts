@@ -37,7 +37,7 @@ async function student(status?: string) {
 const rename = (token: string, fullName: string) => srv.api('/auth/settings', { method: 'PATCH', token, body: { fullName } });
 
 test('a roster- or reviewer-verified passenger cannot rename themselves', async () => {
-  for (const status of ['roster_verified', 'admin_verified']) {
+  for (const status of ['roster_verified', 'admin_verified', 'pending']) {
     const { user, token } = await student(status);
     const r = await rename(token, 'Somebody Else Entirely');
     assert.equal(r.status, 409, `${status}: ${JSON.stringify(r.json)}`);

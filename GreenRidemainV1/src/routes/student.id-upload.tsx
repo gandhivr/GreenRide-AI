@@ -96,8 +96,8 @@ function IdUpload() {
         );
       }
       // Only what the server decided is shown and stored: never an invented "verified" result.
-      const { verifiedByAI, verificationScore, user, masterData } = data.data;
-      setVerificationResult({ score: verificationScore, verifiedByAI, masterData });
+      const { verifiedByAI, verificationScore, user } = data.data;
+      setVerificationResult({ score: verificationScore, verifiedByAI, masterData: undefined });
       if (user) {
         localStorage.setItem("user", JSON.stringify(user));
       }

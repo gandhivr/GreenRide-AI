@@ -87,7 +87,7 @@ export interface INotification extends Document {
   };
   verificationScore?: number;
   verifiedByAI?: boolean;
-  status?: 'pending' | 'approved' | 'rejected';
+  status?: 'pending' | 'approved' | 'rejected' | 'superseded';
   rejectionReason?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -230,7 +230,7 @@ const notificationSchema: Schema<INotification> = new Schema(
     },
     status: {
       type: String,
-      enum: ['pending', 'approved', 'rejected'],
+      enum: ['pending', 'approved', 'rejected', 'superseded'],
       default: 'pending',
     },
     rejectionReason: {

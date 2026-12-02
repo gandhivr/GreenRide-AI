@@ -33,13 +33,19 @@ after(async () => {
 
 const code = (secret: string, offsetSteps = 0) => M.Mfa.generateCurrentTotp(secret, Date.now() + offsetSteps * 30_000);
 
+/** Code for a fixed 30 s time step, so a step boundary during the test cannot change what is sent. */
+const codeAt = (secret: string, step: number) => M.Mfa.generateCurrentTotp(secret, step * 30_000 + 1);
+const stepNow = () => Math.floor(Date.now() / 30_000);
+
 async function enrol(token: string) {
   const setup = await srv.api('/admin/mfa/setup', { method: 'POST', token });
   assert.equal(setup.status, 200, JSON.stringify(setup.json));
   const { secret, recoveryCodes } = setup.json.data;
-  const done = await srv.api('/admin/mfa/verify', { method: 'POST', token, body: { code: code(secret) } });
+  const enrolStep = stepNow();
+  const enrolCode = codeAt(secret, enrolStep);
+  const done = await srv.api('/admin/mfa/verify', { method: 'POST', token, body: { code: enrolCode } });
   assert.equal(done.status, 200, JSON.stringify(done.json));
-  return { secret, recoveryCodes: recoveryCodes as string[], token: done.json.data.accessToken as string };
+  return { secret, enrolStep, enrolCode, recoveryCodes: recoveryCodes as string[], token: done.json.data.accessToken as string };
 }
 
 async function signIn(email: string) {
@@ -101,16 +107,18 @@ test('an admin without two-factor gets an enrolment-only session until they set 
 
 test('each code works once; an older code after a newer one is refused', async () => {
   const { token, user } = await adminToken(srv, 'system_admin');
-  const { secret } = await enrol(token); // uses the current step
+  const { secret, enrolStep, enrolCode } = await enrol(token);
 
   const first = await signIn(user.email);
-  const replay = await srv.api('/admin/mfa/verify', { method: 'POST', body: { mfaToken: first.data.mfaToken, code: code(secret) } });
+  // The exact string submitted at enrolment, replayed (never recomputed: a step boundary must not matter).
+  const replay = await srv.api('/admin/mfa/verify', { method: 'POST', body: { mfaToken: first.data.mfaToken, code: enrolCode } });
   assert.equal(replay.status, 400, 'the enrolment code cannot be used again to sign in');
 
-  const next = await srv.api('/admin/mfa/verify', { method: 'POST', body: { mfaToken: first.data.mfaToken, code: code(secret, 1) } });
+  const nextCode = codeAt(secret, enrolStep + 1);
+  const next = await srv.api('/admin/mfa/verify', { method: 'POST', body: { mfaToken: first.data.mfaToken, code: nextCode } });
   assert.equal(next.status, 200, JSON.stringify(next.json));
   const again = await signIn(user.email);
-  const reused = await srv.api('/admin/mfa/verify', { method: 'POST', body: { mfaToken: again.data.mfaToken, code: code(secret, 1) } });
+  const reused = await srv.api('/admin/mfa/verify', { method: 'POST', body: { mfaToken: again.data.mfaToken, code: nextCode } });
   assert.equal(reused.status, 400, 'same code twice');
   const stored = await M.User.findById(user._id).select('+mfaSecret');
   assert.match(stored.mfaSecret, /^enc:v1:/);
@@ -173,4 +181,54 @@ test('one admin hammering wrong codes does not lock other admins out (N43)', asy
   const bLogin = await signIn(b.email);
   const ok = await srv.api('/admin/mfa/verify', { method: 'POST', body: { mfaToken: bLogin.data.mfaToken, code: code(secret, 1) } });
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
+});
+
+test('review #2: two parallel requests with the same code - exactly one signs in', async () => {
+  const { token, user } = await adminToken(srv, 'system_admin');
+  const { secret, enrolStep } = await enrol(token);
+  const a = await signIn(user.email);
+  const b = await signIn(user.email);
+  const c = codeAt(secret, enrolStep + 1);
+  const results = await Promise.all([
+    srv.api('/admin/mfa/verify', { method: 'POST', body: { mfaToken: a.data.mfaToken, code: c } }),
+    srv.api('/admin/mfa/verify', { method: 'POST', body: { mfaToken: b.data.mfaToken, code: c } }),
+  ]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [200, 400], JSON.stringify(results.map((r) => r.json)));
+});
+
+test('review #1: the /auth/mfa/verify mount is limited per account, like /admin/mfa/verify', async () => {
+  const { token: aToken, user: a } = await adminToken(srv, 'support_operator');
+  await enrol(aToken);
+  const aLogin = await signIn(a.email);
+  let last: any = null;
+  for (let i = 0; i < 11; i++) {
+    // A different body email each time used to give a fresh rate-limit bucket on this mount.
+    last = await srv.api('/auth/mfa/verify', { method: 'POST', body: { mfaToken: aLogin.data.mfaToken, code: '000001', email: `x${i}@x.test` } });
+  }
+  assert.equal(last.status, 429);
+  // The route limiter itself refused it (not only the account lockout, which uses a different message).
+  assert.match(last.json.message, /Please wait a few minutes/, JSON.stringify(last.json));
+  const { token: bToken, user: b } = await adminToken(srv, 'safety_operator');
+  const { secret, enrolStep } = await enrol(bToken);
+  const bLogin = await signIn(b.email);
+  const ok = await srv.api('/auth/mfa/verify', { method: 'POST', body: { mfaToken: bLogin.data.mfaToken, code: codeAt(secret, enrolStep + 1) } });
+  assert.equal(ok.status, 200, 'another admin is unaffected');
+});
+
+test('review #3: a secret that no longer decrypts gives a clear 409, and recovery codes still work', async () => {
+  const { token, user } = await adminToken(srv, 'system_admin');
+  const { recoveryCodes } = await enrol(token);
+  await M.User.updateOne({ _id: user._id }, { $set: { mfaSecret: 'enc:v1:AAAAAAAAAAAAAAAA:AAAAAAAAAAAAAAAAAAAAAA==:AAAA' } });
+  const login = await signIn(user.email);
+  const totp = await srv.api('/admin/mfa/verify', { method: 'POST', body: { mfaToken: login.data.mfaToken, code: '123456' } });
+  assert.equal(totp.status, 409, JSON.stringify(totp.json));
+  const rec = await srv.api('/admin/mfa/verify', { method: 'POST', body: { mfaToken: login.data.mfaToken, code: recoveryCodes[1] } });
+  assert.equal(rec.status, 200, JSON.stringify(rec.json));
+});
+
+test('review #5: a signed-in admin cannot silently replace a working authenticator', async () => {
+  const { token } = await adminToken(srv, 'verification_reviewer');
+  const { token: verified } = await enrol(token);
+  const again = await srv.api('/admin/mfa/setup', { method: 'POST', token: verified });
+  assert.equal(again.status, 409, JSON.stringify(again.json));
 });

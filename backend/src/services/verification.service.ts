@@ -62,7 +62,8 @@ export class VerificationService {
     if (!masterRecord && user.fullName) {
       const nameTokens = user.fullName.trim().split(/\s+/).filter((t) => t.length > 2);
       if (nameTokens.length > 0) {
-        const regexes = nameTokens.map((t) => new RegExp(t, 'i'));
+        const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regexes = nameTokens.map((t) => new RegExp(esc(t), 'i'));
         masterRecord = await StudentMaster.findOne({
           studentName: { $all: regexes },
         });
@@ -96,8 +97,21 @@ export class VerificationService {
     const rosterTokens = rosterByCard ? nameTokens(rosterByCard.studentName) : [];
     const accountTokens = new Set(nameTokens(user.fullName || ''));
     const rosterNameOnCard = rosterTokens.length >= 2 && rosterTokens.every((t) => cardText.includes(t));
-    const accountMatchesRoster = rosterTokens.length >= 2 && rosterTokens.filter((t) => accountTokens.has(t)).length >= 2;
-    const verifiedByAI = Boolean(rosterByCard && rosterNameOnCard && accountMatchesRoster);
+    const rosterSet = new Set(rosterTokens);
+    // The account name may not add words the roster does not have (they would show as "ID verified").
+    const accountMatchesRoster =
+      rosterTokens.length >= 2 &&
+      rosterTokens.filter((t) => accountTokens.has(t)).length >= 2 &&
+      [...accountTokens].every((t) => rosterSet.has(t));
+    // One roster record can back one account only; a second claimant goes to a reviewer.
+    const claimedElsewhere = rosterByCard
+      ? await User.exists({
+          _id: { $ne: user._id },
+          'studentVerification.status': { $in: ['roster_verified', 'admin_verified'] },
+          $or: [{ 'studentVerification.rosterRecordId': rosterByCard._id }, { enrollmentNumber: rosterByCard.enrollmentNumber }],
+        })
+      : null;
+    const verifiedByAI = Boolean(rosterByCard && rosterNameOnCard && accountMatchesRoster && !claimedElsewhere);
     void enrollmentMatch;
     void nameMatch;
 
@@ -120,7 +134,11 @@ export class VerificationService {
     // A roster match is a decision: the photos are deleted after the retention period.
     if (verifiedByAI) await DocumentStore.markDecided(user._id);
 
-    // 6. Create Admin Notification
+    // 6. Create Admin Notification (earlier submissions still waiting are superseded by this one)
+    await Notification.updateMany(
+      { userId: user._id, type: 'STUDENT_VERIFICATION', status: 'pending' },
+      { $set: { status: 'superseded' } }
+    );
     const finalScore = score;
     const notification = await Notification.create({
       userId: user._id,
@@ -173,7 +191,9 @@ export class VerificationService {
       verifiedByAI,
       verificationScore: finalScore,
       ocrData,
-      masterData: masterRecord ? masterRecord.toObject() : undefined,
+      // Never hand roster data (names, numbers, phones) back to the uploader: it would turn this
+      // endpoint into a roster lookup for any typed enrollment number. Reviewers see it in the queue.
+      masterData: undefined,
       notificationId: notification._id.toString(),
       user: userObj,
     };

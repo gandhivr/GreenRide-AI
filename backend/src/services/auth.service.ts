@@ -650,7 +650,8 @@ export class AuthService {
   /** True when the account name has been matched against an identity record or is under review. */
   static async nameIsIdentityLinked(user: IUser): Promise<boolean> {
     const status = user.studentVerification?.status;
-    if (status === 'roster_verified' || status === 'admin_verified') return true;
+    // 'pending': a reviewer is comparing the card with the account name right now.
+    if (status === 'roster_verified' || status === 'admin_verified' || status === 'pending') return true;
     const { DriverProfile, VerificationLifecycleStatus } = await import('../models/driverProfile.model.js');
     return Boolean(
       await DriverProfile.exists({

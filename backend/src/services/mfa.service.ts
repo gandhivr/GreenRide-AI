@@ -156,6 +156,10 @@ export class MfaService {
     const user = await User.findById(userId).select(MFA_FIELDS);
     if (!user) throw new ApiError(404, 'User not found');
     if (user.role !== UserRole.ADMIN) throw new ApiError(403, 'MFA enrollment is restricted to administrators');
+    if (user.mfaEnabled) {
+      // Replacing a working authenticator needs another System Admin (audited reset), never just a session.
+      throw new ApiError(409, 'Two-factor is already on. To change phones, ask another System Admin to reset it.');
+    }
 
     const secret = base32Encode(crypto.randomBytes(20));
     const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, newRecoveryCode);
@@ -177,18 +181,26 @@ export class MfaService {
     }
   }
 
+  /** Counts a failed code atomically (parallel guesses cannot share one count) and locks out at 5. */
   private static async fail(user: IUser): Promise<never> {
-    const attempts = (user.mfaAttempts || 0) + 1;
-    user.mfaAttempts = attempts;
+    const updated = await User.findOneAndUpdate({ _id: user._id }, { $inc: { mfaAttempts: 1 } }, { new: true }).select('+mfaAttempts');
+    const attempts = updated?.mfaAttempts ?? MAX_ATTEMPTS;
     if (attempts >= MAX_ATTEMPTS) {
-      user.mfaLockoutUntil = new Date(Date.now() + LOCKOUT_MS);
-      user.mfaAttempts = 0;
-      await user.save();
+      await User.updateOne({ _id: user._id }, { $set: { mfaLockoutUntil: new Date(Date.now() + LOCKOUT_MS), mfaAttempts: 0 } });
       logger.warn(`[MFA] Admin ${user._id} locked out after ${attempts} failed attempts.`);
       throw new ApiError(429, 'Too many failed MFA attempts. Account locked for 15 minutes.');
     }
-    await user.save();
     throw new ApiError(400, `Invalid verification code. ${MAX_ATTEMPTS - attempts} attempts remaining.`);
+  }
+
+  /** A stored secret that no longer decrypts (key changed) must not turn every sign-in into a 500. */
+  private static readSecret(stored: string, userId: unknown): string | null {
+    try {
+      return openSecret(stored);
+    } catch {
+      logger.error(`[MFA] Secret for admin ${userId} cannot be decrypted: MFA_ENCRYPTION_KEY (or JWT_ACCESS_SECRET) changed.`);
+      return null;
+    }
   }
 
   /** Finish enrolment with a code from the NEW secret; the pending secret becomes the active one. */
@@ -197,7 +209,9 @@ export class MfaService {
     if (!user) throw new ApiError(404, 'User not found');
     await this.assertUsable(user);
     if (!user.mfaPendingSecret) throw new ApiError(400, 'No two-factor setup is in progress. Start setup again.');
-    const step = matchedStep(openSecret(user.mfaPendingSecret), String(code ?? '').trim(), Date.now());
+    const pending = this.readSecret(user.mfaPendingSecret, user._id);
+    if (!pending) throw new ApiError(400, 'This setup can no longer be checked. Start two-factor setup again.');
+    const step = matchedStep(pending, String(code ?? '').trim(), Date.now());
     if (step === null) return this.fail(user);
 
     user.mfaSecret = user.mfaPendingSecret;
@@ -225,32 +239,38 @@ export class MfaService {
     if (!user.mfaEnabled || !user.mfaSecret) throw new ApiError(400, 'Two-factor sign-in is not set up on this account');
 
     const clean = String(code ?? '').trim();
-    const step = matchedStep(openSecret(user.mfaSecret), clean, Date.now());
+    const secret = this.readSecret(user.mfaSecret, user._id);
+    const step = secret ? matchedStep(secret, clean, Date.now()) : null;
     if (step !== null) {
-      if (user.mfaLastUsedStep !== undefined && user.mfaLastUsedStep !== null && step <= user.mfaLastUsedStep) {
-        // Replay (or an older code after a newer one was used): rejected and counted as a failure.
-        return this.fail(user);
-      }
-      user.mfaLastUsedStep = step;
-      user.mfaAttempts = 0;
-      user.mfaLockoutUntil = undefined;
-      if (!user.mfaSecret.startsWith('enc:v1:')) user.mfaSecret = sealSecret(user.mfaSecret);
-      await user.save();
+      // One atomic claim of this time step: a replay (or an older code), including two parallel
+      // requests with the same code, matches nothing and counts as a failure.
+      const claimed = await User.updateOne(
+        { _id: user._id, $or: [{ mfaLastUsedStep: { $exists: false } }, { mfaLastUsedStep: null }, { mfaLastUsedStep: { $lt: step } }] },
+        {
+          $set: { mfaLastUsedStep: step, mfaAttempts: 0, ...(user.mfaSecret.startsWith('enc:v1:') ? {} : { mfaSecret: sealSecret(secret!) }) },
+          $unset: { mfaLockoutUntil: 1 },
+        }
+      );
+      if (claimed.matchedCount === 0) return this.fail(user);
       return { method: 'totp', user };
     }
 
-    const codes = user.mfaRecoveryCodes || [];
-    const index = clean.length >= 8 ? codes.findIndex((stored) => recoveryMatches(stored, clean)) : -1;
-    if (index !== -1) {
-      codes.splice(index, 1);
-      user.mfaRecoveryCodes = codes;
-      user.markModified('mfaRecoveryCodes');
-      user.mfaAttempts = 0;
-      user.mfaLockoutUntil = undefined;
-      await user.save();
-      await audit(user._id as mongoose.Types.ObjectId, 'ADMIN_MFA_RECOVERY_CODE_USED', { remaining: codes.length });
-      logger.warn(`[MFA] Recovery code used by admin ${user._id}; ${codes.length} left.`);
+    const stored = clean.length >= 8 ? (user.mfaRecoveryCodes || []).find((h) => recoveryMatches(h, clean)) : undefined;
+    if (stored) {
+      // Atomic single use: only the request that actually removes the code succeeds.
+      const used = await User.updateOne(
+        { _id: user._id, mfaRecoveryCodes: stored },
+        { $pull: { mfaRecoveryCodes: stored }, $set: { mfaAttempts: 0 }, $unset: { mfaLockoutUntil: 1 } }
+      );
+      if (used.modifiedCount === 0) return this.fail(user);
+      const remaining = ((await User.findById(user._id).select('+mfaRecoveryCodes'))?.mfaRecoveryCodes || []).length;
+      user.mfaRecoveryCodes = (user.mfaRecoveryCodes || []).filter((h) => h !== stored);
+      await audit(user._id as mongoose.Types.ObjectId, 'ADMIN_MFA_RECOVERY_CODE_USED', { remaining });
+      logger.warn(`[MFA] Recovery code used by admin ${user._id}; ${remaining} left.`);
       return { method: 'recovery', user };
+    }
+    if (!secret) {
+      throw new ApiError(409, 'Authenticator codes cannot be checked right now. Use a recovery code, or ask another System Admin to reset two-factor.');
     }
     return this.fail(user);
   }
