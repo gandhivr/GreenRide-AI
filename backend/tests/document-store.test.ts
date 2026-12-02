@@ -83,8 +83,13 @@ test('an upload is re-encoded, stripped of EXIF, stored privately, and readable 
   const leftovers = fs.existsSync(tmp) ? fs.readdirSync(tmp) : [];
   assert.equal(leftovers.length, 0, 'no copy left on the host disk');
 
-  // "Restart" with every local upload folder wiped: the reviewer still sees it, and it is audited.
-  fs.rmSync(path.join(process.cwd(), 'private_uploads'), { recursive: true, force: true });
+  // Equivalent of "restart with the disk wiped", WITHOUT deleting anything: no copy of this file exists
+  // in any local upload folder, so whatever the reviewer receives can only come from private database
+  // storage. (Never rmSync a real folder here: tests run in backend/, where developers' own local
+  // uploads live. An earlier version of this test did that.)
+  for (const dir of [path.join('private_uploads', 'tmp'), 'private_uploads', 'uploads']) {
+    assert.equal(fs.existsSync(path.join(process.cwd(), dir, name)), false, `no copy in ${dir}`);
+  }
   const { token: reviewer } = await adminToken(srv, 'verification_reviewer');
   const view = await serve(reviewer, `file=${name}&subject=${d.user._id}`);
   assert.equal(view.status, 200);
