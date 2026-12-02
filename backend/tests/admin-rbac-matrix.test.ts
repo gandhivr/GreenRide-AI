@@ -39,11 +39,15 @@ before(async () => {
       },
     }
   );
-  // Heatmap: three rides start in the same ~1 km cell (shown); one elsewhere (hidden).
-  await makeRide(driver);
-  await makeRide(driver);
-  const lonely = await makeRide(driver);
-  await M.Ride.updateOne({ _id: lonely._id }, { $set: { 'source.location.coordinates': [72.9, 23.4] } });
+  // Heatmap: rides from 3 different drivers start in one ~1 km cell (shown); in another cell a single
+  // commuter starts 3 rides from home (hidden: review #16).
+  M.driver = driver;
+  M.otherDrivers = [await makeDriver({ status: 'VERIFIED' }), await makeDriver({ status: 'VERIFIED' })];
+  for (const d of M.otherDrivers) await makeRide(d);
+  for (let i = 0; i < 3; i++) {
+    const home = await makeRide(driver);
+    await M.Ride.updateOne({ _id: home._id }, { $set: { 'source.location.coordinates': [72.9, 23.4], 'source.address': 'Synthetic Home Lane 7' } });
+  }
 
   const passenger = await M.User.create({ fullName: 'Synthetic Sos Rider', email: `sos.rider.${Date.now()}@ljuniversity.edu.in`, password: 'RbacMatrix-1', isVerified: true });
   sos = await M.SOS.create({ userId: passenger._id, rideId: ride._id, emergencyMessage: 'synthetic', emergencyStatus: 'triggered' });
@@ -64,7 +68,7 @@ test('heatmap: Safety/System only, ~1 km cells, sparse cells hidden', async () =
     assert.equal(Math.round(p.lat * 100) / 100, p.lat, 'rounded to ~1 km');
     assert.equal(Math.round(p.lng * 100) / 100, p.lng);
   }
-  assert.ok(!r.json.data.points.some((p: any) => p.lat === 23.4), 'the lone ride start is not shown');
+  assert.ok(!r.json.data.points.some((p: any) => p.lat === 23.4), "one commuter's home cell is not shown, even with 3 rides");
 });
 
 test('roster: System Admin and Verification Reviewer only', async () => {
@@ -112,4 +116,47 @@ test('SOS ride chat: Safety writes, System reads, others none; closes 24 h after
   await M.SOS.updateOne({ _id: sos._id }, { $set: { emergencyStatus: 'resolved', resolvedAt: new Date(Date.now() - 25 * 3600_000) } });
   assert.equal((await srv.api(`/rides/${ride._id}/messages`, { token: tokens.safety_operator })).status, 403, 'closed 24 h after resolution');
   assert.match(await join(tokens.safety_operator), /^error:/);
+});
+
+test('review #14: analytics never lists a place used by fewer than 3 drivers', async () => {
+  const r = await srv.api('/admin/analytics', { token: tokens.support_operator });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.ok(!JSON.stringify(r.json).includes('Synthetic Home Lane 7'), 'a single commuter home address is not listed');
+});
+
+test('review #15: user detail shows SOS messages and pickup addresses only to Safety/System', async () => {
+  const passengerId = String(sos.userId);
+  const driverId = String(M.driver.user._id);
+  const support = await srv.api(`/admin/users/${passengerId}`, { token: tokens.support_operator });
+  assert.deepEqual(support.json.data.recentSos, []);
+  const safety = await srv.api(`/admin/users/${passengerId}`, { token: tokens.safety_operator });
+  assert.equal(safety.json.data.recentSos[0].emergencyMessage, 'synthetic');
+  const supportDriver = await srv.api(`/admin/users/${driverId}`, { token: tokens.support_operator });
+  assert.ok(!JSON.stringify(supportDriver.json).includes('Synthetic Home Lane 7'), 'pickup address hidden from support');
+  const safetyDriver = await srv.api(`/admin/users/${driverId}`, { token: tokens.safety_operator });
+  assert.ok(JSON.stringify(safetyDriver.json).includes('Synthetic Home Lane 7'));
+});
+
+test('review #18: a read-only System Admin in an SOS ride chat sends no typing signal', async () => {
+  await M.SOS.updateOne({ _id: sos._id }, { $set: { emergencyStatus: 'triggered' }, $unset: { resolvedAt: 1 } });
+  const { token: driverToken } = await srv.login(M.driver.user.email, 'FixturePassword123!');
+  const open = (token: string) =>
+    new Promise<any>((resolve, reject) => {
+      const s = ioClient(srv.baseUrl, { auth: { token }, transports: ['websocket'], forceNew: true, reconnection: false });
+      s.once('connect', () => s.emit('join_room', { rideId: String(ride._id) }));
+      s.once('joined_room', () => resolve(s));
+      s.once('chat_error', (e: any) => reject(new Error(e.message)));
+      s.once('connect_error', reject);
+    });
+  const driverSocket = await open(driverToken);
+  const sysSocket = await open(tokens.system_admin);
+  const safetySocket = await open(tokens.safety_operator);
+  const seen: string[] = [];
+  driverSocket.on('user_typing', (e: any) => seen.push(e.userName));
+  sysSocket.emit('typing', { rideId: String(ride._id), isTyping: true });
+  safetySocket.emit('typing', { rideId: String(ride._id), isTyping: true });
+  await new Promise((r) => setTimeout(r, 800));
+  for (const s of [driverSocket, sysSocket, safetySocket]) s.close();
+  assert.ok(seen.some((n) => /safety/i.test(n)), 'the Safety Operator (writer) is seen typing');
+  assert.ok(!seen.some((n) => /system_admin/i.test(n)), 'the read-only System Admin is not');
 });

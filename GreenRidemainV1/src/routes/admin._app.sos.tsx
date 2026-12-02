@@ -27,7 +27,8 @@ import {
   resolveSOSIncident,
   SOSIncident,
 } from "@/lib/api/sos";
-import { apiRequest, ApiRequestError } from "@/lib/ride-api";
+import { apiRequest, ApiRequestError, API_BASE_URL } from "@/lib/ride-api";
+import { io } from "socket.io-client";
 import { ForbiddenState } from "@/components/admin/ForbiddenState";
 import { useMember } from "@/components/role/RoleLayout";
 
@@ -52,14 +53,47 @@ function AdminSOSPage() {
   const [chatLoading, setChatLoading] = useState(false);
   const [chatMessages, setChatMessages] = useState<any[]>([]);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [chatWritable, setChatWritable] = useState(false);
+  const [reply, setReply] = useState("");
+  const [sending, setSending] = useState(false);
+
+  /** Safety Operators may write while the incident is open (the server decides; System Admins read only). */
+  const sendReply = async () => {
+    const rideId = viewingChatRideId;
+    const text = reply.trim();
+    const token = localStorage.getItem("accessToken");
+    if (!rideId || !text || !token) return;
+    setSending(true);
+    const socket = io(API_BASE_URL.replace(/\/api\/?$/, ""), { auth: { token }, transports: ["websocket", "polling"], reconnection: false });
+    const done = () => {
+      setSending(false);
+      socket.disconnect();
+    };
+    socket.once("connect", () => socket.emit("join_room", { rideId }));
+    socket.once("joined_room", () => socket.emit("send_message", { rideId, message: text }));
+    socket.once("new_message", (m: any) => {
+      setChatMessages((prev) => [...prev, m]);
+      setReply("");
+      done();
+    });
+    socket.once("chat_error", (e: { message?: string }) => {
+      toast.error(e?.message || "Message not sent");
+      done();
+    });
+    socket.once("connect_error", () => {
+      toast.error("Could not connect. Message not sent.");
+      done();
+    });
+  };
 
   const openChatLog = async (rideId: string) => {
     setViewingChatRideId(rideId);
     setChatLoading(true);
     setChatError(null);
     try {
-      const data = await apiRequest<{ messages: any[] }>(`/rides/${rideId}/messages`);
+      const data = await apiRequest<{ messages: any[]; isReadOnly?: boolean }>(`/rides/${rideId}/messages`);
       setChatMessages(data?.messages || []);
+      setChatWritable(data?.isReadOnly === false);
     } catch (err: any) {
       setChatError(err.message || "Failed to load chat history");
     } finally {
@@ -517,6 +551,22 @@ function AdminSOSPage() {
                 )}
               </div>
 
+              {chatWritable ? (
+                <div className="flex gap-2 pt-2">
+                  <input
+                    aria-label="Reply to the people on this ride"
+                    className="flex-1 rounded-xl border border-border bg-background px-3 py-2 text-xs"
+                    placeholder="Write to the people on this ride (they see your name)"
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                  />
+                  <Button size="sm" disabled={sending || !reply.trim()} onClick={() => void sendReply()}>
+                    {sending ? "Sending..." : "Send"}
+                  </Button>
+                </div>
+              ) : (
+                <p className="pt-2 text-[11px] text-muted-foreground">Read only for your role.</p>
+              )}
               <div className="flex justify-end pt-2">
                 <Button
                   variant="secondary"

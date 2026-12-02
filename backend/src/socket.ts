@@ -157,6 +157,7 @@ export function initializeSocket(httpServer: HttpServer): Server {
             return;
           }
           isAdminWithEmergencyAccess = true;
+          socket.data.rideAccess = { ...(socket.data.rideAccess || {}), [String(rideId)]: access };
         }
 
         if (!isDriver && !booking && !isAdminWithEmergencyAccess) {
@@ -396,6 +397,8 @@ export function initializeSocket(httpServer: HttpServer): Server {
       if (!rideId || !socket.user) return;
       // Only members who were admitted to the ride room (via join_room checks) may signal typing.
       if (!socket.rooms.has(`ride:${rideId}`)) return;
+      // A System Admin reading an SOS ride chat is read-only: no typing signal either (review #18).
+      if (socket.user.role === UserRole.ADMIN && socket.data?.rideAccess?.[String(rideId)] !== 'write') return;
       socket.to(`ride:${rideId}`).emit('user_typing', {
         userId: socket.user._id.toString(),
         userName: socket.user.fullName,

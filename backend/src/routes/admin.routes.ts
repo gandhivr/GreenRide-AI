@@ -156,20 +156,26 @@ router.get(
   requireAdminRole(AdminRole.SYSTEM_ADMIN, AdminRole.SAFETY_OPERATOR),
   catchAsync(async (_req, res) => {
     const cell = (v: number) => Math.round(v * 100) / 100;
-    const rides = await Ride.find({ isDeleted: false }).select('source.location.coordinates').lean();
-    const counts = new Map<string, { lng: number; lat: number; count: number }>();
+    const rides = await Ride.find({ isDeleted: false }).select('source.location.coordinates driverId').lean();
+    const counts = new Map<string, { lng: number; lat: number; count: number; drivers: Set<string> }>();
     for (const r of rides as any[]) {
       const c = r?.source?.location?.coordinates;
       if (!Array.isArray(c) || c.length !== 2) continue;
       const lng = cell(c[0]);
       const lat = cell(c[1]);
       const key = `${lng},${lat}`;
-      const cur = counts.get(key) || { lng, lat, count: 0 };
+      const cur = counts.get(key) || { lng, lat, count: 0, drivers: new Set<string>() };
       cur.count += 1;
+      cur.drivers.add(String(r.driverId));
       counts.set(key, cur);
     }
-    const points = [...counts.values()].filter((p) => p.count >= 3).sort((a, b) => b.count - a.count).slice(0, 200);
-    sendResponse(res, 200, 'Pickup density (about 1 km cells; cells with fewer than 3 rides hidden)', { points, cellKm: 1.1, minCount: 3 });
+    // Review #16: one commuter's daily rides from home must not form a visible cell on their own.
+    const points = [...counts.values()]
+      .filter((p) => p.drivers.size >= 3)
+      .map(({ lng, lat, count }) => ({ lng, lat, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 200);
+    sendResponse(res, 200, 'Pickup density (about 1 km cells; cells with fewer than 3 different drivers hidden)', { points, cellKm: 1.1, minDrivers: 3 });
   })
 );
 

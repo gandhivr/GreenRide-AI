@@ -43,12 +43,18 @@ export const getAdminAnalytics = catchAsync(async (_req: AuthenticatedRequest, r
     GreenPoints.aggregate([{ $group: { _id: null, total: { $sum: '$earnedPoints' } } }]),
     CarbonSaving.aggregate([{ $group: { _id: null, total: { $sum: '$carbonSaved' } } }]),
     Ride.aggregate([
-      { $group: { _id: '$source.address', count: { $sum: 1 } } },
+      // Review #14: a place used by fewer than 3 drivers can be someone's home - never listed.
+      { $group: { _id: '$source.address', count: { $sum: 1 }, drivers: { $addToSet: '$driverId' } } },
+      { $match: { $expr: { $gte: [{ $size: '$drivers' }, 3] } } },
+      { $project: { drivers: 0 } },
       { $sort: { count: -1 } },
       { $limit: 5 },
     ]),
     Ride.aggregate([
-      { $group: { _id: '$destination.address', count: { $sum: 1 } } },
+      // Review #14: a place used by fewer than 3 drivers can be someone's home - never listed.
+      { $group: { _id: '$destination.address', count: { $sum: 1 }, drivers: { $addToSet: '$driverId' } } },
+      { $match: { $expr: { $gte: [{ $size: '$drivers' }, 3] } } },
+      { $project: { drivers: 0 } },
       { $sort: { count: -1 } },
       { $limit: 5 },
     ]),

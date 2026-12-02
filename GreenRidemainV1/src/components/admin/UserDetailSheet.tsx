@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyRound, Loader2, ShieldOff, UserCheck } from "lucide-react";
+import { KeyRound, Loader2, PencilLine, ShieldOff, UserCheck } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -128,6 +130,7 @@ export function UserDetailSheet({
   const [forbidden, setForbidden] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
+  const [nameEdit, setNameEdit] = useState<{ name: string; reason: string } | null>(null);
 
   // Only the newest request may update state; the currently displayed id is tracked for actions.
   const loadSeq = useRef(0);
@@ -170,6 +173,23 @@ export function UserDetailSheet({
   const canReactivate = can(adminRole, "users.reactivate") && mayActOnTarget && !!user && !active;
   const canViewDocs = can(adminRole, "documents.view");
   const canResetMfa = can(adminRole, "users.mfaReset") && !isSelf && targetIsAdmin && !!user?.mfaEnabled;
+  const canCorrectName = can(adminRole, "users.correctName") && !isSelf && !!user;
+
+  const submitNameCorrection = async () => {
+    if (!nameEdit || !userId) return;
+    setBusy(true);
+    try {
+      await apiRequest(`/admin/users/${userId}/name`, "PATCH", { fullName: nameEdit.name, reason: nameEdit.reason });
+      toast.success("Name corrected (recorded in the audit log)");
+      setNameEdit(null);
+      onChanged();
+      await load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not correct the name");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const execute = async () => {
     if (!pending?.reason || !userId) return;
@@ -338,6 +358,42 @@ export function UserDetailSheet({
                 </ul>
               )}
             </section>
+
+            {canCorrectName ? (
+              <section className="space-y-2 border-t pt-4">
+                {nameEdit ? (
+                  <div className="space-y-2" aria-label="Correct the account name">
+                    <Input
+                      aria-label="Corrected full name"
+                      value={nameEdit.name}
+                      onChange={(e) => setNameEdit({ ...nameEdit, name: e.target.value })}
+                    />
+                    <Textarea
+                      aria-label="Reason for the correction"
+                      placeholder="Why is the name being corrected? (recorded in the audit log)"
+                      value={nameEdit.reason}
+                      onChange={(e) => setNameEdit({ ...nameEdit, reason: e.target.value })}
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => setNameEdit(null)}>
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={busy || nameEdit.name.trim().length < 2 || nameEdit.reason.trim().length < 5}
+                        onClick={() => void submitNameCorrection()}
+                      >
+                        Save corrected name
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => setNameEdit({ name: user!.fullName || "", reason: "" })}>
+                    <PencilLine className="mr-1 h-4 w-4" /> Correct name
+                  </Button>
+                )}
+              </section>
+            ) : null}
 
             {canSuspend || canReactivate || canResetMfa ? (
               <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
