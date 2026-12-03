@@ -1,0 +1,34 @@
+{
+  "kind": "debug build (not a release; never distributed)",
+  "builtAt": "2026-12-03T07:19:16.705Z",
+  "commit": "19c53df8c610af7c0703b2596c792c7b34111466",
+  "workingTreeHasUncommittedChanges": true,
+  "serverUrl": "http://localhost:8085",
+  "packagedCapacitorServer": {
+    "androidScheme": "https",
+    "cleartext": false,
+    "url": "http://localhost:8085"
+  },
+  "applicationId": "com.greenride.ai.debug",
+  "versionName": "1.0-debug",
+  "versionCode": 1,
+  "launcherLabel": "GreenRide DEBUG",
+  "debugNetworkSecurityConfigCleartext": true,
+  "apk": {
+    "path": "GreenRidemainV1/android/app/build/outputs/apk/debug/app-debug.apk",
+    "sizeBytes": 9702436,
+    "sha256": "14d496f6e0131cbf4bb40bea0dcd609ffa6cd74af17e21825bbfa3103ec940c8"
+  },
+  "durationsMs": {
+    "capSync": 12355,
+    "assembleDebug": 44778,
+    "total": 58232
+  },
+  "toolchain": {
+    "jdk": "Eclipse Adoptium 21.0.12.1+1-LTS",
+    "agp": "8.13.0",
+    "gradle": "8.13",
+    "capacitorCli": "8.5.3",
+    "node": "v24.16.0"
+  }
+}

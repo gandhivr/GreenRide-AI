@@ -1,0 +1,45 @@
+{
+  "what": "M9 release guard (android/app/build.gradle, preReleaseBuild doFirst) and debug-only cleartext",
+  "recordedAt": "2026-12-03",
+  "commit": "19c53df8c610af7c0703b2596c792c7b34111466",
+  "workingTreeHasUncommittedChanges": true,
+  "note": "Local Windows run, JDK Temurin 21.0.12, AGP 8.13.0, Gradle 8.13. No device was connected; nothing was installed.",
+  "checks": [
+    {
+      "step": "Failing-first: synced server.url=http://localhost:8085, build.gradle WITHOUT the guard, gradlew :app:preReleaseBuild",
+      "expected": "succeeds (shows the gap)",
+      "observed": "BUILD SUCCESSFUL"
+    },
+    {
+      "step": "Same synced config, guard added, gradlew :app:preReleaseBuild",
+      "expected": "refused",
+      "observed": "FAILED: Release guard refused this build: server.url is not https (http://localhost:8085); server.url host is loopback, emulator or private (localhost)"
+    },
+    {
+      "step": "npm run android:debug -- --server http://localhost:8085 (cap sync + assembleDebug)",
+      "expected": "debug APK with the localhost server, cleartext false in capacitor.config.json, cleartext only via the debug NSC",
+      "observed": "BUILD SUCCESSFUL; see build.json. aapt2: package com.greenride.ai.debug, label 'GreenRide DEBUG', manifest networkSecurityConfig=@xml/network_security_config, res/xml/network_security_config.xml base-config cleartextTrafficPermitted=true (debug source set)"
+    },
+    {
+      "step": "Synced config still http://localhost:8085, gradlew assembleRelease",
+      "expected": "refused",
+      "observed": "FAILED at :app:preReleaseBuild with the same release-guard message; nothing else ran"
+    },
+    {
+      "step": "Synced config http://192.168.1.20:8085 (private LAN), gradlew :app:preReleaseBuild",
+      "expected": "refused",
+      "observed": "FAILED: server.url is not https (http://192.168.1.20:8085); server.url host is loopback, emulator or private (192.168.1.20)"
+    },
+    {
+      "step": "npx cap sync android WITHOUT CAP_SERVER_URL (checked-in default restored), gradlew assembleRelease",
+      "expected": "guard passes; an unsigned release may still fail later for signing",
+      "observed": "Guard passed ('Release guard: server.url https://greenride-ai.vercel.app is public https and cleartext is off.'). BUILD SUCCESSFUL in 3m 57s: no signing config exists, so AGP produced app-release-unsigned.apk (7,939,178 bytes, sha256 bd9f3146e02c6380fa4cdf0010daa188da99b98cfb20d511ebab814cb4fe1964) instead of failing. It is not installable without signing (owner decision #7)."
+    },
+    {
+      "step": "aapt2 on app-release-unsigned.apk",
+      "expected": "release NSC forbids cleartext; packaged config is the deployed https site",
+      "observed": "package com.greenride.ai, label 'GreenRide AI'; networkSecurityConfig -> res/8G.xml (resource-optimised path) base-config cleartextTrafficPermitted=false; assets/capacitor.config.json server {androidScheme: https, cleartext: false, url: https://greenride-ai.vercel.app}"
+    }
+  ],
+  "stateLeftBehind": "android/app/src/main/assets/capacitor.config.json (gitignored) is back on the checked-in default https://greenride-ai.vercel.app. The debug APK in android/app/build/outputs/apk/debug still targets http://localhost:8085 (build.json)."
+}

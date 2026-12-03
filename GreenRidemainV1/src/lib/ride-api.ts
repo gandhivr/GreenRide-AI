@@ -3,6 +3,7 @@ import {
   decideAfterRefresh,
   shouldAttemptSilentRefresh,
 } from "./session-refresh";
+import { resolveApiBase } from "./api-base";
 
 export interface RideVehicle {
   registrationNumber?: string;
@@ -31,40 +32,26 @@ export interface DriverRide {
 }
 
 const envObj = typeof import.meta !== "undefined" ? (import.meta as any).env : undefined;
-const rawApiUrl = (envObj?.VITE_API_URL as string | undefined)?.replace(/\/+$/, "");
-// Optional build-time override used by the packaged Android/iOS app, where a loopback
-// VITE_API_URL can never reach the backend (see getDynamicApiBase below).
-const nativeApiUrl = (envObj?.VITE_NATIVE_API_URL as string | undefined)?.replace(/\/+$/, "");
 
-const LOOPBACK_API_URL = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i;
-
+// The rules live in ./api-base (pure, unit-tested). VITE_NATIVE_API_URL is the optional
+// build-time override for the packaged Android/iOS app, where a loopback VITE_API_URL
+// cannot reach the backend.
 function getDynamicApiBase(): string {
+  const hasWindow = typeof window !== "undefined";
   const isCapacitorNative =
-    typeof window !== "undefined" &&
-    ((window as any).Capacitor?.isNativePlatform?.() ||
+    hasWindow &&
+    Boolean(
+      (window as any).Capacitor?.isNativePlatform?.() ||
       window.location.protocol === "capacitor:" ||
-      window.location.protocol === "content:");
+      window.location.protocol === "content:",
+    );
 
-  // Inside the native shell `localhost` is the phone itself, so a loopback URL baked at
-  // build time would send every request to the device instead of the API host.
-  if (rawApiUrl && !(isCapacitorNative && LOOPBACK_API_URL.test(rawApiUrl))) return rawApiUrl;
-
-  if (typeof window !== "undefined") {
-    const host = window.location.hostname;
-    // When loaded via localhost (e.g. local browser or USB reverse proxy on physical device)
-    if (host === "localhost" || host === "127.0.0.1") {
-      return "http://localhost:5000/api";
-    }
-    // When loaded on mobile via Wi-Fi IP or emulator host (e.g. 192.168.x.x, 10.0.2.2)
-    if (host && !host.includes("vercel.app")) {
-      return `http://${host}:5000/api`;
-    }
-    if (isCapacitorNative) {
-      return nativeApiUrl || "https://greenride-ai.onrender.com/api";
-    }
-  }
-
-  return "http://localhost:5000/api";
+  return resolveApiBase({
+    rawApiUrl: envObj?.VITE_API_URL as string | undefined,
+    nativeApiUrl: envObj?.VITE_NATIVE_API_URL as string | undefined,
+    isNative: isCapacitorNative,
+    pageHost: hasWindow ? window.location.hostname : undefined,
+  });
 }
 
 export const API_BASE_URL: string = getDynamicApiBase();
