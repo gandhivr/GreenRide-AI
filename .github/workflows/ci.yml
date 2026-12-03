@@ -164,6 +164,7 @@ jobs:
         run: |
           set -o pipefail
           chmod +x android/gradlew
+          mkdir -p android/app/src/main/assets  # git-ignored; cap sync writes its config here
           CAP_SERVER_URL=http://localhost:8085 npx cap sync android
           echo "Expecting :app:preReleaseBuild to be REFUSED by the release guard (the failure below is the pass condition)."
           guard_log="$RUNNER_TEMP/guard.log"
@@ -180,6 +181,7 @@ jobs:
           echo "Release guard refused the dev-server build as expected (Gradle exit $status)."
       - name: Restore the checked-in server URL
         run: |
+          mkdir -p android/app/src/main/assets
           npx cap sync android
           grep -q '"url": "https://greenride-ai.vercel.app"' android/app/src/main/assets/capacitor.config.json
       - name: assembleDebug + assembleRelease (unsigned; the guard must pass)
