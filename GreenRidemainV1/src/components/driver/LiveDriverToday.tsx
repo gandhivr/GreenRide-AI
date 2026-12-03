@@ -346,12 +346,19 @@ export function LiveDriverToday() {
         }
       },
       (e) => {
-        setError(
-          e.code === 1
-            ? "Location permission denied. Please allow GPS access in browser settings to share location."
-            : "GPS signal lost.",
-        );
-        stopSharing();
+        // Only a denied permission ends sharing. A slow fix (timeout) or a temporarily unavailable
+        // position must not: the browser keeps watching, and one slow fix indoors used to switch
+        // live location off for the whole ride (3 Dec walkthrough).
+        if (e.code === 1) {
+          setError(
+            "Location permission denied. Please allow GPS access in browser settings to share location.",
+          );
+          stopSharing();
+          return;
+        }
+        if (activeGeneration === generation.current) {
+          setMessage("Waiting for a GPS fix… live location continues as soon as the signal returns.");
+        }
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 1000 },
     );
