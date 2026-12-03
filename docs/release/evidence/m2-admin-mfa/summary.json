@@ -1,9 +1,9 @@
 {
   "scenario": "M2 admin two-factor (enrolment, sign-in, replay refused, role-limited reset)",
-  "commit": "f4c1f7b",
+  "commit": "abb90a1",
   "appCodeDirty": false,
-  "startedAt": "2026-12-01T17:37:05.797Z",
-  "finishedAt": "2026-12-01T17:37:51.460Z",
+  "startedAt": "2026-12-03T14:08:28.659Z",
+  "finishedAt": "2026-12-03T14:09:18.467Z",
   "environment": {
     "web": "http://localhost:8085",
     "api": "http://localhost:5055/api",
@@ -31,12 +31,12 @@
     {
       "step": "sign-in with password + new authenticator code",
       "ok": true,
-      "detail": "time step 59871555"
+      "detail": "time step 59876898"
     },
     {
       "step": "the same code cannot be used twice",
       "ok": true,
-      "detail": "Invalid verification code. 4 attempts remaining."
+      "detail": "This code was already used. Wait for the next code from your authenticator app."
     },
     {
       "step": "Support Operator is not offered \"Reset two-factor\"",
@@ -64,5 +64,6 @@
       "detail": "401"
     }
   ],
+  "completed": true,
   "passed": true
 }

@@ -1,9 +1,9 @@
 {
   "scenario": "M3 private documents + admin permissions (role-specific)",
-  "commit": "f146757",
-  "appCodeDirty": true,
-  "startedAt": "2026-12-03T12:34:18.906Z",
-  "finishedAt": "2026-12-03T12:34:44.169Z",
+  "commit": "abb90a1",
+  "appCodeDirty": false,
+  "startedAt": "2026-12-03T14:05:38.572Z",
+  "finishedAt": "2026-12-03T14:06:15.873Z",
   "environment": {
     "web": "http://localhost:8085",
     "api": "http://localhost:5055/api",

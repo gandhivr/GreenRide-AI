@@ -129,11 +129,11 @@ heatmap is for Safety Operators and System Admins" card. Automated: `node backen
 | Folder | What | Result |
 |---|---|---|
 | `m1/` | scheduled trip ×5 (M1 commit `5647b56`) | 5/5 PASS |
-| `m1-no-show/` | trip + no-show, re-run on `f146757` (3 Dec) | PASS |
+| `m1-no-show/` | trip + no-show, re-run on `abb90a1` (3 Dec, after M7) | PASS |
 | `m1-final/` | trip + no-show on the current branch (see HANDOVER §3) | see HANDOVER |
-| `m2-admin-mfa/` | admin two-factor per role (`f4c1f7b`) | 10/10 PASS |
-| `m3-documents-rbac/` | private documents + permissions per role, re-run on `f146757` | 9/9 PASS |
-| `m4-sos-status/` | SOS student + Safety Operator, live stages, re-run on `f146757` | 13/13 PASS |
+| `m2-admin-mfa/` | admin two-factor per role, re-run on `abb90a1` (3 Dec, after M7) | 10/10 PASS |
+| `m3-documents-rbac/` | private documents + permissions per role, re-run on `abb90a1` | 9/9 PASS |
+| `m4-sos-status/` | SOS student + Safety Operator, live stages, re-run on `abb90a1` | 13/13 PASS |
 
 ## 7. Known limitations to state during the demo
 

@@ -21,7 +21,9 @@ and what to do if something goes wrong.** Everything runs locally with synthetic
    `/admin/login`, `/admin/sos` once in the browser.
 4. Optional smoke test: `node backend/e2e/m1-scheduled-trip.mjs --runs 1 --with-no-show`
    → must end with `passed 1/1`. Then restart `demo:stack` so the examiner sees a clean database.
-5. Open three browser windows (or one normal + two private windows) so the rider, the driver and
+5. After each page appears, **wait 2–3 seconds before typing** (the development server finishes
+   loading the form a moment later; earlier typing can be cleared).
+6. Open three browser windows (or one normal + two private windows) so the rider, the driver and
    the admin are signed in separately. Password for every demo account: `GreenRideDemo#2026`.
 
 ## 3. Presentation flow (about 12 minutes)
@@ -92,7 +94,9 @@ If time is short, skip the no-show and admin parts; never skip the honesty slide
 ## 8. If something fails during the demo
 
 - **A page is slow the first time:** it is compiling; wait 20–30 s (that is why you warm up in §2).
-- **Sign-in seems to do nothing:** reload the page and sign in again.
+- **Sign-in seems to do nothing, or what you typed disappears:** the development server needs 2–4 s after a
+  page appears before the form is live, and text typed earlier can be cleared. Wait until the page has fully
+  loaded (warm-up in §2 makes this faster), then type and sign in again.
 - **Anything else:** open the matching evidence folder and show the screenshots and `summary.json`
   from the automated walkthrough of the same flow (§1 step 3). Restarting `demo:stack` gives a
   clean database in under a minute.
