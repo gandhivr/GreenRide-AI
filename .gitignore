@@ -60,3 +60,6 @@ backend/tmp/
 
 # Full per-run E2E screenshot sets stay local (summary.json and key/ are committed)
 docs/release/evidence/*/run-*/
+
+# Recorded demo tour videos (large binaries; regenerate with backend/e2e/demo-tour.mjs)
+/demo-video/
