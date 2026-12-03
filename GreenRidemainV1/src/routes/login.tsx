@@ -129,35 +129,15 @@ function LoginPage() {
         {/* Center Campus Testimonial */}
         <div className="my-auto max-w-lg space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-emerald-soft px-3.5 py-1.5 text-xs font-semibold text-primary shadow-sm">
-            <ShieldCheck className="h-4 w-4" /> Verified Campus Mobility Network
+            <ShieldCheck className="h-4 w-4" /> LJ University campus carpooling
           </div>
           <h2 className="text-4xl font-black tracking-tight leading-[1.15]">
-            Safe, eco-friendly rides for students and staff.
+            Free, shared rides for LJ students.
           </h2>
           <p className="text-base text-muted-foreground leading-relaxed">
-            Connect with campus peers, share electric rides, cut transport emissions, and earn Green
-            Points every semester.
+            Share rides with other LJ students, cut solo trips, and earn Green Points for completed
+            shared rides.
           </p>
-
-          <div className="rounded-3xl border border-border/80 bg-background/60 p-5 backdrop-blur-md shadow-elegant space-y-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-primary uppercase tracking-wider">
-              <Car className="h-4 w-4" /> Real-time Campus Fleet
-            </div>
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="rounded-2xl bg-secondary/50 p-2.5">
-                <div className="font-bold text-foreground text-sm">260+</div>
-                <div className="text-[11px] text-muted-foreground">LJ Students</div>
-              </div>
-              <div className="rounded-2xl bg-secondary/50 p-2.5">
-                <div className="font-bold text-foreground text-sm">100%</div>
-                <div className="text-[11px] text-muted-foreground">ID Verified</div>
-              </div>
-              <div className="rounded-2xl bg-secondary/50 p-2.5">
-                <div className="font-bold text-foreground text-sm">0 kg</div>
-                <div className="text-[11px] text-muted-foreground">Solo Carbon</div>
-              </div>
-            </div>
-          </div>
         </div>
 
         {/* Bottom Footer */}

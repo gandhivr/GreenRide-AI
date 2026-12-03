@@ -5,7 +5,6 @@ import { Badge } from "@/components/ui/badge";
 import { Leaf, Wind, Fuel, Trees, Sparkles, Coins } from "lucide-react";
 import { GlassCard } from "@/components/premium/GlassCard";
 import { AnimatedCounter } from "@/components/premium/AnimatedCounter";
-import { GreenCertificate } from "@/components/premium/GreenCertificate";
 import { apiRequest } from "@/lib/ride-api";
 
 function StatTile({
@@ -76,18 +75,16 @@ export function GreenPage() {
   return (
     <SectionPage
       title="Green Dashboard"
-      subtitle="Your authentic environmental impact & rewards balance."
+      subtitle="Your Green Points and estimated environmental impact."
       action={<Badge className="bg-brand-gradient text-white gap-1"><Sparkles className="h-3 w-3" /> GreenPoints Rewards</Badge>}
     >
       {error && <p role="alert" className="text-destructive">{error}</p>}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <StatTile label="Green Points Balance" value={loading ? 0 : greenPoints.currentBalance} delta="Spendable Rewards" icon={<Coins className="h-4 w-4" />} gradient="from-emerald-500 to-teal-500" />
-        <StatTile label="Total Points Earned" value={loading ? 0 : greenPoints.totalEarned} delta="Lifetime Earnings" icon={<Leaf className="h-4 w-4" />} gradient="from-lime-500 to-emerald-500" />
-        <StatTile label="Carbon Saved" value={loading ? 0 : carbonSavings.totalCarbonSavedKg} decimals={1} suffix=" kg" delta="Real Ledger Total" icon={<Wind className="h-4 w-4" />} gradient="from-sky-500 to-cyan-500" />
-        <StatTile label="Fuel Offset" value={loading ? 0 : carbonSavings.totalFuelSavedLiters} decimals={1} suffix=" L" delta="Calculated Savings" icon={<Fuel className="h-4 w-4" />} gradient="from-amber-500 to-orange-500" />
+        <StatTile label="Green Points" value={loading ? 0 : greenPoints.currentBalance} delta="Not exchangeable" icon={<Coins className="h-4 w-4" />} gradient="from-emerald-500 to-teal-500" />
+        <StatTile label="Total Points Earned" value={loading ? 0 : greenPoints.totalEarned} delta="Total earned" icon={<Leaf className="h-4 w-4" />} gradient="from-lime-500 to-emerald-500" />
+        <StatTile label="Carbon Saved" value={loading ? 0 : carbonSavings.totalCarbonSavedKg} decimals={1} suffix=" kg" delta="Estimate" icon={<Wind className="h-4 w-4" />} gradient="from-sky-500 to-cyan-500" />
+        <StatTile label="Fuel saved (estimate)" value={loading ? 0 : carbonSavings.totalFuelSavedLiters} decimals={1} suffix=" L" delta="Estimate" icon={<Fuel className="h-4 w-4" />} gradient="from-amber-500 to-orange-500" />
       </div>
-
-      {!loading && !error && carbonSavings.recordsCount > 0 && <GreenCertificate name={userName} co2={carbonSavings.totalCarbonSavedKg} trees={carbonSavings.totalTreesEquivalent} />}
 
       {/* Transaction & Savings History Log */}
       <GlassCard>

@@ -105,11 +105,11 @@ function Profile() {
               <Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary capitalize">
                 <ShieldCheck className="mr-1 h-3 w-3" /> {profile.user.role}
               </Badge>
-              <Badge variant="outline">{profile.user.isVerified ? "Verified Account" : "Unverified"}</Badge>
+              <Badge variant="outline">{profile.user.isVerified ? "LJ email verified" : "Email not verified"}</Badge>
             </div>
           </div>
           <div className="mt-6 grid grid-cols-3 gap-2 text-center text-xs">
-            <Stat icon={<ShieldCheck className="h-4 w-4 text-primary" />} value={profile.user.isVerified ? "100%" : "Pending"} label="Status" />
+            <Stat icon={<ShieldCheck className="h-4 w-4 text-primary" />} value={profile.user.isVerified ? "Active" : "Pending"} label="Account" />
             <Stat icon={<Leaf className="h-4 w-4 text-primary" />} value={loading ? "…" : profile.greenPoints.toString()} label="Points" />
             <Stat icon={<Car className="h-4 w-4 text-primary" />} value={loading ? "…" : profile.totalBookings.toString()} label="Rides" />
           </div>
@@ -132,7 +132,7 @@ function Profile() {
                 <div className="text-[11px] text-primary">Current Ledger</div>
               </div>
               <div className="rounded-2xl border border-border/60 bg-secondary/40 p-3">
-                <div className="text-xs text-muted-foreground">CO₂ Offset</div>
+                <div className="text-xs text-muted-foreground">CO₂ saved (est.)</div>
                 <div className="mt-1 text-2xl font-black">{profile.carbonSaved.toFixed(1)} kg</div>
                 <div className="text-[11px] text-primary">Environmental Impact</div>
               </div>

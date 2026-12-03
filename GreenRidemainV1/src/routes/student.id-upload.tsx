@@ -61,7 +61,7 @@ function IdUpload() {
   const handleSubmit = async () => {
     if (!canSubmit) return;
     setSubmitting(true);
-    setOcrStatus("Cross-referencing with LJ University Master Database & running Tesseract OCR…");
+    setOcrStatus("Reading your card…");
 
     try {
       const token = localStorage.getItem("accessToken");
@@ -114,11 +114,11 @@ function IdUpload() {
       steps={STEPS}
       currentStep={2}
       title="Student Verification"
-      subtitle="Enter your official student details & upload your campus ID card for instant database verification."
+      subtitle="Upload a clear photo of your LJ ID card. If its enrolment number and name match the LJ roster it is confirmed automatically; otherwise a reviewer checks it."
       footer={
         <span className="flex items-center justify-center gap-2 text-xs">
-          <ShieldCheck className="h-4 w-4 text-primary" /> Verified against LJ University Official
-          Master Database
+          <ShieldCheck className="h-4 w-4 text-primary" /> Stored privately; deleted 30 days after the review
+          decision
         </span>
       }
     >
@@ -132,7 +132,7 @@ function IdUpload() {
           </Label>
           <Input
             id="fullName"
-            placeholder="e.g. Harshit Jain or Shah Dhvan T Chiral"
+            placeholder="Your name as printed on the card"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             className="h-11 rounded-2xl border-border/60 bg-secondary/40 font-medium focus-visible:ring-primary"
@@ -148,7 +148,7 @@ function IdUpload() {
           </Label>
           <Input
             id="enrollment"
-            placeholder="e.g. 24004500210087 or 24004500210254"
+            placeholder="Enrolment number on the card"
             value={enrollmentNumber}
             onChange={(e) => setEnrollmentNumber(e.target.value)}
             className="h-11 rounded-2xl border-border/60 bg-secondary/40 font-medium focus-visible:ring-primary"
@@ -163,13 +163,13 @@ function IdUpload() {
 
       <div className="mt-5 rounded-2xl border border-border/60 bg-secondary/40 p-4 text-xs text-muted-foreground">
         <div className="mb-2 font-semibold text-foreground flex items-center gap-1.5">
-          <Building2 className="h-4 w-4 text-primary" /> LJ University Campus Database Check
+          <Building2 className="h-4 w-4 text-primary" /> How the check works
         </div>
         <ul className="grid gap-1.5 sm:grid-cols-2">
-          <li>• Instant matching against 268+ student records</li>
-          <li>• Auto-populates Division (Div A to E)</li>
-          <li>• Photo, name and enrollment number cross-referenced</li>
-          <li>• Auto-verified when the card matches the roster</li>
+          <li>• Confirmed automatically only when the card's enrolment number and name match the LJ roster</li>
+          <li>• Otherwise a verification reviewer looks at it (no fixed time)</li>
+          <li>• You can find and request rides with your LJ email meanwhile</li>
+          <li>• The photo is deleted 30 days after the decision</li>
         </ul>
       </div>
 
@@ -200,7 +200,7 @@ function IdUpload() {
         className="mt-6 h-11 w-full rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow font-semibold"
       >
         {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-        Verify & Submit to Database <ArrowRight className="ml-1 h-4 w-4" />
+        Submit ID <ArrowRight className="ml-1 h-4 w-4" />
       </Button>
     </StepShell>
   );
@@ -218,16 +218,8 @@ function DropZone({
   const ref = useRef<HTMLInputElement>(null);
 
   function handleFile(f: File) {
-    onChange({ file: f, name: f.name, progress: 0 });
-    let p = 0;
-    const int = setInterval(() => {
-      p += 15 + Math.random() * 20;
-      if (p >= 100) {
-        p = 100;
-        clearInterval(int);
-      }
-      onChange({ file: f, name: f.name, progress: Math.round(p) });
-    }, 100);
+    // M7 / N45: the file is only selected here; it is uploaded on "Submit ID" (no simulated progress).
+    onChange({ file: f, name: f.name, progress: 100 });
   }
 
   const done = side.progress === 100;
