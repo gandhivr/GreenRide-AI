@@ -40,10 +40,6 @@ and what to do if something goes wrong.** Everything runs locally with synthetic
 | Rider | **My Rides** | Your requests and bookings → **Live Tracking** (boarding code, map) |
 | Rider | **Account & Safety** | Profile, **Settings**, SOS |
 
-Cancelling: a rider can cancel a confirmed booking from **My Rides → Cancel Booking** up to **15 minutes before
-departure**; the card then says *cancelled* straight away. Closer to departure the dialog explains why it cannot be
-cancelled there (message the driver instead).
-
 ## 3b. Presentation flow (about 12 minutes)
 
 | Min | Part | What to show | What to say |

@@ -1,8 +1,8 @@
 {
   "scenario": "M7 navigation: driver reaches the booked ride and rider reaches the booking by clicking only",
-  "commit": "db85051",
-  "startedAt": "2026-12-03T16:52:28.215Z",
-  "finishedAt": "2026-12-03T16:53:58.685Z",
+  "commit": "8a7c878",
+  "startedAt": "2026-12-03T16:18:59.401Z",
+  "finishedAt": "2026-12-03T16:19:40.282Z",
   "environment": {
     "web": "http://localhost:8085",
     "api": "http://localhost:5055/api",
@@ -12,7 +12,7 @@
     {
       "step": "setup: 3 rides published (empty one departs first); Rider Two requested the one tomorrow",
       "ok": true,
-      "detail": "booked ride e16746, empty sooner ride e1673f"
+      "detail": "booked ride d721da, empty sooner ride d721d3"
     },
     {
       "step": "driver sidebar shows \"Home\"",
@@ -47,7 +47,7 @@
     {
       "step": "\"Open this ride\" from the accepted request opens exactly that ride",
       "ok": true,
-      "detail": "Tomorrow 6:22 pm · Iscon Cross Roads → LJ Campus Main Gate · 1 passenger booked · UPCOMING"
+      "detail": "Tomorrow 5:49 pm · Iscon Cross Roads → LJ Campus Main Gate · 1 passenger booked · UPCOMING"
     },
     {
       "step": "Home shows the booked ride with its passenger count (not the empty sooner ride)",
@@ -102,7 +102,7 @@
     {
       "step": "rider \"My Rides\" → \"Live Tracking\" opens that ride",
       "ok": true,
-      "detail": "http://localhost:8085/student/track/6b119e51e966765440e16746"
+      "detail": "http://localhost:8085/student/track/6b1196743c8e8960bbd721da"
     }
   ],
   "completed": true,
