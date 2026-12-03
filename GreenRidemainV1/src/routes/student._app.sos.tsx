@@ -33,6 +33,7 @@ import {
 } from "@/lib/api/sos";
 import { io, type Socket } from "socket.io-client";
 import { SosStatusPanel } from "@/components/safety/SosStatusPanel";
+import { applyIncidentUpdate, sosLocationFromFix, sosStaffLine } from "@/lib/sos-status";
 import { apiRequest, ApiRequestError, API_BASE_URL } from "@/lib/ride-api";
 
 export const Route = createFileRoute("/student/_app/sos")({
@@ -62,7 +63,8 @@ const EMERGENCY_CATEGORIES = [
   { id: "route_deviation", label: "Route Deviation" },
 ];
 
-const isOpenIncident = (i: SOSIncident) => i.emergencyStatus === "triggered" || i.emergencyStatus === "acknowledged";
+const isOpenIncident = (i: SOSIncident) =>
+  i.emergencyStatus === "triggered" || i.emergencyStatus === "acknowledged";
 
 function SOSPage() {
   const [holding, setHolding] = useState(false);
@@ -84,24 +86,25 @@ function SOSPage() {
 
   // M4: an alert raised earlier (or from another page) is shown again after a reload, and each
   // stage updates live as the server records new evidence (staff alerted, acknowledged, resolved).
+  // Responses and pushes can arrive in any order: applyIncidentUpdate keeps the newest state.
   useEffect(() => {
     getMySOS()
       .then((r) => {
-        if (r?.incident) setActiveIncident(r.incident);
+        const incident = r?.incident;
+        if (incident) setActiveIncident((shown) => applyIncidentUpdate(shown, incident));
       })
       .catch(() => undefined);
     const token = localStorage.getItem("accessToken");
     if (!token) return;
     let socket: Socket | null = null;
     try {
-      socket = io(API_BASE_URL.replace(/\/api\/?$/, ""), { auth: { token }, transports: ["websocket", "polling"], reconnectionAttempts: 5 });
+      socket = io(API_BASE_URL.replace(/\/api\/?$/, ""), {
+        auth: { token },
+        transports: ["websocket", "polling"],
+        reconnectionAttempts: 5,
+      });
       socket.on("sos_status_updated", (incident: SOSIncident) =>
-        setActiveIncident((shown) => {
-          // Only the alert on screen is updated; a push about another (e.g. older) alert never
-          // replaces an open one.
-          if (!shown || shown._id === incident._id) return incident;
-          return isOpenIncident(shown) ? shown : isOpenIncident(incident) ? incident : shown;
-        }),
+        setActiveIncident((shown) => applyIncidentUpdate(shown, incident)),
       );
     } catch {
       // the page still works by reloading
@@ -184,16 +187,11 @@ function SOSPage() {
 
     const payload: TriggerSOSPayload = {
       emergencyType,
-      ...(hasLocation
-        ? {
-            latitude: coords.latitude,
-            longitude: coords.longitude,
-            accuracyMeters:
-              coords.accuracyMeters !== undefined
-                ? Math.min(coords.accuracyMeters, 50000)
-                : undefined,
-          }
-        : {}),
+      ...sosLocationFromFix({
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+        accuracy: coords.accuracyMeters,
+      }),
     };
 
     try {
@@ -220,12 +218,11 @@ function SOSPage() {
         });
       }
 
-      setActiveIncident(response.incident);
-      const staff = response.incident.delivery?.staffNotified?.count ?? 0;
+      // The live push with the email outcome can arrive before this response: never go back to it.
+      const incident = response.incident;
+      setActiveIncident((shown) => applyIncidentUpdate(shown, incident));
       toast.error(response.isDuplicate ? "Your alert is already active" : "Alert recorded", {
-        description: `Ref #${response.incident._id.slice(-6).toUpperCase()}. ${
-          staff > 0 ? `Sent to ${staff} safety staff in the GreenRide app.` : "No safety staff account can receive it yet."
-        } If you are in danger, call 112.`,
+        description: `Ref #${incident._id.slice(-6).toUpperCase()}. ${sosStaffLine(incident)} If you are in danger, call 112.`,
       });
     } catch (err: unknown) {
       // Never pretend an alert went out when it didn't.
@@ -322,7 +319,6 @@ function SOSPage() {
             <span className="text-[10px] text-muted-foreground">National Helpline</span>
           </a>
 
-
           <a
             href="tel:108"
             className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-center transition-all active:scale-95 hover:bg-amber-500/15 touch-manipulation"
@@ -335,7 +331,6 @@ function SOSPage() {
             </span>
             <span className="text-[10px] text-muted-foreground">Medical Aid</span>
           </a>
-
         </div>
       </div>
 
@@ -407,7 +402,9 @@ function SOSPage() {
             {activeIncident ? (
               // A closed alert stays visible for reference, but never blocks raising a new one.
               <div className="mb-5 w-full space-y-2 text-left">
-                <div className="text-xs font-semibold text-muted-foreground">Your last SOS alert</div>
+                <div className="text-xs font-semibold text-muted-foreground">
+                  Your last SOS alert
+                </div>
                 <SosStatusPanel incident={activeIncident} />
               </div>
             ) : null}
@@ -478,7 +475,7 @@ function SOSPage() {
           <div className="flex items-center justify-between text-xs font-bold text-foreground">
             <span className="flex items-center gap-1.5">
               <Car className="h-4 w-4 text-primary" />
-              {currentBooking ? "Connected Campus Ride" : "Campus Safety Context"}
+              {currentBooking ? "Connected Campus Ride" : "Not on a ride"}
             </span>
             {currentBooking && (
               <Badge
@@ -515,10 +512,10 @@ function SOSPage() {
             </div>
           ) : (
             <div className="rounded-2xl bg-secondary/40 p-3 text-xs text-muted-foreground leading-relaxed">
-              <p className="font-medium text-foreground">Standalone Campus Safety Mode</p>
+              <p className="font-medium text-foreground">SOS without a ride</p>
               <p className="text-[11px] mt-0.5">
-                You're not on a booked ride right now. SOS will still alert campus admins with your
-                account details and your GPS location (if your phone shares it).
+                You're not on a booked ride right now. SOS will still alert GreenRide safety staff
+                with your account details and your GPS location (if your phone shares it).
               </p>
             </div>
           )}

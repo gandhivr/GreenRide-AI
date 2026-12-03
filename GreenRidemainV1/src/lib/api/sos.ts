@@ -1,4 +1,5 @@
 import { apiRequest } from "../ride-api";
+import { sosLocationFromFix } from "../sos-status";
 
 export interface TriggerSOSPayload {
   emergencyType?: string;
@@ -32,13 +33,16 @@ export interface SOSIncident {
   acknowledgedBy?: { fullName: string };
   resolvedAt?: string;
   resolutionNotes?: string;
+  /** Reporter view only: server version of this state (higher is newer). */
+  version?: number;
   /** Evidence for each stage (M4): in-app staff alerts, live delivery, email provider result. */
   delivery?: {
     staffNotified?: { count?: number; at?: string };
     liveDelivered?: { count?: number; at?: string };
     recordedAt?: string;
     email?: {
-      status?: "not_configured" | "sending" | "simulated" | "accepted" | "failed" | "gave_up" | "stopped";
+      status?:
+        "not_configured" | "sending" | "simulated" | "accepted" | "failed" | "gave_up" | "stopped";
       at?: string;
       attempts?: number;
     };
@@ -64,11 +68,14 @@ export async function getGPSLocationSnapshot(timeoutMs = 2500): Promise<{
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           clearTimeout(timer);
-          resolve({
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            accuracyMeters: pos.coords.accuracy,
-          });
+          // A very rough fix is capped at the server's limit, never sent so that it gets refused (review #28).
+          resolve(
+            sosLocationFromFix({
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+              accuracy: pos.coords.accuracy,
+            }),
+          );
         },
         () => {
           clearTimeout(timer);

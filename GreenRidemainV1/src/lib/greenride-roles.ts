@@ -139,7 +139,7 @@ export const ROLES: Record<Role, RoleConfig> = {
     home: "/admin/dashboard",
     identity: {
       name: "Dr. R. Nair",
-      sub: "Campus Safety · LJ University",
+      sub: "GreenRide admin · LJ University",
       initials: "RN",
       trust: "Admin",
     },

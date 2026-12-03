@@ -16,6 +16,7 @@ import path from 'path';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { chromium } from 'playwright-core';
+import { scenarioPassed, publishEvidence } from './harness-verdict.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -76,6 +77,9 @@ const stageState = (page, key) => page.locator(`[data-stage="${key}"]`).first().
 fs.mkdirSync(OUT, { recursive: true });
 const started = new Date();
 const browser = await chromium.launch({ executablePath, headless: !HEADED });
+// Review #44: "passed" needs the scenario to reach its end; a wait that times out records nothing.
+let completed = false;
+let stoppedBy = null;
 try {
   // 1. Safety Operator on the SOS page (live connection open).
   const safetyCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -111,11 +115,17 @@ try {
 
   const staffText = await stageText(rider, 'staff');
   const liveText = await stageText(rider, 'live');
+  // The alert email runs in the background (review #25): the page may first say "Sending..." and must then
+  // update live (no reload) to the recorded outcome — in the demo stack, "simulated", never "sent".
+  const emailFirst = await stageText(rider, 'email');
+  record('email stage is honest while the email is in flight', /^(Sending the alert email\.\.\.|Alert email simulated)/.test(emailFirst), emailFirst);
+  await rider.locator('[data-stage="email"]', { hasText: /simulated \(demo setup: no real email was sent\)/ }).waitFor({ timeout: 20_000 }).catch(() => {});
   const emailText = await stageText(rider, 'email');
+  await shot(rider, '01b-student-email-outcome-live');
   record('student sees "received" with a reference', /Alert received by GreenRide at .* \(ref #[0-9A-F]{6}\)/.test(await stageText(rider, 'received')));
   record('staff stage shows the count of Safety/System staff alerted in the app', /^Sent to 2 safety staff accounts/.test(staffText), staffText);
   record('live stage counts only staff who had the app open (and were alerted on screen)', /^1 of them had GreenRide open and were alerted on screen/.test(liveText), liveText);
-  record('email stage says simulated, never sent', /simulated \(demo setup: no real email was sent\)/.test(emailText) && (await stageState(rider, 'email')) === 'waiting', emailText);
+  record('email outcome arrives live: simulated, never sent', /simulated \(demo setup: no real email was sent\)/.test(emailText) && (await stageState(rider, 'email')) === 'waiting', emailText);
   record('acknowledgement is still pending', (await stageState(rider, 'ack')) === 'waiting', await stageText(rider, 'ack'));
   const page = await rider.content();
   record('no dispatch / campus-security claims and no unconfirmed numbers on the page', !/Dispatch Transmitted|Campus Security Command|2689 038/i.test(page));
@@ -150,8 +160,15 @@ try {
 
   await riderCtx.close();
   await safetyCtx.close();
+  completed = true;
+} catch (err) {
+  stoppedBy = err;
+  throw err;
 } finally {
   await browser.close();
+  if (!completed && results.every((r) => r.ok)) {
+    results.push({ step: 'harness stopped before the end of the scenario', ok: false, detail: String(stoppedBy?.message || stoppedBy || 'unknown').slice(0, 300) });
+  }
   const summary = {
     scenario: 'M4 SOS staged status (student + Safety Operator, live updates)',
     commit: COMMIT,
@@ -161,21 +178,11 @@ try {
     environment: { web: WEB, api: API, browser: path.basename(executablePath), headless: !HEADED, stack: 'demo stack: synthetic accounts, ADMIN_ALERT_EMAIL=safety-inbox@greenride.test, SOS_EMAIL_SINK=memory (nothing sent)' },
     gps: 'SIMULATED by the harness (fixed point: Iscon Cross Roads), labelled on every screenshot',
     results,
-    passed: results.length > 0 && results.every((r) => r.ok),
+    completed,
+    passed: scenarioPassed({ completed, results }),
   };
   fs.writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify(summary, null, 2));
-  publishEvidence(summary.passed);
+  publishEvidence({ passed: summary.passed, out: OUT, trackedOut: TRACKED_OUT, explicitOut: EXPLICIT_OUT });
   console.log(`\n${summary.passed ? 'ALL PASSED' : 'FAILED'} · commit ${COMMIT}${DIRTY ? ' (+uncommitted app changes)' : ''} · ${OUT}`);
 }
 
-/** Review #44: a run is written to a temp folder; committed evidence is replaced only by a passing run. */
-function publishEvidence(passed) {
-  if (EXPLICIT_OUT) return;
-  if (passed) {
-    fs.mkdirSync(TRACKED_OUT, { recursive: true });
-    fs.cpSync(OUT, TRACKED_OUT, { recursive: true });
-    console.log(`evidence updated: ${TRACKED_OUT}`);
-  } else {
-    console.log(`FAILED run kept in ${OUT}; committed evidence in ${TRACKED_OUT} left untouched`);
-  }
-}

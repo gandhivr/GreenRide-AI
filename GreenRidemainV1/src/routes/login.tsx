@@ -61,7 +61,9 @@ function LoginPage() {
         if (res.status === 401) {
           throw new Error("Invalid email or password. Please check your credentials.");
         } else if (res.status === 403) {
-          throw new Error(data.message || "Account access is restricted. Please contact campus support.");
+          throw new Error(
+            data.message || "Account access is restricted. Please contact campus support.",
+          );
         } else {
           throw new Error(data.message || "Sign in failed. Please try again.");
         }
@@ -95,7 +97,10 @@ function LoginPage() {
         }
       }, 500);
     } catch (err: any) {
-      setErrorMessage(err.message || "Could not connect to authentication server. Please verify backend is running.");
+      setErrorMessage(
+        err.message ||
+          "Could not connect to authentication server. Please verify backend is running.",
+      );
     } finally {
       setLoading(false);
     }
@@ -130,7 +135,8 @@ function LoginPage() {
             Safe, eco-friendly rides for students and staff.
           </h2>
           <p className="text-base text-muted-foreground leading-relaxed">
-            Connect with campus peers, share electric rides, cut transport emissions, and earn Green Points every semester.
+            Connect with campus peers, share electric rides, cut transport emissions, and earn Green
+            Points every semester.
           </p>
 
           <div className="rounded-3xl border border-border/80 bg-background/60 p-5 backdrop-blur-md shadow-elegant space-y-3">
@@ -174,7 +180,10 @@ function LoginPage() {
               </div>
               <span className="text-lg font-bold">GreenRide.AI</span>
             </Link>
-            <Link to="/" className="-mr-1 inline-flex min-h-11 items-center px-2 text-xs font-medium text-muted-foreground hover:text-foreground">
+            <Link
+              to="/"
+              className="-mr-1 inline-flex min-h-11 items-center px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
               Home
             </Link>
           </div>
@@ -218,7 +227,10 @@ function LoginPage() {
           {/* Form */}
           <form onSubmit={handleSignIn} className="mt-8 space-y-5">
             <div>
-              <Label htmlFor="signin-email" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <Label
+                htmlFor="signin-email"
+                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+              >
                 College Email
               </Label>
               <div className="relative mt-1.5">
@@ -238,7 +250,10 @@ function LoginPage() {
 
             <div>
               <div className="flex items-center justify-between">
-                <Label htmlFor="signin-password" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <Label
+                  htmlFor="signin-password"
+                  className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                >
                   Password
                 </Label>
                 <Link
@@ -314,8 +329,11 @@ function LoginPage() {
 
           {/* Campus Admin Portal Link */}
           <div className="mt-6 text-center text-xs text-muted-foreground">
-            Campus security or administrator?{" "}
-            <Link to="/admin/login" className="inline-block whitespace-nowrap py-2 font-semibold text-foreground hover:underline">
+            GreenRide staff (admin)?{" "}
+            <Link
+              to="/admin/login"
+              className="inline-block whitespace-nowrap py-2 font-semibold text-foreground hover:underline"
+            >
               Access Admin Portal
             </Link>
           </div>

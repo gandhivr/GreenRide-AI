@@ -19,6 +19,7 @@ import path from 'path';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { chromium } from 'playwright-core';
+import { runsPassed, publishEvidence } from './harness-verdict.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -259,12 +260,15 @@ async function runOnce(browser, n) {
 const browser = await chromium.launch({ executablePath, headless: !HEADED });
 const started = new Date().toISOString();
 const results = [];
+// Review #44: evidence is published only when every requested run ran to the end and passed.
+let completed = false;
 try {
   for (let n = 1; n <= RUNS; n++) {
     const r = await runOnce(browser, n);
     results.push(r);
     console.log(`run ${n}: ${r.result} in ${(r.totalMs / 1000).toFixed(1)} s${r.error ? ` — ${r.error}` : ''}`);
   }
+  completed = true;
 } finally {
   await browser.close();
 }
@@ -284,22 +288,13 @@ const summary = {
   geolocation: 'SIMULATED by the test harness (fixed point at Iscon Cross Roads); labelled on every screenshot',
   passed: results.filter((r) => r.result === 'PASS').length,
   runs: results.length,
+  requestedRuns: RUNS,
+  allPassed: runsPassed({ completed, expectedRuns: RUNS, results }),
   results,
 };
 fs.mkdirSync(OUT, { recursive: true });
 fs.writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify(summary, null, 2));
-publishEvidence(summary.passed === summary.runs);
-console.log(`commit ${COMMIT}${DIRTY ? ' (+uncommitted code changes)' : ''}: passed ${summary.passed}/${summary.runs}; summary at ${path.join(OUT, 'summary.json')}`);
-process.exitCode = summary.passed === summary.runs ? 0 : 1;
+publishEvidence({ passed: summary.allPassed, out: OUT, trackedOut: TRACKED_OUT, explicitOut: EXPLICIT_OUT });
+console.log(`commit ${COMMIT}${DIRTY ? ' (+uncommitted code changes)' : ''}: passed ${summary.passed}/${summary.runs} of ${RUNS} requested; summary at ${path.join(OUT, 'summary.json')}`);
+process.exitCode = summary.allPassed ? 0 : 1;
 
-/** Review #44: a run is written to a temp folder; committed evidence is replaced only by a passing run. */
-function publishEvidence(passed) {
-  if (EXPLICIT_OUT) return;
-  if (passed) {
-    fs.mkdirSync(TRACKED_OUT, { recursive: true });
-    fs.cpSync(OUT, TRACKED_OUT, { recursive: true });
-    console.log(`evidence updated: ${TRACKED_OUT}`);
-  } else {
-    console.log(`FAILED run kept in ${OUT}; committed evidence in ${TRACKED_OUT} left untouched`);
-  }
-}

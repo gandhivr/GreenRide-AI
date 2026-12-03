@@ -35,6 +35,7 @@ import { toast } from "sonner";
 import { getRideTracking, type RideTrackingStatus } from "@/lib/api/tracking";
 import { getBoardingCredential, cancelBooking, submitRideRating } from "@/lib/api/boarding";
 import { triggerEmergencySOS, type SOSIncident } from "@/lib/api/sos";
+import { sosLocationLine, sosStaffLine } from "@/lib/sos-status";
 import { getRoadRoute } from "@/lib/api/geo";
 import { API_BASE_URL, apiRequest } from "@/lib/ride-api";
 import {
@@ -471,13 +472,10 @@ function TrackPage() {
       } else {
         // Only what is proven: the server stored the incident. Staff notification/acknowledgement
         // are shown separately once evidenced (M4). This is not a police or ambulance service.
-        const staff = result.incident?.delivery?.staffNotified?.count ?? 0;
         toast.success("SOS received by GreenRide", {
-          description: `Ref #${result.incident?._id ? result.incident._id.slice(-6).toUpperCase() : "NEW"}. ${
-            staff > 0
-              ? `Sent to ${staff} GreenRide safety staff in the app.`
-              : "No safety staff account can receive it yet."
-          } This is not an emergency service: call 112 if you are in danger. Follow it on the SOS page.`,
+          description: `Ref #${result.incident?._id ? result.incident._id.slice(-6).toUpperCase() : "NEW"}. ${sosStaffLine(
+            result.incident,
+          )} ${sosLocationLine(result.incident)} This is not an emergency service: call 112 if you are in danger. Follow it on the SOS page.`,
           duration: 12000,
         });
       }

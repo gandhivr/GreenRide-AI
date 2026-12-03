@@ -67,7 +67,7 @@ function AdminNotificationsPage() {
   return (
     <SectionPage
       title="Admin Alerts & Notifications"
-      subtitle="Real-time campus safety incidents, driver approvals, and administrative audit feeds."
+      subtitle="SOS alerts and other notifications sent to your admin account."
       action={
         <div className="flex items-center gap-2">
           {unreadCount > 0 && (
@@ -118,7 +118,7 @@ function AdminNotificationsPage() {
           </div>
           <h3 className="text-base font-bold text-foreground">All Clear & Caught Up</h3>
           <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
-            No active alerts in this category. Real-time emergency incidents and verification requests will stream here automatically.
+            No notifications in this category. New SOS alerts and other notifications for your account appear here.
           </p>
         </div>
       ) : (

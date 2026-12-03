@@ -22,6 +22,7 @@ import crypto from 'crypto';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { chromium } from 'playwright-core';
+import { scenarioPassed, publishEvidence } from './harness-verdict.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -159,6 +160,9 @@ async function openUser(page, email) {
 fs.mkdirSync(OUT, { recursive: true });
 const started = new Date();
 const browser = await chromium.launch({ executablePath, headless: !HEADED });
+// Review #44: "passed" needs the scenario to reach its end; a wait that times out records nothing.
+let completed = false;
+let stoppedBy = null;
 try {
   // 1. Reviewer: enrolment is forced; an admin page opened directly sends them back to setup.
   const reviewer = await person(browser, 'Verification Reviewer');
@@ -235,8 +239,15 @@ try {
   record("the reviewer's open session ended", me.status === 401, String(me.status));
   await sys.ctx.close();
   await reviewer.ctx.close();
+  completed = true;
+} catch (err) {
+  stoppedBy = err;
+  throw err;
 } finally {
   await browser.close();
+  if (!completed && results.every((r) => r.ok)) {
+    results.push({ step: 'harness stopped before the end of the scenario', ok: false, detail: String(stoppedBy?.message || stoppedBy || 'unknown').slice(0, 300) });
+  }
   const summary = {
     scenario: 'M2 admin two-factor (enrolment, sign-in, replay refused, role-limited reset)',
     commit: COMMIT,
@@ -246,21 +257,11 @@ try {
     environment: { web: WEB, api: API, browser: path.basename(executablePath), headless: !HEADED, stack: 'demo stack with --admin-mfa (synthetic accounts, throwaway DB)' },
     authenticator: 'SIMULATED by the harness (RFC 6238 from the on-page setup key)',
     results,
-    passed: results.length > 0 && results.every((r) => r.ok),
+    completed,
+    passed: scenarioPassed({ completed, results }),
   };
   fs.writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify(summary, null, 2));
-  publishEvidence(summary.passed);
+  publishEvidence({ passed: summary.passed, out: OUT, trackedOut: TRACKED_OUT, explicitOut: EXPLICIT_OUT });
   console.log(`\n${summary.passed ? 'ALL PASSED' : 'FAILED'} · commit ${COMMIT}${DIRTY ? ' (+uncommitted app changes)' : ''} · ${OUT}`);
 }
 
-/** Review #44: a run is written to a temp folder; committed evidence is replaced only by a passing run. */
-function publishEvidence(passed) {
-  if (EXPLICIT_OUT) return;
-  if (passed) {
-    fs.mkdirSync(TRACKED_OUT, { recursive: true });
-    fs.cpSync(OUT, TRACKED_OUT, { recursive: true });
-    console.log(`evidence updated: ${TRACKED_OUT}`);
-  } else {
-    console.log(`FAILED run kept in ${OUT}; committed evidence in ${TRACKED_OUT} left untouched`);
-  }
-}

@@ -4,6 +4,7 @@ import { io, Socket } from "socket.io-client";
 import { getDriverRides, apiRequest, API_BASE_URL, type DriverRide } from "@/lib/ride-api";
 import { updateDriverLocation, getRideTracking } from "@/lib/api/tracking";
 import { triggerRideSOS, triggerStandaloneSOS, getGPSLocationSnapshot } from "@/lib/api/sos";
+import { raiseFirstAccepted, sosLocationLine, sosStaffLine } from "@/lib/sos-status";
 import { startRide, completeRide } from "@/lib/api/boarding";
 import { GeoMap, type GeoPoint } from "@/components/map/GeoMap";
 import { getRoadRoute, type GeoRouteResult } from "@/lib/api/geo";
@@ -40,6 +41,15 @@ import {
 
 const SOCKET_URL = API_BASE_URL.replace(/\/api\/?$/, "");
 
+/** The booking fields this screen reads from `/rides/:id/bookings`. */
+type ManifestBooking = {
+  bookingStatus?: string;
+  OTPVerified?: boolean;
+  otpVerified?: boolean;
+  passengerId?: { fullName?: string } | null;
+  pickupLocation?: { coordinates?: number[] } | null;
+};
+
 export function LiveDriverToday() {
   const [rides, setRides] = useState<DriverRide[]>([]);
   const [selected, setSelected] = useState("");
@@ -50,7 +60,7 @@ export function LiveDriverToday() {
   const [busy, setBusy] = useState(false);
   const [point, setPoint] = useState<GeoPoint | undefined>();
   const [passengerPoints, setPassengerPoints] = useState<GeoPoint[]>([]);
-  const [passengersList, setPassengersList] = useState<any[]>([]);
+  const [passengersList, setPassengersList] = useState<ManifestBooking[]>([]);
   const [viewMode, setViewMode] = useState<"cockpit" | "manifest">("cockpit");
   const [showManifestDrawer, setShowManifestDrawer] = useState(false);
   const [lastUpdateSecAgo, setLastUpdateSecAgo] = useState<number | null>(null);
@@ -80,7 +90,7 @@ export function LiveDriverToday() {
   useEffect(() => {
     if (!showCompleteModal || !ride?._id) return;
     let live = true;
-    apiRequest<{ bookings: any[] }>(`/rides/${ride._id}/bookings`)
+    apiRequest<{ bookings: ManifestBooking[] }>(`/rides/${ride._id}/bookings`)
       .then((r) => {
         if (live) setPassengersList(r.bookings || []);
       })
@@ -181,7 +191,7 @@ export function LiveDriverToday() {
     async function loadPassengers() {
       if (!selected) return;
       try {
-        const res = await apiRequest<{ bookings: any[] }>(`/rides/${selected}/bookings`);
+        const res = await apiRequest<{ bookings: ManifestBooking[] }>(`/rides/${selected}/bookings`);
         const bookings = res.bookings || [];
         setPassengersList(bookings);
         const pts: GeoPoint[] = bookings
@@ -315,7 +325,7 @@ export function LiveDriverToday() {
             heading: heading || undefined,
             speed: speed || undefined,
             clientTimestamp: p.timestamp,
-          }).catch((err: any) => {
+          }).catch((err: { statusCode?: number; message?: string } | undefined) => {
             if (err?.statusCode !== 429) {
               console.warn("[DriverLocation] Sync notice:", err?.message);
             }
@@ -345,9 +355,10 @@ export function LiveDriverToday() {
       });
       startSharing();
       await load();
-    } catch (e: any) {
-      setError(e?.message || "Failed to start ride.");
-      toast.error("Ride Start Failed", { description: e?.message });
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : undefined;
+      setError(reason || "Failed to start ride.");
+      toast.error("Ride Start Failed", { description: reason });
     } finally {
       setBusy(false);
     }
@@ -370,9 +381,10 @@ export function LiveDriverToday() {
             : "No passenger was verified on board, so no Green Points were issued for this trip.",
       });
       await load();
-    } catch (e: any) {
-      setError(e?.message || "Failed to complete ride.");
-      toast.error("Completion Failed", { description: e?.message });
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : undefined;
+      setError(reason || "Failed to complete ride.");
+      toast.error("Completion Failed", { description: reason });
     } finally {
       setBusy(false);
     }
@@ -383,24 +395,29 @@ export function LiveDriverToday() {
     setBusy(true);
     setError("");
     try {
+      // A very rough fix is capped at the server's limit (review #28), and if the server still refuses
+      // the alert, it is sent once more without location: location data never stops an SOS.
       const gps = await getGPSLocationSnapshot(2500);
-      const payload = { emergencyType: "other", message: "Driver emergency triggered from Today Workspace screen", ...gps };
-      let res;
-      try {
-        res = await triggerRideSOS(ride._id, payload);
-      } catch (rideErr: any) {
-        // The ride refused it (e.g. outside its window): the emergency is still real.
-        if (typeof rideErr?.status === "number" && rideErr.status >= 500) throw rideErr;
-        res = await triggerStandaloneSOS({ ...payload, message: "Driver SOS (could not be linked to the ride)." });
-      }
-      const staff = res?.incident?.delivery?.staffNotified?.count ?? 0;
+      const hasGps = gps.latitude !== undefined && gps.longitude !== undefined;
+      const payload = {
+        emergencyType: "other",
+        message: "Driver emergency triggered from Today Workspace screen",
+        ...gps,
+      };
+      const unlinked = "Driver SOS (could not be linked to the ride).";
+      const { result: res } = await raiseFirstAccepted([
+        () => triggerRideSOS(ride._id, payload),
+        // The ride refused it (e.g. outside its window) or no answer came back (flaky data): the
+        // emergency is still real, so it is sent once more without the ride. A 5xx stops here.
+        () => triggerStandaloneSOS({ ...payload, message: unlinked }),
+        hasGps ? () => triggerStandaloneSOS({ emergencyType: "other", message: unlinked }) : null,
+      ]);
       toast.success("SOS received by GreenRide", {
-        description: `${
-          staff > 0 ? `Sent to ${staff} GreenRide safety staff in the app.` : "No safety staff account can receive it yet."
-        } This is not an emergency service: call 112 if anyone is in danger.`,
+        description: `${sosStaffLine(res.incident)} ${sosLocationLine(res.incident)} This is not an emergency service: call 112 if anyone is in danger.`,
       });
-    } catch (e: any) {
-      setError(`${e?.message ? `${e.message} ` : ""}The alert was not sent. Call 112 now.`);
+    } catch (e) {
+      const reason = e instanceof Error && e.message ? `${e.message} ` : "";
+      setError(`${reason}The alert was not sent. Call 112 now.`);
     } finally {
       setBusy(false);
     }

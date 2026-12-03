@@ -20,6 +20,22 @@ export interface SOSResult {
   smsStatus: string;
 }
 
+/** Five attempts in all (backoff 1, 2, 4, 8 min), then "could not be sent". */
+const ALERT_EMAIL_MAX_ATTEMPTS = 5;
+/**
+ * A 'sending' claim older than this has no attempt behind it any more (the process stopped
+ * mid-send, or the result could not be written). The slowest provider gives up after 40 s (SMTP).
+ */
+const ALERT_EMAIL_STALE_SENDING_MS = 2 * 60_000;
+/**
+ * An alert whose email stage is still unrecorded this long after it was raised will not be recorded
+ * by its own alert step any more (that step could not store its delivery evidence), so the retry job
+ * sends its first attempt. Only alerts raised within the last day: older unanswered ones are left
+ * alone instead of being emailed in a burst.
+ */
+const ALERT_EMAIL_UNRECORDED_AFTER_MS = ALERT_EMAIL_STALE_SENDING_MS;
+const ALERT_EMAIL_UNRECORDED_MAX_AGE_MS = 24 * 60 * 60_000;
+
 export class SosService {
   /**
    * Authoritative Emergency SOS Trigger
@@ -306,7 +322,7 @@ export class SosService {
     if (!adminEmail) {
       logger.warn('[SosService] ADMIN_ALERT_EMAIL is not set; SOS alert email not configured (in-app alerts still sent).');
     } else {
-      delivery.email = { status: 'sending', attempts: 0 };
+      delivery.email = { status: 'sending', attempts: 0, claimedAt: new Date() };
     }
     delivery.recordedAt = new Date();
 
@@ -328,13 +344,37 @@ export class SosService {
 
     logger.info('[SosService] SMS PROVIDER NOT CONFIGURED');
     let updated: ISOS | null = null;
+    let emailClaimed = false;
     try {
-      updated = await SOS.findByIdAndUpdate(incident._id, { $set: { delivery } }, { new: true });
+      // The email stage is written only while nothing has recorded it: if this write comes so late
+      // that the retry job already took the email over, that job's attempt is the only one.
+      updated = await SOS.findOneAndUpdate(
+        { _id: incident._id, 'delivery.email.status': null },
+        { $set: { delivery }, $inc: { statusVersion: 1 } },
+        { new: true }
+      );
+      emailClaimed = !!updated;
+      if (!updated) {
+        updated = await SOS.findByIdAndUpdate(
+          incident._id,
+          {
+            $set: {
+              'delivery.recordedAt': delivery.recordedAt,
+              'delivery.staffNotified': delivery.staffNotified,
+              'delivery.liveDelivered': delivery.liveDelivered,
+            },
+            $inc: { statusVersion: 1 },
+          },
+          { new: true }
+        );
+      }
     } catch (err: any) {
       logger.warn(`[SosService] could not record delivery evidence: ${err.message}`);
     }
     await SosService.emitStatus(updated);
-    if (adminEmail) {
+    // The email is sent only once its 'sending' claim is stored, so its result always has a record
+    // to land on. If the claim could not be stored, the retry job sends it later (unrecorded stage).
+    if (adminEmail && emailClaimed) {
       void SosService.sendAlertEmail(String(incident._id), adminEmail, user.fullName, actorRole, rideId, incident.emergencyType, 1);
     }
     return updated || incident;
@@ -358,14 +398,38 @@ export class SosService {
         rideId,
         emergencyType
       ).catch((err: any) => ({ status: 'failed' as const, error: String(err?.message || err) }));
-      const email: any = { status: result.status, at: new Date(), attempts: attempt };
+      const at = new Date();
+      const email: any = { status: result.status, at, attempts: attempt };
       if (result.messageId) email.messageId = result.messageId;
-      if (result.status === 'failed') {
+      const failed = result.status === 'failed';
+      if (failed) {
         email.lastError = result.error;
-        if (attempt >= 5) email.status = 'gave_up';
+        if (attempt >= ALERT_EMAIL_MAX_ATTEMPTS) email.status = 'gave_up';
         else email.nextAttemptAt = new Date(Date.now() + 60_000 * 2 ** (attempt - 1));
       }
-      const updated = await SOS.findByIdAndUpdate(incidentId, { $set: { 'delivery.email': email } }, { new: true });
+      // Review #23: write only over this attempt's own claim. If staff answered meanwhile ('stopped')
+      // or a stale claim was reclaimed (attempts moved on), a failure changes nothing; an email the
+      // provider really took is still recorded.
+      const thisAttempt = { _id: incidentId, 'delivery.email.attempts': attempt - 1 };
+      let updated = await SOS.findOneAndUpdate(
+        failed
+          ? { ...thisAttempt, 'delivery.email.status': 'sending', emergencyStatus: EmergencyStatus.TRIGGERED }
+          : { ...thisAttempt, 'delivery.email.status': { $in: ['sending', 'stopped'] } },
+        { $set: { 'delivery.email': email }, $inc: { statusVersion: 1 } },
+        { new: true }
+      );
+      if (!updated && failed) {
+        // Staff answered before this attempt was even recorded: no retry will run, so never say "retrying".
+        updated = await SOS.findOneAndUpdate(
+          { ...thisAttempt, 'delivery.email.status': 'sending' },
+          { $set: { 'delivery.email': { status: 'stopped', at, attempts: attempt, lastError: result.error } }, $inc: { statusVersion: 1 } },
+          { new: true }
+        );
+      }
+      if (!updated) {
+        logger.info(`[SosService] alert email attempt ${attempt} for ${incidentId} ended after its status moved on; result not applied`);
+        return;
+      }
       await SosService.emitStatus(updated);
     } catch (err: any) {
       logger.warn(`[SosService] alert email step failed: ${err?.message || err}`);
@@ -387,11 +451,18 @@ export class SosService {
       createdAt: incident.createdAt,
       acknowledgedAt: incident.acknowledgedAt,
       resolvedAt: incident.resolvedAt,
+      // Higher = newer: the page never replaces a newer pushed state with an older response.
+      version: (incident as any).statusVersion ?? 0,
       delivery: {
         recordedAt: d.recordedAt,
         staffNotified: { count: d.staffNotified?.count ?? 0, at: d.staffNotified?.at },
         liveDelivered: { count: d.liveDelivered?.count ?? 0, at: d.liveDelivered?.at },
-        email: { status: d.email?.status || 'not_configured', at: d.email?.at, attempts: d.email?.attempts ?? 0 },
+        // Before the staff alerts are recorded nothing was tried yet, so there is no email verdict (review #26).
+        email: {
+          status: d.email?.status || (d.recordedAt ? 'not_configured' : undefined),
+          at: d.email?.at,
+          attempts: d.email?.attempts ?? 0,
+        },
       },
     };
   }
@@ -408,47 +479,116 @@ export class SosService {
     }
   }
 
-  /** The user's open alert, or one closed in the last 24 h (so a reload shows its outcome). */
+  /**
+   * The user's open alert, or else one closed in the last 24 h (so a reload shows its outcome).
+   * An open alert always comes first: a newer closed one never hides it (review #27).
+   */
   static async getMine(user: IUser) {
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const incident = await SOS.findOne({
+    const open = await SOS.findOne({
       userId: user._id,
-      $or: [
-        { emergencyStatus: { $in: [EmergencyStatus.TRIGGERED, EmergencyStatus.ACKNOWLEDGED] } },
-        { resolvedAt: { $gte: since } },
-      ],
+      emergencyStatus: { $in: [EmergencyStatus.TRIGGERED, EmergencyStatus.ACKNOWLEDGED] },
     }).sort({ createdAt: -1 });
-    return SosService.forReporter(incident);
+    if (open) return SosService.forReporter(open);
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const closed = await SOS.findOne({ userId: user._id, resolvedAt: { $gte: since } }).sort({ createdAt: -1 });
+    return SosService.forReporter(closed);
   }
 
   private static retryRunning = false;
 
   /**
+   * A 'sending' claim with no attempt behind it any more (the process stopped mid-send, or the result
+   * could not be written) counts as a failed attempt, so it is retried and the page never says
+   * "Sending..." forever. Alerts staff already answered are marked 'stopped' instead.
+   */
+  private static async reclaimStaleSends(now: Date): Promise<void> {
+    const cutoff = new Date(now.getTime() - ALERT_EMAIL_STALE_SENDING_MS);
+    const stale = await SOS.find({
+      'delivery.email.status': 'sending',
+      $or: [
+        { 'delivery.email.claimedAt': { $lte: cutoff } },
+        // Claims written before claimedAt was recorded.
+        { 'delivery.email.claimedAt': { $exists: false }, createdAt: { $lte: cutoff } },
+      ],
+    });
+    for (const incident of stale) {
+      const attempts = ((incident as any).delivery?.email?.attempts ?? 0) + 1;
+      const lastError = 'No result was recorded for this attempt (interrupted)';
+      const email: any =
+        incident.emergencyStatus !== EmergencyStatus.TRIGGERED
+          ? { status: 'stopped', at: new Date(), attempts, lastError }
+          : attempts >= ALERT_EMAIL_MAX_ATTEMPTS
+          ? { status: 'gave_up', at: new Date(), attempts, lastError }
+          : { status: 'failed', at: new Date(), attempts, lastError, nextAttemptAt: now };
+      const updated = await SOS.findOneAndUpdate(
+        { _id: incident._id, 'delivery.email.status': 'sending', 'delivery.email.attempts': attempts - 1 },
+        { $set: { 'delivery.email': email }, $inc: { statusVersion: 1 } },
+        { new: true }
+      );
+      if (updated) await SosService.emitStatus(updated);
+    }
+  }
+
+  /**
    * Retries failed alert emails (backoff 1, 2, 4, 8 min; 5 attempts in all) for alerts staff have not
-   * answered yet. Each incident is claimed atomically before sending, so overlapping runs or instances
-   * never send twice. Returns how many were tried.
+   * answered yet, and sends the first attempt for any whose email stage was never recorded. Each
+   * incident is claimed atomically before sending, so overlapping runs or instances never send twice.
+   * Returns how many were tried.
    */
   static async retryFailedAlertEmails(now = new Date()): Promise<number> {
     if (SosService.retryRunning) return 0;
     SosService.retryRunning = true;
     try {
+      await SosService.reclaimStaleSends(now);
       const adminEmail = (process.env.ADMIN_ALERT_EMAIL || '').trim();
       if (!adminEmail) {
         // Nowhere to send any more: say so instead of "retrying" forever.
-        await SOS.updateMany({ 'delivery.email.status': 'failed' }, { $set: { 'delivery.email.status': 'gave_up' } });
+        await SOS.updateMany(
+          { 'delivery.email.status': 'failed' },
+          { $set: { 'delivery.email.status': 'gave_up' }, $unset: { 'delivery.email.nextAttemptAt': '' }, $inc: { statusVersion: 1 } }
+        );
         return 0;
+      }
+      let tried = 0;
+      // Unanswered alerts whose email stage was never recorded (their alert step could not store the
+      // claim, so it sent nothing): the first attempt is claimed and sent here, and its result recorded.
+      const unrecorded = await SOS.find({
+        emergencyStatus: EmergencyStatus.TRIGGERED,
+        'delivery.email.status': null,
+        createdAt: {
+          $lte: new Date(now.getTime() - ALERT_EMAIL_UNRECORDED_AFTER_MS),
+          $gte: new Date(now.getTime() - ALERT_EMAIL_UNRECORDED_MAX_AGE_MS),
+        },
+      }).populate('userId', 'fullName');
+      for (const incident of unrecorded) {
+        const claimed = await SOS.findOneAndUpdate(
+          { _id: incident._id, emergencyStatus: EmergencyStatus.TRIGGERED, 'delivery.email.status': null },
+          { $set: { 'delivery.email': { status: 'sending', attempts: 0, claimedAt: new Date() } }, $inc: { statusVersion: 1 } },
+          { new: true }
+        );
+        if (!claimed) continue;
+        tried += 1;
+        const owner: any = incident.userId;
+        await SosService.sendAlertEmail(
+          String(incident._id),
+          adminEmail,
+          owner?.fullName || 'GreenRide user',
+          incident.actorRole,
+          incident.rideId ? String(incident.rideId) : null,
+          incident.emergencyType,
+          1
+        );
       }
       const due = await SOS.find({
         emergencyStatus: EmergencyStatus.TRIGGERED,
         'delivery.email.status': 'failed',
         'delivery.email.nextAttemptAt': { $lte: now },
       }).populate('userId', 'fullName');
-      let tried = 0;
       for (const incident of due) {
         const prev = (incident as any).delivery?.email || {};
         const claimed = await SOS.findOneAndUpdate(
           { _id: incident._id, 'delivery.email.status': 'failed', 'delivery.email.attempts': prev.attempts ?? 0 },
-          { $set: { 'delivery.email.status': 'sending' } },
+          { $set: { 'delivery.email.status': 'sending', 'delivery.email.claimedAt': new Date() }, $inc: { statusVersion: 1 } },
           { new: true }
         );
         if (!claimed) continue;
@@ -582,6 +722,7 @@ export class SosService {
           acknowledgedAt: new Date(),
           acknowledgedBy: adminUser._id,
         },
+        $inc: { statusVersion: 1 },
       },
       { new: true }
     );
@@ -590,7 +731,11 @@ export class SosService {
       logger.info(`[SosService] Incident ${incidentId} acknowledged by admin ${adminUser._id}`);
       await SOS.updateOne(
         { _id: updated._id, 'delivery.email.status': { $in: ['failed', 'sending'] } },
-        { $set: { 'delivery.email.status': 'stopped' }, $unset: { 'delivery.email.nextAttemptAt': '' } }
+        {
+          $set: { 'delivery.email.status': 'stopped' },
+          $unset: { 'delivery.email.nextAttemptAt': '', 'delivery.email.claimedAt': '' },
+          $inc: { statusVersion: 1 },
+        }
       );
       updated = (await SOS.findById(updated._id)) || updated;
       try {
@@ -657,6 +802,7 @@ export class SosService {
           resolvedBy: adminUser._id,
           resolutionNotes: resolutionNotes.trim(),
         },
+        $inc: { statusVersion: 1 },
       },
       { new: true }
     );
@@ -665,7 +811,11 @@ export class SosService {
       logger.info(`[SosService] Incident ${incidentId} resolved as ${targetStatus} by admin ${adminUser._id}`);
       await SOS.updateOne(
         { _id: updated._id, 'delivery.email.status': { $in: ['failed', 'sending'] } },
-        { $set: { 'delivery.email.status': 'stopped' }, $unset: { 'delivery.email.nextAttemptAt': '' } }
+        {
+          $set: { 'delivery.email.status': 'stopped' },
+          $unset: { 'delivery.email.nextAttemptAt': '', 'delivery.email.claimedAt': '' },
+          $inc: { statusVersion: 1 },
+        }
       );
       updated = (await SOS.findById(updated._id)) || updated;
 

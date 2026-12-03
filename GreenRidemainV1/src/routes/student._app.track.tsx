@@ -64,20 +64,18 @@ function StudentTrackLandingPage() {
     try {
       const [bookingsRes, requestsRes] = await Promise.all([
         apiRequest<{ bookings: BookingItem[] }>("/bookings/my").catch(() => ({ bookings: [] })),
-        apiRequest<{ requests: RequestItem[] }>("/ride-requests/my").catch(() => ({ requests: [] })),
+        apiRequest<{ requests: RequestItem[] }>("/ride-requests/my").catch(() => ({
+          requests: [],
+        })),
       ]);
 
       const active = (bookingsRes.bookings || []).filter(
-        (b) =>
-          b.rideId &&
-          (b.bookingStatus === "confirmed" || b.bookingStatus === "ongoing")
+        (b) => b.rideId && (b.bookingStatus === "confirmed" || b.bookingStatus === "ongoing"),
       );
       setActiveBookings(active);
 
       const pending = (requestsRes.requests || []).filter(
-        (r) =>
-          r.rideId &&
-          (r.requestStatus === "pending" || r.effectiveStatus === "pending")
+        (r) => r.rideId && (r.requestStatus === "pending" || r.effectiveStatus === "pending"),
       );
       setPendingRequests(pending);
 
@@ -102,7 +100,7 @@ function StudentTrackLandingPage() {
   return (
     <SectionPage
       title="Live Ride Tracking"
-      subtitle="Real-time GPS telemetry, driver route map & safety dispatch"
+      subtitle="Live driver location and route map for your ride"
       action={
         <div className="flex gap-2">
           <Button
@@ -174,9 +172,7 @@ function StudentTrackLandingPage() {
                   >
                     <div className="flex items-center justify-between">
                       <Badge className="bg-emerald-soft text-primary font-medium">
-                        {b.bookingStatus === "ongoing"
-                          ? "In Transit (Ongoing)"
-                          : "Confirmed"}
+                        {b.bookingStatus === "ongoing" ? "In Transit (Ongoing)" : "Confirmed"}
                       </Badge>
                       <span className="text-xs text-muted-foreground font-mono">
                         #{b._id.slice(-6).toUpperCase()}
@@ -203,7 +199,9 @@ function StudentTrackLandingPage() {
                     <div className="mt-4 flex items-center justify-between border-t border-border/50 pt-3 text-xs text-muted-foreground">
                       <div className="flex items-center gap-1.5">
                         <Car className="h-3.5 w-3.5" />
-                        <span>Driver: <strong className="text-foreground">{b.driverId.fullName}</strong></span>
+                        <span>
+                          Driver: <strong className="text-foreground">{b.driverId.fullName}</strong>
+                        </span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <Clock className="h-3.5 w-3.5" />
@@ -212,11 +210,7 @@ function StudentTrackLandingPage() {
                     </div>
 
                     <div className="mt-5">
-                      <Link
-                        to="/student/track/$id"
-                        params={{ id: ride._id }}
-                        className="w-full"
-                      >
+                      <Link to="/student/track/$id" params={{ id: ride._id }} className="w-full">
                         <Button className="w-full rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow flex items-center justify-center gap-2">
                           <Radio className="h-4 w-4 animate-pulse" />
                           Open Live GPS Tracking
@@ -247,7 +241,10 @@ function StudentTrackLandingPage() {
                       <h4 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
                         Booking Request Pending Driver Confirmation
                       </h4>
-                      <Badge variant="outline" className="border-amber-500/40 text-amber-700 dark:text-amber-300">
+                      <Badge
+                        variant="outline"
+                        className="border-amber-500/40 text-amber-700 dark:text-amber-300"
+                      >
                         Pending
                       </Badge>
                     </div>
@@ -257,7 +254,8 @@ function StudentTrackLandingPage() {
                         {pendingRequests[0].rideId?.source.address} →{" "}
                         {pendingRequests[0].rideId?.destination.address}
                       </strong>{" "}
-                      is awaiting the driver’s approval. Live tracking coordinates will activate the moment your driver confirms.
+                      is awaiting the driver’s approval. Live tracking coordinates will activate the
+                      moment your driver confirms.
                     </p>
                     <div className="mt-3 flex gap-2">
                       <Link to="/student/bookings">
@@ -289,7 +287,8 @@ function StudentTrackLandingPage() {
                 <div>
                   <h3 className="text-lg font-bold">No Active Ride to Track Right Now</h3>
                   <p className="mx-auto mt-1.5 max-w-md text-sm text-muted-foreground">
-                    Live GPS telemetry and safety dispatch activate automatically when you have a confirmed or ongoing ride with a verified driver.
+                    Live tracking starts when you have a confirmed or ongoing ride and the driver
+                    shares their location.
                   </p>
                 </div>
 
@@ -300,7 +299,9 @@ function StudentTrackLandingPage() {
                       <Search className="h-3.5 w-3.5" /> Step 1
                     </div>
                     <p className="mt-1 text-xs font-medium">Find a Ride</p>
-                    <p className="text-[11px] text-muted-foreground">Search campus rides going your way.</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Search campus rides going your way.
+                    </p>
                   </div>
 
                   <div className="rounded-2xl border border-border/60 bg-secondary/30 p-3.5">
@@ -308,7 +309,9 @@ function StudentTrackLandingPage() {
                       <Ticket className="h-3.5 w-3.5" /> Step 2
                     </div>
                     <p className="mt-1 text-xs font-medium">Driver Confirms</p>
-                    <p className="text-[11px] text-muted-foreground">Driver accepts your seat reservation.</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Driver accepts your seat reservation.
+                    </p>
                   </div>
 
                   <div className="rounded-2xl border border-border/60 bg-secondary/30 p-3.5">
@@ -316,7 +319,9 @@ function StudentTrackLandingPage() {
                       <Radio className="h-3.5 w-3.5" /> Step 3
                     </div>
                     <p className="mt-1 text-xs font-medium">Live GPS Map</p>
-                    <p className="text-[11px] text-muted-foreground">Watch driver progress in real time.</p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Watch driver progress in real time.
+                    </p>
                   </div>
                 </div>
 
@@ -334,9 +339,12 @@ function StudentTrackLandingPage() {
                     </Button>
                   </Link>
                   <Link to="/student/sos">
-                    <Button variant="ghost" className="rounded-2xl flex items-center gap-2 text-muted-foreground">
+                    <Button
+                      variant="ghost"
+                      className="rounded-2xl flex items-center gap-2 text-muted-foreground"
+                    >
                       <ShieldCheck className="h-4 w-4" />
-                      Campus Safety & SOS
+                      Safety & SOS
                     </Button>
                   </Link>
                 </div>
