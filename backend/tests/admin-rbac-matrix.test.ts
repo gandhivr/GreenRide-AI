@@ -137,6 +137,32 @@ test('review #15: user detail shows SOS messages and pickup addresses only to Sa
   assert.ok(JSON.stringify(safetyDriver.json).includes('Synthetic Home Lane 7'));
 });
 
+test('review #15 (re-review): drop-off addresses and SOS text are hidden from Support and Reviewers too', async () => {
+  // The evening commute ends at home (campus -> home): the drop-off is as private as the pickup.
+  await M.Ride.updateOne(
+    { driverId: M.driver.user._id, 'source.address': 'Synthetic Home Lane 7' },
+    { $set: { 'source.address': 'Synthetic Campus Gate 3', 'destination.address': 'Synthetic Evening Home 12' } }
+  );
+  const passengerId = String(sos.userId);
+  const driverId = String(M.driver.user._id);
+  for (const r of ['support_operator', 'verification_reviewer'] as const) {
+    const d = await srv.api(`/admin/users/${driverId}`, { token: tokens[r] });
+    assert.equal(d.status, 200, `${r}: ${JSON.stringify(d.json)}`);
+    const body = JSON.stringify(d.json);
+    assert.ok(!body.includes('Synthetic Evening Home 12'), `${r}: drop-off address hidden`);
+    assert.ok(!body.includes('Synthetic Campus Gate 3'), `${r}: pickup address hidden`);
+    for (const ride of d.json.data.recentRidesOffered) assert.equal(ride.addressesHidden, true, r);
+    assert.ok(d.json.data.stats.ridesOffered >= 1, `${r} still sees the count`);
+
+    const p = await srv.api(`/admin/users/${passengerId}`, { token: tokens[r] });
+    assert.deepEqual(p.json.data.recentSos, [], `${r}: no SOS entries`);
+    assert.equal(p.json.data.stats.sos, 1, `${r} still sees the SOS count`);
+  }
+  const safety = await srv.api(`/admin/users/${driverId}`, { token: tokens.safety_operator });
+  assert.ok(JSON.stringify(safety.json).includes('Synthetic Evening Home 12'), 'Safety Operators see the drop-off');
+  assert.ok(!safety.json.data.recentRidesOffered.some((x: any) => x.addressesHidden), 'nothing hidden for Safety');
+});
+
 test('review #18: a read-only System Admin in an SOS ride chat sends no typing signal', async () => {
   await M.SOS.updateOne({ _id: sos._id }, { $set: { emergencyStatus: 'triggered' }, $unset: { resolvedAt: 1 } });
   const { token: driverToken } = await srv.login(M.driver.user.email, 'FixturePassword123!');

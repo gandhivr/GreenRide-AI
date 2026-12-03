@@ -23,7 +23,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/ride-api";
-import { adminRoleLabel, can } from "@/lib/admin-permissions";
+import { adminRoleLabel, can, canCorrectUserName } from "@/lib/admin-permissions";
+import { nameEditFor, sosSectionState, type NameEdit } from "@/lib/admin-user-detail";
 import { useMember } from "@/components/role/RoleLayout";
 import { ForbiddenState } from "@/components/admin/ForbiddenState";
 import { ReasonDialog } from "@/components/admin/ReasonDialog";
@@ -56,6 +57,8 @@ export type UserDetail = {
     departureTime: string;
     source?: { address?: string };
     destination?: { address?: string };
+    /** Set for roles that may not see ride addresses (review #15). */
+    addressesHidden?: boolean;
   }>;
   recentSos: Array<{
     _id: string;
@@ -130,7 +133,7 @@ export function UserDetailSheet({
   const [forbidden, setForbidden] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
-  const [nameEdit, setNameEdit] = useState<{ name: string; reason: string } | null>(null);
+  const [nameEdit, setNameEdit] = useState<NameEdit | null>(null);
 
   // Only the newest request may update state; the currently displayed id is tracked for actions.
   const loadSeq = useRef(0);
@@ -160,6 +163,7 @@ export function UserDetailSheet({
   useEffect(() => {
     setDetail(null);
     setPending(null);
+    setNameEdit(null);
     void load();
   }, [load]);
 
@@ -173,17 +177,26 @@ export function UserDetailSheet({
   const canReactivate = can(adminRole, "users.reactivate") && mayActOnTarget && !!user && !active;
   const canViewDocs = can(adminRole, "documents.view");
   const canResetMfa = can(adminRole, "users.mfaReset") && !isSelf && targetIsAdmin && !!user?.mfaEnabled;
-  const canCorrectName = can(adminRole, "users.correctName") && !isSelf && !!user;
+  const canCorrectName = !!user && canCorrectUserName(adminRole, { isSelf, targetRole: user.role });
+  // The editor only ever belongs to the user it was opened for (review #19).
+  const activeNameEdit = nameEditFor(nameEdit, userId);
+  // Other roles get the SOS count but no entries: never "No SOS alerts" when there are some (#15).
+  const sosState = detail
+    ? sosSectionState({ count: detail.stats.sos, entries: detail.recentSos.length })
+    : "none";
 
   const submitNameCorrection = async () => {
-    if (!nameEdit || !userId) return;
+    if (!activeNameEdit) return;
+    const { userId: targetId, name, reason } = activeNameEdit;
     setBusy(true);
     try {
-      await apiRequest(`/admin/users/${userId}/name`, "PATCH", { fullName: nameEdit.name, reason: nameEdit.reason });
+      await apiRequest(`/admin/users/${targetId}/name`, "PATCH", { fullName: name, reason });
       toast.success("Name corrected (recorded in the audit log)");
-      setNameEdit(null);
       onChanged();
-      await load();
+      if (currentId.current === targetId) {
+        setNameEdit(null);
+        await load();
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not correct the name");
     } finally {
@@ -295,7 +308,9 @@ export function UserDetailSheet({
                     <li key={r._id} className="rounded-lg border border-border/60 p-2.5 text-xs">
                       <div className="flex justify-between gap-2">
                         <span className="font-semibold">
-                          {dash(r.source?.address)} to {dash(r.destination?.address)}
+                          {r.addressesHidden
+                            ? "Route hidden (Safety Operators and System Admins only)"
+                            : `${dash(r.source?.address)} to ${dash(r.destination?.address)}`}
                         </span>
                         <span>{words(r.rideStatus)}</span>
                       </div>
@@ -308,7 +323,12 @@ export function UserDetailSheet({
 
             <section className="space-y-2">
               <h3 className="text-sm font-bold">Recent SOS alerts</h3>
-              {detail.recentSos.length === 0 ? (
+              {sosState === "hidden" ? (
+                <Empty>
+                  SOS alerts are hidden for your role. Only Safety Operators and System Admins can
+                  see them.
+                </Empty>
+              ) : sosState === "none" ? (
                 <Empty>No SOS alerts.</Empty>
               ) : (
                 <ul className="space-y-1.5">
@@ -361,18 +381,18 @@ export function UserDetailSheet({
 
             {canCorrectName ? (
               <section className="space-y-2 border-t pt-4">
-                {nameEdit ? (
+                {activeNameEdit ? (
                   <div className="space-y-2" aria-label="Correct the account name">
                     <Input
                       aria-label="Corrected full name"
-                      value={nameEdit.name}
-                      onChange={(e) => setNameEdit({ ...nameEdit, name: e.target.value })}
+                      value={activeNameEdit.name}
+                      onChange={(e) => setNameEdit({ ...activeNameEdit, name: e.target.value })}
                     />
                     <Textarea
                       aria-label="Reason for the correction"
                       placeholder="Why is the name being corrected? (recorded in the audit log)"
-                      value={nameEdit.reason}
-                      onChange={(e) => setNameEdit({ ...nameEdit, reason: e.target.value })}
+                      value={activeNameEdit.reason}
+                      onChange={(e) => setNameEdit({ ...activeNameEdit, reason: e.target.value })}
                     />
                     <div className="flex justify-end gap-2">
                       <Button size="sm" variant="ghost" disabled={busy} onClick={() => setNameEdit(null)}>
@@ -380,7 +400,11 @@ export function UserDetailSheet({
                       </Button>
                       <Button
                         size="sm"
-                        disabled={busy || nameEdit.name.trim().length < 2 || nameEdit.reason.trim().length < 5}
+                        disabled={
+                          busy ||
+                          activeNameEdit.name.trim().length < 2 ||
+                          activeNameEdit.reason.trim().length < 5
+                        }
                         onClick={() => void submitNameCorrection()}
                       >
                         Save corrected name
@@ -388,7 +412,17 @@ export function UserDetailSheet({
                     </div>
                   </div>
                 ) : (
-                  <Button size="sm" variant="outline" onClick={() => setNameEdit({ name: user!.fullName || "", reason: "" })}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setNameEdit({
+                        userId: String(user._id),
+                        name: user.fullName || "",
+                        reason: "",
+                      })
+                    }
+                  >
                     <PencilLine className="mr-1 h-4 w-4" /> Correct name
                   </Button>
                 )}

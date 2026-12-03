@@ -68,3 +68,16 @@ export function can(adminRole: string | null | undefined, capability: Capability
   if (!adminRole) return false;
   return CAPABILITY_ROLES[capability].includes(adminRole as AdminRoleKey);
 }
+
+/**
+ * Review #19: "Correct name" only where the server allows it. The server refuses your own account
+ * (400) and any admin account unless you are a System Admin (403, AdminService.assertCanModerate).
+ */
+export function canCorrectUserName(
+  adminRole: string | null | undefined,
+  target: { isSelf: boolean; targetRole?: string | null },
+): boolean {
+  if (!target.targetRole || target.isSelf) return false;
+  if (target.targetRole === "Admin" && adminRole !== "system_admin") return false;
+  return can(adminRole, "users.correctName");
+}

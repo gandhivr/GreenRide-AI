@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -31,6 +31,7 @@ import { apiRequest, ApiRequestError, API_BASE_URL } from "@/lib/ride-api";
 import { io } from "socket.io-client";
 import { ForbiddenState } from "@/components/admin/ForbiddenState";
 import { useMember } from "@/components/role/RoleLayout";
+import { isOwnSentMessage } from "@/lib/admin-sos-chat";
 
 export const Route = createFileRoute("/admin/_app/sos")({
   component: AdminSOSPage,
@@ -56,13 +57,16 @@ function AdminSOSPage() {
   const [chatWritable, setChatWritable] = useState(false);
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
+  // The ride whose chat the drawer shows now. Late results for another ride are ignored (review #19).
+  const chatRideRef = useRef<string | null>(null);
 
   /** Safety Operators may write while the incident is open (the server decides; System Admins read only). */
   const sendReply = async () => {
     const rideId = viewingChatRideId;
     const text = reply.trim();
     const token = localStorage.getItem("accessToken");
-    if (!rideId || !text || !token) return;
+    const senderId = member?._id || member?.id;
+    if (!rideId || !text || !token || !senderId) return;
     setSending(true);
     const socket = io(API_BASE_URL.replace(/\/api\/?$/, ""), { auth: { token }, transports: ["websocket", "polling"], reconnection: false });
     const done = () => {
@@ -71,9 +75,13 @@ function AdminSOSPage() {
     };
     socket.once("connect", () => socket.emit("join_room", { rideId }));
     socket.once("joined_room", () => socket.emit("send_message", { rideId, message: text }));
-    socket.once("new_message", (m: any) => {
-      setChatMessages((prev) => [...prev, m]);
-      setReply("");
+    // The room carries everyone's messages: only our own message confirms delivery.
+    socket.on("new_message", (m: any) => {
+      if (!isOwnSentMessage(m, { rideId, senderId, text })) return;
+      if (chatRideRef.current === rideId) {
+        setChatMessages((prev) => (prev.some((x) => x._id === m._id) ? prev : [...prev, m]));
+        setReply("");
+      }
       done();
     });
     socket.once("chat_error", (e: { message?: string }) => {
@@ -86,18 +94,30 @@ function AdminSOSPage() {
     });
   };
 
-  const openChatLog = async (rideId: string) => {
+  /** Each ride starts with an empty, read-only drawer and no draft until the server says otherwise. */
+  const resetChat = (rideId: string | null) => {
+    chatRideRef.current = rideId;
     setViewingChatRideId(rideId);
-    setChatLoading(true);
+    setChatMessages([]);
     setChatError(null);
+    setChatWritable(false);
+    setReply("");
+  };
+  const closeChatLog = () => resetChat(null);
+
+  const openChatLog = async (rideId: string) => {
+    resetChat(rideId);
+    setChatLoading(true);
     try {
       const data = await apiRequest<{ messages: any[]; isReadOnly?: boolean }>(`/rides/${rideId}/messages`);
+      if (chatRideRef.current !== rideId) return;
       setChatMessages(data?.messages || []);
       setChatWritable(data?.isReadOnly === false);
     } catch (err: any) {
+      if (chatRideRef.current !== rideId) return;
       setChatError(err.message || "Failed to load chat history");
     } finally {
-      setChatLoading(false);
+      if (chatRideRef.current === rideId) setChatLoading(false);
     }
   };
 
@@ -512,7 +532,7 @@ function AdminSOSPage() {
                   size="icon"
                   variant="ghost"
                   className="rounded-full h-8 w-8"
-                  onClick={() => setViewingChatRideId(null)}
+                  onClick={closeChatLog}
                 >
                   <X className="h-4 w-4" />
                 </Button>
@@ -577,16 +597,11 @@ function AdminSOSPage() {
                     {sending ? "Sending..." : "Send"}
                   </Button>
                 </div>
-              ) : (
+              ) : chatLoading || chatError ? null : (
                 <p className="pt-2 text-[11px] text-muted-foreground">Read only for your role.</p>
               )}
               <div className="flex justify-end pt-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="rounded-xl"
-                  onClick={() => setViewingChatRideId(null)}
-                >
+                <Button variant="secondary" size="sm" className="rounded-xl" onClick={closeChatLog}>
                   Close Audit View
                 </Button>
               </div>

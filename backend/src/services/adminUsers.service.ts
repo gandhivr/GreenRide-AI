@@ -89,11 +89,13 @@ export class AdminUsersService {
         .lean(),
     ]);
 
-    // Review #15: SOS messages and ride pickup addresses (often homes) are for Safety/System only.
+    // Review #15: SOS entries and ride addresses (a pickup or a drop-off is often a home) are for
+    // Safety/System only. Other roles get the counts, and each ride is marked as hidden.
     const safetyView = viewerRole === 'safety_operator' || viewerRole === 'system_admin';
+    const HIDDEN = { address: 'Hidden (Safety Operators and System Admins only)' };
     const ridesForViewer = safetyView
       ? recentRidesOffered
-      : recentRidesOffered.map((r: any) => ({ ...r, source: { address: 'Hidden (Safety Operators and System Admins only)' } }));
+      : recentRidesOffered.map((r: any) => ({ ...r, source: HIDDEN, destination: HIDDEN, addressesHidden: true }));
     const sosForViewer = safetyView ? recentSos : [];
     return {
       user,
