@@ -269,6 +269,7 @@ try {
   await wait(2000);
 
   await say(both, 'Step 11 — Safety: a Safety Operator (admin role) opens the SOS page.');
+  await who(D, 'SAFETY OPERATOR (admin)');
   await D.evaluate(() => localStorage.clear());
   await signIn(D, '/admin/login', SAFETY, 'Continue', /\/admin\/dashboard/);
   await who(D, 'SAFETY OPERATOR (admin)');
@@ -310,11 +311,23 @@ try {
 } finally {
   const riderVideo = R.video();
   const driverVideo = D.video();
-  const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))]);
-  await within(rider.ctx.close(), 60_000); // closing the context finishes the video file
-  await within(driver.ctx.close(), 60_000);
-  await within(rider.browser.close(), 20_000);
-  await within(driver.browser.close(), 20_000);
+  // Closing a context finishes writing its video; wait for it fully (combining earlier cut the
+  // end off the 3 Dec recording), then make sure the files have stopped growing.
+  await rider.ctx.close();
+  await driver.ctx.close();
+  await rider.browser.close();
+  await driver.browser.close();
+  for (const v of [riderVideo, driverVideo]) {
+    const file = v ? await v.path() : null;
+    if (!file) continue;
+    let last = -1;
+    for (let t = 0; t < 60; t++) {
+      const size = fs.existsSync(file) ? fs.statSync(file).size : 0;
+      if (size > 0 && size === last) break;
+      last = size;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
   const rawRider = riderVideo ? await riderVideo.path() : null;
   const rawDriver = driverVideo ? await driverVideo.path() : null;
   const ffmpeg = (() => {
