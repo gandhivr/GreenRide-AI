@@ -357,7 +357,9 @@ export function LiveDriverToday() {
           return;
         }
         if (activeGeneration === generation.current) {
-          setMessage("Waiting for a GPS fix… live location continues as soon as the signal returns.");
+          setMessage(
+            "Waiting for a GPS fix… live location continues as soon as the signal returns.",
+          );
         }
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 1000 },
