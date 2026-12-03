@@ -92,7 +92,8 @@ export function AccountSettings({ role }: { role: "student" | "driver" }) {
     }
   };
 
-  const subtitle = "Your profile, emergency contact and notifications. Changes are saved to your account.";
+  const subtitle =
+    "Your profile, emergency contact and notifications. Changes are saved to your account.";
 
   if (loadError) {
     return (
