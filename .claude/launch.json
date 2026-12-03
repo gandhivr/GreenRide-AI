@@ -63,6 +63,17 @@
         "--strictPort"
       ],
       "port": 8085
+    },
+    {
+      "name": "demo-frontend-build",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "GreenRidemainV1",
+        "run",
+        "demo:serve"
+      ],
+      "port": 8085
     }
   ]
 }
