@@ -14,7 +14,9 @@ const marker = join(webRoot, ".output", "greenride-demo-build.json");
 const entry = join(webRoot, ".output", "server", "index.mjs");
 
 if (!existsSync(marker) || !existsSync(entry)) {
-  console.error("[demo:serve] No demo build found. Run `npm run demo:build` first (takes about 30 s).");
+  console.error(
+    "[demo:serve] No demo build found. Run `npm run demo:build` first (takes about 30 s).",
+  );
   process.exit(1);
 }
 const info = JSON.parse(readFileSync(marker, "utf8"));
