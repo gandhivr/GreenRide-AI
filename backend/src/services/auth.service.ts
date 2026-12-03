@@ -87,6 +87,16 @@ function issueOtp(user: IUser, purpose: OtpPurpose, code: string, now: Date): vo
 const lockedOut = (user: Pick<IUser, 'otpLockoutUntil'>, now: Date) =>
   Boolean(user.otpLockoutUntil && user.otpLockoutUntil > now);
 
+/** M7: strip spaces, dashes, dots and parentheses from a phone number. */
+export const normalisePhone = (raw: string) => String(raw || '').trim().replace(/[\s\-().]/g, '');
+
+/** M7: empty, or 10-15 digits with an optional leading +. */
+const assertPhone = (phone: string) => {
+  if (phone && !/^\+?\d{10,15}$/.test(phone)) {
+    throw ApiError.withCode(400, 'Enter the number with country code, e.g. +91 98765 43210.', 'INVALID_PHONE');
+  }
+};
+
 const NAME_LINKED_MESSAGE =
   'Your name is linked to your verified student or driver record, so it cannot be changed here. Ask a verification reviewer to correct it.';
 
@@ -631,11 +641,14 @@ export class AuthService {
         isVerified: user.isVerified,
         approvalStatus: user.approvalStatus,
         profileImage: user.profileImage || '',
+        // M7: the settings page shows the name read-only (with the reason) when it is identity-linked.
+        nameLocked: await AuthService.nameIsIdentityLinked(user),
       },
-      emergencyContact: user.emergencyContact || {
-        name: '',
-        phone: '',
-        relationship: '',
+      // M7: there is no flow that verifies an emergency contact, so it is never reported as verified.
+      emergencyContact: {
+        name: user.emergencyContact?.name || '',
+        phone: user.emergencyContact?.phone || '',
+        relationship: user.emergencyContact?.relationship || '',
         verified: false,
       },
       notificationPreferences: user.notificationPreferences || {
@@ -705,7 +718,7 @@ export class AuthService {
       // compares it with the licence), changing it would defeat that check. A reviewer corrects it
       // (PATCH /api/admin/users/:id/name, audited).
       if (await AuthService.nameIsIdentityLinked(user)) {
-        throw new ApiError(409, NAME_LINKED_MESSAGE);
+        throw ApiError.withCode(409, NAME_LINKED_MESSAGE, 'NAME_LOCKED');
       }
       // Review #32: the save below is conditional - it writes only if the name is still unlinked at
       // that moment. A student-ID result saved since the check above (decided on the old name) wins.
@@ -713,7 +726,10 @@ export class AuthService {
       user.fullName = input.fullName.trim();
     }
     if (typeof input.phone === 'string') {
-      user.phone = input.phone.trim();
+      // M7: a changed phone must be a real number; an unchanged legacy value still saves.
+      const phone = normalisePhone(input.phone);
+      if (phone !== normalisePhone(user.phone || '')) assertPhone(phone);
+      user.phone = phone;
     }
     if (typeof input.bio === 'string') {
       user.bio = input.bio.slice(0, 500);
@@ -745,12 +761,16 @@ export class AuthService {
     // Emergency Contact
     if (input.emergencyContact && typeof input.emergencyContact === 'object') {
       const ec = input.emergencyContact;
-      user.emergencyContact = {
-        name: typeof ec.name === 'string' ? ec.name.trim() : user.emergencyContact?.name || '',
-        phone: typeof ec.phone === 'string' ? ec.phone.trim() : user.emergencyContact?.phone || '',
-        relationship: typeof ec.relationship === 'string' ? ec.relationship.trim() : user.emergencyContact?.relationship || '',
-        verified: Boolean(ec.verified ?? user.emergencyContact?.verified),
-      };
+      const name = (typeof ec.name === 'string' ? ec.name.trim() : user.emergencyContact?.name || '').slice(0, 80);
+      const phone = normalisePhone(typeof ec.phone === 'string' ? ec.phone : user.emergencyContact?.phone || '');
+      const relationship = (typeof ec.relationship === 'string' ? ec.relationship.trim() : user.emergencyContact?.relationship || '').slice(0, 40);
+      // M7: fully filled or fully cleared; a name without a number (or the reverse) is useless in an emergency.
+      if (Boolean(name) !== Boolean(phone)) {
+        throw ApiError.withCode(400, 'Enter both the name and the phone number of your emergency contact, or clear both.', 'EMERGENCY_CONTACT_INCOMPLETE');
+      }
+      if (phone !== normalisePhone(user.emergencyContact?.phone || '')) assertPhone(phone);
+      // The client can never mark the contact verified: no verification flow exists.
+      user.emergencyContact = { name, phone, relationship, verified: false };
     }
 
     // Notification Preferences
@@ -765,10 +785,10 @@ export class AuthService {
         channels: {
           inApp: np.channels?.inApp !== undefined ? Boolean(np.channels.inApp) : current.channels.inApp,
           email: np.channels?.email !== undefined ? Boolean(np.channels.email) : current.channels.email,
-          sms: np.channels?.sms !== undefined ? Boolean(np.channels.sms) : current.channels.sms,
+          sms: false, // M7: GreenRide sends no SMS (F2), so this cannot be switched on.
         },
         categories: {
-          rideUpdates: np.categories?.rideUpdates !== undefined ? Boolean(np.categories.rideUpdates) : current.categories.rideUpdates,
+          rideUpdates: true, // M7: booking/trip updates are always delivered (they are not routed through preferences).
           commuteAlerts: np.categories?.commuteAlerts !== undefined ? Boolean(np.categories.commuteAlerts) : current.categories.commuteAlerts,
           safetyAlerts: true, // Safety alerts cannot be turned off
           systemAnnouncements: np.categories?.systemAnnouncements !== undefined ? Boolean(np.categories.systemAnnouncements) : current.categories.systemAnnouncements,
@@ -779,10 +799,12 @@ export class AuthService {
     // UI Preferences
     if (input.uiPreferences && typeof input.uiPreferences === 'object') {
       const uip = input.uiPreferences;
+      const cur = user.uiPreferences || { theme: 'system', highContrast: false, reducedMotion: false };
+      // M7: merge field by field; a partial patch no longer resets the other fields.
       user.uiPreferences = {
-        theme: ['system', 'light', 'dark'].includes(uip.theme) ? uip.theme : 'system',
-        highContrast: Boolean(uip.highContrast),
-        reducedMotion: Boolean(uip.reducedMotion),
+        theme: ['system', 'light', 'dark'].includes(uip.theme) ? uip.theme : cur.theme || 'system',
+        highContrast: uip.highContrast !== undefined ? Boolean(uip.highContrast) : Boolean(cur.highContrast),
+        reducedMotion: uip.reducedMotion !== undefined ? Boolean(uip.reducedMotion) : Boolean(cur.reducedMotion),
       };
     }
 

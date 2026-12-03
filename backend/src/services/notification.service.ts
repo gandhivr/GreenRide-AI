@@ -99,7 +99,8 @@ export class NotificationService {
     }
 
     const prefs = user.notificationPreferences;
-    const canReceiveInApp = prefs?.channels?.inApp !== false;
+    // M7: SAFETY notifications are always created in the app, whatever the in-app switch says.
+    const canReceiveInApp = category === NotificationCategory.SAFETY || prefs?.channels?.inApp !== false;
     const canReceiveEmail = prefs?.channels?.email !== false;
 
     // Check category preferences (SAFETY cannot be disabled for campus protection)
