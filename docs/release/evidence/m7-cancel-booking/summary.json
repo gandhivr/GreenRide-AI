@@ -1,0 +1,40 @@
+{
+  "scenario": "M7 cancel booking: dialog closes, card updates at once, too-late cancel explained",
+  "commit": "9b2483c",
+  "startedAt": "2026-12-03T16:40:14.555Z",
+  "finishedAt": "2026-12-03T16:40:29.070Z",
+  "environment": {
+    "web": "http://localhost:8085",
+    "api": "http://localhost:5055/api",
+    "browser": "chrome.exe"
+  },
+  "results": [
+    {
+      "step": "setup: Rider One has a confirmed booking 3 h ahead (Iscon) and one 10 min ahead (Pakwan)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "Confirm Cancel closes the dialog",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "the card says cancelled at once, with no boarding-code / tracking / cancel buttons",
+      "ok": true,
+      "detail": "cancelledIscon Cross Roads (cancel test mx7s6dmz), Ahmedabad → LJ Campus Main Gate, L.J. College Road / Near Saket 2, AhmedabadDriver: Demo Driver A · 1 seat(s)"
+    },
+    {
+      "step": "after a reload the booking is still cancelled (server state)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "10 min before departure the dialog explains it is too late, and Confirm is disabled",
+      "ok": true,
+      "detail": "Too close to departure to cancel here (bookings can be cancelled up to 15 minutes before). Message the driver from the r"
+    }
+  ],
+  "completed": true,
+  "passed": true
+}

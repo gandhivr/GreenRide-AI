@@ -1,9 +1,9 @@
 {
   "scenario": "Scheduled trip via real web UI: one boarded rider + one no-show rider",
-  "commit": "8a7c878",
+  "commit": "db85051",
   "uncommittedCodeChanges": false,
-  "started": "2026-12-03T16:18:12.001Z",
-  "finished": "2026-12-03T16:18:58.209Z",
+  "started": "2026-12-03T16:49:58.383Z",
+  "finished": "2026-12-03T16:52:24.344Z",
   "web": "http://localhost:8085",
   "api": "http://localhost:5055/api",
   "browser": "chrome.exe",
@@ -21,7 +21,7 @@
     {
       "run": 1,
       "result": "PASS",
-      "rideId": "6b1196553c8e8960bbd71f7d",
+      "rideId": "6b119de1e966765440e164a0",
       "checks": {
         "rider1PointsRows": 1,
         "secondCompleteStatus": 400,
@@ -29,50 +29,54 @@
         "rider2PointsRows": 0,
         "rider2ToldNotBoarded": true
       },
-      "totalMs": 45312,
+      "totalMs": 142848,
       "steps": [
         {
           "step": "sign-in",
-          "ms": 7095
+          "ms": 23240
         },
         {
           "step": "publish",
-          "ms": 10694
+          "ms": 23228
         },
         {
           "step": "request",
-          "ms": 7809
+          "ms": 40556
         },
         {
           "step": "accept",
-          "ms": 2726
+          "ms": 13836
         },
         {
           "step": "boarding-code-shown",
-          "ms": 4028
+          "ms": 5127
         },
         {
           "step": "verify-code",
-          "ms": 4597
+          "ms": 11700
         },
         {
           "step": "start",
-          "ms": 1733
+          "ms": 8453
         },
         {
           "step": "track",
-          "ms": 1966
+          "ms": 3677
         },
         {
           "step": "complete",
-          "ms": 1938
+          "ms": 5629
         },
         {
           "step": "points-once",
-          "ms": 1627
+          "ms": 4912
         }
       ],
-      "consoleErrors": []
+      "consoleErrors": [
+        "driver: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+        "rider1: Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "rider2: Failed to load resource: the server responded with a status of 403 (Forbidden)"
+      ]
     }
   ]
 }
