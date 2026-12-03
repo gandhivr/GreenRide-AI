@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { Link } from "@tanstack/react-router";
 import { io, Socket } from "socket.io-client";
 import { getDriverRides, apiRequest, API_BASE_URL, type DriverRide } from "@/lib/ride-api";
+import { pickCurrentRide, rideOptionLabel, sortDriverRides } from "@/lib/driver-ride-pick";
 import { updateDriverLocation, getRideTracking } from "@/lib/api/tracking";
 import { triggerRideSOS, triggerStandaloneSOS, getGPSLocationSnapshot } from "@/lib/api/sos";
 import { raiseFirstAccepted, sosLocationLine, sosStaffLine } from "@/lib/sos-status";
@@ -135,11 +136,21 @@ export function LiveDriverToday() {
     setError("");
     try {
       const rows = await getDriverRides();
-      const active = rows.filter((r) =>
-        ["upcoming", "scheduled", "active", "ongoing"].includes(r.rideStatus),
+      // In progress first, then by departure time; open the ride the driver needs now (a ride in
+      // progress, else the soonest one with booked passengers), or the one named in ?ride=<id>.
+      const active = sortDriverRides(
+        rows.filter((r) => ["upcoming", "scheduled", "active", "ongoing"].includes(r.rideStatus)),
       );
       setRides(active);
-      setSelected((id) => (active.some((r) => r._id === id) ? id : active[0]?._id || ""));
+      const wanted =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("ride")
+          : null;
+      setSelected((id) => {
+        if (active.some((r) => r._id === id)) return id;
+        if (wanted && active.some((r) => r._id === wanted)) return wanted;
+        return pickCurrentRide(active)?._id || "";
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load rides");
     } finally {
@@ -492,7 +503,7 @@ export function LiveDriverToday() {
             {rides.length > 1 && (
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
-                  Select Ride
+                  Your rides (in progress first, then by departure time)
                 </label>
                 <select
                   aria-label="Select ride"
@@ -502,7 +513,7 @@ export function LiveDriverToday() {
                 >
                   {rides.map((r) => (
                     <option key={r._id} value={r._id}>
-                      {r.source.address} → {r.destination.address} · {r.rideStatus.toUpperCase()}
+                      {rideOptionLabel(r)}
                     </option>
                   ))}
                 </select>

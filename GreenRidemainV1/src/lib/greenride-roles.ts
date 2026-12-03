@@ -21,7 +21,8 @@ export type RoleConfig = {
 
 const STUDENT_ITEMS: NavItem[] = [
   { title: "Home", url: "/student/dashboard", icon: "Compass" },
-  { title: "Activity", url: "/student/bookings", icon: "Clock" },
+  { title: "Find a Ride", url: "/student/find", icon: "Search" },
+  { title: "My Rides", url: "/student/bookings", icon: "Car" },
   { title: "Community", url: "/student/community", icon: "Users" },
   { title: "Account & Safety", url: "/student/profile", icon: "User" },
 ];
@@ -29,7 +30,9 @@ const STUDENT_ITEMS: NavItem[] = [
 const DRIVER_ITEMS: NavItem[] = [
   { title: "Home", url: "/driver/dashboard", icon: "Compass" },
   { title: "Offer Ride", url: "/driver/offer", icon: "PlusCircle" },
-  { title: "Activity", url: "/driver/today", icon: "Clock" },
+  { title: "Ride Requests", url: "/driver/requests", icon: "Inbox" },
+  { title: "My Rides", url: "/driver/today", icon: "Car" },
+  { title: "Ride History", url: "/driver/history", icon: "History" },
   { title: "Account & Settings", url: "/driver/profile", icon: "User" },
 ];
 

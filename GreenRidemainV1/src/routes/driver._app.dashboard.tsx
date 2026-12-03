@@ -8,6 +8,7 @@ import { QuickActions } from "@/components/role/QuickActions";
 import { RegularCommuteSection } from "@/components/driver/RegularCommuteSection";
 import { fadeUp, stagger } from "@/components/student/motion";
 import { apiRequest } from "@/lib/ride-api";
+import { pickCurrentRide, rideWhen } from "@/lib/driver-ride-pick";
 import {
   Car,
   Wallet,
@@ -82,7 +83,7 @@ export function DriverDashboard() {
         }
 
         const completed = myRides.filter((r: any) => r.rideStatus === "completed");
-        const upcoming = myRides.filter((r: any) => ["scheduled", "active", "ongoing"].includes(r.rideStatus));
+        const upcoming = myRides.filter((r: any) => ["scheduled", "upcoming", "active", "ongoing"].includes(r.rideStatus));
 
         // Calculate students carpooled on zero-cost peer rides
         const studentsCarpooled = completed.reduce((sum: number, r: any) => {
@@ -119,7 +120,8 @@ export function DriverDashboard() {
   }, []);
 
   const driverName = data.user.fullName ? data.user.fullName.split(" ")[0] : "Driver";
-  const activeRide = data.myRides.find((r: any) => ["ongoing", "active", "scheduled"].includes(r.rideStatus));
+  // In progress first, else the soonest ride with booked passengers, else the next one (not list order).
+  const activeRide = pickCurrentRide(data.myRides);
 
   return (
     <motion.div variants={stagger()} initial="hidden" animate="show" className="space-y-8 overflow-x-clip relative">
@@ -139,7 +141,7 @@ export function DriverDashboard() {
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               <Link to="/driver/offer"><Button className="bg-white text-primary hover:bg-white/90">Offer a Ride <ArrowRight className="ml-1 h-4 w-4" /></Button></Link>
-              <Link to="/driver/today"><Button variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/15">Manage Today's Rides</Button></Link>
+              <Link to="/driver/today"><Button variant="outline" className="border-white/30 bg-white/10 text-white hover:bg-white/15">My Rides</Button></Link>
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -178,12 +180,7 @@ export function DriverDashboard() {
         </Link>
       </motion.div>
 
-      {/* Feature Two: Dedicated "My Regular Commute" Routine & Auto-Availability */}
-      <motion.div variants={fadeUp}>
-        <RegularCommuteSection />
-      </motion.div>
-
-      {/* Hosted Ride Card */}
+      {/* Current / next ride first: the ride the driver needs now (booked or in progress). */}
       <div className="grid gap-6 lg:grid-cols-3">
         <motion.div variants={fadeUp} className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant lg:col-span-2">
           <div className="flex items-center justify-between">
@@ -219,16 +216,29 @@ export function DriverDashboard() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between border-t border-border/60 pt-4 text-xs text-muted-foreground gap-2">
-                <span><Clock className="inline mr-1 h-3.5 w-3.5 text-primary" /> Departure: {new Date(activeRide.departureTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+                <span><Clock className="inline mr-1 h-3.5 w-3.5 text-primary" /> Departure: {rideWhen(activeRide.departureTime)}</span>
+                <span className="font-semibold text-foreground">
+                  {(activeRide.bookedSeats || 0) > 0
+                    ? `${activeRide.bookedSeats} passenger(s) booked`
+                    : "No passengers booked yet"}
+                </span>
                 <span>Available Seats: {activeRide.availableSeats - (activeRide.bookedSeats || 0)} / {activeRide.availableSeats}</span>
                 <span className="text-emerald-600 font-semibold">Free Peer Carpool (₹0)</span>
               </div>
               <div className="mt-2 pt-2">
-                <Link to="/driver/today">
+                <Link to="/driver/today" search={{ ride: activeRide._id }}>
                   <Button className="w-full h-12 rounded-2xl bg-brand-gradient text-brand-foreground font-black text-sm shadow-glow flex items-center justify-center gap-2">
-                    OPEN ACTIVE RIDE <ArrowRight className="h-4 w-4" />
+                    OPEN THIS RIDE (BOARDING, START, COMPLETE) <ArrowRight className="h-4 w-4" />
                   </Button>
                 </Link>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <Link to="/driver/requests">
+                    <Button variant="outline" className="w-full rounded-2xl">Ride requests</Button>
+                  </Link>
+                  <Link to="/driver/today">
+                    <Button variant="outline" className="w-full rounded-2xl">All my rides</Button>
+                  </Link>
+                </div>
               </div>
             </div>
           ) : (
@@ -247,6 +257,11 @@ export function DriverDashboard() {
           </div>
         </motion.div>
       </div>
+
+      {/* Feature Two: Dedicated "My Regular Commute" Routine & Auto-Availability */}
+      <motion.div variants={fadeUp}>
+        <RegularCommuteSection />
+      </motion.div>
 
       <motion.div variants={fadeUp}><QuickActions role="driver" columns={5} /></motion.div>
     </motion.div>

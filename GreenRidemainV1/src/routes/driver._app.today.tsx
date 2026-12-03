@@ -29,6 +29,10 @@ const PASSENGERS = [
 ];
 
 export const Route = createFileRoute("/driver/_app/today")({
+  // ?ride=<id> opens that ride (links from Home and from ride cards).
+  validateSearch: (search: Record<string, unknown>): { ride?: string } => ({
+    ride: typeof search.ride === "string" ? search.ride : undefined,
+  }),
   component: LiveDriverToday,
 });
 

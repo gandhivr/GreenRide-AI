@@ -300,6 +300,20 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                       )}
                     </div>
                   )}
+                  {driver &&
+                    r.effectiveStatus === "accepted" &&
+                    r.rideId &&
+                    !isRideCompleted &&
+                    !isRideCancelled && (
+                      <div className="pt-2">
+                        {/* Straight from an accepted request to the ride: boarding codes, start, complete. */}
+                        <Link to="/driver/today" search={{ ride: r.rideId._id }}>
+                          <Button className="flex items-center gap-1.5">
+                            <Radio className="h-4 w-4" /> Open this ride (boarding, start)
+                          </Button>
+                        </Link>
+                      </div>
+                    )}
                   {canTrack && (
                     <div className="pt-2">
                       <Link to="/student/track/$id" params={{ id: r.rideId!._id }}>
