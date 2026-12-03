@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve, basename } from "node:path";
 import net from "node:net";
@@ -74,6 +74,12 @@ try {
   // a single script path behaves exactly as before.
   const forwarded = process.argv.slice(2);
   const tsxArgs = forwarded.length ? forwarded : ["src/scripts/test-phase3c-bookings.ts"];
+  // N55: an empty roster in this run's temp folder. Without it, connectDB() auto-seeds whatever
+  // backend/private_data/ljStudents.json holds (the real roster) into the throwaway test database.
+  // src/data/ljStudents.data.ts reads a JSON array; [] means "no private records" (the fictional
+  // demo records in source still load). Tests that need roster rows create synthetic ones.
+  const rosterSeedFile = join(directory, "student-master-seed.json");
+  await writeFile(rosterSeedFile, "[]\n", "utf8");
   const child = spawn(
     process.execPath,
     [
@@ -103,6 +109,8 @@ try {
         DOCUMENT_STORE_CAP_MB: "",
         // Uploads go into this run's own temp folder (deleted below), never backend/private_uploads.
         UPLOAD_ROOT: join(directory, "uploads"),
+        // Always overrides an inherited value: tests never load backend/private_data (N55).
+        STUDENT_MASTER_SEED_FILE: rosterSeedFile,
       },
     },
   );
