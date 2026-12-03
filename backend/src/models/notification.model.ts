@@ -243,6 +243,21 @@ const notificationSchema: Schema<INotification> = new Schema(
   }
 );
 
+/**
+ * A STUDENT_VERIFICATION record is a reviewer's work item stored under the STUDENT's id, so the
+ * student's own notification list returns it. Its reviewer-only parts are derived from the roster
+ * (looked up by a self-typed enrollment number or name) and must never reach the student: that would
+ * make the ID upload a roster lookup (review #35). JSON output therefore drops them; the reviewer
+ * queue reads them explicitly with toObject().
+ */
+const REVIEWER_ONLY_FIELDS = ['studentDetails', 'ocrData', 'masterData', 'verificationScore', 'metadata'] as const;
+notificationSchema.set('toJSON', {
+  transform: (_doc, ret: Record<string, any>) => {
+    if (ret.type === 'STUDENT_VERIFICATION') for (const field of REVIEWER_ONLY_FIELDS) delete ret[field];
+    return ret;
+  },
+});
+
 notificationSchema.index({ userId: 1, isRead: 1, createdAt: -1 });
 // Fan-out idempotency: at most one delivered copy of an announcement per user.
 notificationSchema.index(

@@ -39,16 +39,10 @@ function IdUpload() {
   const [back, setBack] = useState<SideState>({ file: null, name: null, progress: 0 });
   const [submitting, setSubmitting] = useState(false);
   const [ocrStatus, setOcrStatus] = useState<string>("");
-  const [verificationResult, setVerificationResult] = useState<{
-    score: number;
-    verifiedByAI: boolean;
-    masterData?: {
-      studentName: string;
-      enrollmentNumber: string;
-      universityName: string;
-      division?: string;
-    };
-  } | null>(null);
+  // Only the server's decision: no score or roster record is sent back (review #35).
+  const [verificationResult, setVerificationResult] = useState<{ verifiedByAI: boolean } | null>(
+    null,
+  );
 
   useEffect(() => {
     const savedUserStr = localStorage.getItem("user");
@@ -96,8 +90,8 @@ function IdUpload() {
         );
       }
       // Only what the server decided is shown and stored: never an invented "verified" result.
-      const { verifiedByAI, verificationScore, user } = data.data;
-      setVerificationResult({ score: verificationScore, verifiedByAI, masterData: undefined });
+      const { verifiedByAI, user } = data.data;
+      setVerificationResult({ verifiedByAI: Boolean(verifiedByAI) });
       if (user) {
         localStorage.setItem("user", JSON.stringify(user));
       }
@@ -175,7 +169,7 @@ function IdUpload() {
           <li>• Instant matching against 268+ student records</li>
           <li>• Auto-populates Division (Div A to E)</li>
           <li>• Photo, name and enrollment number cross-referenced</li>
-          <li>• Auto-verified for High Confidence scores</li>
+          <li>• Auto-verified when the card matches the roster</li>
         </ul>
       </div>
 
@@ -192,23 +186,11 @@ function IdUpload() {
             </span>
             {verificationResult && (
               <span className="flex items-center gap-1 font-bold text-primary">
-                <Sparkles className="h-3.5 w-3.5" /> Score: {verificationResult.score}%{" "}
-                {verificationResult.verifiedByAI ? "(AI Verified)" : ""}
+                <Sparkles className="h-3.5 w-3.5" />{" "}
+                {verificationResult.verifiedByAI ? "Roster match" : "Sent to a reviewer"}
               </span>
             )}
           </div>
-          {verificationResult?.masterData && (
-            <div className="mt-2 text-muted-foreground pt-2 border-t border-primary/20 grid grid-cols-2 gap-2">
-              <div>
-                <strong className="text-foreground">Matched DB Record:</strong>{" "}
-                {verificationResult.masterData.studentName}
-              </div>
-              <div>
-                <strong className="text-foreground">Enrollment:</strong>{" "}
-                {verificationResult.masterData.enrollmentNumber}
-              </div>
-            </div>
-          )}
         </div>
       )}
 

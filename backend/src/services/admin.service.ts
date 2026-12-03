@@ -30,10 +30,11 @@ const HOUR_MS = 60 * 60 * 1000;
 export class AdminService {
   /**
    * End every live socket of a user whose sessions were just revoked (suspend, block, reactivate,
-   * admin-role change all bump tokenVersion). HTTP already rejects their old token on the next
-   * request; this closes open real-time connections too (chat, live location, notifications).
+   * admin-role change, two-factor reset and re-enrolment all bump tokenVersion). HTTP already rejects
+   * their old token on the next request; this closes open real-time connections too (chat, live
+   * location, notifications).
    */
-  private static endLiveSessions(userId: string): void {
+  static endLiveSessions(userId: string): void {
     try {
       getIO()?.in(`user:${userId}`).disconnectSockets(true);
     } catch (err: any) {
@@ -89,7 +90,10 @@ export class AdminService {
     if (!reason || reason.trim().length < 5) {
       throw new ApiError(400, 'A specific reason (minimum 5 characters) is required to reset two-factor');
     }
-    if (userId === adminId) throw new ApiError(400, 'Use Security settings to set up your own two-factor again');
+    if (userId === adminId) {
+      // Self-service path (review #5): works for a lone System Admin too.
+      throw new ApiError(400, 'You cannot reset your own two-factor. Sign in with a recovery code, then choose "Set up a new authenticator".');
+    }
     const user = await User.findById(userId);
     if (!user) throw new ApiError(404, 'User not found');
     if (user.role !== UserRole.ADMIN) throw new ApiError(400, 'Only administrator accounts use two-factor sign-in');

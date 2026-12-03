@@ -46,6 +46,19 @@ export function sanitizeNotificationText(text: string): string {
   return sanitized;
 }
 
+/**
+ * Records that share the Notification collection but are NOT notifications for the user they are
+ * stored under. A student-ID submission (STUDENT_VERIFICATION) is a reviewer's work item kept under
+ * the STUDENT's id: the student must not list, count, mark or delete it (deleting it took a pending
+ * submission out of the reviewer queue). Every query on behalf of the owner goes through ownedBy().
+ */
+export const REVIEWER_ONLY_NOTIFICATION_TYPES = ['STUDENT_VERIFICATION'] as const;
+
+/** The notifications a user may see and change as their own. */
+function ownedBy(userId: string): { userId: mongoose.Types.ObjectId; type: { $nin: string[] } } {
+  return { userId: new mongoose.Types.ObjectId(userId), type: { $nin: [...REVIEWER_ONLY_NOTIFICATION_TYPES] } };
+}
+
 export class NotificationService {
   /**
    * Publish a durable notification to in-app drawer and optional external outbox (Email/SMS).
@@ -293,13 +306,12 @@ export class NotificationService {
       unreadCount: number;
     };
   }> {
-    const userObjectId = new mongoose.Types.ObjectId(userId);
     const page = Math.max(1, filters.page || 1);
     const limit = Math.min(50, Math.max(1, filters.limit || 20));
     const skip = (page - 1) * limit;
 
     const query: Record<string, any> = {
-      userId: userObjectId,
+      ...ownedBy(userId),
       channel: NotificationChannel.IN_APP, // Drawer only displays in-app channel
     };
 
@@ -318,7 +330,7 @@ export class NotificationService {
         .limit(limit),
       Notification.countDocuments(query),
       Notification.countDocuments({
-        userId: userObjectId,
+        ...ownedBy(userId),
         channel: NotificationChannel.IN_APP,
         isRead: false,
       }),
@@ -344,10 +356,7 @@ export class NotificationService {
       throw new ApiError(400, 'Invalid notification ID');
     }
 
-    const notification = await Notification.findOne({
-      _id: notificationId,
-      userId: new mongoose.Types.ObjectId(userId),
-    });
+    const notification = await Notification.findOne({ _id: notificationId, ...ownedBy(userId) });
 
     if (!notification) {
       throw new ApiError(404, 'Notification not found or access denied');
@@ -366,7 +375,7 @@ export class NotificationService {
   static async markAllAsRead(userId: string): Promise<{ modifiedCount: number }> {
     const res = await Notification.updateMany(
       {
-        userId: new mongoose.Types.ObjectId(userId),
+        ...ownedBy(userId),
         channel: NotificationChannel.IN_APP,
         isRead: false,
       },
@@ -389,10 +398,7 @@ export class NotificationService {
       throw new ApiError(400, 'Invalid notification ID');
     }
 
-    const res = await Notification.deleteOne({
-      _id: notificationId,
-      userId: new mongoose.Types.ObjectId(userId),
-    });
+    const res = await Notification.deleteOne({ _id: notificationId, ...ownedBy(userId) });
 
     if (res.deletedCount === 0) {
       throw new ApiError(404, 'Notification not found or access denied');

@@ -12,6 +12,7 @@ const STEP_SECONDS = 30;
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
 const RECOVERY_CODE_COUNT = 8;
+const CODE_ALREADY_USED = 'This code was already used. Wait for the next code from your authenticator app.';
 
 function base32Encode(buffer: Buffer): string {
   let bits = 0;
@@ -151,21 +152,34 @@ export class MfaService {
    * Start (or restart) enrolment for an administrator. The new secret and recovery codes are kept
    * PENDING until confirmEnrollment() sees a valid code, so an unfinished re-enrolment never locks
    * out an admin whose current MFA works.
+   *
+   * With two-factor already on (new phone, lost phone, or a secret that no longer decrypts - review
+   * #3/#5), the admin re-enrols themselves, but only with proof of a current factor: a 6-digit code
+   * or an unused recovery code, used up here exactly like at sign-in. A session alone is not enough.
    */
-  static async setupMfa(userId: string): Promise<{ secret: string; otpauthUri: string; recoveryCodes: string[] }> {
+  static async setupMfa(userId: string, proof?: unknown): Promise<{ secret: string; otpauthUri: string; recoveryCodes: string[] }> {
     const user = await User.findById(userId).select(MFA_FIELDS);
     if (!user) throw new ApiError(404, 'User not found');
     if (user.role !== UserRole.ADMIN) throw new ApiError(403, 'MFA enrollment is restricted to administrators');
     if (user.mfaEnabled) {
-      // Replacing a working authenticator needs another System Admin (audited reset), never just a session.
-      throw new ApiError(409, 'Two-factor is already on. To change phones, ask another System Admin to reset it.');
+      const code = typeof proof === 'string' || typeof proof === 'number' ? String(proof).trim() : '';
+      if (!code) {
+        throw new ApiError(
+          409,
+          'Two-factor is already on. To set up a new authenticator, enter the next 6-digit code from your authenticator app (not the one you signed in with) or an unused recovery code.'
+        );
+      }
+      await this.assertUsable(user);
+      await this.useFactor(user, code, 're-enrolment');
     }
 
     const secret = base32Encode(crypto.randomBytes(20));
     const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, newRecoveryCode);
-    user.mfaPendingSecret = sealSecret(secret);
-    user.mfaPendingRecoveryCodes = recoveryCodes.map(hashRecoveryCode);
-    await user.save();
+    // A targeted write: never a save of the loaded document, whose recovery-code list may be stale.
+    await User.updateOne(
+      { _id: user._id },
+      { $set: { mfaPendingSecret: sealSecret(secret), mfaPendingRecoveryCodes: recoveryCodes.map(hashRecoveryCode) } }
+    );
 
     const otpauthUri = `otpauth://totp/GreenRide-AI:${encodeURIComponent(user.email)}?secret=${secret}&issuer=GreenRide-AI&period=${STEP_SECONDS}&digits=6`;
     logger.info(`[MFA] Enrolment started for admin ${user._id}`);
@@ -203,7 +217,11 @@ export class MfaService {
     }
   }
 
-  /** Finish enrolment with a code from the NEW secret; the pending secret becomes the active one. */
+  /**
+   * Finish enrolment with a code from the NEW secret; the pending secret becomes the active one.
+   * A re-enrolment (two-factor was already on) also ends every other session and live connection,
+   * like a System Admin reset: tokens issued before it stop working (review #5).
+   */
   static async confirmEnrollment(userId: string, code: string): Promise<IUser> {
     const user = await User.findById(userId).select(MFA_FIELDS);
     if (!user) throw new ApiError(404, 'User not found');
@@ -214,63 +232,99 @@ export class MfaService {
     const step = matchedStep(pending, String(code ?? '').trim(), Date.now());
     if (step === null) return this.fail(user);
 
-    user.mfaSecret = user.mfaPendingSecret;
-    user.mfaRecoveryCodes = user.mfaPendingRecoveryCodes || [];
-    user.mfaPendingSecret = undefined;
-    user.mfaPendingRecoveryCodes = undefined;
-    user.mfaEnabled = true;
-    user.mfaLastUsedStep = step;
-    user.mfaAttempts = 0;
-    user.mfaLockoutUntil = undefined;
-    await user.save();
-    await audit(user._id as mongoose.Types.ObjectId, 'ADMIN_MFA_ENROLLED', { recoveryCodes: user.mfaRecoveryCodes.length });
-    logger.info(`[MFA] Enrolment confirmed for admin ${user._id}`);
-    return user;
+    const reEnrolment = Boolean(user.mfaEnabled);
+    // Applied only to the setup that was checked: a parallel confirm, or a newer setup, matches nothing.
+    const updated = await User.findOneAndUpdate(
+      { _id: user._id, mfaPendingSecret: user.mfaPendingSecret },
+      {
+        $set: {
+          mfaSecret: user.mfaPendingSecret,
+          mfaRecoveryCodes: user.mfaPendingRecoveryCodes || [],
+          mfaEnabled: true,
+          mfaLastUsedStep: step,
+          mfaAttempts: 0,
+          ...(reEnrolment ? { sessionsRevokedAt: new Date() } : {}),
+        },
+        $unset: { mfaPendingSecret: 1, mfaPendingRecoveryCodes: 1, mfaLockoutUntil: 1, ...(reEnrolment ? { refreshToken: 1 } : {}) },
+        ...(reEnrolment ? { $inc: { tokenVersion: 1 } } : {}),
+      },
+      { new: true }
+    ).select(MFA_FIELDS);
+    if (!updated) throw new ApiError(409, 'This setup was replaced or already finished. Start two-factor setup again.');
+    if (reEnrolment) {
+      const { AdminService } = await import('./admin.service.js');
+      AdminService.endLiveSessions(String(user._id));
+    }
+    await audit(user._id as mongoose.Types.ObjectId, reEnrolment ? 'ADMIN_MFA_REENROLLED' : 'ADMIN_MFA_ENROLLED', {
+      recoveryCodes: (updated.mfaRecoveryCodes || []).length,
+    });
+    logger.info(`[MFA] ${reEnrolment ? 'Re-enrolment' : 'Enrolment'} confirmed for admin ${user._id}`);
+    return updated;
   }
 
   /**
    * Second sign-in step: a 6-digit code from the active secret (each time step usable once), or a
-   * single-use recovery code (audited).
+   * single-use recovery code (audited). The returned account is never modified in memory, so a later
+   * save of it cannot write back a recovery code that was used up atomically (review #2).
    */
-  static async verifyLogin(userId: string, code: string): Promise<{ method: 'totp' | 'recovery'; user: IUser }> {
+  static async verifyLogin(userId: string, code: string): Promise<{ method: 'totp' | 'recovery'; user: IUser; recoveryCodesLeft?: number }> {
     const user = await User.findById(userId).select(MFA_FIELDS);
     if (!user) throw new ApiError(404, 'User not found');
     await this.assertUsable(user);
     if (!user.mfaEnabled || !user.mfaSecret) throw new ApiError(400, 'Two-factor sign-in is not set up on this account');
+    const result = await this.useFactor(user, String(code ?? ''), 'sign-in');
+    return { ...result, user };
+  }
 
-    const clean = String(code ?? '').trim();
-    const secret = this.readSecret(user.mfaSecret, user._id);
+  /**
+   * Checks one current factor and uses it up atomically: a 6-digit code claims its time step (a
+   * replay, or two parallel requests with the same code, matches nothing); a recovery code is pulled
+   * from the list (only the request that removes it succeeds). A correct code whose time step this
+   * admin already used (typically: "Set up a new authenticator" right after signing in with that
+   * code) gets its own answer and does NOT count toward the lockout; anything else counts as a failure.
+   */
+  private static async useFactor(
+    user: IUser,
+    code: string,
+    purpose: 'sign-in' | 're-enrolment'
+  ): Promise<{ method: 'totp' | 'recovery'; recoveryCodesLeft?: number }> {
+    const clean = code.trim();
+    const secret = user.mfaSecret ? this.readSecret(user.mfaSecret, user._id) : null;
     const step = secret ? matchedStep(secret, clean, Date.now()) : null;
     if (step !== null) {
-      // One atomic claim of this time step: a replay (or an older code), including two parallel
-      // requests with the same code, matches nothing and counts as a failure.
       const claimed = await User.updateOne(
         { _id: user._id, $or: [{ mfaLastUsedStep: { $exists: false } }, { mfaLastUsedStep: null }, { mfaLastUsedStep: { $lt: step } }] },
         {
-          $set: { mfaLastUsedStep: step, mfaAttempts: 0, ...(user.mfaSecret.startsWith('enc:v1:') ? {} : { mfaSecret: sealSecret(secret!) }) },
+          $set: { mfaLastUsedStep: step, mfaAttempts: 0, ...(user.mfaSecret!.startsWith('enc:v1:') ? {} : { mfaSecret: sealSecret(secret!) }) },
           $unset: { mfaLockoutUntil: 1 },
         }
       );
-      if (claimed.matchedCount === 0) return this.fail(user);
-      return { method: 'totp', user };
+      if (claimed.matchedCount === 0) {
+        // Right code, spent time step: not a guess, so no attempt is counted (it reveals nothing new).
+        throw ApiError.withCode(400, CODE_ALREADY_USED, 'MFA_CODE_ALREADY_USED');
+      }
+      return { method: 'totp' };
     }
 
     const stored = clean.length >= 8 ? (user.mfaRecoveryCodes || []).find((h) => recoveryMatches(h, clean)) : undefined;
     if (stored) {
-      // Atomic single use: only the request that actually removes the code succeeds.
       const used = await User.updateOne(
         { _id: user._id, mfaRecoveryCodes: stored },
         { $pull: { mfaRecoveryCodes: stored }, $set: { mfaAttempts: 0 }, $unset: { mfaLockoutUntil: 1 } }
       );
       if (used.modifiedCount === 0) return this.fail(user);
       const remaining = ((await User.findById(user._id).select('+mfaRecoveryCodes'))?.mfaRecoveryCodes || []).length;
-      user.mfaRecoveryCodes = (user.mfaRecoveryCodes || []).filter((h) => h !== stored);
-      await audit(user._id as mongoose.Types.ObjectId, 'ADMIN_MFA_RECOVERY_CODE_USED', { remaining });
-      logger.warn(`[MFA] Recovery code used by admin ${user._id}; ${remaining} left.`);
-      return { method: 'recovery', user };
+      await audit(user._id as mongoose.Types.ObjectId, 'ADMIN_MFA_RECOVERY_CODE_USED', { remaining, purpose });
+      logger.warn(`[MFA] Recovery code used by admin ${user._id} (${purpose}); ${remaining} left.`);
+      return { method: 'recovery', recoveryCodesLeft: remaining };
     }
     if (!secret) {
-      throw new ApiError(409, 'Authenticator codes cannot be checked right now. Use a recovery code, or ask another System Admin to reset two-factor.');
+      throw new ApiError(
+        409,
+        purpose === 'sign-in'
+          ? 'Authenticator codes cannot be checked right now. Sign in with a recovery code, then set up a new authenticator.'
+          : 'Authenticator codes cannot be checked right now. Enter an unused recovery code instead.'
+      );
     }
     return this.fail(user);
   }

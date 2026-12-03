@@ -86,3 +86,25 @@ test('a verification reviewer corrects a linked name with a reason, and it is au
     { previousName: 'Synthetic Original Name', newName: 'Synthetic Corrected Name' }
   );
 });
+
+test('re-review #32: a rename checked just before an ID result is saved does not overwrite the checked name', async () => {
+  const email = `name.race.${Date.now().toString(36)}@greenride.test`;
+  const user = await M.User.create({ fullName: 'Synthetic Original Name', email, password: 'NameLock-Test-1', isVerified: true });
+  const { token } = await srv.login(email, 'NameLock-Test-1');
+  const { AuthService } = await import('../src/services/auth.service.js');
+  const original = AuthService.nameIsIdentityLinked;
+  (AuthService as any).nameIsIdentityLinked = async (u: any) => {
+    const linked = await original.call(AuthService, u);
+    // The ID upload's result (checked against 'Synthetic Original Name') is saved right now.
+    await M.User.updateOne({ _id: u._id }, { $set: { 'studentVerification.status': 'roster_verified', 'studentVerification.at': new Date() } });
+    return linked;
+  };
+  let r;
+  try {
+    r = await rename(token, 'Somebody Else Entirely');
+  } finally {
+    (AuthService as any).nameIsIdentityLinked = original;
+  }
+  assert.equal(r.status, 409, JSON.stringify(r.json));
+  assert.equal((await M.User.findById(user._id)).fullName, 'Synthetic Original Name');
+});

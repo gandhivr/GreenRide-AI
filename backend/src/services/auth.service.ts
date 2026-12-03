@@ -87,6 +87,9 @@ function issueOtp(user: IUser, purpose: OtpPurpose, code: string, now: Date): vo
 const lockedOut = (user: Pick<IUser, 'otpLockoutUntil'>, now: Date) =>
   Boolean(user.otpLockoutUntil && user.otpLockoutUntil > now);
 
+const NAME_LINKED_MESSAGE =
+  'Your name is linked to your verified student or driver record, so it cannot be changed here. Ask a verification reviewer to correct it.';
+
 interface RegisterDto {
   fullName: string;
   email: string;
@@ -702,11 +705,11 @@ export class AuthService {
       // compares it with the licence), changing it would defeat that check. A reviewer corrects it
       // (PATCH /api/admin/users/:id/name, audited).
       if (await AuthService.nameIsIdentityLinked(user)) {
-        throw new ApiError(
-          409,
-          'Your name is linked to your verified student or driver record, so it cannot be changed here. Ask a verification reviewer to correct it.'
-        );
+        throw new ApiError(409, NAME_LINKED_MESSAGE);
       }
+      // Review #32: the save below is conditional - it writes only if the name is still unlinked at
+      // that moment. A student-ID result saved since the check above (decided on the old name) wins.
+      user.$where = { fullName: user.fullName, 'studentVerification.status': { $nin: ['roster_verified', 'admin_verified', 'pending'] } };
       user.fullName = input.fullName.trim();
     }
     if (typeof input.phone === 'string') {
@@ -783,7 +786,12 @@ export class AuthService {
       };
     }
 
-    await user.save();
+    try {
+      await user.save();
+    } catch (err: any) {
+      if (err?.name === 'DocumentNotFoundError') throw new ApiError(409, NAME_LINKED_MESSAGE);
+      throw err;
+    }
     return this.getUserSettings(userId);
   }
 

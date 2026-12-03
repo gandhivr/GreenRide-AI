@@ -31,12 +31,13 @@ export class AdminController {
   // --- MFA FLOW ---
 
   /**
-   * POST /api/admin/mfa/setup
-   * Initiate MFA setup for administrator account
+   * POST /api/admin/mfa/setup  { code? }
+   * Initiate MFA setup for administrator account. With two-factor already on, `code` (a current
+   * 6-digit code or an unused recovery code) is required and used up.
    */
   static setupMfa = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
     const userId = req.user!._id.toString();
-    const result = await MfaService.setupMfa(userId);
+    const result = await MfaService.setupMfa(userId, req.body?.code);
     sendResponse(res, 200, 'MFA setup initiated. Scan QR code or enter secret.', result);
   });
 
@@ -57,6 +58,7 @@ export class AdminController {
 
     let user;
     let method: 'totp' | 'recovery' | 'enrolment';
+    let recoveryCodesLeft: number | undefined;
     const sessionToken = mfaToken || bearer;
     let loginStep: { userId: string; tokenVersion?: number } | null = null;
     try {
@@ -72,6 +74,7 @@ export class AdminController {
       const result = await MfaService.verifyLogin(loginStep.userId, String(code));
       user = result.user;
       method = result.method;
+      recoveryCodesLeft = result.recoveryCodesLeft;
     } else if (bearer) {
       let decoded;
       try {
@@ -108,8 +111,9 @@ export class AdminController {
       tokenVersion: user.tokenVersion || 0,
       jti: crypto.randomUUID(), // unique per issue so rotation invalidates older tokens
     } as any);
-    user.refreshToken = refreshToken;
-    await user.save();
+    // Only the refresh token is written: saving the loaded account could write back MFA fields that
+    // were changed atomically meanwhile (a used recovery code coming back - review #2).
+    await User.updateOne({ _id: user._id }, { $set: { refreshToken } });
 
     // Same cross-site cookie settings as normal logins (SameSite=None; Secure in production),
     // and the token is also returned in the body so admins can refresh like everyone else.
@@ -127,7 +131,7 @@ export class AdminController {
       accessToken,
       refreshToken,
       method,
-      ...(method === 'recovery' ? { recoveryCodesLeft: (user.mfaRecoveryCodes || []).length } : {}),
+      ...(method === 'recovery' ? { recoveryCodesLeft } : {}),
     });
   });
 
