@@ -41,9 +41,7 @@ export function pickCurrentRide<T extends PickableRide>(rides: T[], now = Date.n
   const inProgress = sorted.find((r) => IN_PROGRESS.has(r.rideStatus));
   if (inProgress) return inProgress;
   const waiting = sorted.filter((r) => WAITING.has(r.rideStatus));
-  const booked = waiting.find(
-    (r) => (r.bookedSeats || 0) > 0 && time(r) >= now - BOOKED_GRACE_MS,
-  );
+  const booked = waiting.find((r) => (r.bookedSeats || 0) > 0 && time(r) >= now - BOOKED_GRACE_MS);
   if (booked) return booked;
   const next = waiting.find((r) => time(r) >= now - EMPTY_GRACE_MS);
   if (next) return next;
