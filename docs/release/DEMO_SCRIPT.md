@@ -129,11 +129,11 @@ heatmap is for Safety Operators and System Admins" card. Automated: `node backen
 | Folder | What | Result |
 |---|---|---|
 | `m1/` | scheduled trip ×5 (M1 commit `5647b56`) | 5/5 PASS |
-| `m1-no-show/` | trip + no-show (`cfdea58`) | PASS |
+| `m1-no-show/` | trip + no-show, re-run on `f146757` (3 Dec) | PASS |
 | `m1-final/` | trip + no-show on the current branch (see HANDOVER §3) | see HANDOVER |
 | `m2-admin-mfa/` | admin two-factor per role (`f4c1f7b`) | 10/10 PASS |
-| `m3-documents-rbac/` | private documents + permissions per role (`fd175d1`) | 9/9 PASS |
-| `m4-sos-status/` | SOS student + Safety Operator, live stages (`294c658`) | 12/12 PASS |
+| `m3-documents-rbac/` | private documents + permissions per role, re-run on `f146757` | 9/9 PASS |
+| `m4-sos-status/` | SOS student + Safety Operator, live stages, re-run on `f146757` | 13/13 PASS |
 
 ## 7. Known limitations to state during the demo
 
@@ -141,11 +141,12 @@ heatmap is for Safety Operators and System Admins" card. Automated: `node backen
   signed Android release.
 - **One-tap "go online / request now" (live dispatch, M6) is not demonstrated** — pending until it
   has its own passing evidence. Only the scheduled trip is shown.
-- **Android: pending.** The existing debug APK opens the deployed site, not this branch; testing this
-  branch on the phone has not been done yet.
+- **Android: pending.** A debug APK of this branch was built on 3 Dec (`evidence/m9-android/`), but it
+  has not been installed or tested on a phone yet.
 - Location in the demo is **simulated** (§3). Real phones use their own GPS.
 - Alerts appear while the app is open; there are no push notifications when backgrounded or locked.
 - SOS is **not a 24/7 service**, has **no link to campus security or emergency services**, and its
   email is simulated in the demo. LJ has not yet named an incident owner or a campus security number.
-- Institute/gate affiliation (M5), evening departure from the gate and same-gate pickups (M6) and the
-  remaining visible-feature clean-up (M7) are not part of this demo.
+- Institute/gate affiliation (M5), evening departure from the gate and same-gate pickups (M6) and
+  background jobs (M8) are not part of this demo. M7 (real settings, no fabricated groups/claims) is
+  done (`2cf3ea4`); saved-ride alerts for manually published rides (F7) are still pending.

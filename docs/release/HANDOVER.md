@@ -222,7 +222,13 @@ All other rows remain **not signed** (P6, P7, P9, P10, P13, P16–P19, P21, R3�
 ## 11. Verdicts
 
 - **4 Dec scheduled walkthrough:** prepared; re-run on the pushed commit is recorded in §7. Steps, simulated-GPS handling and
-  limitations are in `DEMO_SCRIPT.md`. GPS in every automated run is simulated and labelled on screen.
+  limitations are in `DEMO_SCRIPT.md`; talking points, timings and the fallback plan for the university review are in
+  `EXAM_PRESENTATION_GUIDE.md`. GPS in every automated run is simulated and labelled on screen.
+- **M7 (3 Dec, `6ed65a4`, `2cf3ea4`):** real settings pages (F4) with server rules (`settings-m7` 6/6, 5/6 failing first);
+  fabricated groups, weather card, fake pending checklist/progress, "100% verified", "certified", "Spendable Rewards" and ARAI
+  claims removed (F5, F11, N18, N45); driver links to requests/history/vehicle/settings (N24); Landing link (C1). Checked in the
+  browser (settings saved and kept after reload). Still open from the M7 blueprint: saved-ride alerts for manual rides (F7),
+  leaderboard filter, approved-vehicle lock (N51), invented RC defaults (N44), full aria-live coverage (C10).
 - **Client demo (plan §7 definition): BLOCKED** — the definition also requires both commute directions incl. evening from the gate,
   decline-then-accept, the one-tap flow (M6, **pending, no evidence**), the debug APK on the phone (**Android branch testing
   pending**) and the visible-feature clean-up (M7). M5–M7 are not started.
