@@ -128,6 +128,7 @@ without deleting anything); recorded as a standing rule for future sessions.
 | Web `tsc --noEmit` · unit tests · lint ratchet | `f57b69a` | 0 errors · **62/62** · pass (baseline tightened) |
 | CI web + Android jobs | `d4f97c5` → `f146757` | failed at `npm ci` (lock file out of sync, pre-existing) → lock synced in `f146757`, re-run |
 | Browser walkthroughs on `f146757` (demo stack, fresh DB) | `f146757` | **M4 SOS 13/13 PASS**, **M3 documents/RBAC 9/9 PASS**, **M1 trip + no-show PASS** (`evidence/m4-sos-status/`, `m3-documents-rbac/`, `m1-no-show/`). The first M4 attempt timed out at the first page load while the full suite was running (machine load; manual sign-in checked fine) — re-run after the suite |
+| Demo build (`npm run demo:build` / `demo:serve`, Node preset, demo mode) | `310b266` | form live 0.4–0.7 s after opening (dev server: 0.4–1.3 s warm, 2–4 s cold); 15/15 sign-ins typed right after load succeeded; **M4 13/13, M3 9/9, M1 trip + no-show, M2 10/10 all PASS against the build** |
 | Browser walkthroughs after M7 (fresh dev server) | `abb90a1` | **M4 13/13, M3 9/9, M1 trip + no-show, M2 two-factor 10/10 — all PASS**. Harness fixes first: wait for React hydration before typing (in the dev server typed text was cleared when the form finished loading 2–4 s after load), M3 accepts the renamed "Submit ID" button, M2 accepts the clearer reused-code message |
 
 A run started on `f4c1f7b` was discarded (I edited sources while it ran; its results were not reported).

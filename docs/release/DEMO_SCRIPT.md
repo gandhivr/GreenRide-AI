@@ -32,15 +32,26 @@ npm --prefix backend run demo:stack
 ```
 (leave running — private replica set on 127.0.0.1:27027, synthetic accounts, API on :5055; it prints
 `admin two-factor: optional` — add `-- --admin-mfa` only for the two-factor segment in §5b)
+Web app — **use the demo build** (recommended for presenting). Build once (about 40 s; again only
+after code changes):
 ```powershell
-npm --prefix GreenRidemainV1 run dev -- --mode demo --port 8085 --strictPort
+npm --prefix GreenRidemainV1 run demo:build
 ```
-(leave running — web app on http://localhost:8085, pointed at the demo API by `GreenRidemainV1/.env.demo`)
+then start it (leave running — web app on http://localhost:8085, pointed at the demo API by
+`GreenRidemainV1/.env.demo`):
+```powershell
+npm --prefix GreenRidemainV1 run demo:serve
+```
+Why: the development server compiles pages on demand, so a page could appear 2–4 s before its form was
+live and early typing was cleared. Measured on 3 Dec: with the demo build the sign-in form is live
+0.4–0.7 s after opening, and 15/15 sign-ins typed immediately after load succeeded; all four
+walkthroughs (M1–M4) pass against it. The development server still works for coding:
+`npm --prefix GreenRidemainV1 run dev -- --mode demo --port 8085 --strictPort` (then wait 2–3 s after
+a page appears before typing).
 
-Note (D7 build guard): a production `npm run build` now stops with an error unless `VITE_API_URL`
-is set to a public `https` API address (not localhost). The demo does not build: it uses the dev
-server above (`npm run dev -- --mode demo`). For a local build without that address, use
-`npm --prefix GreenRidemainV1 run build:dev`.
+Note (D7 build guard): a production `npm run build` stops with an error unless `VITE_API_URL` is set
+to a public `https` API address (not localhost). `demo:build` is not affected: it builds in demo mode,
+for Node, pointed at the local demo API, and must never be deployed.
 
 Stopping `demo:stack` (Ctrl+C) shuts the database down and deletes it; the next start is fresh.
 

@@ -1,9 +1,9 @@
 {
   "scenario": "M4 SOS staged status (student + Safety Operator, live updates)",
-  "commit": "abb90a1",
+  "commit": "310b266",
   "appCodeDirty": false,
-  "startedAt": "2026-12-03T14:03:07.059Z",
-  "finishedAt": "2026-12-03T14:03:26.430Z",
+  "startedAt": "2026-12-03T15:21:09.201Z",
+  "finishedAt": "2026-12-03T15:21:26.491Z",
   "environment": {
     "web": "http://localhost:8085",
     "api": "http://localhost:5055/api",
@@ -61,7 +61,7 @@
     {
       "step": "student page updates live when acknowledged (no reload)",
       "ok": true,
-      "detail": "GreenRide safety staff acknowledged your alert at 07:33 PM"
+      "detail": "GreenRide safety staff acknowledged your alert at 08:51 PM"
     },
     {
       "step": "student page updates live when resolved",

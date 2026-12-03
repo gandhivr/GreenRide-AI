@@ -10,20 +10,21 @@ and what to do if something goes wrong.** Everything runs locally with synthetic
 2. Do one full rehearsal of §3 below with the demo stack running (DEMO_SCRIPT §1).
 3. Open these evidence folders once so you know what is in them (your backup if a live step fails):
    `docs/release/evidence/m1-no-show/`, `m3-documents-rbac/`, `m4-sos-status/`, `m2-admin-mfa/`.
-4. Charge the laptop; close other heavy apps (the dev server compiles pages on first open).
+4. **Build the demo version of the web app once** (about 40 s), from the project folder:
+   `npm --prefix GreenRidemainV1 run demo:build` → ends with `[demo:build] done … Start it with: npm run demo:serve`.
+   Do this again only if the code changes.
+5. Charge the laptop; close other heavy apps.
 
 ## 2. 30 minutes before the review
 
 1. Start the API: `npm --prefix backend run demo:stack` (fresh database, synthetic accounts).
-2. Start the web app: `npm --prefix GreenRidemainV1 run dev -- --mode demo --port 8085 --strictPort`.
-3. **Warm up the pages** (the first open of each page compiles it and can take 20–30 s): open
-   `/login`, `/student/dashboard`, `/student/find`, `/student/sos`, `/driver/dashboard`,
-   `/admin/login`, `/admin/sos` once in the browser.
+2. Start the web app (the build from §1 step 4): `npm --prefix GreenRidemainV1 run demo:serve`
+   → prints `[demo:serve] demo build of commit … on http://localhost:8085`. It starts in seconds and
+   pages open at once (no compiling). If it says "No demo build found", run `demo:build` first.
+3. Open http://localhost:8085 in Chrome and check the sign-in page appears.
 4. Optional smoke test: `node backend/e2e/m1-scheduled-trip.mjs --runs 1 --with-no-show`
    → must end with `passed 1/1`. Then restart `demo:stack` so the examiner sees a clean database.
-5. After each page appears, **wait 2–3 seconds before typing** (the development server finishes
-   loading the form a moment later; earlier typing can be cleared).
-6. Open three browser windows (or one normal + two private windows) so the rider, the driver and
+5. Open three browser windows (or one normal + two private windows) so the rider, the driver and
    the admin are signed in separately. Password for every demo account: `GreenRideDemo#2026`.
 
 ## 3. Presentation flow (about 12 minutes)
@@ -94,9 +95,10 @@ If time is short, skip the no-show and admin parts; never skip the honesty slide
 ## 8. If something fails during the demo
 
 - **A page is slow the first time:** it is compiling; wait 20–30 s (that is why you warm up in §2).
-- **Sign-in seems to do nothing, or what you typed disappears:** the development server needs 2–4 s after a
-  page appears before the form is live, and text typed earlier can be cleared. Wait until the page has fully
-  loaded (warm-up in §2 makes this faster), then type and sign in again.
+- **Sign-in seems to do nothing:** reload the page and sign in again. (With the demo build the form is
+  live about half a second after the page appears; measured on 3 Dec, 15/15 immediate sign-ins worked.)
+- **`demo:serve` says port 8085 is in use:** another copy is already running (for example the development
+  server or Claude Code's preview). Close it, or restart the laptop, and start again.
 - **Anything else:** open the matching evidence folder and show the screenshots and `summary.json`
   from the automated walkthrough of the same flow (§1 step 3). Restarting `demo:stack` gives a
   clean database in under a minute.
