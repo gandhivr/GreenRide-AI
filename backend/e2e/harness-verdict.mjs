@@ -35,3 +35,19 @@ export function publishEvidence({ passed, out, trackedOut, explicitOut }) {
     console.log(`FAILED run kept in ${out}; committed evidence in ${trackedOut} left untouched`);
   }
 }
+
+/**
+ * Wait until React has hydrated the element (it carries React's props), so typed values are not
+ * reset by hydration. In the dev server hydration finishes 2-4 s after the load event on this
+ * machine, after Playwright's networkidle; typing earlier was silently wiped (3 Dec re-run).
+ */
+export async function waitForHydration(page, selector = 'input[type=email]', timeout = 30_000) {
+  await page.waitForFunction(
+    (sel) => {
+      const el = document.querySelector(sel);
+      return !!el && Object.keys(el).some((k) => k.startsWith('__reactProps'));
+    },
+    selector,
+    { timeout },
+  );
+}

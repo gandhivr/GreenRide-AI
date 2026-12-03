@@ -16,7 +16,7 @@ import path from 'path';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { chromium } from 'playwright-core';
-import { scenarioPassed, publishEvidence } from './harness-verdict.mjs';
+import { scenarioPassed, publishEvidence, waitForHydration } from './harness-verdict.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -87,6 +87,7 @@ try {
   const safety = await safetyCtx.newPage();
   await safety.goto(`${WEB}/admin/login`);
   await safety.waitForLoadState('networkidle');
+  await waitForHydration(safety);
   await safety.locator('input[type=email]').fill('demo.safety@greenride.test');
   await safety.locator('input[type=password]').fill(PASSWORD);
   await safety.getByRole('button', { name: /Continue/ }).click();
@@ -101,6 +102,7 @@ try {
   const rider = await riderCtx.newPage();
   await rider.goto(`${WEB}/student/login`);
   await rider.waitForLoadState('networkidle');
+  await waitForHydration(rider);
   await rider.locator('input[type=email]').fill('demo.rider1@greenride.test');
   await rider.locator('input[type=password]').fill(PASSWORD);
   await rider.getByRole('button', { name: 'Sign in', exact: true }).click();

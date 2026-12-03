@@ -20,7 +20,7 @@ import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import sharp from 'sharp';
 import { chromium } from 'playwright-core';
-import { scenarioPassed, publishEvidence } from './harness-verdict.mjs';
+import { scenarioPassed, publishEvidence, waitForHydration } from './harness-verdict.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -83,6 +83,7 @@ async function person(browser, who) {
 async function adminLogin(page, email) {
   await page.goto(`${WEB}/admin/login`);
   await page.waitForLoadState('networkidle');
+  await waitForHydration(page);
   await page.locator('input[type=email]').fill(email);
   await page.locator('input[type=password]').fill(PASSWORD);
   await page.getByRole('button', { name: /Continue/ }).click();
@@ -120,6 +121,7 @@ try {
   const rider = await person(browser, 'Rider Two (passenger)');
   await rider.page.goto(`${WEB}/student/login`);
   await rider.page.waitForLoadState('networkidle');
+  await waitForHydration(rider.page);
   await rider.page.locator('input[type=email]').fill(RIDER);
   await rider.page.locator('input[type=password]').fill(PASSWORD);
   await rider.page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -129,9 +131,9 @@ try {
   await rider.page.locator('#fullName').fill('Demo Rider Two');
   await rider.page.locator('#enrollment').fill('DEMO-R02');
   await rider.page.locator('input[type=file]').first().setInputFiles(card);
-  const submit = rider.page.getByRole('button', { name: /Verify & Submit/ });
+  const submit = rider.page.getByRole('button', { name: /^(Submit ID|Verify & Submit)/ }); // M7 renamed it "Submit ID"
   await rider.page.waitForFunction(() => {
-    const b = [...document.querySelectorAll('button')].find((x) => /Verify & Submit/.test(x.textContent || ''));
+    const b = [...document.querySelectorAll('button')].find((x) => /Submit ID|Verify & Submit/.test(x.textContent || ''));
     return b && !b.disabled;
   }, null, { timeout: 20_000 });
   await submit.click();

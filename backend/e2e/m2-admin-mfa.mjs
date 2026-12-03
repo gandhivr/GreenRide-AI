@@ -22,7 +22,7 @@ import crypto from 'crypto';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { chromium } from 'playwright-core';
-import { scenarioPassed, publishEvidence } from './harness-verdict.mjs';
+import { scenarioPassed, publishEvidence, waitForHydration } from './harness-verdict.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -123,6 +123,7 @@ async function person(browser, who) {
 async function credentials(page, email) {
   await page.goto(`${WEB}/admin/login`);
   await page.waitForLoadState('networkidle');
+  await waitForHydration(page);
   await page.locator('input[type=email]').fill(email);
   await page.locator('input[type=password]').fill(PASSWORD);
   await page.getByRole('button', { name: /Continue/ }).click();
@@ -202,7 +203,7 @@ try {
   await replay.page.getByPlaceholder('123456').waitFor({ timeout: 20_000 });
   await replay.page.getByPlaceholder('123456').fill(code);
   await replay.page.getByRole('button', { name: /Verify & Sign In/ }).click();
-  const err = replay.page.getByText(/Invalid verification code/);
+  const err = replay.page.getByText(/Invalid verification code|This code was already used/);
   await err.waitFor({ timeout: 20_000 });
   await shot(replay.page, '03-same-code-refused');
   record('the same code cannot be used twice', replay.page.url().includes('/admin/login'), (await err.textContent()).trim());

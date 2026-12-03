@@ -19,7 +19,7 @@ import path from 'path';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { chromium } from 'playwright-core';
-import { runsPassed, publishEvidence } from './harness-verdict.mjs';
+import { runsPassed, publishEvidence, waitForHydration } from './harness-verdict.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const arg = (name, fallback) => {
@@ -88,6 +88,7 @@ async function newPerson(browser, who) {
 async function login(page, loginPath, email) {
   await page.goto(`${WEB}${loginPath}`);
   await page.waitForLoadState('networkidle'); // SSR page: wait for hydration before interacting
+  await waitForHydration(page);
   await page.locator('input[type=email]').fill(email);
   await page.locator('input[type=password]').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
