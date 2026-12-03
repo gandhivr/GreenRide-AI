@@ -191,7 +191,9 @@ export function LiveDriverToday() {
     async function loadPassengers() {
       if (!selected) return;
       try {
-        const res = await apiRequest<{ bookings: ManifestBooking[] }>(`/rides/${selected}/bookings`);
+        const res = await apiRequest<{ bookings: ManifestBooking[] }>(
+          `/rides/${selected}/bookings`,
+        );
         const bookings = res.bookings || [];
         setPassengersList(bookings);
         const pts: GeoPoint[] = bookings

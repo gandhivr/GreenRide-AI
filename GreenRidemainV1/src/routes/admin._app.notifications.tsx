@@ -16,7 +16,7 @@ import {
   ExternalLink,
   Users,
   Car,
-  Clock
+  Clock,
 } from "lucide-react";
 import { useNotifications, AppNotification } from "@/lib/useNotifications";
 
@@ -71,7 +71,10 @@ function AdminNotificationsPage() {
       action={
         <div className="flex items-center gap-2">
           {unreadCount > 0 && (
-            <Badge variant="outline" className="gap-1 border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold">
+            <Badge
+              variant="outline"
+              className="gap-1 border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400 font-bold"
+            >
               <Bell className="h-3.5 w-3.5 text-rose-500" /> {unreadCount} unread
             </Badge>
           )}
@@ -118,7 +121,8 @@ function AdminNotificationsPage() {
           </div>
           <h3 className="text-base font-bold text-foreground">All Clear & Caught Up</h3>
           <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
-            No notifications in this category. New SOS alerts and other notifications for your account appear here.
+            No notifications in this category. New SOS alerts and other notifications for your
+            account appear here.
           </p>
         </div>
       ) : (
@@ -150,8 +154,8 @@ function AdminNotificationsPage() {
                         isSOS
                           ? "bg-rose-500/15 text-rose-600 dark:text-rose-400"
                           : isVerification
-                          ? "bg-sky-500/15 text-sky-600 dark:text-sky-400"
-                          : "bg-primary/10 text-primary"
+                            ? "bg-sky-500/15 text-sky-600 dark:text-sky-400"
+                            : "bg-primary/10 text-primary"
                       }`}
                     >
                       {isSOS ? (
@@ -166,9 +170,7 @@ function AdminNotificationsPage() {
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-sm font-bold text-foreground">{n.title}</span>
-                        {!n.isRead && (
-                          <span className="h-2 w-2 rounded-full bg-rose-500" />
-                        )}
+                        {!n.isRead && <span className="h-2 w-2 rounded-full bg-rose-500" />}
                         {isSOS && (
                           <Badge className="bg-destructive text-white text-[9px] uppercase font-bold px-1.5 py-0.2">
                             Priority Emergency
@@ -183,7 +185,10 @@ function AdminNotificationsPage() {
                       <div className="flex items-center gap-3 pt-1 text-[10px] text-muted-foreground">
                         <span className="flex items-center gap-1">
                           <Clock className="h-3 w-3" />
-                          {new Date(n.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                          {new Date(n.createdAt).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
                         </span>
                         <span>·</span>
                         <span>{new Date(n.createdAt).toLocaleDateString()}</span>
@@ -235,4 +240,3 @@ function AdminNotificationsPage() {
     </SectionPage>
   );
 }
-
