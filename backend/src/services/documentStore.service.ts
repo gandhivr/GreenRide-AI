@@ -21,6 +21,12 @@ const PURGES = 'document_purges';
 /** Pre-GridFS files on disk that a review decision has started the retention clock for. */
 const LEGACY = 'document_legacy';
 export const RETENTION_DAYS = 30;
+/**
+ * A stored file that no record points to (a crash between storing and saving, a file stored by
+ * older code) is deleted once it is this old. Far longer than any upload takes, so a file whose
+ * record is still being saved is never touched.
+ */
+export const UNREFERENCED_GRACE_MS = 24 * 60 * 60_000;
 export const capBytes = () => Number(process.env.DOCUMENT_STORE_CAP_MB || 100) * 1024 * 1024;
 
 /** Root of the local upload folders; tests point it at their own temp folder (never the developer's). */
@@ -67,6 +73,30 @@ export async function removeRequestUploads(req: { file?: { path?: string }; file
 }
 
 class UnreadableUpload extends Error {}
+
+/** Optional rule for DocumentStore.attach that the upload must still meet when its files are attached. */
+export interface AttachOptions {
+  /**
+   * Conditions the record itself must still meet, merged into the conditional update (e.g. a driver
+   * profile that no reviewer has rejected or revoked since the upload started). If the record no
+   * longer meets them, nothing is written, the new files are deleted and DocumentAttachRefused is thrown.
+   */
+  extraFilter?: Record<string, unknown>;
+  /**
+   * The same kind of rule kept on ANOTHER record, which one update cannot check (e.g. a vehicle's
+   * driver profile). It runs right after the swap, before replaced files are deleted; if it throws,
+   * the swap and `fields` are undone, the new files are deleted and its error is passed on. Use it
+   * only for records whose `fields` nothing else writes during an upload (they are restored).
+   */
+  confirm?: () => Promise<void>;
+}
+
+/** The record no longer meets AttachOptions.extraFilter; the caller turns it into its own refusal. */
+export class DocumentAttachRefused extends ApiError {
+  constructor() {
+    super(409, 'This record no longer accepts new documents.');
+  }
+}
 
 async function compress(tempPath: string, mimetype: string): Promise<{ buffer: Buffer; contentType: string; ext: string }> {
   if (mimetype === 'application/pdf' || tempPath.toLowerCase().endsWith('.pdf')) {
@@ -169,6 +199,109 @@ export class DocumentStore {
     }
   }
 
+  /**
+   * Points a record's document fields at newly stored files (`refs`: field -> reference from
+   * persist) and writes `fields` in the same update (re-review of #9). The swap is conditional on
+   * the references the record holds at that moment, so two uploads at the same time cannot both
+   * "replace" the same old file and leave the other's new file referenced by nothing: the one that
+   * finishes last replaces the first one's file, and every file that is swapped out is deleted.
+   * If the update fails, the new files are deleted and the error is passed on.
+   *
+   * `options` (optional) adds a rule the upload must still meet when the files are attached, for a
+   * rule checked earlier that can change while the upload is processed (e.g. a reviewer rejects the
+   * driver application during OCR): see AttachOptions.
+   */
+  static async attach(
+    model: mongoose.Model<any>,
+    id: unknown,
+    refs: Record<string, string>,
+    fields: Record<string, unknown> = {},
+    options: AttachOptions = {}
+  ): Promise<void> {
+    const paths = Object.keys(refs);
+    const created = Object.values(refs).filter(Boolean);
+    const extraFilter = options.extraFilter ?? {};
+    const guarded = Object.keys(extraFilter).length > 0;
+    // With `confirm`, the previous values of `fields` are read too, so the swap can be undone.
+    const keys = [...new Set([...paths, ...(options.confirm ? Object.keys(fields) : [])])];
+    let before: Record<string, unknown> | null = null;
+    try {
+      for (let attempt = 0; attempt < 5 && !before; attempt++) {
+        const current: any = await model.findById(id).select(keys.join(' ')).lean();
+        if (!current) throw new ApiError(404, 'The record for this document no longer exists.');
+        const unchanged = Object.fromEntries(paths.map((p) => [p, current[p] ?? null]));
+        const res = await model.updateOne({ _id: id, ...unchanged, ...extraFilter }, { $set: { ...fields, ...refs } }, { runValidators: true });
+        if (res.matchedCount === 1) before = current;
+        else if (guarded && !(await model.exists({ _id: id, ...extraFilter }))) throw new DocumentAttachRefused();
+      }
+      if (!before) throw new ApiError(409, 'This document was being uploaded several times at once. Please check it and try again.');
+    } catch (err) {
+      for (const ref of created) await DocumentStore.discard(ref).catch(() => undefined);
+      throw err;
+    }
+    if (options.confirm) {
+      try {
+        await options.confirm();
+      } catch (err) {
+        await DocumentStore.undoAttach(model, id, refs, keys, before);
+        throw err;
+      }
+    }
+    for (const p of paths) {
+      const old = before[p];
+      if (old && !created.includes(String(old))) await DocumentStore.discard(old).catch(() => undefined);
+    }
+  }
+
+  /**
+   * `confirm` refused an attach that already happened: point the record back at the files and field
+   * values it had (only while it still points at the new files) and delete the new files. When a
+   * newer upload has replaced them in the meantime, they are left to it: it deletes them when it
+   * succeeds, or points the record back at them when it is refused too.
+   */
+  private static async undoAttach(model: mongoose.Model<any>, id: unknown, refs: Record<string, string>, keys: string[], before: Record<string, unknown>): Promise<void> {
+    const $set: Record<string, unknown> = {};
+    const $unset: Record<string, ''> = {};
+    for (const k of keys) {
+      if (before[k] === undefined) $unset[k] = '';
+      else $set[k] = before[k];
+    }
+    const update: Record<string, unknown> = {};
+    if (Object.keys($set).length) update.$set = $set;
+    if (Object.keys($unset).length) update.$unset = $unset;
+    try {
+      const res = await model.updateOne({ _id: id, ...refs }, update);
+      if (res.matchedCount !== 1) return;
+    } catch (err: any) {
+      logger.error(`[DocumentStore] could not undo a refused document upload on ${model.modelName} ${String(id)}: ${err?.message || err}`);
+      return; // the record may still point at the new files: never delete what it points at
+    }
+    for (const ref of Object.values(refs).filter(Boolean)) await DocumentStore.discard(ref).catch(() => undefined);
+  }
+
+  /**
+   * Re-review of #11 (one-off backfill): legacy disk files of a record whose review was decided
+   * before document_legacy existed start their clock at that decision. An existing clock is never
+   * moved; files in private storage are left alone. With apply=false it only counts.
+   */
+  static async trackLegacyDecision(refs: unknown[], at: Date, apply: boolean): Promise<{ registered: number; alreadyTracked: number; notOnDisk: number }> {
+    const counts = { registered: 0, alreadyTracked: 0, notOnDisk: 0 };
+    for (const name of namesOf(refs)) {
+      if (await files().findOne({ filename: name }, { projection: { _id: 1 } })) continue;
+      if (!legacyPathOf(name)) {
+        counts.notOnDisk++;
+        continue;
+      }
+      if (await db().collection(LEGACY).findOne({ file: name }, { projection: { _id: 1 } })) {
+        counts.alreadyTracked++;
+        continue;
+      }
+      counts.registered++;
+      if (apply) await db().collection(LEGACY).updateOne({ file: name }, { $setOnInsert: { file: name, decidedAt: at } }, { upsert: true });
+    }
+    return counts;
+  }
+
   /** Where a referenced file is now. */
   static async state(fileName: string): Promise<DocumentState> {
     if (!safeName(fileName)) return 'missing';
@@ -219,7 +352,10 @@ export class DocumentStore {
     await db().collection(LEGACY).deleteMany({ file: { $in: names } });
   }
 
-  /** Deletes files (stored or legacy disk copies) whose decision is older than the retention period. */
+  /**
+   * Deletes files (stored or legacy disk copies) whose decision is older than the retention period,
+   * and stored files that no record points to once they are older than UNREFERENCED_GRACE_MS.
+   */
   static async purgeExpired(now = new Date()): Promise<number> {
     const cutoff = new Date(now.getTime() - RETENTION_DAYS * 86_400_000);
     const tombstone = (file: string, extra: Record<string, unknown>) =>
@@ -237,9 +373,28 @@ export class DocumentStore {
       await tombstone(String(row.file), { decidedAt: row.decidedAt, legacy: true });
       await db().collection(LEGACY).deleteOne({ _id: row._id });
     }
-    const total = expired.length + legacy.length;
-    if (total) logger.info(`[DocumentStore] deleted ${total} document(s) ${RETENTION_DAYS} days after their review decision`);
-    return total;
+    const decided = expired.length + legacy.length;
+    if (decided) logger.info(`[DocumentStore] deleted ${decided} document(s) ${RETENTION_DAYS} days after their review decision`);
+
+    // Re-review of #9: no record points to these, so no reviewer can open them and no decision will
+    // ever start their clock. Ownership is what documentsForUser says (the same rule that serves them).
+    const orphanCutoff = new Date(now.getTime() - UNREFERENCED_GRACE_MS);
+    const old = await files()
+      .find({ uploadDate: { $lte: orphanCutoff } }, { projection: { filename: 1, 'metadata.ownerId': 1 } })
+      .toArray();
+    const refsOf = new Map<string, Set<string>>();
+    let orphans = 0;
+    for (const doc of old) {
+      const owner = doc.metadata?.ownerId ? String(doc.metadata.ownerId) : '';
+      if (!refsOf.has(owner)) refsOf.set(owner, new Set(owner ? (await documentsForUser(owner)).map((d) => d.file) : []));
+      if (refsOf.get(owner)!.has(doc.filename)) continue;
+      await bucket()
+        .delete(doc._id)
+        .catch(() => undefined);
+      orphans++;
+    }
+    if (orphans) logger.info(`[DocumentStore] deleted ${orphans} stored document(s) that no record points to`);
+    return decided + orphans;
   }
 
   /** Removes temp uploads left behind by a failed or aborted request. */

@@ -241,6 +241,349 @@ test('review #11: a legacy disk document is deleted 30 days after its decision, 
   assert.equal(await M.Store.state(name), 'not_retained');
 });
 
+// ---- re-review of the #6-#13 fixes ----
+const synthEmail = (tag: string) => `retention.${tag}.${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}@greenride.test`;
+
+test('re-review #9: two uploads of the same document at the same time leave one stored file, the one the record points to', async () => {
+  const d = await makeDriver({ status: 'PENDING_DOCUMENTS', email: synthEmail('race') });
+  const { token } = await srv.login(d.user.email, 'FixturePassword123!');
+  const photo = await phonePhoto();
+  // A double tap while OCR runs: both requests have read the profile before either stores its file.
+  const realPersist = M.Store.persist;
+  const waiting: (() => void)[] = [];
+  M.Store.persist = async (...args: any[]) => {
+    await new Promise<void>((release) => {
+      waiting.push(release);
+      if (waiting.length >= 2) waiting.forEach((r) => r());
+      else setTimeout(release, 5000); // never hang the suite if only one request gets here
+    });
+    return realPersist.apply(M.Store, args);
+  };
+  let results: { status: number; json: any }[];
+  try {
+    results = await Promise.all([uploadLicence(token, photo), uploadLicence(token, photo)]);
+  } finally {
+    M.Store.persist = realPersist;
+  }
+  for (const r of results) assert.equal(r.status, 200, JSON.stringify(r.json));
+  const ref = fileOf((await M.DriverProfile.findOne({ userId: d.user._id })).licensePhotoFront);
+  const owned = await filesColl().find({ 'metadata.ownerId': d.user._id, 'metadata.kind': 'license_front' }).toArray();
+  assert.deepEqual(
+    owned.map((f: any) => f.filename),
+    [ref],
+    'no stored licence photo is left that the record does not point to (it would never be deleted)'
+  );
+});
+
+test('re-review #9: the purge job deletes stored files that no record points to once they are a day old', async () => {
+  const d = await makeDriver({ status: 'PENDING_DOCUMENTS', email: synthEmail('orphan') });
+  // Left by a crash between storing and saving, or by the old code: referenced by nothing.
+  const orphan = fileOf(await M.Store.persist({ path: await tmpImage(), mimetype: 'image/png' }, { userId: d.user._id, kind: 'license_front' }));
+  const kept = await M.Store.persist({ path: await tmpImage(), mimetype: 'image/png' }, { userId: d.user._id, kind: 'license_front' });
+  await M.DriverProfile.updateOne({ userId: d.user._id }, { $set: { licensePhotoFront: kept } });
+
+  await M.Store.purgeExpired(new Date(Date.now() + 60_000));
+  assert.ok(await filesColl().findOne({ filename: orphan }), 'a fresh file is left alone (its upload may still be finishing)');
+  await M.Store.purgeExpired(new Date(Date.now() + 2 * 86_400_000));
+  assert.equal(await filesColl().findOne({ filename: orphan }), null, 'the unreferenced file is deleted');
+  assert.ok(await filesColl().findOne({ filename: fileOf(kept) }), 'a file a record points to stays until its decision clock runs out');
+});
+
+test('re-review #11: legacy disk documents of records decided before this deployment get the 30-day clock (migration)', async () => {
+  const { registerLegacyDocumentDecisions } = await import('../src/scripts/register-legacy-document-decisions.js');
+  const legacyDir = path.join(process.env.UPLOAD_ROOT!, 'uploads');
+  fs.mkdirSync(legacyDir, { recursive: true });
+  const stamp = Date.now();
+  const idName = `doc_${stamp}_legacyid.jpg`;
+  const licName = `doc_${stamp}_legacylicence.jpg`;
+  const openName = `doc_${stamp}_legacyopen.jpg`;
+  for (const n of [idName, licName, openName]) fs.writeFileSync(path.join(legacyDir, n), Buffer.from([0xff, 0xd8, 0xff, 0xd9]));
+  const decided = new Date(Date.now() - 40 * 86_400_000);
+
+  // A passenger whose ID card a reviewer approved before this deployment.
+  const rider = await M.User.create({
+    fullName: 'Synthetic Legacy Rider',
+    email: synthEmail('legacyrider'),
+    password: 'FixturePassword123!',
+    isVerified: true,
+    idCardFront: `/uploads/${idName}`,
+    studentVerification: { status: 'admin_verified', at: decided },
+  });
+  // A driver a reviewer rejected before this deployment.
+  const rejected = await makeDriver({ status: 'REJECTED', email: synthEmail('legacyrejected'), docs: { licensePhotoFront: `/uploads/${licName}` } });
+  await M.DriverProfile.updateOne({ _id: rejected.profile._id }, { $set: { reviewedAt: decided, adminRejectedAt: decided } });
+  // Still waiting for a reviewer: no clock.
+  await makeDriver({ status: 'MANUAL_REVIEW', email: synthEmail('legacyopen'), docs: { licensePhotoFront: `/uploads/${openName}` } });
+
+  const rows = () => M.mongoose.connection.db.collection('document_legacy');
+  const dry = await registerLegacyDocumentDecisions(false);
+  assert.ok(dry.registered >= 2, JSON.stringify(dry));
+  assert.equal(await rows().countDocuments({ file: { $in: [idName, licName, openName] } }), 0, 'a dry run changes nothing');
+
+  const applied = await registerLegacyDocumentDecisions(true);
+  assert.equal(applied.registered, dry.registered);
+  assert.equal((await rows().findOne({ file: idName }))?.decidedAt?.getTime(), decided.getTime(), 'clock starts at the ID decision');
+  assert.equal((await rows().findOne({ file: licName }))?.decidedAt?.getTime(), decided.getTime(), 'clock starts at the driver decision');
+  assert.equal(await rows().findOne({ file: openName }), null, 'a record still under review keeps its documents');
+  assert.equal((await registerLegacyDocumentDecisions(true)).registered, 0, 'running it again changes nothing');
+
+  await M.Store.purgeExpired(new Date());
+  assert.equal(fs.existsSync(path.join(legacyDir, idName)), false, 'decided 40 days ago: deleted');
+  assert.equal(fs.existsSync(path.join(legacyDir, licName)), false);
+  assert.equal(fs.existsSync(path.join(legacyDir, openName)), true, 'open case: kept');
+  assert.equal(await M.Store.state(idName), 'not_retained');
+  assert.ok(rider);
+});
+
+test('re-review #11: the migration refuses a non-local database unless CONFIRM_DB names it', async () => {
+  const { migrationRefusal } = await import('../src/scripts/register-legacy-document-decisions.js');
+  assert.equal(migrationRefusal({ MONGO_URI: 'mongodb://127.0.0.1:27017/greenride_db' }), null);
+  assert.match(String(migrationRefusal({ MONGO_URI: 'mongodb+srv://u:p@cluster0.example.net/greenride' })), /CONFIRM_DB=greenride/);
+  assert.equal(migrationRefusal({ MONGO_URI: 'mongodb+srv://u:p@cluster0.example.net/greenride', CONFIRM_DB: 'greenride' }), null);
+  assert.match(String(migrationRefusal({ MONGO_URI: 'mongodb+srv://u:p@cluster0.example.net/greenride', CONFIRM_DB: 'other' })), /Refusing/);
+});
+
+test('re-review #7: a final automatic outcome (licence expired, student or document check failed) starts the clock; manual review stops it', async () => {
+  const { DriverVerificationService: DV } = await import('../src/services/driverVerification.service.js');
+  const cases = [
+    { expect: 'LICENSE_EXPIRED', studentId: 'S1', reg: undefined as string | null | undefined, set: { validUntil: new Date(Date.now() - 86_400_000) } },
+    { expect: 'DOCUMENT_VERIFICATION_FAILED', studentId: 'S1', reg: null, set: {} },
+    { expect: 'STUDENT_VERIFICATION_FAILED', studentId: 'S1', reg: undefined, set: { college: 'Synthetic College' } }, // college defaults to LJ
+    { expect: 'MANUAL_REVIEW', studentId: 'S1234567890', reg: undefined, set: {} },
+  ];
+  for (const c of cases) {
+    const d = await makeDriver({ status: 'PENDING_DOCUMENTS', name: 'Synthetic Qzxv Retention', email: synthEmail(c.expect.toLowerCase()), studentId: c.studentId, reg: c.reg });
+    const ref = await M.Store.persist({ path: await tmpImage(), mimetype: 'image/png' }, { userId: d.user._id, kind: 'license_front' });
+    await M.DriverProfile.updateOne({ _id: d.profile._id }, { $set: { licensePhotoFront: ref, ...c.set } });
+    // An earlier automatic REJECTED had started the clock (the driver may resubmit after one).
+    await M.Store.markDecided([ref], new Date(Date.now() - 5 * 86_400_000));
+    const r = await DV.evaluateDriverVerification(String(d.user._id));
+    assert.equal(r.verificationStatus, c.expect);
+    const at = await decidedAt(fileOf(ref));
+    if (c.expect === 'MANUAL_REVIEW') assert.equal(at, undefined, 'back with a reviewer: the clock stops');
+    else assert.ok(at && at.getTime() > Date.now() - 60_000, `${c.expect} is a decision: the clock (re)starts now, it is not cleared`);
+  }
+});
+
+test('re-review: a driver a reviewer rejected, or whose access was revoked, cannot stop the deletion clock by uploading again', async () => {
+  const { OcrService } = await import('../src/services/ocr.service.js');
+  const realOcr = { rc: (OcrService as any).extractRCData, id: (OcrService as any).extractIdCardData };
+  (OcrService as any).extractRCData = async () => ({ rawText: '' });
+  (OcrService as any).extractIdCardData = async () => ({ rawTextFront: '' });
+  try {
+    const d = await makeDriver({ status: 'PENDING_DOCUMENTS', email: synthEmail('rejectedupload') });
+    const { token } = await srv.login(d.user.email, 'FixturePassword123!');
+    const photo = await phonePhoto();
+    assert.equal((await uploadLicence(token, photo)).status, 200);
+    const licenceRef = (await M.DriverProfile.findOne({ userId: d.user._id })).licensePhotoFront;
+    const licence = fileOf(licenceRef);
+
+    const { token: sys } = await adminToken(srv, 'system_admin');
+    const reject = await srv.api('/driver/verification/admin/review', { method: 'POST', token: sys, body: { driverProfileId: String(d.profile._id), action: 'reject', reason: 'Synthetic rejection reason' } });
+    assert.ok([200, 201].includes(reject.status), JSON.stringify(reject.json));
+    const owned = () => filesColl().countDocuments({ 'metadata.ownerId': d.user._id });
+    const storedBefore = await owned();
+
+    const post = async (route: string, field: string) => {
+      const form = new FormData();
+      form.append(field, new Blob([photo], { type: 'image/jpeg' }), 'doc.jpg');
+      const res = await fetch(`${srv.baseUrl}/api/driver/verification/${route}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+      return { status: res.status, json: await res.json().catch(() => null) };
+    };
+    const tryAll = async (why: string) => {
+      for (const [route, field] of [['license', 'licenseFront'], ['student-id', 'front'], ['rc', 'rcFront']]) {
+        const r = await post(route, field);
+        assert.equal(r.status, 403, `${why}: ${route} upload refused (${JSON.stringify(r.json)})`);
+        assert.match(r.json?.message || '', /Contact support/);
+      }
+      const p = await M.DriverProfile.findOne({ userId: d.user._id });
+      assert.equal(p.licensePhotoFront, licenceRef, `${why}: the decided record is unchanged`);
+      assert.ok(await decidedAt(licence), `${why}: the decision clock keeps running`);
+      assert.equal(await owned(), storedBefore, `${why}: nothing new is stored`);
+    };
+
+    await tryAll('rejected by a reviewer');
+    assert.equal((await M.DriverProfile.findOne({ userId: d.user._id })).verificationStatus, 'REJECTED', 'the reviewer can still see and reopen the decision');
+
+    await M.DriverProfile.updateOne({ _id: d.profile._id }, { $set: { revokedAt: new Date() }, $unset: { adminRejectedAt: 1 } });
+    await tryAll('access revoked');
+
+    // A reviewer's correction request reopens the case: uploads work again and the clock stops.
+    await M.DriverProfile.updateOne({ _id: d.profile._id }, { $unset: { revokedAt: 1 } });
+    const reopen = await srv.api('/driver/verification/admin/review', { method: 'POST', token: sys, body: { driverProfileId: String(d.profile._id), action: 'request_correction', reason: 'Synthetic: please re-upload' } });
+    assert.ok([200, 201].includes(reopen.status), JSON.stringify(reopen.json));
+    assert.equal((await uploadLicence(token, photo)).status, 200);
+    assert.equal(await filesColl().findOne({ filename: licence }), null, 'the replaced photo is deleted');
+  } finally {
+    (OcrService as any).extractRCData = realOcr.rc;
+    (OcrService as any).extractIdCardData = realOcr.id;
+  }
+});
+
+test('re-review #9 (regression): RC and student ID uploads still store, point the record at the new file and delete the replaced one', async () => {
+  const { OcrService } = await import('../src/services/ocr.service.js');
+  const { Vehicle } = await import('../src/models/vehicle.model.js');
+  const realOcr = { rc: (OcrService as any).extractRCData, id: (OcrService as any).extractIdCardData };
+  (OcrService as any).extractRCData = async () => ({ rawText: '', ownerName: 'Synthetic Owner', vehicleModel: 'Synthetic Model' });
+  (OcrService as any).extractIdCardData = async () => ({ rawTextFront: '', enrollmentNumber: 'SYN12345678' });
+  try {
+    const d = await makeDriver({ status: 'PENDING_DOCUMENTS', email: synthEmail('rcid') });
+    const { token } = await srv.login(d.user.email, 'FixturePassword123!');
+    const photo = await phonePhoto();
+    const post = async (route: string, field: string) => {
+      const form = new FormData();
+      form.append(field, new Blob([photo], { type: 'image/jpeg' }), 'doc.jpg');
+      const res = await fetch(`${srv.baseUrl}/api/driver/verification/${route}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+      return { status: res.status, json: await res.json().catch(() => null) };
+    };
+
+    const rc1 = await post('rc', 'rcFront');
+    assert.equal(rc1.status, 200, JSON.stringify(rc1.json));
+    const v1 = await Vehicle.findById(d.vehicle._id).lean();
+    assert.equal(rc1.json.data.vehicle.rcDocumentFront, v1!.rcDocumentFront, 'the response shows what was saved');
+    assert.equal(v1!.ownerName, 'Synthetic Owner');
+    assert.equal((v1 as any).model, 'Synthetic Model');
+    const firstRc = fileOf(v1!.rcDocumentFront!);
+    assert.ok(await filesColl().findOne({ filename: firstRc }));
+    assert.equal((await post('rc', 'rcFront')).status, 200);
+    const v2 = await Vehicle.findById(d.vehicle._id).lean();
+    assert.notEqual(fileOf(v2!.rcDocumentFront!), firstRc);
+    assert.equal(await filesColl().findOne({ filename: firstRc }), null, 'the replaced RC photo is deleted');
+
+    const id = await post('student-id', 'front');
+    assert.equal(id.status, 200, JSON.stringify(id.json));
+    const p = await M.DriverProfile.findOne({ userId: d.user._id }).lean();
+    assert.equal(id.json.data.studentIdCardFront, p.studentIdCardFront);
+    assert.equal(p.studentId, 'SYN12345678');
+    assert.equal(p.verificationStatus, 'OCR_PROCESSING');
+    assert.ok(await filesColl().findOne({ filename: fileOf(p.studentIdCardFront) }));
+  } finally {
+    (OcrService as any).extractRCData = realOcr.rc;
+    (OcrService as any).extractIdCardData = realOcr.id;
+  }
+});
+
+// ---- a decision that lands while an upload is being processed ----
+async function postDocument(token: string, route: string, field: string, image: Buffer) {
+  const form = new FormData();
+  form.append(field, new Blob([image], { type: 'image/jpeg' }), 'doc.jpg');
+  const res = await fetch(`${srv.baseUrl}/api/driver/verification/${route}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+  return { status: res.status, json: await res.json().catch(() => null) };
+}
+
+/** Replaces the three OCR readers; `duringOcr` (if set) runs once while the next upload is being read. */
+async function stubOcrWithHook() {
+  const { OcrService } = await import('../src/services/ocr.service.js');
+  const O = OcrService as any;
+  const real = { license: O.extractLicenseData, id: O.extractIdCardData, rc: O.extractRCData };
+  const hook: { duringOcr: null | (() => Promise<void>) } = { duringOcr: null };
+  const reader = (result: Record<string, unknown>) => async () => {
+    const run = hook.duringOcr;
+    hook.duringOcr = null;
+    if (run) await run();
+    return result;
+  };
+  O.extractLicenseData = reader({ licenseNumber: '', licenseName: '', rawText: '' });
+  O.extractIdCardData = reader({ rawTextFront: '' });
+  O.extractRCData = reader({ rawText: '' });
+  const restore = () => {
+    O.extractLicenseData = real.license;
+    O.extractIdCardData = real.id;
+    O.extractRCData = real.rc;
+  };
+  return { hook, restore };
+}
+
+test('a Reject or Revoke that lands while OCR reads an upload: the new file is discarded, the decision and its clock stand', async () => {
+  const { DriverVerificationService: DV } = await import('../src/services/driverVerification.service.js');
+  const { AdminService } = await import('../src/services/admin.service.js');
+  const { Vehicle } = await import('../src/models/vehicle.model.js');
+  const { user: reviewer } = await adminToken(srv, 'system_admin');
+  const { hook, restore } = await stubOcrWithHook();
+  const cases = [
+    { route: 'license', field: 'licenseFront', on: 'profile', ref: 'licensePhotoFront', decision: 'reject' },
+    { route: 'student-id', field: 'front', on: 'profile', ref: 'studentIdCardFront', decision: 'revoke' },
+    { route: 'rc', field: 'rcFront', on: 'vehicle', ref: 'rcDocumentFront', decision: 'reject' },
+    { route: 'rc', field: 'rcFront', on: 'vehicle', ref: 'rcDocumentFront', decision: 'revoke' },
+  ];
+  try {
+    const photo = await phonePhoto();
+    for (const c of cases) {
+      const why = `${c.decision} during ${c.route} OCR`;
+      const d = await makeDriver({ status: 'PENDING_DOCUMENTS', email: synthEmail(`ocr${c.route.replace('-', '')}${c.decision}`) });
+      const { token } = await srv.login(d.user.email, 'FixturePassword123!');
+      const record = async (): Promise<any> => (c.on === 'profile' ? M.DriverProfile.findById(d.profile._id).lean() : Vehicle.findById(d.vehicle._id).lean());
+      const first = await postDocument(token, c.route, c.field, photo);
+      assert.equal(first.status, 200, `${why}: first upload ${JSON.stringify(first.json)}`);
+      const reviewed = (await record())[c.ref];
+      assert.ok(reviewed, `${why}: the first upload is attached`);
+      // Only a verified driver can be revoked: approve first (that decision also starts the clock).
+      if (c.decision === 'revoke') await DV.reviewDriverVerification(String(d.profile._id), String(reviewer._id), 'approve');
+      const storedBefore = await filesColl().countDocuments({ 'metadata.ownerId': d.user._id });
+
+      hook.duringOcr =
+        c.decision === 'reject'
+          ? async () => void (await DV.reviewDriverVerification(String(d.profile._id), String(reviewer._id), 'reject', 'Synthetic rejection during OCR'))
+          : async () => void (await AdminService.revokeDriverEligibility(String(reviewer._id), String(d.user._id), 'Synthetic revocation during OCR'));
+      const r = await postDocument(token, c.route, c.field, photo);
+      assert.equal(hook.duringOcr, null, `${why}: the decision ran during OCR`);
+
+      assert.equal(r.status, 403, `${why}: ${JSON.stringify(r.json)}`);
+      assert.match(
+        r.json?.message || '',
+        c.decision === 'reject'
+          ? /^A reviewer rejected this driver application \(Synthetic rejection during OCR\)\. Contact support to request a review\.$/
+          : /^Your driver access was revoked by the GreenRide team\. Contact support to request a review\.$/,
+        why
+      );
+      assert.equal((await record())[c.ref], reviewed, `${why}: the record still points at the reviewed file`);
+      assert.ok(await filesColl().findOne({ filename: fileOf(reviewed) }), `${why}: the reviewed file is kept`);
+      assert.equal(await filesColl().countDocuments({ 'metadata.ownerId': d.user._id }), storedBefore, `${why}: the new file is deleted`);
+      const p = await M.DriverProfile.findById(d.profile._id).lean();
+      assert.equal(p.verificationStatus, 'REJECTED', `${why}: the decided case is not reopened`);
+      assert.ok(await decidedAt(fileOf(reviewed)), `${why}: the deletion clock keeps running`);
+    }
+  } finally {
+    hook.duringOcr = null;
+    restore();
+  }
+});
+
+test('a Reject that lands right after the new file is attached still starts the deletion clock', async () => {
+  const { DriverVerificationService: DV } = await import('../src/services/driverVerification.service.js');
+  const { Vehicle } = await import('../src/models/vehicle.model.js');
+  const { user: reviewer } = await adminToken(srv, 'system_admin');
+  const { restore } = await stubOcrWithHook();
+  const realAttach = M.Store.attach;
+  try {
+    const photo = await phonePhoto();
+    for (const c of [
+      { route: 'license', field: 'licenseFront', on: 'profile', ref: 'licensePhotoFront' },
+      { route: 'rc', field: 'rcFront', on: 'vehicle', ref: 'rcDocumentFront' },
+    ]) {
+      const why = `reject after the ${c.route} file is attached`;
+      const d = await makeDriver({ status: 'PENDING_DOCUMENTS', email: synthEmail(`late${c.route}`) });
+      const { token } = await srv.login(d.user.email, 'FixturePassword123!');
+      // The reviewer's whole Reject (including starting the clock) runs between the attach and the
+      // rest of the upload request.
+      M.Store.attach = async (...args: any[]) => {
+        await realAttach.apply(M.Store, args);
+        M.Store.attach = realAttach;
+        await DV.reviewDriverVerification(String(d.profile._id), String(reviewer._id), 'reject', 'Synthetic rejection after attach');
+      };
+      const r = await postDocument(token, c.route, c.field, photo);
+      assert.equal(r.status, 200, `${why}: the upload landed before the decision (${JSON.stringify(r.json)})`);
+      const rec: any = c.on === 'profile' ? await M.DriverProfile.findById(d.profile._id).lean() : await Vehicle.findById(d.vehicle._id).lean();
+      assert.ok(rec[c.ref], why);
+      assert.equal((await M.DriverProfile.findById(d.profile._id).lean()).verificationStatus, 'REJECTED', `${why}: the decision stands`);
+      assert.ok(await decidedAt(fileOf(rec[c.ref])), `${why}: the upload must not stop the clock the decision started`);
+    }
+  } finally {
+    M.Store.attach = realAttach;
+    restore();
+  }
+});
+
 async function tmpImage() {
   const p = path.join(process.env.UPLOAD_ROOT!, `synthetic-${Date.now()}.png`);
   await sharp({ create: { width: 64, height: 64, channels: 3, background: '#cccccc' } }).png().toFile(p);

@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Upload, FileCheck2, ArrowRight, ShieldCheck, Loader2, AlertTriangle, Sparkles } from "lucide-react";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { readUploadResponse, extractedText, UPLOAD_NOT_SENT } from "@/lib/upload-response";
 
 const STEPS = ["Create account", "OTP", "Student ID", "License", "Vehicle RC", "Review", "Status"];
 
@@ -18,6 +19,7 @@ function DriverStudentIdPage() {
   const [fileUploaded, setFileUploaded] = useState(false);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrFailed, setOcrFailed] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [form, setForm] = useState({
@@ -29,12 +31,14 @@ function DriverStudentIdPage() {
   });
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
 
     setFileUploaded(true);
     setOcrLoading(true);
     setOcrFailed(false);
+    setUploadError(null);
 
     try {
       const token = localStorage.getItem("accessToken");
@@ -47,26 +51,32 @@ function DriverStudentIdPage() {
           headers: { Authorization: `Bearer ${token}` },
           body: formData,
         });
-        const data = await res.json();
-        if (data.data?.extracted) {
-          const ext = data.data.extracted;
+        const outcome = await readUploadResponse(res);
+        if (outcome.kind === "extracted") {
+          const ext = outcome.extracted;
           setForm((prev) => ({
             ...prev,
-            studentId: ext.enrollmentNumber || prev.studentId,
-            studentName: ext.studentName || prev.studentName,
-            college: ext.universityName || prev.college,
+            studentId: extractedText(ext, "enrollmentNumber") || prev.studentId,
+            studentName: extractedText(ext, "studentName") || prev.studentName,
+            college: extractedText(ext, "universityName") || prev.college,
           }));
-        } else {
+        } else if (outcome.kind === "unread") {
           setOcrFailed(true);
+        } else {
+          // Refused or not saved (e.g. a reviewer's decision, storage full): show the server's reason.
+          setFileUploaded(false);
+          setUploadError(outcome.message);
         }
       } else {
         // Not signed in (or no file): nothing was read. Never fill in someone else’s details.
         setOcrFailed(true);
       }
     } catch (_err) {
-      setOcrFailed(true);
+      setFileUploaded(false);
+      setUploadError(UPLOAD_NOT_SENT);
     } finally {
       setOcrLoading(false);
+      input.value = ""; // the same photo can be chosen again
     }
   };
 
@@ -86,9 +96,9 @@ function DriverStudentIdPage() {
         });
       }
       localStorage.setItem("driver_student_id", JSON.stringify(form));
-      navigate({ to: "/driver/license" as any });
+      navigate({ to: "/driver/license" });
     } catch (_err) {
-      navigate({ to: "/driver/license" as any });
+      navigate({ to: "/driver/license" });
     } finally {
       setSubmitting(false);
     }
@@ -126,6 +136,16 @@ function DriverStudentIdPage() {
         {ocrLoading ? (
           <div className="flex items-center gap-2.5 rounded-2xl bg-primary/10 p-3.5 text-xs text-primary font-medium animate-pulse">
             <Sparkles className="h-4 w-4" /> AI OCR engine scanning multi-orientation text & enrollment digits...
+          </div>
+        ) : null}
+
+        {uploadError ? (
+          <div role="alert" className="flex items-start gap-2.5 rounded-2xl bg-destructive/10 p-3.5 text-xs text-destructive">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold">Upload failed.</span>
+              <p className="mt-0.5 text-[11px] opacity-90">{uploadError}</p>
+            </div>
           </div>
         ) : null}
 

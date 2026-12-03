@@ -11,7 +11,58 @@ import { Vehicle, VehicleVerificationStatus, VehicleType, FuelType } from '../mo
 import { User } from '../models/user.model.js';
 import { logger } from '../config/logger.js';
 import { validateMagicBytes } from '../middleware/upload.middleware.js';
-import { DocumentStore, driverDocumentRefs, removeRequestUploads } from '../services/documentStore.service.js';
+import { DocumentStore, DocumentAttachRefused, driverDocumentRefs, removeRequestUploads } from '../services/documentStore.service.js';
+
+/**
+ * While a reviewer's rejection or a revocation stands, an upload cannot re-open the case (submit is
+ * refused the same way), so it would only stop the deletion clock of the decided record's documents
+ * for good. Refuse it before anything is read or stored.
+ */
+async function assertMayUpload(userId: unknown): Promise<void> {
+  const profile = await DriverProfile.findOne({ userId }).select('revokedAt adminRejectedAt rejectionReason').lean();
+  DriverVerificationService.assertMayResubmit(profile);
+}
+
+/** assertMayUpload's rule as a query on the driver profile: no reviewer rejection or revocation stands. */
+const MAY_UPLOAD = { adminRejectedAt: null, revokedAt: null };
+
+/**
+ * A reviewer's rejection that landed during this upload: the reviewer's own "start the clock" may
+ * have run before this upload re-opened the documents, or on a file this upload has since taken back,
+ * so start it again on what the record points at now (at the decision time).
+ */
+async function keepRejectionClock(userId: unknown): Promise<void> {
+  const profile = await DriverProfile.findOne({ userId }).select('adminRejectedAt').lean();
+  if (profile?.adminRejectedAt) await DocumentStore.markDecided(await driverDocumentRefs(String(userId)), profile.adminRejectedAt);
+}
+
+/**
+ * Attaches the stored files and re-opens the driver's documents for review, but only while the
+ * application is still open: assertMayUpload ran before OCR, and a reviewer's Reject or a Revoke can
+ * land while OCR reads the file. Then nothing stays attached, the new files are deleted and the same
+ * 403 as assertMayUpload is returned. On the driver profile the rule is part of the conditional update
+ * itself; a vehicle lives in another collection, so it is checked again right after the swap and the
+ * swap is undone if it no longer holds.
+ */
+async function attachDriverDocuments(
+  userId: unknown,
+  model: typeof DriverProfile | typeof Vehicle,
+  id: unknown,
+  refs: Record<string, string>,
+  fields: Record<string, unknown>
+): Promise<void> {
+  try {
+    if (model === DriverProfile) await DocumentStore.attach(DriverProfile, id, refs, fields, { extraFilter: MAY_UPLOAD });
+    else await DocumentStore.attach(model, id, refs, fields, { confirm: () => assertMayUpload(userId) });
+  } catch (err) {
+    let error = err;
+    if (err instanceof DocumentAttachRefused) error = await assertMayUpload(userId).then(() => err, (refusal: unknown) => refusal);
+    if (error instanceof ApiError && error.statusCode === 403) await keepRejectionClock(userId);
+    throw error;
+  }
+  await DocumentStore.reopen(await driverDocumentRefs(String(userId)));
+  await keepRejectionClock(userId);
+}
 
 export class DriverVerificationController {
   /**
@@ -21,6 +72,7 @@ export class DriverVerificationController {
   static uploadStudentId = catchAsync(async (req: Request, res: Response): Promise<void> => {
     if (!req.user) throw new ApiError(401, 'Unauthorized');
     res.on('close', () => void removeRequestUploads(req));
+    await assertMayUpload(req.user._id);
 
     const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
     const frontFile = files?.['front']?.[0] || files?.['idCardFront']?.[0];
@@ -49,36 +101,31 @@ export class DriverVerificationController {
       });
     }
 
-    const replacedStudentId = [driverProfile.studentIdCardFront, backFile ? driverProfile.studentIdCardBack : undefined];
+    const refs: Record<string, string> = {};
     const created: string[] = [];
     try {
-      driverProfile.studentIdCardFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'student_id_front' });
-      created.push(driverProfile.studentIdCardFront);
+      refs.studentIdCardFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'student_id_front' });
+      created.push(refs.studentIdCardFront);
       if (backFile) {
-        driverProfile.studentIdCardBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'student_id_back' });
-        created.push(driverProfile.studentIdCardBack);
+        refs.studentIdCardBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'student_id_back' });
+        created.push(refs.studentIdCardBack);
       }
     } catch (err) {
       for (const ref of created) await DocumentStore.discard(ref);
       throw err;
     }
-    if (ocrResult.enrollmentNumber) driverProfile.studentId = ocrResult.enrollmentNumber;
-    if (ocrResult.studentName) driverProfile.studentName = ocrResult.studentName;
-    if (ocrResult.universityName) driverProfile.college = ocrResult.universityName;
-    driverProfile.verificationStatus = VerificationLifecycleStatus.OCR_PROCESSING;
-    try {
-      await driverProfile.save();
-    } catch (err) {
-      for (const ref of created) await DocumentStore.discard(ref);
-      throw err;
-    }
-    for (const ref of replacedStudentId) await DocumentStore.discard(ref);
-    await DocumentStore.reopen(await driverDocumentRefs(req.user._id));
+    const fields: Record<string, unknown> = { verificationStatus: VerificationLifecycleStatus.OCR_PROCESSING };
+    if (ocrResult.enrollmentNumber) fields.studentId = ocrResult.enrollmentNumber;
+    if (ocrResult.studentName) fields.studentName = ocrResult.studentName;
+    if (ocrResult.universityName) fields.college = ocrResult.universityName;
+    // Conditional swap: overlapping uploads leave no unreferenced file; replaced files are deleted.
+    await attachDriverDocuments(req.user._id, DriverProfile, driverProfile._id, refs, fields);
+    const saved = await DriverProfile.findById(driverProfile._id).select('studentIdCardFront studentIdCardBack').lean();
 
     sendResponse(res, 200, 'Student ID card uploaded and parsed successfully', {
       extracted: ocrResult,
-      studentIdCardFront: driverProfile.studentIdCardFront,
-      studentIdCardBack: driverProfile.studentIdCardBack,
+      studentIdCardFront: saved?.studentIdCardFront,
+      studentIdCardBack: saved?.studentIdCardBack,
     });
   });
 
@@ -112,6 +159,7 @@ export class DriverVerificationController {
   static uploadLicense = catchAsync(async (req: Request, res: Response): Promise<void> => {
     if (!req.user) throw new ApiError(401, 'Unauthorized');
     res.on('close', () => void removeRequestUploads(req));
+    await assertMayUpload(req.user._id);
 
     const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
     const frontFile = files?.['front']?.[0] || files?.['licenseFront']?.[0];
@@ -139,41 +187,36 @@ export class DriverVerificationController {
       });
     }
 
-    const replacedLicence = [driverProfile.licensePhotoFront, backFile ? driverProfile.licensePhotoBack : undefined];
+    const refs: Record<string, string> = {};
     const created: string[] = [];
     try {
-      driverProfile.licensePhotoFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'license_front' });
-      created.push(driverProfile.licensePhotoFront);
+      refs.licensePhotoFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'license_front' });
+      created.push(refs.licensePhotoFront);
       if (backFile) {
-        driverProfile.licensePhotoBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'license_back' });
-        created.push(driverProfile.licensePhotoBack);
+        refs.licensePhotoBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'license_back' });
+        created.push(refs.licensePhotoBack);
       }
     } catch (err) {
       for (const ref of created) await DocumentStore.discard(ref);
       throw err;
     }
-    if (ocrResult.licenseNumber) driverProfile.drivingLicenseNumber = ocrResult.licenseNumber;
-    if (ocrResult.licenseName) driverProfile.licenseName = ocrResult.licenseName;
-    if (ocrResult.validFrom) driverProfile.validFrom = ocrResult.validFrom;
+    const fields: Record<string, unknown> = { verificationStatus: VerificationLifecycleStatus.OCR_PROCESSING };
+    if (ocrResult.licenseNumber) fields.drivingLicenseNumber = ocrResult.licenseNumber;
+    if (ocrResult.licenseName) fields.licenseName = ocrResult.licenseName;
+    if (ocrResult.validFrom) fields.validFrom = ocrResult.validFrom;
     if (ocrResult.validUntil) {
-      driverProfile.validUntil = ocrResult.validUntil;
-      driverProfile.licenseExpiry = ocrResult.validUntil;
+      fields.validUntil = ocrResult.validUntil;
+      fields.licenseExpiry = ocrResult.validUntil;
     }
-    if (ocrResult.vehicleClass) driverProfile.vehicleClass = ocrResult.vehicleClass;
-    driverProfile.verificationStatus = VerificationLifecycleStatus.OCR_PROCESSING;
-    try {
-      await driverProfile.save();
-    } catch (err) {
-      for (const ref of created) await DocumentStore.discard(ref);
-      throw err;
-    }
-    for (const ref of replacedLicence) await DocumentStore.discard(ref);
-    await DocumentStore.reopen(await driverDocumentRefs(req.user._id));
+    if (ocrResult.vehicleClass) fields.vehicleClass = ocrResult.vehicleClass;
+    // Conditional swap: overlapping uploads leave no unreferenced file; replaced files are deleted.
+    await attachDriverDocuments(req.user._id, DriverProfile, driverProfile._id, refs, fields);
+    const saved = await DriverProfile.findById(driverProfile._id).select('licensePhotoFront licensePhotoBack').lean();
 
     sendResponse(res, 200, 'Driving License uploaded and parsed successfully', {
       extracted: ocrResult,
-      licensePhotoFront: driverProfile.licensePhotoFront,
-      licensePhotoBack: driverProfile.licensePhotoBack,
+      licensePhotoFront: saved?.licensePhotoFront,
+      licensePhotoBack: saved?.licensePhotoBack,
     });
   });
 
@@ -210,6 +253,7 @@ export class DriverVerificationController {
   static uploadRc = catchAsync(async (req: Request, res: Response): Promise<void> => {
     if (!req.user) throw new ApiError(401, 'Unauthorized');
     res.on('close', () => void removeRequestUploads(req));
+    await assertMayUpload(req.user._id);
 
     const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
     const frontFile = files?.['front']?.[0] || files?.['rcFront']?.[0];
@@ -255,35 +299,29 @@ export class DriverVerificationController {
       });
     }
 
-    const replacedRc = [vehicle.rcDocumentFront, backFile ? vehicle.rcDocumentBack : undefined];
+    const refs: Record<string, string> = {};
     const created: string[] = [];
     try {
-      vehicle.rcDocumentFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'rc_front' });
-      created.push(vehicle.rcDocumentFront);
+      refs.rcDocumentFront = await DocumentStore.persist(frontFile, { userId: req.user._id, kind: 'rc_front' });
+      created.push(refs.rcDocumentFront);
       if (backFile) {
-        vehicle.rcDocumentBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'rc_back' });
-        created.push(vehicle.rcDocumentBack);
+        refs.rcDocumentBack = await DocumentStore.persist(backFile, { userId: req.user._id, kind: 'rc_back' });
+        created.push(refs.rcDocumentBack);
       }
     } catch (err) {
       for (const ref of created) await DocumentStore.discard(ref);
       throw err;
     }
-    if (ocrResult.ownerName) vehicle.ownerName = ocrResult.ownerName;
-    if (ocrResult.registrationNumber) vehicle.registrationNumber = ocrResult.registrationNumber;
-    if (ocrResult.vehicleModel) (vehicle as any).model = ocrResult.vehicleModel;
-    vehicle.ocrData = ocrResult;
-    try {
-      await vehicle.save();
-    } catch (err) {
-      for (const ref of created) await DocumentStore.discard(ref);
-      throw err;
-    }
-    for (const ref of replacedRc) await DocumentStore.discard(ref);
-    await DocumentStore.reopen(await driverDocumentRefs(req.user._id));
+    const fields: Record<string, unknown> = { ocrData: ocrResult };
+    if (ocrResult.ownerName) fields.ownerName = ocrResult.ownerName;
+    if (ocrResult.registrationNumber) fields.registrationNumber = ocrResult.registrationNumber;
+    if (ocrResult.vehicleModel) fields.model = ocrResult.vehicleModel;
+    // Conditional swap: overlapping uploads leave no unreferenced file; replaced files are deleted.
+    await attachDriverDocuments(req.user._id, Vehicle, vehicle._id, refs, fields);
 
     sendResponse(res, 200, 'Vehicle RC uploaded and parsed successfully', {
       extracted: ocrResult,
-      vehicle,
+      vehicle: await Vehicle.findById(vehicle._id),
     });
   });
 

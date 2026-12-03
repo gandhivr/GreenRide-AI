@@ -22,7 +22,41 @@ export interface VerificationResultSummary {
   licenseVerificationStatus: LicenseVerificationStatus;
 }
 
+/**
+ * Outcomes that close the case (re-review of #7): the documents' 30-day clock starts. Only
+ * MANUAL_REVIEW / UNDER_REVIEW wait for a reviewer (getPendingDriverVerifications), and the admin
+ * directory files LICENSE_EXPIRED, STUDENT_VERIFICATION_FAILED and DOCUMENT_VERIFICATION_FAILED under
+ * "rejected" (adminDrivers.service statusFilter) with no approve/reject action. The driver may still
+ * resubmit after an automatic outcome (only revokedAt/adminRejectedAt block it, see assertMayResubmit);
+ * that resubmission re-opens the case (upload -> reopen, MANUAL_REVIEW -> reopen) and stops the clock.
+ */
+export const DRIVER_DECIDED_STATUSES: readonly VerificationLifecycleStatus[] = [
+  VerificationLifecycleStatus.VERIFIED,
+  VerificationLifecycleStatus.REJECTED,
+  VerificationLifecycleStatus.LICENSE_EXPIRED,
+  VerificationLifecycleStatus.STUDENT_VERIFICATION_FAILED,
+  VerificationLifecycleStatus.DOCUMENT_VERIFICATION_FAILED,
+];
+
 export class DriverVerificationService {
+  /**
+   * An admin decision stands until an admin reopens it: a revoked driver, or one a reviewer rejected,
+   * cannot re-verify themselves by submitting again, nor re-open the case by uploading a document
+   * ("request correction" / reinstatement reopens it).
+   */
+  static assertMayResubmit(profile: { revokedAt?: Date | null; adminRejectedAt?: Date | null; rejectionReason?: string | null } | null): void {
+    if (!profile) return;
+    if (profile.revokedAt) {
+      throw new ApiError(403, 'Your driver access was revoked by the GreenRide team. Contact support to request a review.');
+    }
+    if (profile.adminRejectedAt) {
+      throw new ApiError(
+        403,
+        `A reviewer rejected this driver application${profile.rejectionReason ? ` (${profile.rejectionReason})` : ''}. Contact support to request a review.`,
+      );
+    }
+  }
+
   /**
    * Name Normalization: Strips honorifics, extra whitespace, and converts to UPPERCASE
    */
@@ -71,17 +105,7 @@ export class DriverVerificationService {
     const driverProfile = await DriverProfile.findOne({ userId: driverUserId });
     if (!driverProfile) throw new ApiError(404, 'DriverProfile record not found');
 
-    // An admin decision stands until an admin reopens it: a revoked driver, or one a reviewer
-    // rejected, cannot re-verify themselves by submitting again ("request correction" reopens it).
-    if (driverProfile.revokedAt) {
-      throw new ApiError(403, 'Your driver access was revoked by the GreenRide team. Contact support to request a review.');
-    }
-    if (driverProfile.adminRejectedAt) {
-      throw new ApiError(
-        403,
-        `A reviewer rejected this driver application${driverProfile.rejectionReason ? ` (${driverProfile.rejectionReason})` : ''}. Contact support to request a review.`,
-      );
-    }
+    this.assertMayResubmit(driverProfile);
 
     const vehicle = await Vehicle.findOne({ driverProfileId: driverProfile._id });
     const userFullName = user.fullName || '';
@@ -318,8 +342,8 @@ export class DriverVerificationService {
     {
       const { DocumentStore, driverDocumentRefs } = await import('./documentStore.service.js');
       const refs = await driverDocumentRefs(user._id);
-      if (overallStatus === VerificationLifecycleStatus.VERIFIED || overallStatus === VerificationLifecycleStatus.REJECTED) await DocumentStore.markDecided(refs);
-      else await DocumentStore.reopen(refs); // still (or again) under review: keep the photos
+      if (DRIVER_DECIDED_STATUSES.includes(overallStatus)) await DocumentStore.markDecided(refs);
+      else await DocumentStore.reopen(refs); // MANUAL_REVIEW: waiting for a reviewer, keep the photos
     }
 
     logger.info(`[Driver Verification Evaluated] User: ${user.email} | Score: ${score}/100 | Status: ${overallStatus}`);
