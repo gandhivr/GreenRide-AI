@@ -14,6 +14,7 @@
  * visible "SIMULATED GPS" banner on every page so screenshots can never be mistaken for real GPS.
  */
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
@@ -34,7 +35,9 @@ const RIDER = process.env.DEMO_RIDER || 'demo.rider1@greenride.test';
 const RIDER2 = process.env.DEMO_RIDER2 || 'demo.rider2@greenride.test';
 const RUNS = Number(arg('--runs', '1'));
 const HEADED = process.argv.includes('--headed');
-const OUT = path.resolve(arg('--out', path.join(here, '..', '..', 'docs', 'release', 'evidence', WITH_NO_SHOW ? 'm1-no-show' : 'm1')));
+const EXPLICIT_OUT = arg('--out', '');
+const TRACKED_OUT = path.join(here, '..', '..', 'docs', 'release', 'evidence', WITH_NO_SHOW ? 'm1-no-show' : 'm1');
+const OUT = path.resolve(EXPLICIT_OUT || fs.mkdtempSync(path.join(os.tmpdir(), `greenride-${WITH_NO_SHOW ? 'm1-no-show' : 'm1'}-`)));
 const BROWSERS = [
   process.env.E2E_BROWSER,
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -285,5 +288,18 @@ const summary = {
 };
 fs.mkdirSync(OUT, { recursive: true });
 fs.writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify(summary, null, 2));
+publishEvidence(summary.passed === summary.runs);
 console.log(`commit ${COMMIT}${DIRTY ? ' (+uncommitted code changes)' : ''}: passed ${summary.passed}/${summary.runs}; summary at ${path.join(OUT, 'summary.json')}`);
 process.exitCode = summary.passed === summary.runs ? 0 : 1;
+
+/** Review #44: a run is written to a temp folder; committed evidence is replaced only by a passing run. */
+function publishEvidence(passed) {
+  if (EXPLICIT_OUT) return;
+  if (passed) {
+    fs.mkdirSync(TRACKED_OUT, { recursive: true });
+    fs.cpSync(OUT, TRACKED_OUT, { recursive: true });
+    console.log(`evidence updated: ${TRACKED_OUT}`);
+  } else {
+    console.log(`FAILED run kept in ${OUT}; committed evidence in ${TRACKED_OUT} left untouched`);
+  }
+}

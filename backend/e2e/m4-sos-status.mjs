@@ -11,6 +11,7 @@
  * Run (from backend/): node e2e/m4-sos-status.mjs [--headed] [--out <dir>]
  */
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
@@ -25,7 +26,9 @@ const WEB = process.env.DEMO_WEB || 'http://localhost:8085';
 const API = process.env.DEMO_API || 'http://localhost:5055/api';
 const PASSWORD = process.env.DEMO_PASSWORD || 'GreenRideDemo#2026';
 const HEADED = process.argv.includes('--headed');
-const OUT = path.resolve(arg('--out', path.join(here, '..', '..', 'docs', 'release', 'evidence', 'm4-sos-status')));
+const EXPLICIT_OUT = arg('--out', '');
+const TRACKED_OUT = path.join(here, '..', '..', 'docs', 'release', 'evidence', 'm4-sos-status');
+const OUT = path.resolve(EXPLICIT_OUT || fs.mkdtempSync(path.join(os.tmpdir(), `greenride-m4-sos-status-`)));
 const ISCON = { latitude: 23.0273, longitude: 72.5075 };
 const executablePath = [
   process.env.E2E_BROWSER,
@@ -111,7 +114,7 @@ try {
   const emailText = await stageText(rider, 'email');
   record('student sees "received" with a reference', /Alert received by GreenRide at .* \(ref #[0-9A-F]{6}\)/.test(await stageText(rider, 'received')));
   record('staff stage shows the count of Safety/System staff alerted in the app', /^Sent to 2 safety staff accounts/.test(staffText), staffText);
-  record('live stage counts only staff who had the app open', /^1 of them had the app open/.test(liveText), liveText);
+  record('live stage counts only staff who had the app open (and were alerted on screen)', /^1 of them had GreenRide open and were alerted on screen/.test(liveText), liveText);
   record('email stage says simulated, never sent', /simulated \(demo setup: no real email was sent\)/.test(emailText) && (await stageState(rider, 'email')) === 'waiting', emailText);
   record('acknowledgement is still pending', (await stageState(rider, 'ack')) === 'waiting', await stageText(rider, 'ack'));
   const page = await rider.content();
@@ -161,5 +164,18 @@ try {
     passed: results.length > 0 && results.every((r) => r.ok),
   };
   fs.writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify(summary, null, 2));
+  publishEvidence(summary.passed);
   console.log(`\n${summary.passed ? 'ALL PASSED' : 'FAILED'} · commit ${COMMIT}${DIRTY ? ' (+uncommitted app changes)' : ''} · ${OUT}`);
+}
+
+/** Review #44: a run is written to a temp folder; committed evidence is replaced only by a passing run. */
+function publishEvidence(passed) {
+  if (EXPLICIT_OUT) return;
+  if (passed) {
+    fs.mkdirSync(TRACKED_OUT, { recursive: true });
+    fs.cpSync(OUT, TRACKED_OUT, { recursive: true });
+    console.log(`evidence updated: ${TRACKED_OUT}`);
+  } else {
+    console.log(`FAILED run kept in ${OUT}; committed evidence in ${TRACKED_OUT} left untouched`);
+  }
 }
