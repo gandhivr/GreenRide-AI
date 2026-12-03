@@ -136,6 +136,9 @@ try {
   await safety.getByRole('button', { name: /Refresh/ }).click();
   const card = safety.getByTestId('sos-delivery').first();
   await card.waitFor({ timeout: 20_000 });
+  // The card can already be on screen from the live alert (email still 'sending'); wait for the refreshed
+  // evidence instead of reading the card the moment it exists.
+  await safety.getByTestId('sos-delivery').filter({ hasText: /email simulated/ }).first().waitFor({ timeout: 20_000 }).catch(() => {});
   const evidence = ((await card.textContent()) || '').replace(/\s+/g, ' ').trim();
   record('Safety Operator sees the alert and its delivery evidence', /Alerted 2 staff in app · 1 had it open · email simulated \(not sent\)/.test(evidence), evidence);
   await safety.waitForTimeout(800); // card entrance animation
