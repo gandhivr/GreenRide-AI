@@ -1,9 +1,9 @@
 {
   "scenario": "M4 SOS staged status (student + Safety Operator, live updates)",
-  "commit": "294c658",
-  "appCodeDirty": false,
-  "startedAt": "2026-12-01T18:21:41.459Z",
-  "finishedAt": "2026-12-01T18:22:00.512Z",
+  "commit": "f146757",
+  "appCodeDirty": true,
+  "startedAt": "2026-12-03T12:34:03.081Z",
+  "finishedAt": "2026-12-03T12:34:17.700Z",
   "environment": {
     "web": "http://localhost:8085",
     "api": "http://localhost:5055/api",
@@ -13,6 +13,11 @@
   },
   "gps": "SIMULATED by the harness (fixed point: Iscon Cross Roads), labelled on every screenshot",
   "results": [
+    {
+      "step": "email stage is honest while the email is in flight",
+      "ok": true,
+      "detail": "Alert email simulated (demo setup: no real email was sent)"
+    },
     {
       "step": "student sees \"received\" with a reference",
       "ok": true,
@@ -24,19 +29,19 @@
       "detail": "Sent to 2 safety staff accounts in the GreenRide app"
     },
     {
-      "step": "live stage counts only staff who had the app open",
+      "step": "live stage counts only staff who had the app open (and were alerted on screen)",
       "ok": true,
-      "detail": "1 of them had the app open and got it instantly"
+      "detail": "1 of them had GreenRide open and were alerted on screen"
     },
     {
-      "step": "email stage says simulated, never sent",
+      "step": "email outcome arrives live: simulated, never sent",
       "ok": true,
       "detail": "Alert email simulated (demo setup: no real email was sent)"
     },
     {
       "step": "acknowledgement is still pending",
       "ok": true,
-      "detail": "Waiting for a Safety Operator to acknowledge"
+      "detail": "Waiting for GreenRide safety staff to acknowledge"
     },
     {
       "step": "no dispatch / campus-security claims and no unconfirmed numbers on the page",
@@ -56,7 +61,7 @@
     {
       "step": "student page updates live when acknowledged (no reload)",
       "ok": true,
-      "detail": "A Safety Operator acknowledged your alert at 11:51 PM"
+      "detail": "GreenRide safety staff acknowledged your alert at 06:04 PM"
     },
     {
       "step": "student page updates live when resolved",
@@ -74,5 +79,6 @@
       "detail": ""
     }
   ],
+  "completed": true,
   "passed": true
 }

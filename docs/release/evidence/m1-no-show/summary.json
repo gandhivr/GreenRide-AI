@@ -1,9 +1,9 @@
 {
   "scenario": "Scheduled trip via real web UI: one boarded rider + one no-show rider",
-  "commit": "19c53df",
-  "uncommittedCodeChanges": false,
-  "started": "2026-12-03T07:00:06.653Z",
-  "finished": "2026-12-03T07:01:06.579Z",
+  "commit": "f146757",
+  "uncommittedCodeChanges": true,
+  "started": "2026-12-03T12:34:45.680Z",
+  "finished": "2026-12-03T12:35:36.001Z",
   "web": "http://localhost:8085",
   "api": "http://localhost:5055/api",
   "browser": "chrome.exe",
@@ -15,11 +15,13 @@
   "geolocation": "SIMULATED by the test harness (fixed point at Iscon Cross Roads); labelled on every screenshot",
   "passed": 1,
   "runs": 1,
+  "requestedRuns": 1,
+  "allPassed": true,
   "results": [
     {
       "run": 1,
       "result": "PASS",
-      "rideId": "6b111391b52162a0cfdcb9b8",
+      "rideId": "6b1161f957aa1440e30065b0",
       "checks": {
         "rider1PointsRows": 1,
         "secondCompleteStatus": 400,
@@ -27,47 +29,47 @@
         "rider2PointsRows": 0,
         "rider2ToldNotBoarded": true
       },
-      "totalMs": 59248,
+      "totalMs": 49444,
       "steps": [
         {
           "step": "sign-in",
-          "ms": 16276
+          "ms": 10459
         },
         {
           "step": "publish",
-          "ms": 10796
+          "ms": 9333
         },
         {
           "step": "request",
-          "ms": 12990
+          "ms": 9958
         },
         {
           "step": "accept",
-          "ms": 4945
+          "ms": 4056
         },
         {
           "step": "boarding-code-shown",
-          "ms": 1205
+          "ms": 2468
         },
         {
           "step": "verify-code",
-          "ms": 5561
+          "ms": 6936
         },
         {
           "step": "start",
-          "ms": 2230
+          "ms": 1221
         },
         {
           "step": "track",
-          "ms": 1091
+          "ms": 1436
         },
         {
           "step": "complete",
-          "ms": 2057
+          "ms": 1671
         },
         {
           "step": "points-once",
-          "ms": 1410
+          "ms": 1116
         }
       ],
       "consoleErrors": []
