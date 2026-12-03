@@ -1,3 +1,5 @@
+> **Historical document — not current.** It describes an earlier state of the project and contains claims that are no longer accurate. For the current state see docs/release/HANDOVER.md.
+
 # GREENRIDE.AI — FULL SYSTEM QA & VERIFICATION REPORT
 
 > September 23 recovery notice: The blanket PASS claims below are historical. Current evidence and browser-control blockers are recorded in [the recovery report](QA_RECOVERY_2026-09-23.md).

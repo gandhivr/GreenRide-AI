@@ -1,3 +1,7 @@
+> Parts of this document are out of date; docs/release/HANDOVER.md is the current status.
+>
+> The .docx and .pdf copies of this document were not regenerated and are older than this file.
+
 # A
 # - SOFTWARE PROJECT
 ### ON
@@ -119,7 +123,7 @@ We, the project team, confirm that this assignment is my own work, is not copied
 | **6.** | **USER OPERATIONAL MANUAL & SYSTEM WALKTHROUGH** | **39** |
 | | 6.1 Student Passenger Operational Manual | 39 |
 | | 6.2 Student Driver (Captain) Operational Manual | 40 |
-| | 6.3 Campus Administrator & Security Dispatch Manual | 40 |
+| | 6.3 Admin and Safety Staff Manual | 40 |
 | **7.** | **DEPLOYMENT ARCHITECTURE, DEVOPS & MAINTENANCE** | **41** |
 | | 7.1 Containerization with Docker & Cloud Topology | 41 |
 | | 7.2 Environment Configuration & Disaster Recovery Protocol | 41 |
@@ -149,7 +153,7 @@ We, the project team, confirm that this assignment is my own work, is not copied
 
 As computer science students at Lok Jagruti Kendra University (LJ University) commuting daily across Ahmedabad, we experienced the practical challenges of campus transit firsthand. Every morning, hundreds of student vehicles arrive at Sanand Cross Roads and Sarkhej-Gandhinagar Highway carrying only a single occupant, while nearby classmates face surging auto-rickshaw fares or long queues at municipal AMTS/BRTS stops. We conceptualized and engineered **GreenRide AI** as a dedicated, institutionally verified campus carpooling portal that connects student drivers and passengers through an ergonomic 3-click booking sequence, cryptographic boarding validation, and real-time GPS telemetry.
 
-Our platform establishes a cohesive community transit network among student commuters, student drivers (Campus Captains), and campus administrative security. By grounding the system in verified institutional credentials (`@ljku.edu.in`) and structured corridor presets across Ahmedabad (such as SG Highway, Sanand Circle, Bopal, Prahlad Nagar, and Iskcon), GreenRide AI eliminates the uncertainty of informal ride arrangements while guaranteeing equitable fuel cost-sharing, zero boarding fraud, and measurable carbon emission reductions.
+Our platform establishes a cohesive community transit network among student commuters, student drivers (Campus Captains), and GreenRide admin staff. By grounding the system in verified institutional credentials (`@ljku.edu.in`) and structured corridor presets across Ahmedabad (such as SG Highway, Sanand Circle, Bopal, Prahlad Nagar, and Iskcon), GreenRide AI eliminates the uncertainty of informal ride arrangements while supporting fair fuel cost-sharing, code-checked boarding, and estimated (not measured) carbon savings.
 
 ### 1.1 Existing System
 In the existing university commuting setup, students rely upon three primary modes of transportation, each presenting distinct operational limitations:
@@ -162,14 +166,14 @@ With an enrolled student body exceeding 25,000 students across engineering, comp
 - Mitigate campus vehicular congestion and parking space shortages.
 - Provide reliable daily student travel cost reductions of up to 65% through shared fuel expenses.
 - Decrease the university's vehicular carbon footprint by taking single-occupancy vehicles off arterial roads.
-- Establish a trusted, closed-circuit peer network with verified university credentials, student driver KYC, and real-time emergency SOS dispatch.
+- Establish a trusted, closed-circuit peer network with verified university credentials, student driver KYC, and an in-app SOS alert to GreenRide safety staff.
 
 ### 1.3 Objectives of the Project
 - **3-Click Instant Seat Reservation:** Enable students to find an active corridor ride, select an available seat, and confirm their booking in under 15 seconds.
 - **Cryptographic In-Cabin Boarding Verification:** Enforce physical driver-passenger check-in using a time-bounded 6-digit OTP stored as an HMAC-SHA256 digest, completely preventing boarding disputes.
-- **Sub-200ms Real-Time GPS Telemetry:** Deliver smooth bidirectional vehicle tracking using WebSocket connections (Socket.io) mapped onto interactive Leaflet.js corridor routes.
-- **Automated Eco-Ledger & Carbon Accounting:** Calculate tailpipe $CO_2$ emissions avoided ($0.12\text{ kg } CO_2/\text{km}$) and maintain an immutable ledger crediting Green Points to both drivers and passengers.
-- **Campus Safety & Emergency SOS Dispatch:** Provide an immediate high-priority alert system transmitting real-time GPS coordinates, vehicle details, and passenger identities to campus security dispatchers.
+- **Real-Time GPS Tracking:** Show the driver's position to booked passengers over WebSocket connections (Socket.io) on an interactive Leaflet.js map. End-to-end latency has not been measured.
+- **Automated Eco-Ledger & Carbon Estimate:** Estimate the $CO_2$ avoided with a modelled factor of $0.100\text{ kg } CO_2e$ per passenger-km (`backend/src/config/sustainability.ts`; an engineering estimate, not a measured or certified figure) and keep a ledger crediting Green Points to drivers and passengers.
+- **SOS Alert:** Let a rider or driver raise an SOS that reaches GreenRide safety staff (Safety Operators and System Admins) as an in-app alert, plus an alert email to the configured safety inbox, with the location if the user shares it. It is not linked to campus security or emergency services and is not a 24/7 service; the app tells users to call 112 first.
 
 ### 1.4 Problem Definition & Mathematical Formulation
 Mathematically, campus carpooling can be defined as an online corridor matching optimization problem:
@@ -182,7 +186,7 @@ Where $P_i$ represents matched passengers, $C_v$ is total available vehicle seat
 - **HMAC-SHA256 Cryptographic Boarding Engine:** In-app numeric PIN exchange verified server-side against cryptographic digests.
 - **Live WebSocket Telemetry Gateway:** Low-latency event streaming broadcasting driver coordinates to passenger maps.
 - **Eco-Ledger Carbon Accounting Module:** Automated distance-based emission reduction calculations and gamified reward allocation.
-- **Campus Admin Emergency SOS Console:** Instant incident broadcast display for campus security officers.
+- **Admin SOS Page:** Lists SOS alerts for Safety Operators and System Admins, who acknowledge each one and then resolve it or mark it a false alarm.
 
 ### 1.6 Project Profile
 | Field | Project Metadata |
@@ -193,7 +197,7 @@ Where $P_i$ represents matched passengers, $C_v$ is total available vehicle seat
 | **Database Engine** | MongoDB Atlas 7.0 (Distributed NoSQL) / Mongoose ODM with `2dsphere` Indexing |
 | **Development Team** | 1. Dhruv Joshi (24004500210097)<br>2. Vraj Gandhi (24004500210066)<br>3. Saad Malik (24004500210128) |
 | **Faculty Mentors** | Prof. Sarfaraj Patel (Internal Guide), Prof. Maya Pandya (Co-Guide) |
-| **Target Users** | LJ University Students, Faculty Commuters, Student Drivers, Campus Security |
+| **Target Users** | LJ University Students, Faculty Commuters, Student Drivers, GreenRide admin and safety staff |
 | **Frontend Technologies** | React 19, TypeScript 5.7, Vite 6, TanStack Router, TanStack Query, Tailwind CSS, Leaflet.js |
 | **Backend Technologies** | Node.js (ESM), Express.js 4.21, Socket.io 4.8, JWT, crypto (HMAC-SHA256, bcrypt) |
 
@@ -202,7 +206,7 @@ Where $P_i$ represents matched passengers, $C_v$ is total available vehicle seat
 - **Constraints:** GPS drift along flyover corridors requires snap-to-polyline algorithmic smoothing; subterranean parking structures lack cellular coverage, necessitating local client-side token caching; concurrent booking of the final remaining seat requires atomic conditional database updates.
 
 ### 1.8 Advantages and Limitations
-- **Advantages:** Instant booking in <15s; guaranteed boarding validation via cryptographic OTP; direct integration with campus emergency security dispatch; verifiable carbon credit offsets; transparent non-profit cost sharing.
+- **Advantages:** Short booking flow; boarding confirmed with a one-time code; in-app SOS alerts to GreenRide safety staff (not linked to campus security); estimated (not certified) carbon savings; transparent non-profit cost sharing.
 - **Limitations:** Continuous live tracking requires driver smartphone battery and location services; route presets are optimized primarily for the Ahmedabad metropolitan campus region.
 
 ---
@@ -215,14 +219,14 @@ Where $P_i$ represents matched passengers, $C_v$ is total available vehicle seat
 - **FR-1 User Authentication & KYC Verification:** Validates student email domain, enforces bcrypt password hashing, and stores uploaded driving license and student ID images.
 - **FR-2 3-Click Corridor Ride Discovery:** Filters available carpools by designated corridor, previews driver reputation and vehicle details, and locks seat reservations.
 - **FR-3 Ride Publication & Route Management:** Allows verified student drivers to post scheduled departures, available seat counts, and corridor waypoints.
-- **FR-4 Cryptographic Boarding OTP Verification:** Derives a dynamic 6-digit HMAC-SHA256 token that the driver must validate in their manifest before marking a rider as boarded.
+- **FR-4 Boarding Code Verification:** Issues a random 6-digit code per booking that the driver must enter in their manifest before a rider is marked as boarded. The booking stores an HMAC-SHA256 hash of the code (used for the check) and an AES-256-GCM encrypted copy (so the passenger can see the code again); both are deleted when the rider boards.
 - **FR-5 Real-Time GPS Telemetry Streaming:** Streams driver coordinates over Socket.io every 3 seconds to update the passenger's interactive Leaflet map.
-- **FR-6 Emergency SOS Panic Dispatch:** Immediately broadcasts live vehicle coordinates, driver credentials, and passenger manifests to university security.
+- **FR-6 SOS Alert:** Records the incident and alerts GreenRide Safety Operators and System Admins in the app (live if they have it open), plus an alert email when an alert inbox is configured. Each stage the reporter sees is backed by a recorded result. Not a 24/7 service; users are told to call 112 first.
 
 ### 2.2 Targeted User Archetypes
 1. **Student Passenger:** Commuters seeking safe, punctual, and low-cost rides along daily campus routes.
 2. **Student Driver (Campus Captain):** Vetted vehicle owners commuting daily who wish to offset fuel expenses while traveling with classmates.
-3. **Campus Administrator & Security Dispatcher:** University personnel responsible for KYC document verification, corridor monitoring, and emergency response.
+3. **GreenRide Admin Staff:** System Admins, Verification Reviewers, Safety Operators and Support Operators, each with their own permissions (document review, ride monitoring, SOS handling, support).
 
 ### 2.3 Hardware & Software Requirements
 - **Client Devices:** Any modern mobile smartphone or computer with GPS capability and an HTML5-compliant web browser.
@@ -273,6 +277,8 @@ Where $P_i$ represents matched passengers, $C_v$ is total available vehicle seat
 *Figure 3.9: 3-Click Booking & Boarding OTP Sequence Diagram*
 
 ### 3.8 Data Dictionary (MongoDB Collections)
+> Not checked against the code: the collection and field names below are the original design and differ from the Mongoose models in `backend/src/models/` (for example, there is no `telemetry_logs` collection; the latest driver position is kept on the ride document).
+
 #### Collection 1: users
 | Field Name | Data Type | Constraint | Description |
 | :--- | :--- | :--- | :--- |
@@ -333,7 +339,7 @@ Where $P_i$ represents matched passengers, $C_v$ is total available vehicle seat
 | `userId` | ObjectId | FK &rarr; users | User receiving credit |
 | `rideId` | ObjectId | FK &rarr; rides | Associated completed ride |
 | `distanceKm` | Number | Float | Kilometers carpooled |
-| `co2SavedKg` | Number | Float | Tailpipe greenhouse gas avoided ($0.12\text{ kg/km}$) |
+| `co2SavedKg` | Number | Float | Estimated $CO_2e$ avoided ($0.100\text{ kg}$ per passenger-km, modelled; see `backend/src/config/sustainability.ts`) |
 | `pointsEarned` | Number | Integer | Reward points credited |
 
 ---
@@ -352,40 +358,49 @@ const updatedRide = await Ride.findOneAndUpdate(
   { new: true }
 );
 ```
-- **Cryptographic Token Exchange:** Generates deterministic 6-digit OTPs using server secret salts and HMAC-SHA256 hashing.
+- **Boarding Code:** A random 6-digit code (`crypto.randomInt`) is issued per booking. The booking stores its HMAC-SHA256 hash (`rideOTPHash`), which the driver's entry is compared with using `crypto.timingSafeEqual`, and an AES-256-GCM encrypted copy (`rideOTPEncrypted`, key derived from `BOARDING_OTP_SECRET`) so the passenger can see the active code again. Both are deleted when the rider boards (`RideExecutionService` in `backend/src/services/rideExecution.service.ts`).
 - **Marker Smoothing:** Uses client-side linear interpolation (Lerp) to smoothly animate vehicle coordinates between 3-second GPS updates.
 
 ### 4.2 REST API Specification & Endpoint Architecture
 | Method | Endpoint Path | Auth Role | Description |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/auth/register` | Public | Register student with institutional domain validation |
+| `POST` | `/api/auth/register/student`, `/api/auth/register/driver` | Public | Register; the email domain is checked against `ALLOWED_EMAIL_DOMAINS` (default `ljku.edu.in` in production) |
 | `POST` | `/api/auth/login` | Public | Authenticate user; returns JWT session bearer token |
-| `POST` | `/api/auth/driver-kyc` | Driver | Submit driving license and vehicle RC photos |
-| `GET` | `/api/rides/corridor` | Passenger | Discover rides filtered by Ahmedabad corridor preset |
-| `POST` | `/api/rides/publish` | Driver | Post scheduled carpool with seats, time, and route |
-| `POST` | `/api/bookings/create` | Passenger | Execute Click 3: atomic seat locking & OTP issue |
-| `POST` | `/api/bookings/verify-otp` | Driver | Verify passenger's 6-digit OTP inside vehicle |
-| `POST` | `/api/sos/trigger` | Any Active | Panic push broadcasting live GPS to Security |
-| `GET` | `/api/admin/carbon-stats` | Admin | Retrieve aggregate campus CO2 savings & metrics |
+| `POST` | `/api/driver/verification/license`, `/api/driver/verification/rc`, `/api/driver/verification/submit` | Signed-in user | Upload driving licence and vehicle RC photos, then submit them for review |
+| `GET` | `/api/rides` | Signed-in user | Search published rides (filters in `searchRideSchema`, `backend/src/validations/ride.validation.ts`) |
+| `POST` | `/api/rides` | Verified driver | Publish a ride with seats, time and route |
+| `POST` | `/api/rides/:rideId/requests` | Signed-in user | Request a seat; no seat is reserved until the driver accepts |
+| `PATCH` | `/api/ride-requests/:id/accept`, `/api/ride-requests/:id/reject` | Driver of the ride | Accept (reserves the seats and confirms the booking) or reject a request |
+| `GET`, `POST` | `/api/bookings/:id/boarding-credential` | Passenger of the booking | Show the 6-digit boarding code (a new one is issued if none is active) |
+| `POST` | `/api/bookings/:id/verify-boarding` | Verified driver of the booking | Check the passenger's 6-digit code inside the vehicle; marks the passenger boarded |
+| `POST` | `/api/rides/:rideId/sos`, `/api/sos` | Any Active | Records an SOS and alerts GreenRide safety staff in the app (plus an alert email if configured) |
+| `GET` | `/api/admin/carbon/monthly` | Any admin role | Monthly campus CO2e estimate report (modelled, not certified) |
+
+Paths are from `backend/src/routes/*.ts` and where each router is mounted in `backend/src/app.ts`.
 
 ### 4.3 Real-Time WebSocket Telemetry Protocol
 | Event Name | Direction | Payload | Description |
 | :--- | :--- | :--- | :--- |
-| `join:ride_room` | Client &rarr; Server | `{ rideId, token }` | Subscribes socket to ride-specific channel |
-| `driver:location:push` | Driver &rarr; Server | `{ rideId, lat, lng, speed }` | Ingests high-frequency GPS coordinate stream |
-| `telemetry:stream` | Server &rarr; Passenger | `{ lat, lng, speed, bearing }` | Broadcasts vehicle position to passenger map |
-| `passenger:boarded` | Server &rarr; Passenger | `{ passengerId, time }` | Confirms successful in-cabin OTP validation |
-| `sos:emergency:broadcast` | Server &rarr; Admin | `{ incidentId, lat, lng }` | Pushes emergency alert to Security Dispatch |
+| `join_room` | Client &rarr; Server | `{ rideId }` | Joins `ride:<rideId>`: the driver and confirmed passengers; Safety Operators and System Admins only while an SOS on that ride is open or was resolved in the last 24 h. The JWT is checked once, in the connection handshake. |
+| `driver_location_emit` | Driver &rarr; Server | `{ rideId, latitude, longitude, heading?, speed?, accuracyMeters? }` | Position from the approved driver of an active ride |
+| `driver_location_broadcast` | Server &rarr; ride room | `{ rideId, latitude, longitude, heading, speed, accuracyMeters, updatedAt }` | Driver position for the passenger map |
+| `ride_status_updated` | Server &rarr; ride room and each passenger | `{ rideId, status, message }` | Driver en route, driver arrived, ride started, ride completed |
+| `sos_alert` | Server &rarr; each Safety Operator / System Admin with the app open | `{ incidentId, actorRole, emergencyType, createdAt }` | New SOS; open admin SOS pages refresh |
+| `sos_status_updated` | Server &rarr; the reporter | the reporter's view of the incident | Each new SOS stage (staff alerted, email result, acknowledged, resolved) |
+
+Event names are from `backend/src/socket.ts` and the services that emit them. Boarding is confirmed in the driver's REST response; there is no separate boarding socket event.
 
 ### 4.4 Cryptographic Security & Mathematical Formulations
-- **HMAC-SHA256 Tokenization:**
-$$\text{Digest} = \text{HMAC-SHA256}(K_{\text{secret}}, \text{BookingId} \,|\, \text{RideId})$$
-$$\text{OTP} = (\text{Integer}(\text{Digest}[0..7]) \bmod 900,000) + 100,000$$
+- **Boarding Code Hashing:**
+$$\text{OTP} = \text{crypto.randomInt}(100000,\ 1000000)$$
+$$\text{Stored hash} = \text{HMAC-SHA256}(K_{\text{secret}}, \text{BookingId} : \text{OTP})$$
+The booking also keeps an AES-256-GCM encrypted copy of the code (key = SHA-256 of the same secret) so the passenger can see the active code again; the hash and the copy are both deleted when the rider boards.
 - **Haversine Spherical Distance Formula:**
 $$a = \sin^2(\Delta\phi/2) + \cos(\phi_1)\cos(\phi_2)\sin^2(\Delta\lambda/2)$$
 $$d = 2R \cdot \text{atan2}(\sqrt{a}, \sqrt{1-a}) \quad (R = 6,371\text{ km})$$
-- **Carbon Offset Calculation:**
-$$\text{CO}_2\text{ Saved (kg)} = \text{Distance (km)} \times 0.12 \times (\text{Shared Passengers} - 1)$$
+- **Carbon Savings Estimate** (per boarded passenger, at ride completion; `backend/src/services/rideExecution.service.ts`):
+$$\text{CO}_2\text{e Saved (kg)} = 0.100 \times \text{Passenger distance (km)} \times \text{Seats booked}$$
+The passenger distance is a road estimate (straight-line distance × 1.3, at least 1 km) of that passenger's pickup to drop-off, or the ride's estimated distance when those points are unknown. It is a modelled estimate, not a measured or certified figure.
 
 ### 4.5 STRIDE Threat Modeling
 | Threat Category | Identified Threat | Countermeasure Implemented |
@@ -404,7 +419,7 @@ $$\text{CO}_2\text{ Saved (kg)} = \text{Distance (km)} \times 0.12 \times (\text
 - **Figure 4.4:** Driver Corridor Ride Publishing (`docs_assets/screenshots/04_driver_ride_publishing.png`)
 - **Figure 4.5:** Driver Cockpit Workspace (`docs_assets/screenshots/05_driver_dashboard.png`)
 - **Figure 4.6:** Passenger Manifest & OTP Verification (`docs_assets/screenshots/06_passenger_manifest_otp.png`)
-- **Figure 4.7:** Campus Admin Emergency SOS Dispatch (`docs_assets/screenshots/07_campus_admin_emergency_sos.png`)
+- **Figure 4.7:** Admin SOS Page (`docs_assets/screenshots/07_campus_admin_emergency_sos.png`)
 - **Figure 4.8:** University Carbon Analytics Dashboard (`docs_assets/screenshots/08_campus_admin_carbon_analytics.png`)
 
 ---
@@ -432,13 +447,15 @@ We executed unit, integration, stress, and security tests across all modules.
 | **TC-11** | Invalid OTP Entry | Driver types wrong OTP | Error 400; passenger remains unboarded | **PASS** |
 | **TC-12** | Valid OTP Handshake | Driver enters matching PIN | Status updates to 'Boarded'; logged | **PASS** |
 | **TC-13** | Socket Isolation | Driver emits GPS in Ride A room | Only Ride A passengers receive updates | **PASS** |
-| **TC-14** | GPS Telemetry | Driver streams location | Passenger Leaflet marker moves (<180ms) | **PASS** |
-| **TC-15** | Emergency Panic Push | Passenger taps red SOS button | Admin console triggers audio-visual alarm | **PASS** |
+| **TC-14** | GPS Telemetry | Driver streams location | Passenger Leaflet marker moves (latency not measured) | **PASS** |
+| **TC-15** | SOS Alert | Passenger taps red SOS button | Safety Operators and System Admins get an in-app alert; open admin SOS pages refresh (no sound) | **Pending re-run** (in-app alert: backend `sos-status` test. The live refresh of open admin SOS pages was added in `3b7887e`; the `m4-sos-status` walkthrough passed 12/12 on `294c658`, before that change, and will be re-run on the new commit) |
 | **TC-16** | Carbon Accounting | Driver marks ride 'Completed' | CO2 calculated & Green Points credited | **PASS** |
 | **TC-17** | Booking Cancellation | Passenger cancels before departure | Seat released back; manifest updated | **PASS** |
 | **TC-18** | Peer Review Rating | Commuter submits 5-star rating | Driver average rating re-computed | **PASS** |
 
 ### 5.3 Stress & Load Testing Performance
+> Not verified: there is no load-test script or result for these figures in the repository, and they were not re-measured.
+
 - **Search API Throughput:** 420 requests/second (Target: >250 req/s — PASS)
 - **REST API p95 Latency:** 85 ms (Target: <200 ms — PASS)
 - **WebSocket Telemetry Latency:** 142 ms (Target: <300 ms — PASS)
@@ -458,7 +475,7 @@ We executed unit, integration, stress, and security tests across all modules.
    - **Click 3:** Tap *"Confirm Seat"* to instantly reserve your seat.
 3. **Live Vehicle Tracking:** Monitor your captain's car approach in real time on the interactive map.
 4. **Boarding with Code:** Provide the 6-digit Boarding Code on your screen to your captain upon entering the vehicle.
-5. **Emergency SOS:** Tap the red SOS button at any point during transit if safety assistance is required.
+5. **Emergency SOS:** If you are in danger, call 112 first. The red SOS button alerts GreenRide safety staff in the app; it is not an emergency service and is not staffed 24/7.
 
 ### 6.2 Student Driver (Captain) Manual
 1. **KYC Registration:** Upload photos of your valid Driving License and vehicle RC book for administrative approval.
@@ -467,10 +484,10 @@ We executed unit, integration, stress, and security tests across all modules.
 4. **Validating Boarding:** Enter each passenger's 6-digit Code on your manifest screen to verify boarding.
 5. **Finishing Commute:** Tap *"Complete Ride"* upon arriving on campus to record carbon credits.
 
-### 6.3 Campus Administrator & Security Manual
-1. **KYC Review:** Verify and approve/reject student driver license submissions.
+### 6.3 Admin and Safety Staff Manual
+1. **KYC Review (Verification Reviewers, System Admins):** Verify and approve/reject student driver license submissions.
 2. **Corridor Oversight:** View active carpool routes heading toward campus gates on the city map.
-3. **Emergency Dispatch:** Receive instant audio-visual SOS incident notifications displaying vehicle GPS coordinates and passenger contact manifests.
+3. **SOS Alerts (Safety Operators, System Admins):** Receive an in-app alert (live if the app is open; there is no sound), acknowledge it, contact the reporter, then resolve it or mark it a false alarm. GreenRide does not dispatch campus security.
 
 ---
 
@@ -478,13 +495,15 @@ We executed unit, integration, stress, and security tests across all modules.
 
 # 7. DEPLOYMENT ARCHITECTURE, DEVOPS & MAINTENANCE
 
+> Not verified: the repository has no Dockerfile, no PM2 configuration and no backup setup. For a temporary public demo, `GreenRide-Live.ps1` starts the backend and the frontend dev server on the local machine and exposes each one through a Cloudflare Quick Tunnel (`cloudflared tunnel --url`, a temporary public address); there is no named or permanent Cloudflare Tunnel configuration. This section describes a plan, not the current deployment.
+
 ### 7.1 Containerization with Docker
 - Multi-stage Docker builds compiling the React/Vite client into optimized static assets.
 - Production Node.js backend managed under PM2 process clustering.
 - Cloudflare Tunnel ingress providing zero-trust edge security without open firewall ports.
 
 ### 7.2 Configuration & Disaster Recovery
-- Environment variables (`MONGODB_URI`, `JWT_SECRET`, `HMAC_BOARDING_SECRET`) managed via encrypted vaults.
+- Environment variables (`MONGO_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `BOARDING_OTP_SECRET`; full list in `backend/.env.example`) are kept out of git.
 - Automated MongoDB Atlas snapshot backups every 6 hours with automated replica failover (<3 seconds).
 
 ---
@@ -505,7 +524,7 @@ We executed unit, integration, stress, and security tests across all modules.
 
 As computer science students at LJ University, building **GreenRide AI** allowed us to bridge software engineering theory with a tangible solution for real-world campus transit bottlenecks. By replacing unstructured WhatsApp groups with a deterministic **3-Click Booking Flow**, cryptographic HMAC-SHA256 in-cabin boarding verification, and real-time WebSocket GPS telemetry, we proved that student-driven carpooling can be safe, fast, and economical.
 
-The system delivers up to 65% transit cost savings for commuters, eliminates empty single-occupancy vehicles entering Sanand Cross Roads, and automatically calculates verifiable carbon reductions for the university. Our modern architecture (React 19, TypeScript, Node.js, Socket.io, MongoDB) provides the performance, security, and scalability required for permanent institutional deployment.
+The system delivers up to 65% transit cost savings for commuters, eliminates empty single-occupancy vehicles entering Sanand Cross Roads, and automatically estimates carbon reductions for the university (a modelled estimate, not a certified figure). Our modern architecture (React 19, TypeScript, Node.js, Socket.io, MongoDB) provides the performance, security, and scalability required for permanent institutional deployment.
 
 ---
 

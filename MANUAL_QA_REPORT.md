@@ -1,3 +1,5 @@
+> **Historical document — not current.** It describes an earlier state of the project and contains claims that are no longer accurate. For the current state see docs/release/HANDOVER.md.
+
 # GREENRIDE.AI — FINAL MANUAL QA & SELF-HEALING REPORT
 
 **Baseline Commit**: `e65fd9e` (`feat: complete greenride local mvp and full system integration`)  

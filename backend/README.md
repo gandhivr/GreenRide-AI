@@ -1,3 +1,5 @@
+> Parts of this document are out of date; docs/release/HANDOVER.md is the current status.
+
 # 🌿 GreenRide AI - Backend API Documentation (Phase 1)
 
 Welcome to the official Phase 1 backend documentation for **GreenRide AI** — a smart, eco-friendly campus ride-sharing platform.
@@ -356,6 +358,5 @@ Errors are logged automatically by Winston into:
 
 ---
 
-## 🎯 Next Step: Phase 2 Preview
-Phase 1 Foundation & Authentication is 100% complete, fully audited, and documented.
-Ready for **Phase 2: Ride Booking System & Real-Time Tracking**!
+## Status
+This file was written for the Phase 1 authentication backend. The backend has grown since then (rides, bookings, SOS, admin roles, admin two-factor sign-in, private document storage), and parts of this file no longer match the code. It is not a completeness or audit claim. For the current status and test results see `docs/release/HANDOVER.md`.

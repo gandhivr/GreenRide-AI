@@ -37,6 +37,11 @@ npm --prefix GreenRidemainV1 run dev -- --mode demo --port 8085 --strictPort
 ```
 (leave running — web app on http://localhost:8085, pointed at the demo API by `GreenRidemainV1/.env.demo`)
 
+Note (D7 build guard): a production `npm run build` now stops with an error unless `VITE_API_URL`
+is set to a public `https` API address (not localhost). The demo does not build: it uses the dev
+server above (`npm run dev -- --mode demo`). For a local build without that address, use
+`npm --prefix GreenRidemainV1 run build:dev`.
+
 Stopping `demo:stack` (Ctrl+C) shuts the database down and deletes it; the next start is fresh.
 
 **Rehearsal smoke test (30 minutes before):**

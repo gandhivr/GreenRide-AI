@@ -1,3 +1,7 @@
+> Parts of this document are out of date; docs/release/HANDOVER.md is the current status.
+>
+> The .docx and .pdf copies of this document were not regenerated and are older than this file.
+
 # GreenRide AI — Comprehensive Project Architecture & Viva Preparation Guide
 **Lok Jagruti Kendra University (LJ University) — Department of Computer Applications**  
 **Integrated Master of Computer Applications (IMSCIT)**  
@@ -9,7 +13,7 @@
 ## 1. Executive Summary & Project Overview
 
 ### What is GreenRide AI?
-GreenRide AI is a specialized, web-based, real-time campus carpooling and applied GIS telemetry platform engineered specifically for the students, faculty, and security administration of Lok Jagruti Kendra University (LJ University) in Ahmedabad. 
+GreenRide AI is a specialized, web-based, real-time campus carpooling and applied GIS telemetry platform engineered specifically for the students, faculty, and GreenRide admin staff of Lok Jagruti Kendra University (LJ University) in Ahmedabad. 
 
 The application facilitates safe, economical peer-to-peer ride sharing along key Ahmedabad commuting corridors (SG Highway, Sanand Circle, Bopal, Prahlad Nagar, Iskcon, and Vastrapur), connecting student drivers with classmates traveling along identical routes.
 
@@ -22,10 +26,10 @@ The application facilitates safe, economical peer-to-peer ride sharing along key
 ### How Does GreenRide AI Solve This?
 - **Verified Institutional Network:** Only users possessing an official university email domain (`@ljku.edu.in`) can register. Student driver licenses and vehicle registration certificates (RC) undergo mandatory administrative KYC verification.
 - **Strict "3-Click Rule" Booking:** Commuters can discover an active corridor ride, select a seat, and confirm their booking in under 15 seconds through an intuitive 3-step interface.
-- **Cryptographic In-Cabin Boarding Verification:** In place of expensive and unreliable SMS OTPs, the platform generates a time-bounded 6-digit OTP stored as an HMAC-SHA256 cryptographic digest. Passengers present this code to the driver upon entering the vehicle, completely eliminating boarding disputes and ghost bookings.
-- **Sub-200ms Live WebSocket GPS Telemetry:** Using Socket.io, the driver's smartphone streams real-time GPS coordinates directly to passenger Leaflet map screens with linear interpolation smoothing.
-- **Eco-Ledger Carbon Accounting:** Automatically computes tailpipe CO2 emissions avoided ($0.18\text{ kg } CO_2/\text{km}$) and credits gamified Green Points to student wallets for every shared kilometer.
-- **Campus Security Emergency SOS Console:** Passengers or drivers in distress can trigger an emergency SOS alert that pushes vehicle GPS coordinates, passenger manifests, and driver identities directly to campus security officers with audio alarms.
+- **Cryptographic In-Cabin Boarding Verification:** In place of expensive and unreliable SMS OTPs, the platform generates a time-bounded 6-digit OTP, stored as an HMAC-SHA256 digest plus an AES-256-GCM encrypted copy (so the passenger can see the code again). Passengers present this code to the driver upon entering the vehicle, completely eliminating boarding disputes and ghost bookings.
+- **Live WebSocket GPS Tracking:** Using Socket.io, the driver's phone sends GPS positions to the server, which forwards them to the passengers' Leaflet maps with marker smoothing. Latency has not been measured.
+- **Eco-Ledger Carbon Estimate:** Estimates the CO2 avoided at $0.100\text{ kg } CO_2e$ per passenger-km (a modelled estimate from `backend/src/config/sustainability.ts`, not a measured or certified figure) and credits Green Points for completed trips whose boarding code was verified.
+- **SOS Alert to GreenRide Safety Staff:** Passengers or drivers can raise an SOS. It reaches GreenRide Safety Operators and System Admins as an in-app alert (live if they have the app open; no sound), plus an alert email to the configured safety inbox, with the location if the user shares it. It is not linked to campus security and is not a 24/7 service; the app tells users to call 112 first.
 
 ---
 
@@ -44,7 +48,7 @@ The application facilitates safe, economical peer-to-peer ride sharing along key
 | **Icons & Anim** | **Lucide React & Framer Motion** | Latest | Vector icons & fluid micro-animations | Lightweight SVG icons and hardware-accelerated animations for smooth corridor drawer transitions. |
 | **Backend Runtime**| **Node.js (ESM)** | 20+ LTS | Asynchronous event-driven server runtime | Non-blocking I/O event loop handles thousands of concurrent WebSocket connections and I/O-heavy API calls efficiently. |
 | **Web Framework** | **Express.js** | 4.21.2 | RESTful API endpoint routing | Minimalist, robust, battle-tested middleware pipeline for authentication, validation, and request routing. |
-| **Real-Time Engine**| **Socket.io** | 4.8.3 | Bidirectional WebSocket event gateway | Provides sub-20ms event streaming, room partitioning (`ride:${rideId}`), auto-reconnection, and fallback to HTTP polling. |
+| **Real-Time Engine**| **Socket.io** | 4.8.3 | Bidirectional WebSocket event gateway | Provides event streaming (latency not measured), room partitioning (`ride:${rideId}`), auto-reconnection, and fallback to HTTP polling. |
 | **Database** | **MongoDB Atlas** | 7.0 | Distributed NoSQL document database | Native `2dsphere` geospatial indexing for radial proximity queries, dynamic document schemas, and atomic document updates. |
 | **Database ODM** | **Mongoose** | 8.9.5 | Object Data Modeling (ODM) library | Provides schema validation, type casting, middleware hooks, populate joins, and transactional session management. |
 | **Cryptography** | **Node.js `crypto`** | Core | HMAC-SHA256 OTP hashing & timingSafeEqual | Zero-dependency native C++ cryptographic engine ensuring timing-safe comparisons against side-channel attacks. |
@@ -70,10 +74,10 @@ Socket.io establishes a single, persistent, bi-directional full-duplex TCP WebSo
 1. **Initial Handshake with JWT Authentication:** When the client connects, Socket.io runs our custom middleware (`io.use`) to verify the passenger's JWT bearer token. If the token is invalid or the account is suspended, the socket connection is rejected immediately.
 2. **Room-Based Event Partitioning:** When a ride begins, the server creates a virtual room: `ride:${rideId}`. Only the driver and confirmed passengers for that specific trip join this room. Telemetry events are broadcast exclusively to room members rather than flooding the entire server.
 3. **Dual-Tier Telemetry Architecture:**
-   - **Tier 1 (Instant In-Memory Broadcast):** When the driver's mobile browser emits `driver_location_emit`, the server instantly re-broadcasts `driver_location_broadcast` to `ride:${rideId}` in under 15ms without touching the database.
-   - **Tier 2 (Throttled MongoDB Persistence):** To prevent database write exhaustion, the server maintains an in-memory timestamp map (`lastDbSyncMap`). Coordinates are persisted to MongoDB's `telemetry_logs` collection only once every 10 seconds.
+   - **Tier 1 (Broadcast after checks):** When the driver's mobile browser emits `driver_location_emit`, the server first reads MongoDB to check that the driver is verified, is the ride's assigned driver and that the ride is active (`backend/src/socket.ts`). Only then does it broadcast `driver_location_broadcast` to `ride:${rideId}`. The broadcast does not wait for the position to be saved (latency not measured).
+   - **Tier 2 (Throttled MongoDB Persistence):** The socket handler keeps an in-memory timestamp map (`lastDbSyncMap`) and saves the latest position on the ride document (`currentLocation`) at most once every 10 seconds per ride. The driver's app also sends its position to `PATCH /api/rides/:rideId/location` (every 10 seconds, or with each GPS fix while the socket is disconnected); the server refuses an update that comes less than 3 seconds after the last saved one (HTTP 429). Both paths save through `RideTrackingService.updateDriverLocation`. Only the latest position is kept; there is no `telemetry_logs` collection.
 4. **In-Ride Ephemeral Chat:** Passengers and drivers can exchange quick pickup notes inside the room. The socket server enforces strict rate limiting (maximum 10 messages per 10 seconds per socket) and lifecycle checks (chat closes automatically when the ride status transitions to `COMPLETED`).
-5. **Emergency SOS Interrupt:** If an occupant triggers the SOS button, an immediate high-priority event is broadcast to the administrative security room (`admin_sos_feed`), popping up an audio-visual incident modal on the security officer's dashboard.
+5. **SOS Alert:** When someone raises an SOS, the server sends `sos_alert` to the personal room (`user:<id>`) of each Safety Operator and System Admin who has the app open, and sends the reporter `sos_status_updated` each time a stage changes. Open admin SOS pages refresh; there is no sound and no `admin_sos_feed` room.
 
 ---
 
@@ -91,12 +95,12 @@ Socket.io establishes a single, persistent, bi-directional full-duplex TCP WebSo
 1. When a passenger confirms a booking, the server generates a cryptographically secure random 6-digit number using Node.js `crypto.randomInt(100000, 1000000)`.
 2. The server derives an HMAC-SHA256 digest:
    $$\text{Hash} = \text{HMAC-SHA256}(\text{SECRET}, \text{bookingId} + ":" + \text{rawOtp})$$
-3. **Only the HMAC hash** is saved in MongoDB (`booking.rideOTPHash`). The plaintext OTP is returned **once** in the HTTP response to the passenger's browser.
+3. The HMAC hash is saved in MongoDB (`booking.rideOTPHash`) together with an AES-256-GCM encrypted copy of the code (`booking.rideOTPEncrypted`, key = SHA-256 of the same secret). The plaintext is not stored, but the encrypted copy lets the passenger's screen show the active code again (`GET /api/bookings/:id/boarding-credential`), so anyone holding both the database and the secret could read an active code.
 4. At the vehicle door, the passenger tells the driver the 6-digit number. The driver enters it into their cockpit manifest.
 5. The server hashes the driver's input with the secret key and uses `crypto.timingSafeEqual()` to verify that the hashes match:
    - `crypto.timingSafeEqual()` evaluates both hash buffers in constant execution time, preventing **timing attacks** where attackers guess characters based on CPU response latency.
-6. Upon a successful match, `otpVerified` is set to `true`, `bookingStatus` transitions to `ONGOING`, and both `rideOTPHash` and `rideOTP` are erased from memory (single-use consumption).
-7. If 3 incorrect attempts occur (`MAX_FAILED_OTP_ATTEMPTS`), the code is locked to prevent brute-force guessing.
+6. Upon a successful match, `otpVerified` is set to `true`, `bookingStatus` transitions to `ONGOING`, and `rideOTPHash`, `rideOTPEncrypted` and the legacy `rideOTP` field are deleted from the booking (single-use).
+7. After 5 incorrect attempts (`MAX_FAILED_OTP_ATTEMPTS` in `backend/src/config/boarding.ts`), the code is locked to prevent brute-force guessing.
 
 ---
 
@@ -142,18 +146,19 @@ Because MongoDB guarantees document-level atomicity on single-document operation
 
 ---
 
-### 3.5 Eco-Ledger Carbon Accounting Mathematics
+### 3.5 Eco-Ledger Carbon Estimate
 
-When a ride completes, GreenRide AI calculates environmental impact using validated emission factors from the Central Pollution Control Board (CPCB) and ARAI:
-1. **Average Petrol Vehicle Emission:** $0.180\text{ kg } CO_2/\text{km}$
-2. **Carpool Shared Emission Factor:** $0.050\text{ kg } CO_2/\text{km}$ (amortized per passenger)
-3. **Net Tailpipe $CO_2$ Avoided:**
-   $$\text{CO}_2\text{ Saved (kg)} = (0.180 - 0.050) \times \text{distanceKm} = 0.130 \times \text{distanceKm}$$
-4. **Fuel Conserved:**
+When a ride completes, GreenRide AI estimates the environmental impact for each passenger whose boarding code the driver verified. The factors are in `backend/src/config/sustainability.ts`. The code describes them as a literature-based engineering approximation; they are modelled estimates, not measured values or certified offsets. The backend config does not cite CPCB or ARAI. ARAI does appear in the app: the student Community page says the metrics are "validated according to standard ARAI emission formulas" (`GreenRidemainV1/src/routes/student._app.community.tsx:261`), and a legacy test script label mentions an "ARAI Benchmark" (`backend/src/scripts/test-gap-closure.ts:352`). Nothing in the code backs either claim.
+1. **Emission factor:** $0.100\text{ kg } CO_2e$ per passenger-km of avoided individual commute (a blend of compact petrol car and two-wheeler figures).
+2. **CO2e saved (estimate):**
+   $$\text{CO}_2\text{e Saved (kg)} = 0.100 \times \text{distanceKm} \times \text{seatsBooked}$$
+   `distanceKm` is a road estimate of that passenger's pickup to drop-off (straight-line distance × 1.3, at least 1 km), or the ride's estimated distance.
+3. **Fuel saved (estimate):**
    $$\text{Fuel Saved (Liters)} = \text{distanceKm} \times 0.08\text{ L/km}$$
-5. **Green Points Credited:**
-   $$\text{Passenger Points} = 10 + (\text{distanceKm} \times 2)$$
-   $$\text{Driver Points} = 20 + (\text{distanceKm} \times 2 \times \text{passengers})$$
+4. **Green Points credited:**
+   $$\text{Passenger Points} = 20 + \text{round}(\text{distanceKm} \times 2)$$
+   $$\text{Driver Points} = 30 + \text{round}(\text{rideDistanceKm} \times 2 \times \text{boardedPassengers})$$
+   A driver gets points only if at least one passenger's boarding code was verified; a passenger who did not board gets none.
 
 ---
 
@@ -214,8 +219,8 @@ When a ride completes, GreenRide AI calculates environmental impact using valida
 - **Examiner's Intent:** Testing scalability, I/O bottlenecks, and caching/throttling strategies.
 - **Model Answer:**  
   *"Yes, writing to disk every second for 100 concurrent drivers would cause severe database write contention. That is why we engineered a **Dual-Tier Telemetry Architecture**:*  
-  *1. **In-Memory Broadcast (Fast Path):** When the driver emits coordinates, the server broadcasts the event directly to `ride:${rideId}` in memory using Socket.io. The passenger receives the marker update within 15ms without touching MongoDB.*  
-  *2. **Throttled Persistence (Slow Path):** The server tracks `lastDbSyncMap` in memory. Coordinates are saved to the MongoDB `telemetry_logs` collection only once every 10 seconds per active ride. This reduces database write operations by 90% while still preserving a reliable audit trail."*
+  *1. **Broadcast (Fast Path):** When the driver emits coordinates, the server checks the driver and the ride in MongoDB (two reads per update) and then broadcasts the event to `ride:${rideId}` using Socket.io. The broadcast does not wait for the position to be written (latency not measured).*  
+  *2. **Throttled Persistence (Slow Path):** The socket handler tracks `lastDbSyncMap` in memory and saves the latest position on the ride document (`currentLocation`) at most once every 10 seconds per active ride. The REST endpoint `PATCH /api/rides/:rideId/location` also saves it, and refuses an update less than 3 seconds after the last saved one. So the database gets far fewer writes than updates sent. Only the latest position is kept, not a full trail."*
 
 ---
 
@@ -251,7 +256,7 @@ When a ride completes, GreenRide AI calculates environmental impact using valida
 - **Examiner's Intent:** Cryptographic depth, understanding message authentication codes.
 - **Model Answer:**  
   *"1. **Standard SHA-256** without a secret key is vulnerable to rainbow table lookups because 6-digit numeric pins have only 1,000,000 possible combinations ($10^6$), which can be precomputed in seconds.*  
-  *2. **Symmetric Encryption (AES)** is reversible: if the server key is compromised, an attacker can decrypt stored ciphertext back to the original OTP.*  
+  *2. **Symmetric Encryption (AES)** is reversible: if the server key is compromised, an attacker can decrypt stored ciphertext back to the original OTP. That is why the check uses the HMAC. GreenRide does also keep an AES-256-GCM copy of the active code so the passenger can see it again; it is deleted on boarding, and this trade-off is recorded as issue N22 in `docs/release/ISSUE_LEDGER.md`.*  
   *3. **HMAC-SHA256** is a Keyed-Hash Message Authentication Code. It combines a server secret key with the booking ID and the OTP. Even if an attacker knows the algorithm and the booking ID, they cannot generate or reverse the hash without the secret key. Furthermore, we verify hashes using `crypto.timingSafeEqual()` to eliminate side-channel timing attacks."*
 
 ---
@@ -286,7 +291,7 @@ When a ride completes, GreenRide AI calculates environmental impact using valida
 - **Examiner's Intent:** Understanding browser limitations, mobile lifecycle, background throttling.
 - **Model Answer:**  
   *"Modern mobile browsers (Chrome, Safari) throttle background timers and suspend WebSocket connections when a tab is inactive to preserve battery.*  
-  *When the student unlocks their phone or re-opens the tab, Socket.io's heartbeat mechanism immediately detects reconnection and emits `join_room`. The client also fetches the latest ride state via TanStack Query from `/api/rides/:id/tracking`, immediately syncing the map marker to the vehicle's current coordinates without data loss."*
+  *When the student unlocks their phone or re-opens the tab, Socket.io reconnects and the tracking page (`GreenRidemainV1/src/routes/student._app.track.$id.tsx`) emits `join_room` again on every connect. The page also polls `GET /api/rides/:rideId/location` through `getRideTracking` when it opens and every 12 seconds (a plain `setInterval`, not TanStack Query), so the marker catches up with the last saved position (positions are saved only every few seconds, so it can lag behind the car). Positions sent while the phone was asleep are not replayed."*
 
 ---
 
@@ -296,11 +301,11 @@ When a ride completes, GreenRide AI calculates environmental impact using valida
 - **Examiner's Intent:** Safety architecture, real-time alerting, administrative escalation.
 - **Model Answer:**  
   *"When a user taps 'Emergency SOS' and confirms:*  
-  *1. The client immediately fetches the device's highest-accuracy GPS coordinates via HTML5 Geolocation API (`enableHighAccuracy: true`).*  
-  *2. A POST request is sent to `/api/sos`, creating an immutable incident record in MongoDB.*  
-  *3. The backend emits an immediate WebSocket event `admin_sos_alert` to the administrative security room.*  
-  *4. The Campus Security Console plays an audible siren tone and opens a modal displaying the vehicle license plate, driver contact, passenger manifest, and a live map pin of the coordinates.*  
-  *5. An admin break-glass protocol automatically grants security officers access to the ride's live chat room to coordinate dispatch."*
+  *1. The client asks for the device's GPS position via the HTML5 Geolocation API (`enableHighAccuracy: true`). Sharing location is optional; without it the alert is sent without location.*  
+  *2. A POST request goes to `/api/rides/:rideId/sos` (during a ride) or `/api/sos` (standalone), creating an incident record in MongoDB.*  
+  *3. The backend creates an in-app alert for every Safety Operator and System Admin and emits `sos_alert` to those who have the app open. It also sends an alert email to the configured safety inbox in the background and retries it if it fails (up to 5 attempts).*  
+  *4. The reporter sees each stage only once it is recorded (how many staff were alerted, the email result, acknowledged, resolved), pushed live as `sos_status_updated`. There is no siren. GreenRide is not a 24/7 service, so the page tells the user to call 112 first.*  
+  *5. Safety Operators (read and write) and System Admins (read only) can open that ride's chat only while the SOS is open or was resolved in the last 24 hours. Nothing is granted automatically and campus security is not dispatched."*
 
 ---
 
@@ -308,8 +313,8 @@ When a ride completes, GreenRide AI calculates environmental impact using valida
 - **Examiner's Intent:** Software testing methodologies, load testing, concurrency validation.
 - **Model Answer:**  
   *"We executed multi-tier testing:*  
-  *- **Unit Testing (Vitest):** Automated unit tests for HMAC derivation, Haversine formula distance math, and carbon offset calculations.*  
-  *- **Concurrency Testing (Postman Runner & Node.js scripts):** In `backend/src/scripts/test-phase3c-bookings.ts`, we spawned simultaneous asynchronous requests attempting to reserve a single remaining seat. In 100% of test runs, exactly one request returned HTTP 200 and all concurrent requests received HTTP 409, proving that overbooking is physically impossible under our atomic architecture."*
+  *- **Automated tests (Node's built-in test runner, `node --test`; the project does not use Vitest):** the backend suite (`npm test` in `backend/`, files in `backend/tests/`) runs against a throwaway MongoDB replica set. For example, `rides-boarding-gate.test.ts` issues and checks the boarding code through the API, and `rides-points.test.ts` checks the haversine × 1.3 distance estimate, the 0.1 kg-per-km CO2e figure and Green Points. The web app's `npm test` runs `node --test` over pure modules in `GreenRidemainV1/src/**/*.test.ts`.*  
+  *- **Concurrency Testing (Node.js script):** `backend/src/scripts/test-phase3c-bookings.ts` (`npm run test:phase3c:database`) has the driver accept two seat requests at the same time (on rides with 1 or 2 seats) and checks that only as many accepts succeed as the seats allow, the rest get HTTP 409, and the ride is never overbooked. This guide does not record a run of that script."*
 
 ---
 
@@ -336,7 +341,7 @@ When a ride completes, GreenRide AI calculates environmental impact using valida
 - **Examiner's Intent:** Understanding applied AI/OCR in administrative workflows.
 - **Model Answer:**  
   *"During student registration, users upload a photo of their LJ University student identity card. `backend/src/services/ocr.service.ts` uses Tesseract.js (an open-source OCR engine) to scan the image for the university's 14-digit enrollment number pattern (`2400450...`).*  
-  *This automatically pre-populates and cross-references the student's enrollment data against university academic lists, reducing manual administrative verification time by over 80%."*
+  *The ID is marked verified automatically only when the enrollment number read from the card finds a roster record whose name appears on the card and matches the account name; anything else goes to a Verification Reviewer. The time saved has not been measured."*
 
 ---
 
@@ -365,10 +370,10 @@ When a ride completes, GreenRide AI calculates environmental impact using valida
 | :--- | :--- | :--- |
 | **Booking Speed** | **<15 seconds (3 Clicks)** | Core usability achievement: Filter &rarr; Select &rarr; Confirm |
 | **Boarding Cryptography** | **HMAC-SHA256** | Keyed-hash OTP verification; immune to rainbow tables and timing attacks |
-| **WebSocket Engine** | **Socket.io 4.8** | Sub-20ms location broadcast to `ride:${rideId}` rooms |
-| **Database Sync Throttle** | **10 seconds** | Reduces MongoDB write operations by 90% while streaming live |
+| **WebSocket Engine** | **Socket.io 4.8** | Location broadcast to `ride:${rideId}` rooms (latency not measured) |
+| **Database Sync Throttle** | **10 s (socket) / 3 s (REST)** | Latest position saved at most once per 10 s per ride from the socket; `PATCH /api/rides/:rideId/location` refuses updates less than 3 s apart |
 | **Average Commute Savings**| **60% – 65%** | Economic justification: Equitably splits fuel among 3–4 students |
-| **Tailpipe CO2 Offset** | **0.130 kg CO2 / km** | Environmental metric based on CPCB/ARAI emission standards |
+| **CO2 Estimate** | **0.100 kg CO2e per passenger-km** | Modelled estimate in `backend/src/config/sustainability.ts`; not measured or certified |
 | **Concurrency Safeguard** | **MongoDB `$gte` & `$inc`**| Atomic document-level locking completely prevents seat overbooking |
 | **Map Engine** | **Leaflet.js + OSM** | 100% open-source vector mapping with zero commercial API costs |
 

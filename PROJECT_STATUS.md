@@ -1,3 +1,5 @@
+> **Historical document — not current.** It describes an earlier state of the project and contains claims that are no longer accurate. For the current state see docs/release/HANDOVER.md.
+
 # GREENRIDE.AI — CANONICAL MASTER PROJECT STATUS & FEATURE INVENTORY
 
 > September 23 recovery notice: The completion claims below are historical and are not current verification. See [the current recovery report](QA_RECOVERY_2026-09-23.md); signed-in browser E2E remains unverified.

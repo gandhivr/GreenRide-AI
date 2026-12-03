@@ -1,3 +1,5 @@
+> **Historical document — not current.** It describes an earlier state of the project and contains claims that are no longer accurate. For the current state see docs/release/HANDOVER.md.
+
 # GREENRIDE-AI — MOBILE-FIRST UX TRANSFORMATION & LIVE RIDE MAP REPORT
 
 ## Executive Summary
