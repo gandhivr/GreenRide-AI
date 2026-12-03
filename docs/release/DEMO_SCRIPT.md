@@ -95,11 +95,11 @@ every screenshot with the red harness banner, so evidence can never be mistaken 
 |---|---|---|---|
 | 1 | Driver | `/driver/login` → sign in as **Driver A** | Dashboard: driver **VERIFIED**, vehicle **approved** |
 | 2 | Driver | **Offer Ride** → pickup chip *Iscon Cross Roads* → destination: type `LJ Campus Main`, pick *LJ Campus Main Gate* from the list → keep the default time (≈30 min ahead) → **Publish Ride** | "Your ride has been published." The ride is free (₹0) |
-| 3 | Rider | `/student/login` → **Rider One** → **Find** → pickup chip *Iscon Cross Roads* → destination *LJ Campus Main Gate* (pick from the list) → **Search Available Rides** | Driver A's ride, 1 seat left |
+| 3 | Rider | `/student/login` → **Rider One** → sidebar **Find a Ride** → pickup chip *Iscon Cross Roads* → destination *LJ Campus Main Gate* (pick from the list) → **Search Available Rides** | Driver A's ride, 1 seat left |
 | 4 | Rider | **1-Click Request (Free)** | Tracking screen: "Waiting for … to accept" |
-| 5 | Driver | **Activity → Incoming requests** → **Accept** — the request shows the rider with **LJ email only** or **ID verified** | "Booking confirmed" |
+| 5 | Driver | sidebar **Ride Requests** → **Accept** — the request shows the rider with **LJ email only** or **ID verified** | "Booking confirmed"; the request now has **Open this ride (boarding, start)** |
 | 6 | Rider | (same screen) | A 6-digit **boarding code** appears |
-| 7 | Driver | **Today** → **Manifest & Details** → **Verify boarding for Demo Rider One** → type the rider's code | Passenger row shows **Boarded** |
+| 7 | Driver | **Open this ride (boarding, start)** (or sidebar **My Rides**, or Home → **Open this ride**) → **Manifest & Details** → **Verify boarding for Demo Rider One** → type the rider's code | Passenger row shows **Boarded** |
 | 8 | Driver | **Start Ride Now** (browser asks for location → allow; position is the simulated one from §3) | Ride starts; location sharing begins |
 | 9 | Rider | (tracking screen) — move the simulated location as in §3 | Live map follows: distance and ETA to the drop |
 | 10 | Driver | **Complete Ride** → dialog says only code-verified passengers earn points → **Yes, Complete Ride** | Toast: "1 boarded passenger(s) credited with Green Points." |

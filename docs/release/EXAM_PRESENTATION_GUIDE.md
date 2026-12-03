@@ -27,7 +27,20 @@ and what to do if something goes wrong.** Everything runs locally with synthetic
 5. Open three browser windows (or one normal + two private windows) so the rider, the driver and
    the admin are signed in separately. Password for every demo account: `GreenRideDemo#2026`.
 
-## 3. Presentation flow (about 12 minutes)
+## 3. Where things are (sidebar)
+
+| Who | Sidebar | Use it for |
+|---|---|---|
+| Driver | **Home** | The ride you need now (in progress, or the soonest one with passengers) → **Open this ride** |
+| Driver | **Offer Ride** | Publish a ride |
+| Driver | **Ride Requests** | Accept / reject passengers → **Open this ride (boarding, start)** |
+| Driver | **My Rides** | All your rides, in progress first then by departure; boarding codes, start, complete |
+| Driver | **Ride History** | Past trips |
+| Rider | **Find a Ride** | Search and request |
+| Rider | **My Rides** | Your requests and bookings → **Live Tracking** (boarding code, map) |
+| Rider | **Account & Safety** | Profile, **Settings**, SOS |
+
+## 3b. Presentation flow (about 12 minutes)
 
 | Min | Part | What to show | What to say |
 |---|---|---|---|
