@@ -4,11 +4,11 @@ GreenRide AI is a free carpool app for LJ University students. Drivers offer sea
 verification are built in. `backend/` is the API (Node.js, Express, TypeScript, MongoDB, Socket.IO). `GreenRidemainV1/` is the
 web and Android app (React 19, TanStack Start, Vite, Capacitor; synced with Lovable).
 
-## 1. Where things stand (8 Dec 2026, `main` at `fcec7fe`)
+## 1. Where things stand (9 Dec 2026, once pull request 8 is merged)
 
 | Done and live | Not built yet |
 |---|---|
-| M0 demo stack · M1 honest scheduled trip (boarding code, no-show, points once) · M2 account and identity security (hashed codes, real password reset, admin two-factor, roster-backed ID checks) · M3 private documents and admin permissions · M4 SOS stages · M7 real settings and honest pages · part of M9 (CI, Android debug target, release docs) | M5 campus, gates and affiliation · M6 one-tap live rides · M8 background jobs · rest of M9 (phone testing, release checks) · M7 leftovers F7, N51, N44, C10 |
+| M0 demo stack · M1 honest scheduled trip (boarding code, no-show, points once) · M2 account and identity security (hashed codes, real password reset, admin two-factor, roster-backed ID checks) · M3 private documents and admin permissions · M4 SOS stages · M5 campus, gates and campus confirmation for drivers (the gate list is provisional until LJ confirms it) · M7 real settings and honest pages · part of M9 (CI, Android debug target, release docs) | M6 one-tap live rides (including the passenger institute rule) · M8 background jobs · rest of M9 (phone testing, release checks) · M7 leftovers F7, N51, N44, C10, and the commute-form issues N60–N62 |
 
 Live site: `greenride-ai.vercel.app` (Vercel project `greenride-ai`). API: `greenride-ai.onrender.com` (Render). Database:
 MongoDB Atlas.
@@ -18,8 +18,8 @@ MongoDB Atlas.
 1. [`docs/release/PLAN.md`](docs/release/PLAN.md): the plan (milestones M0–M9, issue ledger, owner decisions, sign-off tables).
 2. [`docs/release/HANDOVER.md`](docs/release/HANDOVER.md): what was done and its evidence, test results, rollback, operator
    steps and new settings (§13).
-3. [`docs/release/blueprints/`](docs/release/blueprints/): detailed designs for M5, M6, M7, M8 and M9. Line numbers were
-   checked on 3 Dec, so re-check them before editing.
+3. [`docs/release/blueprints/`](docs/release/blueprints/): detailed designs for M6, M7, M8 and M9 (M5's is kept for
+   reference). Line numbers were checked on 3 Dec, so re-check them before editing.
 4. [`docs/release/ISSUE_LEDGER.md`](docs/release/ISSUE_LEDGER.md) and [`docs/release/DEMO_SCRIPT.md`](docs/release/DEMO_SCRIPT.md).
 
 The many older documents in the top folder (reports, viva guides, `PROJECT_STATUS.md`, the project documentation) are
@@ -99,17 +99,17 @@ Open http://localhost:8085. The test accounts are in [`DEMO_SCRIPT.md` §2](docs
   evidence, and how to undo it.
 - Live settings and live-database changes: make a backup first, do a trial run first, and the owner decides.
 
-## 6. Who does what next (suggested on 8 Dec, change it as you agree)
+## 6. Who does what next (updated 9 Dec, change it as you agree)
 
 | Who | Next |
 |---|---|
-| veer-shah-dev | M5 (campus, gates, affiliation; `blueprints/M5.md`), then M6 (one-tap live rides; `blueprints/M6-*.md`) |
-| gandhivr | The live-site steps in §7, then the M7 leftovers: saved-ride alerts for manual rides (F7), approved-vehicle lock (N51), no invented RC values (N44), screen-reader status messages (C10); see `blueprints/M7.md` |
+| veer-shah-dev | M5 is done (pull request 8). Next: M6, one-tap live rides (`blueprints/M6-*.md`). It reuses M5's gate check, `AffiliationService.assertEndpointsPermitted` |
+| gandhivr | The live-site steps in §7, then the M7 leftovers: saved-ride alerts for manual rides (F7), approved-vehicle lock (N51), no invented RC values (N44), screen-reader status messages (C10), and the commute-form issues N60–N62 (`HANDOVER.md` §8); see `blueprints/M7.md` |
 
-M5 and the M7 leftovers mostly touch different files, so both can run at the same time on separate branches. Tell each other
-before editing a shared file (for example the ride or commute services).
+M6 and the M7 leftovers mostly touch different files, so both can run at the same time on separate branches. Tell each other
+before editing a shared file (for example the ride or commute services, or the commute form).
 
-## 7. Live-site steps still open after pull request 6 (owner)
+## 7. Live-site steps still open after pull requests 6 and 8 (owner)
 
 - [ ] **Render:** set `MFA_ENCRYPTION_KEY` to a long random value and `ADMIN_MFA_REQUIRED=true`, **before any admin sets up
       two-factor**. Setting the key later breaks the two-factor setups made before it. To make a key:
@@ -120,6 +120,14 @@ before editing a shared file (for example the ride or commute services).
 - [ ] **Database:** take a backup, then run `migrate-student-verification.ts`: trial run first, then `--apply` (`HANDOVER.md`
       §13). Students approved by the old automatic ID check go back to "pending" for a reviewer, and they can still ride.
 - [ ] `register-legacy-document-decisions.ts`: only needed if the Render server keeps uploaded files on a permanent disk.
+- [ ] **Confirm each driver's campus (M5).** Once pull request 8 is live, every existing driver starts unconfirmed: their
+      routines stop creating new rides, and new rides to a campus gate are refused, until a System Admin or Verification
+      Reviewer confirms the driver's campus in **Students → Exceptions → Assign campus** (with a reason). Rides already
+      created stay as they are. A driver whose routine is flagged `gate_unresolved` saves it again once.
+- [ ] **Database, for M5:** take a backup, then run `npm --prefix backend run migrate:affiliation` (trial run), then
+      `npm --prefix backend run migrate:affiliation -- --apply` with `CONFIRM_DB=<database name>` set (`HANDOVER.md` §6a).
+- [ ] **Gate list:** LJ confirms the real gates and institute codes. Until then the list in `backend/src/config/campus.ts`
+      is provisional.
 - [ ] First real admin: the college's own account through `ADMIN_EMAILS`. Tell every admin they will set up two-factor at
       their next sign-in.
 - [ ] The updated project document on branch `release/lj-demo-presentation`: open a pull request if it should go into `main`.
