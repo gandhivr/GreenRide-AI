@@ -17,8 +17,20 @@ const cfg = {
       centre: { lat: 22.9925, lng: 72.4888 },
       radiusM: 900,
       gates: [
-        { id: "lj-main-gate", name: "LJ Campus Main Gate", address: "Gate 1", lat: 22.9975, lng: 72.4888 },
-        { id: "lj-sanand-gate", name: "LJ Campus Sanand Circle Gate", address: "Gate 2", lat: 22.9875, lng: 72.4887 },
+        {
+          id: "lj-main-gate",
+          name: "LJ Campus Main Gate",
+          address: "Gate 1",
+          lat: 22.9975,
+          lng: 72.4888,
+        },
+        {
+          id: "lj-sanand-gate",
+          name: "LJ Campus Sanand Circle Gate",
+          address: "Gate 2",
+          lat: 22.9875,
+          lng: 72.4887,
+        },
       ],
     },
     {
@@ -29,7 +41,9 @@ const cfg = {
       gates: [{ id: "east-gate", name: "East Gate", address: "East", lat: 23.05, lng: 72.65 }],
     },
   ],
-  meetingPoints: [{ id: "iscon", name: "Iscon Cross Roads", address: "Iscon", lat: 23.0273, lng: 72.5075 }],
+  meetingPoints: [
+    { id: "iscon", name: "Iscon Cross Roads", address: "Iscon", lat: 23.0273, lng: 72.5075 },
+  ],
 };
 
 test("affiliationLabel: plain words for each status, unknown means not confirmed", () => {
@@ -67,7 +81,10 @@ test("applyCampusLocations overwrites chip coordinates by id and adds missing ga
   ];
   applyCampusLocations(presets, cfg);
   const byId = Object.fromEntries(presets.map((p) => [p.id, p]));
-  assert.deepEqual([byId["lj-main-gate"].lat, byId["lj-main-gate"].lng, byId["lj-main-gate"].name], [22.9975, 72.4888, "LJ Campus Main Gate"]);
+  assert.deepEqual(
+    [byId["lj-main-gate"].lat, byId["lj-main-gate"].lng, byId["lj-main-gate"].name],
+    [22.9975, 72.4888, "LJ Campus Main Gate"],
+  );
   assert.deepEqual([byId.iscon.lat, byId.iscon.lng], [23.0273, 72.5075]);
   assert.ok(byId["lj-sanand-gate"], "second gate added");
   assert.equal(byId.bapunagar.lat, 23.03, "other chips untouched");
@@ -75,12 +92,31 @@ test("applyCampusLocations overwrites chip coordinates by id and adds missing ga
 
 test("applyCampusCoordinates moves search entries by id and keeps their names", () => {
   const list = [
-    { id: "lj-sanand-gate", name: "LJ Campus Sanand Circle Gate", area: "Sarkhej - Sanand Road", latitude: 1, longitude: 2 },
-    { id: "lj-university", name: "LJ University", area: "x", latitude: 22.9975, longitude: 72.4888 },
+    {
+      id: "lj-sanand-gate",
+      name: "LJ Campus Sanand Circle Gate",
+      area: "Sarkhej - Sanand Road",
+      latitude: 1,
+      longitude: 2,
+    },
+    {
+      id: "lj-university",
+      name: "LJ University",
+      area: "x",
+      latitude: 22.9975,
+      longitude: 72.4888,
+    },
   ];
   applyCampusCoordinates(list, cfg);
-  assert.deepEqual([list[0].latitude, list[0].longitude, list[0].name, list[0].area], [22.9875, 72.4887, "LJ Campus Sanand Circle Gate", "Sarkhej - Sanand Road"]);
-  assert.deepEqual([list[1].latitude, list[1].longitude], [22.9975, 72.4888], "ids not in the config are untouched");
+  assert.deepEqual(
+    [list[0].latitude, list[0].longitude, list[0].name, list[0].area],
+    [22.9875, 72.4887, "LJ Campus Sanand Circle Gate", "Sarkhej - Sanand Road"],
+  );
+  assert.deepEqual(
+    [list[1].latitude, list[1].longitude],
+    [22.9975, 72.4888],
+    "ids not in the config are untouched",
+  );
 });
 
 test("campusErrorText maps the server's gate codes and keeps other messages", () => {

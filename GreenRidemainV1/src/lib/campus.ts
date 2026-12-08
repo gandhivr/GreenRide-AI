@@ -45,7 +45,10 @@ export function useCampusConfig(): { config: CampusConfig | null; error: string 
     let alive = true;
     loadCampusConfig()
       .then((cfg) => alive && setConfig(cfg))
-      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : "Campus list unavailable"));
+      .catch(
+        (e: unknown) =>
+          alive && setError(e instanceof Error ? e.message : "Campus list unavailable"),
+      );
     return () => {
       alive = false;
     };

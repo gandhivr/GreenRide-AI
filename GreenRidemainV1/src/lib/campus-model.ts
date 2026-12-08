@@ -92,7 +92,8 @@ export function applyCampusLocations(
     if (existing) Object.assign(existing, { name, address, lat, lng });
     else presets.push({ id, name, address, lat, lng });
   };
-  for (const c of cfg.campuses) for (const g of c.gates) upsert(g.id, g.name, g.address, g.lat, g.lng);
+  for (const c of cfg.campuses)
+    for (const g of c.gates) upsert(g.id, g.name, g.address, g.lat, g.lng);
   for (const p of cfg.meetingPoints) upsert(p.id, p.name, p.address, p.lat, p.lng);
 }
 
@@ -117,7 +118,11 @@ export function applyCampusCoordinates(
 }
 
 /** The gate at these coordinates (within ~5 m), so the server can check the gate id it is sent. */
-export function gateIdAt(cfg: Pick<CampusConfig, "campuses"> | null | undefined, lat: number, lng: number): string | undefined {
+export function gateIdAt(
+  cfg: Pick<CampusConfig, "campuses"> | null | undefined,
+  lat: number,
+  lng: number,
+): string | undefined {
   if (!cfg || !Number.isFinite(lat) || !Number.isFinite(lng)) return undefined;
   for (const c of cfg.campuses) {
     for (const g of c.gates) {

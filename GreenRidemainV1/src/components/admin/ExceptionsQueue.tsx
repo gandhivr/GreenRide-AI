@@ -363,7 +363,9 @@ function AssignDialog({
   );
   const institute = institutes.some((i) => i.code === instituteCode) ? instituteCode : "";
   const previousInstitute = item.detail.instituteCode ?? null;
-  const losesInstitute = Boolean(previousInstitute && !institutes.some((i) => i.code === previousInstitute));
+  const losesInstitute = Boolean(
+    previousInstitute && !institutes.some((i) => i.code === previousInstitute),
+  );
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -434,8 +436,9 @@ function AssignDialog({
             </select>
             {losesInstitute && (
               <p role="note" className="text-amber-700 dark:text-amber-300">
-                Their institute ({previousInstitute}) does not include this campus, so it will no longer be
-                recorded, and from now on your decision (not the roster) sets their campus.
+                Their institute ({previousInstitute}) does not include this campus, so it will no
+                longer be recorded, and from now on your decision (not the roster) sets their
+                campus.
               </p>
             )}
           </div>
@@ -515,7 +518,9 @@ function RejectDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>{requestOnly ? "Reject this request" : "Don't confirm campus access"}</DialogTitle>
+          <DialogTitle>
+            {requestOnly ? "Reject this request" : "Don't confirm campus access"}
+          </DialogTitle>
           <DialogDescription>
             {item.fullName} will see this reason.
             {requestOnly ? " Their confirmed campus stays as it is." : ""}
@@ -540,11 +545,7 @@ function RejectDialog({
           <Button variant="outline" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button
-            variant="destructive"
-            onClick={() => void submit()}
-            disabled={busy || tooShort}
-          >
+          <Button variant="destructive" onClick={() => void submit()} disabled={busy || tooShort}>
             {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
             {requestOnly ? "Reject request" : "Don't confirm"}
           </Button>
