@@ -1,3 +1,4 @@
+> **New to the project? Read [START_HERE.md](START_HERE.md) first:** current status, how to run it locally, the safety rules and how we work together.
 > Parts of this document are out of date; docs/release/HANDOVER.md is the current status.
 
 # 🌿 GreenRide.AI — Smart Campus Electric Mobility & AI Verification Platform
