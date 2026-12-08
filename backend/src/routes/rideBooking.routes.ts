@@ -153,6 +153,9 @@ const errors: ErrorRequestHandler = (error, _req, res, _next) => {
         error instanceof ApiError
           ? error.message
           : "Unable to process this request. Please try again",
+      // N57: keep the machine-readable reason for the app.
+      ...(error instanceof ApiError && error.code ? { code: error.code } : {}),
+      ...(error instanceof ApiError && error.details ? { details: error.details } : {}),
     });
 };
 router.use(errors);

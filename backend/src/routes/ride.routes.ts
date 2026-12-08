@@ -76,7 +76,9 @@ router.delete('/:id', authenticate, authorizeRoles(UserRole.DRIVER), requireVeri
 const rideErrors: ErrorRequestHandler = (error, _req, res, _next) => {
   const status = error instanceof ApiError ? error.statusCode : error instanceof mongoose.Error.VersionError || error instanceof mongoose.Error.DocumentNotFoundError ? 409 : 500;
   const message = error instanceof ApiError ? error.message : status === 409 ? 'Ride changed. Refresh and try again' : 'Unable to process this ride. Please try again';
-  res.status(status).json({ success: false, message });
+  // N57: keep the machine-readable reason so the app can react (e.g. AFFILIATION_PENDING).
+  const extra = error instanceof ApiError ? { ...(error.code ? { code: error.code } : {}), ...(error.details ? { details: error.details } : {}) } : {};
+  res.status(status).json({ success: false, message, ...extra });
 };
 router.use(rideErrors);
 export default router;

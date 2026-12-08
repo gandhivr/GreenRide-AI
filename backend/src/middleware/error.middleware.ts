@@ -13,11 +13,13 @@ export const errorHandler = (
   let statusCode = 500;
   let message = 'Internal Server Error';
   let code: string | undefined;
+  let details: Record<string, unknown> | undefined;
 
   if (err instanceof ApiError) {
     statusCode = err.statusCode;
     message = err.message;
     code = typeof err.code === 'string' ? err.code : undefined;
+    details = err.details;
   } else if (err instanceof ZodError || err.name === 'ZodError') {
     statusCode = 400;
     message = (err as ZodError).issues
@@ -33,6 +35,7 @@ export const errorHandler = (
     success: false,
     message,
     ...(code ? { code } : {}),
+    ...(details ? { details } : {}),
     ...(env.NODE_ENV === 'development' && { stack: err.stack }),
   });
 };

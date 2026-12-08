@@ -2,8 +2,19 @@ import { Request, Response } from 'express';
 import { geoService } from '../services/geo.service.js';
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { ApiError } from '../utils/ApiError.util.js';
+import { publicCampusConfig } from '../config/campus.js';
 
 export class GeoController {
+  /**
+   * GET /api/geo/campus
+   * M5 (N19): campuses, gates, public meeting points and institutes - the single source the web app
+   * reads instead of its own coordinates. Places only, no people.
+   */
+  static campus = catchAsync(async (_req: Request, res: Response): Promise<void> => {
+    res.set('Cache-Control', 'private, max-age=3600');
+    res.status(200).json({ success: true, data: publicCampusConfig() });
+  });
+
   /**
    * GET /api/geo/search?q=...&limit=...
    * Autocomplete location search with Geoapify biased to Ahmedabad, Gujarat.
