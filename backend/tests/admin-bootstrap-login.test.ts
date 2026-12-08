@@ -107,17 +107,32 @@ test('a listed email becomes System Admin as soon as its sign-up OTP is verified
   const email = 'second.boss@mail.ljku.edu.in';
   await User.deleteOne({ email });
 
-  const reg = await server.api('/auth/register/student', {
-    method: 'POST',
-    body: { fullName: 'Second Boss', email, password: PASSWORD },
-  });
+  // Codes are stored hashed, so read the code the way a user does: from the (simulated) email.
+  const { EmailService } = await import('../src/services/email.service.js');
+  const originalSend = EmailService.sendOtpEmail;
+  let emailedCode = '';
+  (EmailService as any).sendOtpEmail = async (_to: string, code: string) => {
+    emailedCode = code;
+    return true;
+  };
+  let reg;
+  try {
+    reg = await server.api('/auth/register/student', {
+      method: 'POST',
+      body: { fullName: 'Second Boss', email, password: PASSWORD },
+    });
+  } finally {
+    (EmailService as any).sendOtpEmail = originalSend;
+  }
   assert.equal(reg.status, 201);
+  assert.match(emailedCode, /^\d{6}$/);
   const pending = await User.findOne({ email }).select('+otp');
   assert.equal(pending!.role, 'Student', 'not promoted before the email is verified');
+  assert.notEqual(pending!.otp, emailedCode, 'the stored code is a hash, not the code itself');
 
   const verified = await server.api('/auth/verify-otp', {
     method: 'POST',
-    body: { email, otp: pending!.otp },
+    body: { email, otp: emailedCode },
   });
   assert.equal(verified.status, 200);
   assert.equal(verified.json.data.user.role, 'Admin');

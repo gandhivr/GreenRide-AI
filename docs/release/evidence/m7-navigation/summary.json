@@ -1,0 +1,110 @@
+{
+  "scenario": "M7 navigation: driver reaches the booked ride and rider reaches the booking by clicking only",
+  "commit": "8a7c878",
+  "startedAt": "2026-12-03T16:18:59.401Z",
+  "finishedAt": "2026-12-03T16:19:40.282Z",
+  "environment": {
+    "web": "http://localhost:8085",
+    "api": "http://localhost:5055/api",
+    "browser": "chrome.exe"
+  },
+  "results": [
+    {
+      "step": "setup: 3 rides published (empty one departs first); Rider Two requested the one tomorrow",
+      "ok": true,
+      "detail": "booked ride d721da, empty sooner ride d721d3"
+    },
+    {
+      "step": "driver sidebar shows \"Home\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "driver sidebar shows \"Offer Ride\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "driver sidebar shows \"Ride Requests\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "driver sidebar shows \"My Rides\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "driver sidebar shows \"Ride History\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "driver sidebar shows \"Account & Settings\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "\"Open this ride\" from the accepted request opens exactly that ride",
+      "ok": true,
+      "detail": "Tomorrow 5:49 pm · Iscon Cross Roads → LJ Campus Main Gate · 1 passenger booked · UPCOMING"
+    },
+    {
+      "step": "Home shows the booked ride with its passenger count (not the empty sooner ride)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "Home \"Open this ride\" opens that ride",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "sidebar \"Ride History\" opens the history page",
+      "ok": true,
+      "detail": "http://localhost:8085/driver/history"
+    },
+    {
+      "step": "sidebar \"My Rides\" chooses the booked ride, not the empty one departing first",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "rider sidebar shows \"Home\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "rider sidebar shows \"Find a Ride\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "rider sidebar shows \"My Rides\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "rider sidebar shows \"Community\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "rider sidebar shows \"Account & Safety\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "rider sidebar \"Find a Ride\" opens the search",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "step": "rider \"My Rides\" → \"Live Tracking\" opens that ride",
+      "ok": true,
+      "detail": "http://localhost:8085/student/track/6b1196743c8e8960bbd721da"
+    }
+  ],
+  "completed": true,
+  "passed": true
+}

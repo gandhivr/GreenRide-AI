@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
+import { effectiveAdminRole } from '../utils/adminRole.util.js';
 import { SOS, ISOS, EmergencyStatus, ActorRole } from '../models/sos.model.js';
 import { Ride, RideStatus } from '../models/ride.model.js';
 import { Booking, BookingStatus } from '../models/booking.model.js';
-import { User, UserRole, AccountStatus, IUser } from '../models/user.model.js';
+import { User, UserRole, AccountStatus, IUser, AdminRole } from '../models/user.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
 import { Notification, NotificationPriority } from '../models/notification.model.js';
 import { isAccountActive, canOfferRides } from './accessPolicy.service.js';
@@ -18,6 +19,22 @@ export interface SOSResult {
   isDuplicate: boolean;
   smsStatus: string;
 }
+
+/** Five attempts in all (backoff 1, 2, 4, 8 min), then "could not be sent". */
+const ALERT_EMAIL_MAX_ATTEMPTS = 5;
+/**
+ * A 'sending' claim older than this has no attempt behind it any more (the process stopped
+ * mid-send, or the result could not be written). The slowest provider gives up after 40 s (SMTP).
+ */
+const ALERT_EMAIL_STALE_SENDING_MS = 2 * 60_000;
+/**
+ * An alert whose email stage is still unrecorded this long after it was raised will not be recorded
+ * by its own alert step any more (that step could not store its delivery evidence), so the retry job
+ * sends its first attempt. Only alerts raised within the last day: older unanswered ones are left
+ * alone instead of being emailed in a burst.
+ */
+const ALERT_EMAIL_UNRECORDED_AFTER_MS = ALERT_EMAIL_STALE_SENDING_MS;
+const ALERT_EMAIL_UNRECORDED_MAX_AGE_MS = 24 * 60 * 60_000;
 
 export class SosService {
   /**
@@ -151,7 +168,7 @@ export class SosService {
 
     logger.info(`[SosService] Emergency SOS triggered successfully! Incident ID: ${incident._id} by ${actorRole} ${user._id}`);
 
-    await SosService.alertResponders(
+    incident = await SosService.alertResponders(
       user,
       actorRole,
       incident,
@@ -225,14 +242,17 @@ export class SosService {
     logger.info(`[SosService] Standalone SOS triggered. Incident ID: ${incident._id} by ${actorRole} ${user._id}`);
 
     const where = currentLocation ? 'with a GPS location (no ride attached)' : 'with no ride and no GPS location';
-    await SosService.alertResponders(user, actorRole, incident, where, null);
+    incident = await SosService.alertResponders(user, actorRole, incident, where, null);
 
     return { incident, isDuplicate: false, smsStatus: 'SMS PROVIDER NOT CONFIGURED' };
   }
 
   /**
-   * Secondary alerts for a newly created incident. Each step is isolated so a failure
-   * never loses the emergency record that was already saved.
+   * Secondary alerts for a newly created incident (M4). Each step is isolated so a failure never
+   * loses the emergency record, and each records its own evidence on the incident:
+   *  - in-app alerts to Safety Operators and System Admins only (the roles that handle SOS);
+   *  - a live push to those of them who have the app open (counted);
+   *  - the alert email's real outcome (accepted / simulated / failed -> retried / not configured).
    */
   private static async alertResponders(
     user: IUser,
@@ -240,13 +260,80 @@ export class SosService {
     incident: ISOS,
     context: string,
     rideId: string | null
-  ): Promise<void> {
+  ): Promise<ISOS> {
+    const now = new Date();
+    const delivery: any = {
+      staffNotified: { count: 0, at: now },
+      liveDelivered: { count: 0, at: now },
+      email: { status: 'not_configured', attempts: 0 },
+    };
+
+    let staff: { _id: mongoose.Types.ObjectId }[] = [];
     try {
-      // Notify actor
+      staff = await User.find({
+        role: UserRole.ADMIN,
+        accountStatus: AccountStatus.ACTIVE,
+        adminRole: { $in: [AdminRole.SAFETY_OPERATOR, AdminRole.SYSTEM_ADMIN] },
+      }).select('_id');
+    } catch (err: any) {
+      logger.warn(`[SosService] could not list safety staff: ${err.message}`);
+    }
+    for (const admin of staff) {
+      try {
+        await Notification.create({
+          userId: admin._id,
+          title: '🚨 Open SOS alert',
+          message: `SOS raised by ${user.fullName} (${actorRole}) ${context}. Open the SOS page to acknowledge it.`,
+          type: 'ADMIN_SOS_ALERT',
+          priority: NotificationPriority.URGENT,
+          isRead: false,
+        });
+        delivery.staffNotified.count += 1;
+      } catch (err: any) {
+        logger.warn(`[SosService] staff notification failed: ${err.message}`);
+      }
+    }
+
+    try {
+      const { getIO } = await import('../socket.js');
+      const io = getIO();
+      if (io) {
+        for (const admin of staff) {
+          const room = `user:${admin._id}`;
+          const sockets = await io.in(room).fetchSockets();
+          if (sockets.length) {
+            io.to(room).emit('sos_alert', {
+              incidentId: incident._id.toString(),
+              actorRole,
+              emergencyType: incident.emergencyType,
+              createdAt: incident.createdAt,
+            });
+            delivery.liveDelivered.count += 1;
+          }
+        }
+      }
+    } catch (err: any) {
+      logger.warn(`[SosService] live push failed: ${err.message}`);
+    }
+
+    // Email only to an address the operators configured; no fallback address. It is sent in the
+    // background (review #25): the reporter's confirmation never waits on a mail provider.
+    const adminEmail = (process.env.ADMIN_ALERT_EMAIL || '').trim();
+    if (!adminEmail) {
+      logger.warn('[SosService] ADMIN_ALERT_EMAIL is not set; SOS alert email not configured (in-app alerts still sent).');
+    } else {
+      delivery.email = { status: 'sending', attempts: 0, claimedAt: new Date() };
+    }
+    delivery.recordedAt = new Date();
+
+    try {
       await Notification.create({
         userId: user._id,
-        title: 'Emergency SOS Triggered 🚨',
-        message: `Your emergency alert has been recorded. Campus security and administrators have been alerted.`,
+        title: 'SOS alert recorded',
+        message:
+          delivery.staffNotified.count > 0
+            ? `Sent to ${delivery.staffNotified.count} GreenRide safety staff. If you are in danger, call 112.`
+            : 'Recorded, but no safety staff account can receive it yet. Call 112.',
         type: 'SOS_ALERT',
         priority: NotificationPriority.URGENT,
         isRead: false,
@@ -255,45 +342,272 @@ export class SosService {
       logger.warn(`[SosService] Non-critical user notification creation failed: ${notifErr.message}`);
     }
 
+    logger.info('[SosService] SMS PROVIDER NOT CONFIGURED');
+    let updated: ISOS | null = null;
+    let emailClaimed = false;
     try {
-      // Notify all campus admins
-      const admins = await User.find({ role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE }).select('_id');
-      for (const admin of admins) {
-        await Notification.create({
-          userId: admin._id,
-          title: '🚨 CRITICAL: Active SOS Emergency Reported',
-          message: `Active emergency reported by ${user.fullName} (${actorRole}) ${context}.`,
-          type: 'ADMIN_SOS_ALERT',
-          priority: NotificationPriority.URGENT,
-          isRead: false,
-        });
-      }
-    } catch (adminNotifErr: any) {
-      logger.warn(`[SosService] Non-critical admin notification creation failed: ${adminNotifErr.message}`);
-    }
-
-    // 10. Non-blocking Secondary Email Alert (Sanitized, no sensitive PII/OTP)
-    // Only to an address the operators configured. There is deliberately no fallback address:
-    // a placeholder would mail a student's name to a domain nobody here controls.
-    const adminEmail = (process.env.ADMIN_ALERT_EMAIL || '').trim();
-    if (!adminEmail) {
-      logger.warn('[SosService] ADMIN_ALERT_EMAIL is not set; SOS alert email skipped (in-app admin alerts were still sent).');
-    }
-    try {
-      if (adminEmail && EmailService && typeof EmailService.sendEmergencyAlertEmail === 'function') {
-        await EmailService.sendEmergencyAlertEmail(
-          adminEmail,
-          user.fullName,
-          actorRole,
-          rideId,
-          incident.emergencyType
+      // The email stage is written only while nothing has recorded it: if this write comes so late
+      // that the retry job already took the email over, that job's attempt is the only one.
+      updated = await SOS.findOneAndUpdate(
+        { _id: incident._id, 'delivery.email.status': null },
+        { $set: { delivery }, $inc: { statusVersion: 1 } },
+        { new: true }
+      );
+      emailClaimed = !!updated;
+      if (!updated) {
+        updated = await SOS.findByIdAndUpdate(
+          incident._id,
+          {
+            $set: {
+              'delivery.recordedAt': delivery.recordedAt,
+              'delivery.staffNotified': delivery.staffNotified,
+              'delivery.liveDelivered': delivery.liveDelivered,
+            },
+            $inc: { statusVersion: 1 },
+          },
+          { new: true }
         );
       }
-    } catch (emailErr: any) {
-      logger.warn(`[SosService] Non-critical secondary email notification failed: ${emailErr.message}`);
+    } catch (err: any) {
+      logger.warn(`[SosService] could not record delivery evidence: ${err.message}`);
     }
+    await SosService.emitStatus(updated);
+    // The email is sent only once its 'sending' claim is stored, so its result always has a record
+    // to land on. If the claim could not be stored, the retry job sends it later (unrecorded stage).
+    if (adminEmail && emailClaimed) {
+      void SosService.sendAlertEmail(String(incident._id), adminEmail, user.fullName, actorRole, rideId, incident.emergencyType, 1);
+    }
+    return updated || incident;
+  }
 
-    logger.info('[SosService] SMS PROVIDER NOT CONFIGURED');
+  /** One alert-email attempt; records the provider's real answer and pushes it to the reporter. */
+  private static async sendAlertEmail(
+    incidentId: string,
+    to: string,
+    actorName: string,
+    actorRole: string,
+    rideId: string | null,
+    emergencyType: string,
+    attempt: number
+  ): Promise<void> {
+    try {
+      const result: { status: 'simulated' | 'accepted' | 'failed'; messageId?: string; error?: string } = await EmailService.sendEmergencyAlert(
+        to,
+        actorName,
+        actorRole,
+        rideId,
+        emergencyType
+      ).catch((err: any) => ({ status: 'failed' as const, error: String(err?.message || err) }));
+      const at = new Date();
+      const email: any = { status: result.status, at, attempts: attempt };
+      if (result.messageId) email.messageId = result.messageId;
+      const failed = result.status === 'failed';
+      if (failed) {
+        email.lastError = result.error;
+        if (attempt >= ALERT_EMAIL_MAX_ATTEMPTS) email.status = 'gave_up';
+        else email.nextAttemptAt = new Date(Date.now() + 60_000 * 2 ** (attempt - 1));
+      }
+      // Review #23: write only over this attempt's own claim. If staff answered meanwhile ('stopped')
+      // or a stale claim was reclaimed (attempts moved on), a failure changes nothing; an email the
+      // provider really took is still recorded.
+      const thisAttempt = { _id: incidentId, 'delivery.email.attempts': attempt - 1 };
+      let updated = await SOS.findOneAndUpdate(
+        failed
+          ? { ...thisAttempt, 'delivery.email.status': 'sending', emergencyStatus: EmergencyStatus.TRIGGERED }
+          : { ...thisAttempt, 'delivery.email.status': { $in: ['sending', 'stopped'] } },
+        { $set: { 'delivery.email': email }, $inc: { statusVersion: 1 } },
+        { new: true }
+      );
+      if (!updated && failed) {
+        // Staff answered before this attempt was even recorded: no retry will run, so never say "retrying".
+        updated = await SOS.findOneAndUpdate(
+          { ...thisAttempt, 'delivery.email.status': 'sending' },
+          { $set: { 'delivery.email': { status: 'stopped', at, attempts: attempt, lastError: result.error } }, $inc: { statusVersion: 1 } },
+          { new: true }
+        );
+      }
+      if (!updated) {
+        logger.info(`[SosService] alert email attempt ${attempt} for ${incidentId} ended after its status moved on; result not applied`);
+        return;
+      }
+      await SosService.emitStatus(updated);
+    } catch (err: any) {
+      logger.warn(`[SosService] alert email step failed: ${err?.message || err}`);
+    }
+  }
+
+  /** What the person who raised the alert may see (no staff names, no internal errors). */
+  static forReporter(incident: ISOS | null) {
+    if (!incident) return null;
+    const d: any = (incident as any).delivery || {};
+    return {
+      _id: incident._id.toString(),
+      rideId: incident.rideId ? String((incident.rideId as any)._id || incident.rideId) : undefined,
+      actorRole: incident.actorRole,
+      emergencyType: incident.emergencyType,
+      emergencyStatus: incident.emergencyStatus,
+      currentLocation: incident.currentLocation,
+      accuracyMeters: incident.accuracyMeters,
+      createdAt: incident.createdAt,
+      acknowledgedAt: incident.acknowledgedAt,
+      resolvedAt: incident.resolvedAt,
+      // Higher = newer: the page never replaces a newer pushed state with an older response.
+      version: (incident as any).statusVersion ?? 0,
+      delivery: {
+        recordedAt: d.recordedAt,
+        staffNotified: { count: d.staffNotified?.count ?? 0, at: d.staffNotified?.at },
+        liveDelivered: { count: d.liveDelivered?.count ?? 0, at: d.liveDelivered?.at },
+        // Before the staff alerts are recorded nothing was tried yet, so there is no email verdict (review #26).
+        email: {
+          status: d.email?.status || (d.recordedAt ? 'not_configured' : undefined),
+          at: d.email?.at,
+          attempts: d.email?.attempts ?? 0,
+        },
+      },
+    };
+  }
+
+  /** Pushes the reporter's view of the incident to them (every stage change). */
+  static async emitStatus(incident: ISOS | null): Promise<void> {
+    if (!incident) return;
+    try {
+      const { getIO } = await import('../socket.js');
+      const ownerId = String((incident.userId as any)?._id || incident.userId);
+      getIO()?.to(`user:${ownerId}`).emit('sos_status_updated', SosService.forReporter(incident));
+    } catch (err: any) {
+      logger.warn(`[SosService] status push failed: ${err.message}`);
+    }
+  }
+
+  /**
+   * The user's open alert, or else one closed in the last 24 h (so a reload shows its outcome).
+   * An open alert always comes first: a newer closed one never hides it (review #27).
+   */
+  static async getMine(user: IUser) {
+    const open = await SOS.findOne({
+      userId: user._id,
+      emergencyStatus: { $in: [EmergencyStatus.TRIGGERED, EmergencyStatus.ACKNOWLEDGED] },
+    }).sort({ createdAt: -1 });
+    if (open) return SosService.forReporter(open);
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const closed = await SOS.findOne({ userId: user._id, resolvedAt: { $gte: since } }).sort({ createdAt: -1 });
+    return SosService.forReporter(closed);
+  }
+
+  private static retryRunning = false;
+
+  /**
+   * A 'sending' claim with no attempt behind it any more (the process stopped mid-send, or the result
+   * could not be written) counts as a failed attempt, so it is retried and the page never says
+   * "Sending..." forever. Alerts staff already answered are marked 'stopped' instead.
+   */
+  private static async reclaimStaleSends(now: Date): Promise<void> {
+    const cutoff = new Date(now.getTime() - ALERT_EMAIL_STALE_SENDING_MS);
+    const stale = await SOS.find({
+      'delivery.email.status': 'sending',
+      $or: [
+        { 'delivery.email.claimedAt': { $lte: cutoff } },
+        // Claims written before claimedAt was recorded.
+        { 'delivery.email.claimedAt': { $exists: false }, createdAt: { $lte: cutoff } },
+      ],
+    });
+    for (const incident of stale) {
+      const attempts = ((incident as any).delivery?.email?.attempts ?? 0) + 1;
+      const lastError = 'No result was recorded for this attempt (interrupted)';
+      const email: any =
+        incident.emergencyStatus !== EmergencyStatus.TRIGGERED
+          ? { status: 'stopped', at: new Date(), attempts, lastError }
+          : attempts >= ALERT_EMAIL_MAX_ATTEMPTS
+          ? { status: 'gave_up', at: new Date(), attempts, lastError }
+          : { status: 'failed', at: new Date(), attempts, lastError, nextAttemptAt: now };
+      const updated = await SOS.findOneAndUpdate(
+        { _id: incident._id, 'delivery.email.status': 'sending', 'delivery.email.attempts': attempts - 1 },
+        { $set: { 'delivery.email': email }, $inc: { statusVersion: 1 } },
+        { new: true }
+      );
+      if (updated) await SosService.emitStatus(updated);
+    }
+  }
+
+  /**
+   * Retries failed alert emails (backoff 1, 2, 4, 8 min; 5 attempts in all) for alerts staff have not
+   * answered yet, and sends the first attempt for any whose email stage was never recorded. Each
+   * incident is claimed atomically before sending, so overlapping runs or instances never send twice.
+   * Returns how many were tried.
+   */
+  static async retryFailedAlertEmails(now = new Date()): Promise<number> {
+    if (SosService.retryRunning) return 0;
+    SosService.retryRunning = true;
+    try {
+      await SosService.reclaimStaleSends(now);
+      const adminEmail = (process.env.ADMIN_ALERT_EMAIL || '').trim();
+      if (!adminEmail) {
+        // Nowhere to send any more: say so instead of "retrying" forever.
+        await SOS.updateMany(
+          { 'delivery.email.status': 'failed' },
+          { $set: { 'delivery.email.status': 'gave_up' }, $unset: { 'delivery.email.nextAttemptAt': '' }, $inc: { statusVersion: 1 } }
+        );
+        return 0;
+      }
+      let tried = 0;
+      // Unanswered alerts whose email stage was never recorded (their alert step could not store the
+      // claim, so it sent nothing): the first attempt is claimed and sent here, and its result recorded.
+      const unrecorded = await SOS.find({
+        emergencyStatus: EmergencyStatus.TRIGGERED,
+        'delivery.email.status': null,
+        createdAt: {
+          $lte: new Date(now.getTime() - ALERT_EMAIL_UNRECORDED_AFTER_MS),
+          $gte: new Date(now.getTime() - ALERT_EMAIL_UNRECORDED_MAX_AGE_MS),
+        },
+      }).populate('userId', 'fullName');
+      for (const incident of unrecorded) {
+        const claimed = await SOS.findOneAndUpdate(
+          { _id: incident._id, emergencyStatus: EmergencyStatus.TRIGGERED, 'delivery.email.status': null },
+          { $set: { 'delivery.email': { status: 'sending', attempts: 0, claimedAt: new Date() } }, $inc: { statusVersion: 1 } },
+          { new: true }
+        );
+        if (!claimed) continue;
+        tried += 1;
+        const owner: any = incident.userId;
+        await SosService.sendAlertEmail(
+          String(incident._id),
+          adminEmail,
+          owner?.fullName || 'GreenRide user',
+          incident.actorRole,
+          incident.rideId ? String(incident.rideId) : null,
+          incident.emergencyType,
+          1
+        );
+      }
+      const due = await SOS.find({
+        emergencyStatus: EmergencyStatus.TRIGGERED,
+        'delivery.email.status': 'failed',
+        'delivery.email.nextAttemptAt': { $lte: now },
+      }).populate('userId', 'fullName');
+      for (const incident of due) {
+        const prev = (incident as any).delivery?.email || {};
+        const claimed = await SOS.findOneAndUpdate(
+          { _id: incident._id, 'delivery.email.status': 'failed', 'delivery.email.attempts': prev.attempts ?? 0 },
+          { $set: { 'delivery.email.status': 'sending', 'delivery.email.claimedAt': new Date() }, $inc: { statusVersion: 1 } },
+          { new: true }
+        );
+        if (!claimed) continue;
+        tried += 1;
+        const owner: any = incident.userId;
+        await SosService.sendAlertEmail(
+          String(incident._id),
+          adminEmail,
+          owner?.fullName || 'GreenRide user',
+          incident.actorRole,
+          incident.rideId ? String(incident.rideId) : null,
+          incident.emergencyType,
+          (prev.attempts ?? 0) + 1
+        );
+      }
+      return tried;
+    } finally {
+      SosService.retryRunning = false;
+    }
   }
 
   /**
@@ -358,13 +672,36 @@ export class SosService {
     }
 
     const isOwner = incident.userId && (incident.userId._id ? incident.userId._id.toString() : incident.userId.toString()) === user._id.toString();
-    const isAdmin = user.role === UserRole.ADMIN;
+    const adminRole = effectiveAdminRole(user);
+    const isSafetyAdmin = adminRole === AdminRole.SAFETY_OPERATOR || adminRole === AdminRole.SYSTEM_ADMIN;
 
-    if (!isOwner && !isAdmin) {
-      throw new ApiError(403, 'You are not authorized to view this emergency incident');
+    if (!isOwner && !isSafetyAdmin) {
+      throw new ApiError(403, 'Only Safety Operators and System Admins can open emergency incidents');
     }
+    // The reporter never sees staff names or internal mail errors (review #17).
+    if (!isSafetyAdmin) return SosService.forReporter(incident) as any;
 
     return incident;
+  }
+
+  /**
+   * N12: who may read/post in a ride's chat because of an SOS. Safety Operators may read and post,
+   * System Admins may read, while an incident on the ride is open or resolved < 24 h ago.
+   */
+  static async adminIncidentChatAccess(user: IUser, rideId: string): Promise<'none' | 'read' | 'write'> {
+    const adminRole = effectiveAdminRole(user);
+    if (adminRole !== AdminRole.SAFETY_OPERATOR && adminRole !== AdminRole.SYSTEM_ADMIN) return 'none';
+    if (!mongoose.isValidObjectId(rideId)) return 'none';
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const incident = await SOS.exists({
+      rideId,
+      $or: [
+        { emergencyStatus: { $nin: [EmergencyStatus.RESOLVED, EmergencyStatus.FALSE_ALARM] } },
+        { resolvedAt: { $gte: since } },
+      ],
+    });
+    if (!incident) return 'none';
+    return adminRole === AdminRole.SAFETY_OPERATOR ? 'write' : 'read';
   }
 
   /**
@@ -377,7 +714,7 @@ export class SosService {
     }
 
     // Atomic conditional transition from TRIGGERED -> ACKNOWLEDGED
-    const updated = await SOS.findOneAndUpdate(
+    let updated = await SOS.findOneAndUpdate(
       { _id: incidentId, emergencyStatus: EmergencyStatus.TRIGGERED },
       {
         $set: {
@@ -385,12 +722,35 @@ export class SosService {
           acknowledgedAt: new Date(),
           acknowledgedBy: adminUser._id,
         },
+        $inc: { statusVersion: 1 },
       },
       { new: true }
     );
 
     if (updated) {
       logger.info(`[SosService] Incident ${incidentId} acknowledged by admin ${adminUser._id}`);
+      await SOS.updateOne(
+        { _id: updated._id, 'delivery.email.status': { $in: ['failed', 'sending'] } },
+        {
+          $set: { 'delivery.email.status': 'stopped' },
+          $unset: { 'delivery.email.nextAttemptAt': '', 'delivery.email.claimedAt': '' },
+          $inc: { statusVersion: 1 },
+        }
+      );
+      updated = (await SOS.findById(updated._id)) || updated;
+      try {
+        await Notification.create({
+          userId: updated.userId,
+          title: 'Your SOS was acknowledged',
+          message: 'GreenRide safety staff have seen your alert. If you are in danger, keep calling 112.',
+          type: 'SOS_ALERT',
+          priority: NotificationPriority.HIGH,
+          isRead: false,
+        });
+      } catch (notifErr: any) {
+        logger.warn(`[SosService] acknowledgement notification failed: ${notifErr.message}`);
+      }
+      await SosService.emitStatus(updated);
       return updated;
     }
 
@@ -430,7 +790,7 @@ export class SosService {
     }
 
     // Atomic conditional transition from non-terminal -> terminal
-    const updated = await SOS.findOneAndUpdate(
+    let updated = await SOS.findOneAndUpdate(
       {
         _id: incidentId,
         emergencyStatus: { $in: [EmergencyStatus.TRIGGERED, EmergencyStatus.ACKNOWLEDGED] },
@@ -442,19 +802,29 @@ export class SosService {
           resolvedBy: adminUser._id,
           resolutionNotes: resolutionNotes.trim(),
         },
+        $inc: { statusVersion: 1 },
       },
       { new: true }
     );
 
     if (updated) {
       logger.info(`[SosService] Incident ${incidentId} resolved as ${targetStatus} by admin ${adminUser._id}`);
+      await SOS.updateOne(
+        { _id: updated._id, 'delivery.email.status': { $in: ['failed', 'sending'] } },
+        {
+          $set: { 'delivery.email.status': 'stopped' },
+          $unset: { 'delivery.email.nextAttemptAt': '', 'delivery.email.claimedAt': '' },
+          $inc: { statusVersion: 1 },
+        }
+      );
+      updated = (await SOS.findById(updated._id)) || updated;
 
       // Notify the original user of resolution
       try {
         await Notification.create({
           userId: updated.userId,
           title: 'Emergency SOS Resolved ✅',
-          message: `Your emergency incident has been marked as ${targetStatus.toUpperCase()} by campus administration. Resolution notes: "${resolutionNotes.trim()}"`,
+          message: `Your SOS alert was closed as ${targetStatus === EmergencyStatus.FALSE_ALARM ? 'a false alarm' : 'resolved'} by GreenRide safety staff. Notes: "${resolutionNotes.trim()}"`,
           type: 'SOS_RESOLVED',
           priority: NotificationPriority.HIGH,
           isRead: false,
@@ -462,6 +832,7 @@ export class SosService {
       } catch (notifErr: any) {
         logger.warn(`[SosService] Non-critical resolution notification creation failed: ${notifErr.message}`);
       }
+      await SosService.emitStatus(updated);
 
       return updated;
     }

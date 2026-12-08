@@ -15,7 +15,9 @@ export const Route = createFileRoute("/driver/login")({
 
 function DriverLoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState(() => (typeof window !== "undefined" ? localStorage.getItem("rememberedEmail:driver") || "" : ""));
+  const [email, setEmail] = useState(() =>
+    typeof window !== "undefined" ? localStorage.getItem("rememberedEmail:driver") || "" : "",
+  );
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -60,7 +62,8 @@ function DriverLoginPage() {
         const statusData = await statusRes.json();
         const driverStatus = statusData.data?.verificationStatus;
         if (driverStatus === "VERIFIED") navigate({ to: "/driver/dashboard" });
-        else if (!user?.studentIdUploaded && driverStatus === "PENDING_DOCUMENTS") navigate({ to: "/driver/student-id" });
+        else if (!user?.studentIdUploaded && driverStatus === "PENDING_DOCUMENTS")
+          navigate({ to: "/driver/student-id" });
         else navigate({ to: "/driver/pending" });
       }
     } catch (err: any) {
@@ -77,7 +80,14 @@ function DriverLoginPage() {
       currentStep={0}
       title="Driver sign in"
       subtitle="Access your ride offerings, requests, and earnings."
-      footer={<>New driver? <Link to="/driver/register" className="font-semibold text-primary hover:underline">Create an account</Link></>}
+      footer={
+        <>
+          New driver?{" "}
+          <Link to="/driver/register" className="font-semibold text-primary hover:underline">
+            Create an account
+          </Link>
+        </>
+      }
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
@@ -87,34 +97,47 @@ function DriverLoginPage() {
           </div>
         )}
         <div>
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground">College email</Label>
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+            College email
+          </Label>
           <div className="relative mt-1.5">
             <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input 
+            <Input
               type="email"
-              className="pl-9 rounded-2xl" 
-              placeholder="aditi@iit.ac.in"
+              className="pl-9 rounded-2xl"
+              placeholder="you@ljku.edu.in"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              required 
+              required
             />
           </div>
         </div>
         <div>
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground">Password</Label>
+          <div className="flex items-center justify-between">
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+              Password
+            </Label>
+            <Link to="/student/forgot" className="text-xs text-primary hover:underline">
+              Forgot password?
+            </Link>
+          </div>
           <div className="relative mt-1.5">
             <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input 
-              className="pl-9 rounded-2xl" 
-              type="password" 
-              placeholder="••••••••" 
+            <Input
+              className="pl-9 rounded-2xl"
+              type="password"
+              placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
           </div>
         </div>
-        <Button type="submit" disabled={loading} className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow">
+        <Button
+          type="submit"
+          disabled={loading}
+          className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow"
+        >
           {loading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
           Sign in <ArrowRight className="ml-1 h-4 w-4" />
         </Button>

@@ -1,3 +1,7 @@
+> Parts of this document are out of date; docs/release/HANDOVER.md is the current status.
+>
+> The .docx and .pdf copies of this document were not regenerated and are older than this file.
+
 # 🚗 GreenRide AI — Easy Website Guide (Beginner Friendly)
 **Lok Jagruti Kendra University (LJ University), Ahmedabad**  
 *Explained in Simple Words: What It Does, How Every Screen Works, and How the Technology Magic Happens*
@@ -33,10 +37,10 @@ Imagine it is **8:15 AM on a Monday morning in Ahmedabad**:
    - Sees a digital list (manifest) of passengers who booked.
    - Types in the passenger's PIN to confirm boarding, offsets fuel costs, and earns Green Points!
 
-3. **Campus Admin / Security Team:**
-   - University officers who verify student ID cards and driving licenses.
-   - Monitors active rides on campus routes.
-   - Receives instant emergency alerts if someone presses the SOS button.
+3. **GreenRide Admin Staff:**
+   - Verification Reviewers check student ID cards and driving licenses.
+   - Safety Operators and System Admins can watch active rides.
+   - Safety Operators and System Admins get an in-app alert when someone presses the SOS button. They are GreenRide's own staff, not campus security, and this is not a 24/7 service.
 
 ---
 
@@ -48,7 +52,7 @@ Imagine it is **8:15 AM on a Monday morning in Ahmedabad**:
 
 ### Screen 2: Sign-Up & College ID Verification
 - **Why college email?** Only students with `@ljku.edu.in` emails can join. This keeps strangers and random commercial drivers off the platform, making it safe for everyone (especially female students).
-- **ID Card Check:** You upload a photo of your college ID card. Our smart AI reader (**Tesseract OCR**) automatically reads your 14-digit enrollment number!
+- **ID Card Check:** You upload a photo of your college ID card. Our AI reader (**Tesseract OCR**) automatically reads your 14-digit enrollment number. If that number is on the official student list (roster) and the name on that record is on the card and matches your account, your ID is marked verified straight away. Otherwise a GreenRide reviewer checks it. The system also works out a match score that only the reviewer sees (it is set to 100 when either the enrolment number or the name matches). The score is advice only and never approves an ID by itself: automatic approval needs a roster match of both the enrolment number and the name (and that roster record must not already belong to another account).
 
 ### Screen 3: Student Passenger Dashboard
 - **Your Home Base:** Shows your upcoming booked rides, your current **Green Points balance**, and instant search buttons for major Ahmedabad routes (SG Highway, Bopal, Pakwan, Sanand).
@@ -71,7 +75,7 @@ Imagine it is **8:15 AM on a Monday morning in Ahmedabad**:
 - The driver types `482910` into their cockpit manifest screen.
 - The server checks the code:
   - If correct: The passenger is marked **"Boarded"** and the ride begins.
-  - If someone tries to guess: It locks after 3 wrong tries.
+  - If someone tries to guess: It locks after 5 wrong tries.
 - **Why this is genius:** The driver cannot start the ride without you, passengers cannot lie and say they took the ride, and zero money/points are wasted!
 
 ### Screen 7: Live GPS Map Tracking
@@ -79,15 +83,17 @@ Imagine it is **8:15 AM on a Monday morning in Ahmedabad**:
 - It feels like Uber, but built entirely with lightweight, free, open-source maps (**Leaflet.js + OpenStreetMap**).
 
 ### Screen 8: The Emergency SOS Button
-- If a student ever feels uncomfortable or an accident happens, there is a big red **Emergency SOS** button.
-- One tap sends an instant alert to the **LJ University Campus Security Console**.
-- Security guards hear an audible alarm and see the exact car license plate, driver name, passenger list, and a live flashing GPS map pin!
+- If a student ever feels unsafe or an accident happens, there is a big red **Emergency SOS** button.
+- **Call 112 first if you are in danger.** GreenRide is not an emergency service and is not staffed 24/7.
+- The SOS alerts **GreenRide safety staff** (Safety Operators and System Admins) inside the app, and an alert email goes to the safety inbox if one is set up. It does not go to campus security.
+- Your location is included only if you allow it. Staff see the alert on the admin SOS page (there is no alarm sound), acknowledge it, and then resolve it.
+- Your SOS screen shows each step only after it really happened: how many staff were alerted, whether the email went out, and when staff acknowledged it.
 
 ### Screen 9: Green Points & Carbon Savings
 - Every kilometer you carpool saves tailpipe smoke from entering Ahmedabad's air.
 - When the driver clicks **"Complete Ride"** at the college gate:
-  - The system calculates: *You saved 1.8 kg of CO2 and 1.2 Liters of petrol!*
-  - Both driver and passenger are awarded **Green Points** in their digital wallet, which can be redeemed for discounts at campus canteens and bookstores!
+  - The system **estimates** the CO2 saved at 0.100 kg per passenger-km (a modelled estimate, not a measured or certified figure) and fuel saved at 0.08 litres per km. Example: a 12 km trip for one seat shows about 1.2 kg of CO2 and about 1 litre of fuel.
+  - Passengers whose boarding code was checked, and their driver, get **Green Points**. Points cannot be redeemed yet.
 
 ---
 
@@ -96,8 +102,8 @@ Imagine it is **8:15 AM on a Monday morning in Ahmedabad**:
 | Complex Tech Word | What It Means in Everyday Life |
 | :--- | :--- |
 | **React 19** | **Like LEGO blocks:** Instead of writing one giant messy web page, we build neat, reusable blocks (Buttons, Map Cards, Dialogs) that snap together effortlessly. |
-| **Socket.io (WebSocket)** | **Like a 2-Way Walkie-Talkie:** Traditional websites send a letter and wait for a reply (slow). Socket.io keeps an open walkie-talkie channel so the driver's phone talks directly to your screen in 15 milliseconds! |
-| **HMAC-SHA256 Encryption** | **Like a Royal Wax Seal:** Instead of saving your secret PIN on the server where hackers could see it, the server turns it into a one-way scrambled fingerprint using a secret key. It cannot be decoded or cheated. |
+| **Socket.io (WebSocket)** | **Like a 2-Way Walkie-Talkie:** Traditional websites send a letter and wait for a reply (slow). Socket.io keeps an open walkie-talkie channel, so the server can pass the driver's position to your screen as soon as it arrives (the delay has not been measured). |
+| **HMAC-SHA256 hash and AES-256-GCM copy** | **Like a Royal Wax Seal plus a locked drawer:** The server keeps a one-way fingerprint of your PIN made with a secret key (the wax seal) and checks the driver's entry against it. It also keeps a locked, encrypted copy of the PIN (the drawer) so your screen can show the code again if you reopen it. Someone with both the database and the server's secret key could open that drawer. Both are thrown away as soon as you board. |
 | **MongoDB `$gte` Atomic Lock** | **Like a Cinema Box Office with 1 Ticket Left:** If two students tap the last seat at the exact same millisecond, MongoDB's atomic lock lets the first one in and tells the second one *"Sorry, seat just taken!"* No double-booking ever. |
 | **Leaflet & OpenStreetMap** | **Like a Free Community Road Atlas:** We don't pay thousands of dollars to Google Maps. We use a free, fast, open-source map engine that loads super quick on student mobile phones. |
 

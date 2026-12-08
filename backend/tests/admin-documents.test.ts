@@ -8,7 +8,8 @@ import { makeDriver, adminToken } from './admin-fixtures.js';
 
 let server: TestServer;
 let AuditLog: any;
-const uploadDir = path.join(process.cwd(), 'private_uploads');
+// Legacy (pre-GridFS) files live under the run's own UPLOAD_ROOT, never the developer's folder.
+const uploadDir = path.join(process.env.UPLOAD_ROOT || process.cwd(), 'private_uploads');
 const created: string[] = [];
 
 function tempFile(name: string, body = 'fake-image-bytes') {
@@ -153,12 +154,12 @@ test('served documents are never cached', async () => {
   assert.equal(r.pragma, 'no-cache');
 });
 
-test('thumbnail views (no audit=1) write no audit row; audit=1 writes one, deduped; driver history shows it', async () => {
+test('every admin view is audited, thumbnails included (N26); deduped; driver history shows it', async () => {
   const d = await makeDriver({ docs: { licensePhotoFront: `/api/documents/serve?file=${file}` } });
   const subject = d.user._id.toString();
   const { token } = await adminToken(server, 'system_admin');
   assert.equal((await serve(token, `file=${file}&subject=${subject}`)).status, 200);
-  assert.equal(await views(subject), 0, 'no audit without audit=1');
+  assert.equal(await views(subject), 1, 'a thumbnail view is an identity-document view too');
   assert.equal((await serve(token, `file=${file}&subject=${subject}&audit=1`)).status, 200);
   assert.equal((await serve(token, `file=${file}&subject=${subject}&audit=1`)).status, 200);
   assert.equal(await views(subject), 1, 'one row, deduped');

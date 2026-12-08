@@ -1,0 +1,18 @@
+{
+  "about": "ESLint problem counts per rule that CI may not exceed (scripts/lint-ratchet.mjs). Lower a number when the debt falls; never raise one to make CI pass.",
+  "command": "eslint . --ignore-pattern \"android/**\" -f json",
+  "excludedRules": [
+    "prettier/prettier"
+  ],
+  "filesLinted": 257,
+  "generatedAt": "2026-12-03T13:21:38.000Z",
+  "rules": {
+    "(unused-eslint-disable)": 1,
+    "@typescript-eslint/no-explicit-any": 173,
+    "no-constant-condition": 4,
+    "no-empty": 6,
+    "prefer-const": 1,
+    "react-hooks/exhaustive-deps": 17,
+    "react-refresh/only-export-components": 19
+  }
+}

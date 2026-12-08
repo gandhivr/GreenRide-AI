@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { AuthController } from '../controllers/auth.controller.js';
 import { validate } from '../middleware/validate.middleware.js';
 import { authenticate } from '../middleware/auth.middleware.js';
-import { authRateLimiter } from '../middleware/rateLimiter.js';
+import { codeRateLimiter, loginRateLimiter, refreshRateLimiter, registerRateLimiter, mfaRateLimiter } from '../middleware/rateLimiter.js';
 import {
   registerStudentSchema,
   registerDriverSchema,
@@ -16,15 +16,15 @@ import {
 const router = Router();
 
 // Apply rate limiter to sensitive authentication routes
-router.use('/register', authRateLimiter);
-router.use('/login', authRateLimiter);
-router.use('/resend-otp', authRateLimiter);
-router.use('/verify-otp', authRateLimiter);
+router.use('/register', registerRateLimiter);
+router.use('/login', loginRateLimiter);
+router.use('/resend-otp', codeRateLimiter);
+router.use('/verify-otp', codeRateLimiter);
 // Password reset, token refresh and MFA were previously unthrottled (OTP brute-force risk).
-router.use('/forgot-password', authRateLimiter);
-router.use('/reset-password', authRateLimiter);
-router.use('/refresh-token', authRateLimiter);
-router.use('/mfa/verify', authRateLimiter);
+router.use('/forgot-password', codeRateLimiter);
+router.use('/reset-password', codeRateLimiter);
+router.use('/refresh-token', refreshRateLimiter);
+router.use('/mfa/verify', mfaRateLimiter); // same per-account limit as /admin/mfa/verify (N43)
 
 router.post(
   '/register/student',

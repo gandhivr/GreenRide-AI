@@ -22,18 +22,10 @@ function DriverPendingPage() {
     mismatchReasons: string[];
     rejectionReason?: string;
   }>({
-    verificationStatus: "VERIFIED",
-    verificationScore: 100,
-    verificationChecks: {
-      studentIdPresent: true,
-      studentMasterVerified: true,
-      licensePresent: true,
-      licenseFormatValid: true,
-      licenseNotExpired: true,
-      rcPresent: true,
-      rcFormatValid: true,
-      identityConsistent: true,
-    },
+    // Neutral until the server answers: never show "verified" before it is known.
+    verificationStatus: "UNDER_REVIEW",
+    verificationScore: 0,
+    verificationChecks: {},
     mismatchReasons: [],
   });
 
@@ -94,7 +86,7 @@ function DriverPendingPage() {
               )}
               <div>
                 <div className="text-base font-bold">
-                  {isVerified ? "100% Verified Driver" : isExpired ? "License Expired" : isRejected ? "Application Rejected" : "Admin Manual Review"}
+                  {isVerified ? "Verified driver" : isExpired ? "License Expired" : isRejected ? "Application Rejected" : "Admin Manual Review"}
                 </div>
                 <div className="text-xs text-muted-foreground">Status: <span className="font-mono font-semibold uppercase">{data.verificationStatus}</span></div>
               </div>
@@ -159,7 +151,7 @@ function DriverPendingPage() {
         <div className="rounded-2xl border border-primary/30 bg-emerald-soft/60 p-4 text-xs">
           <div className="flex items-center gap-2 font-semibold text-foreground text-sm">
             <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
-            <span>Passenger Access is 100% ACTIVE</span>
+            <span>Passenger access stays on</span>
           </div>
           <p className="mt-1 text-muted-foreground leading-relaxed">
             While driver verification is under review, your normal GreenRide passenger privileges remain active. You can search, book, and share campus rides anytime!

@@ -674,8 +674,13 @@ async function runAllTests() {
       );
       await createBooking(emailFailRide._id, studentEmailFail._id, driver1.user._id, BookingStatus.CONFIRMED);
 
-      const originalEmailSend = EmailService.sendEmergencyAlertEmail;
-      EmailService.sendEmergencyAlertEmail = (async () => {
+      const originalEmailSend = EmailService.sendEmergencyAlert;
+      let stubCalls = 0;
+      // The alert email is only attempted when an alert inbox is configured (review #40: without this
+      // the stub was never reached and the test passed for the wrong reason).
+      process.env.ADMIN_ALERT_EMAIL = 'safety-inbox@greenride.test';
+      EmailService.sendEmergencyAlert = (async () => {
+        stubCalls += 1;
         throw new Error('SIMULATED SMTP CONNECTION FAILURE');
       }) as any;
 
@@ -684,10 +689,18 @@ async function runAllTests() {
           emergencyType: 'medical',
         });
         assert.equal(res.status, 201, 'SOS creation must succeed even if EmailService fails');
-        const dbRecord = await SOS.findOne({ rideId: emailFailRide._id, userId: studentEmailFail._id });
+        let dbRecord: any = null;
+        for (let i = 0; i < 100 && (dbRecord?.delivery?.email?.status ?? 'sending') === 'sending'; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+          dbRecord = await SOS.findOne({ rideId: emailFailRide._id, userId: studentEmailFail._id });
+        }
         assert(dbRecord, 'SOS document must exist in database');
+        assert.equal(stubCalls, 1, 'the failing email step really ran');
+        assert.equal(dbRecord.delivery.email.status, 'failed');
+        assert.equal(dbRecord.delivery.email.attempts, 1);
       } finally {
-        EmailService.sendEmergencyAlertEmail = originalEmailSend;
+        EmailService.sendEmergencyAlert = originalEmailSend;
+        delete process.env.ADMIN_ALERT_EMAIL;
       }
     })();
 
@@ -703,13 +716,17 @@ async function runAllTests() {
       await createBooking(bothFailRide._id, studentBothFail._id, driver1.user._id, BookingStatus.CONFIRMED);
 
       const originalNotifCreate = Notification.create;
-      const originalEmailSend = EmailService.sendEmergencyAlertEmail;
+      const originalEmailSend = EmailService.sendEmergencyAlert;
+      let emailStubCalls = 0;
 
       Notification.create = (async () => {
         throw new Error('SIMULATED CONCURRENT NOTIFICATION OUTAGE');
       }) as any;
 
-      EmailService.sendEmergencyAlertEmail = (async () => {
+      // Without an alert inbox the email step is skipped and this stub is never reached (review #40).
+      process.env.ADMIN_ALERT_EMAIL = 'safety-inbox@greenride.test';
+      EmailService.sendEmergencyAlert = (async () => {
+        emailStubCalls += 1;
         throw new Error('SIMULATED CONCURRENT SMTP OUTAGE');
       }) as any;
 
@@ -726,13 +743,25 @@ async function runAllTests() {
         assert.equal(dbIncidents.length, 1, 'Exactly one incident must exist in MongoDB');
         assert.equal(dbIncidents[0].emergencyStatus, 'triggered');
 
+        // The email is sent in the background: wait for its recorded outcome.
+        let dbRecord: any = dbIncidents[0];
+        for (let i = 0; i < 100 && (dbRecord?.delivery?.email?.status ?? 'sending') === 'sending'; i++) {
+          await new Promise((r) => setTimeout(r, 50));
+          dbRecord = await SOS.findById(dbIncidents[0]._id);
+        }
+        assert.equal(emailStubCalls, 1, 'the failing email step really ran');
+        assert.equal(dbRecord.delivery.email.status, 'failed', 'the email failure is recorded');
+        assert.equal(dbRecord.delivery.email.attempts, 1);
+        assert.equal(dbRecord.delivery.staffNotified.count, 0, 'no in-app alert could be stored');
+
         // Admin GET /api/sos/active returns the incident
         const adminActive = await apiRequest(adminUser, '/sos/active', 'GET');
         const found = adminActive.body.data.incidents.find((i: any) => i._id === dbIncidents[0]._id.toString());
         assert(found, 'Active incident must appear in admin active queue');
       } finally {
         Notification.create = originalNotifCreate;
-        EmailService.sendEmergencyAlertEmail = originalEmailSend;
+        EmailService.sendEmergencyAlert = originalEmailSend;
+        delete process.env.ADMIN_ALERT_EMAIL;
       }
 
       // Verify normal notification behavior works again

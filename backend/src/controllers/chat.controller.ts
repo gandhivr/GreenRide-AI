@@ -6,8 +6,8 @@ import { Ride, RideStatus } from '../models/ride.model.js';
 import { Booking, BookingStatus } from '../models/booking.model.js';
 import { Chat } from '../models/chat.model.js';
 import { UserRole } from '../models/user.model.js';
-import { SOS } from '../models/sos.model.js';
 import { AuthenticatedRequest } from '../middleware/auth.middleware.js';
+import { SosService } from '../services/sos.service.js';
 
 /**
  * GET /api/rides/:rideId/messages
@@ -40,18 +40,19 @@ export const getRideMessages = catchAsync(async (req: AuthenticatedRequest, res:
     bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING, BookingStatus.COMPLETED] },
   });
 
-  // Admin Break-Glass Access: ONLY permitted if an emergency SOS incident exists for this ride
+  // Admin break-glass access (N12): Safety Operators (read + write) and System Admins (read only),
+  // and only while an SOS on this ride is open or was resolved less than 24 hours ago.
   let isAdminWithEmergencyAccess = false;
+  let adminAccess: 'none' | 'read' | 'write' = 'none';
   if (user.role === UserRole.ADMIN) {
-    const sosIncident = await SOS.findOne({ rideId });
-    if (sosIncident) {
-      isAdminWithEmergencyAccess = true;
-    } else {
+    adminAccess = await SosService.adminIncidentChatAccess(user, String(rideId));
+    if (adminAccess === 'none') {
       throw new ApiError(
         403,
-        'Commuter privacy protection active: Administrators may only inspect ride messages when an emergency SOS has been reported for this ride.'
+        'Ride messages are private. Safety Operators and System Admins can open them only while an SOS on this ride is open or was resolved in the last 24 hours.'
       );
     }
+    isAdminWithEmergencyAccess = true;
   }
 
   if (!isDriver && !booking && !isAdminWithEmergencyAccess) {
@@ -65,7 +66,7 @@ export const getRideMessages = catchAsync(async (req: AuthenticatedRequest, res:
   sendResponse(res, 200, 'Ride messages retrieved successfully', {
     rideId,
     messages,
-    isReadOnly: isAdminWithEmergencyAccess || [RideStatus.COMPLETED, RideStatus.CANCELLED, RideStatus.EXPIRED].includes(ride.rideStatus),
+    isReadOnly: (isAdminWithEmergencyAccess && adminAccess !== 'write') || [RideStatus.COMPLETED, RideStatus.CANCELLED, RideStatus.EXPIRED].includes(ride.rideStatus),
     isEmergencyAudit: isAdminWithEmergencyAccess,
   });
 });

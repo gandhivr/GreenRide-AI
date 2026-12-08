@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import path from 'path';
 import fs from 'fs';
+import os from 'os';
 import http from 'http';
 import app from '../app.js';
 import { User, UserRole, AdminRole, AccountStatus } from '../models/user.model.js';
@@ -20,6 +21,9 @@ import { assertIsolatedTestDb } from './_testDbGuard.js';
 
 // Never run this script against the dev database (see _testDbGuard.ts).
 assertIsolatedTestDb();
+// Uploads live under UPLOAD_ROOT (with-test-replica.mjs gives each run its own temp folder); the
+// server reads documents there, and this script must never write into backend/private_uploads.
+if (!process.env.UPLOAD_ROOT) process.env.UPLOAD_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'greenride-phase1-uploads-'));
 
 let passed = 0;
 let failed = 0;
@@ -206,7 +210,7 @@ async function runTests() {
       departureTime: new Date(Date.now() + 2 * 60 * 60 * 1000),
       availableSeats: 1,
       bookedSeats: 0,
-      pricePerSeat: 50,
+      pricePerSeat: 0, // rides are free (the model rejects any price)
       rideStatus: RideStatus.SCHEDULED,
       rideVisibility: 'public',
     });
@@ -276,7 +280,7 @@ async function runTests() {
     // ----------------------------------------------------
     console.log('\nTest Group 6: Private Document Storage & Authorization');
 
-    const privateUploadDir = path.join(process.cwd(), 'private_uploads');
+    const privateUploadDir = path.join(process.env.UPLOAD_ROOT!, 'private_uploads');
     if (!fs.existsSync(privateUploadDir)) fs.mkdirSync(privateUploadDir, { recursive: true });
 
     // Create a real JPEG test file with valid magic bytes (FF D8 FF E0 ...)
@@ -297,8 +301,8 @@ async function runTests() {
     });
     assert(ownerAccess.status === 200, 'Document owner (User A) is granted access to their private document (200 OK)');
 
-    // 6b. Authorized Admin access -> 200 OK
-    const adminAccess = await fetch(`${baseUrl}/api/documents/serve?file=${testFileName}`, {
+    // 6b. Authorized Admin access -> 200 OK (an admin names whose document it is: `subject`)
+    const adminAccess = await fetch(`${baseUrl}/api/documents/serve?file=${testFileName}&subject=${studentUserA._id}`, {
       headers: { Authorization: `Bearer ${tokenAdmin}` },
     });
     assert(adminAccess.status === 200, 'Admin user is granted access to private document (200 OK)');

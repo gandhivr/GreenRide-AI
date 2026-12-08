@@ -1,3 +1,5 @@
+> **Historical document — not current.** It describes an earlier state of the project and contains claims that are no longer accurate. For the current state see docs/release/HANDOVER.md.
+
 # GREENRIDE-AI — MOBILE UX AUDIT & BASELINE (PHASE 0)
 **Date:** October 4, 2026  
 **Auditor:** Senior Mobile Product Designer & Ride-Sharing UX Architect  

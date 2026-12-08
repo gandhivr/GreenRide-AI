@@ -4,9 +4,26 @@ import { StepShell } from "@/components/auth/StepShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Upload, FileCheck2, ArrowRight, ShieldCheck, Loader2, AlertTriangle, Sparkles, Calendar, CheckCircle2 } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Upload,
+  FileCheck2,
+  ArrowRight,
+  ShieldCheck,
+  Loader2,
+  AlertTriangle,
+  Sparkles,
+  Calendar,
+  CheckCircle2,
+} from "lucide-react";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { readUploadResponse, extractedText, UPLOAD_NOT_SENT } from "@/lib/upload-response";
 
 const STEPS = ["Create account", "OTP", "Student ID", "License", "Vehicle RC", "Review", "Status"];
 
@@ -19,6 +36,7 @@ function DriverLicensePage() {
   const [fileUploaded, setFileUploaded] = useState(false);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrFailed, setOcrFailed] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [form, setForm] = useState({
@@ -32,12 +50,14 @@ function DriverLicensePage() {
   const isExpired = form.validUntil ? new Date(form.validUntil) < new Date() : false;
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
 
     setFileUploaded(true);
     setOcrLoading(true);
     setOcrFailed(false);
+    setUploadError(null);
 
     try {
       const token = localStorage.getItem("accessToken");
@@ -50,34 +70,33 @@ function DriverLicensePage() {
           headers: { Authorization: `Bearer ${token}` },
           body: formData,
         });
-        const data = await res.json();
-        if (data.data?.extracted) {
-          const ext = data.data.extracted;
+        const outcome = await readUploadResponse(res);
+        if (outcome.kind === "extracted") {
+          const ext = outcome.extracted;
           setForm((prev) => ({
             ...prev,
-            licenseName: ext.licenseName || prev.licenseName,
-            drivingLicenseNumber: ext.licenseNumber || prev.drivingLicenseNumber,
-            validUntil: ext.validUntil ? ext.validUntil.split("T")[0] : prev.validUntil,
-            vehicleClass: ext.vehicleClass || prev.vehicleClass,
+            licenseName: extractedText(ext, "licenseName") || prev.licenseName,
+            drivingLicenseNumber: extractedText(ext, "licenseNumber") || prev.drivingLicenseNumber,
+            validUntil: extractedText(ext, "validUntil").split("T")[0] || prev.validUntil,
+            vehicleClass: extractedText(ext, "vehicleClass") || prev.vehicleClass,
           }));
-        } else {
+        } else if (outcome.kind === "unread") {
           setOcrFailed(true);
+        } else {
+          // Refused or not saved (e.g. a reviewer's decision, storage full): show the server's reason.
+          setFileUploaded(false);
+          setUploadError(outcome.message);
         }
       } else {
-        setTimeout(() => {
-          setForm({
-            licenseName: "Harshit Jain",
-            drivingLicenseNumber: "GJ0120200048291",
-            validFrom: "2020-01-15",
-            validUntil: "2030-01-14",
-            vehicleClass: "LMV",
-          });
-        }, 1200);
+        // Not signed in (or no file): nothing was read. Never fill in someone else’s details.
+        setOcrFailed(true);
       }
     } catch (_err) {
-      setOcrFailed(true);
+      setFileUploaded(false);
+      setUploadError(UPLOAD_NOT_SENT);
     } finally {
       setOcrLoading(false);
+      input.value = ""; // the same photo can be chosen again
     }
   };
 
@@ -97,9 +116,9 @@ function DriverLicensePage() {
         });
       }
       localStorage.setItem("driver_license", JSON.stringify(form));
-      navigate({ to: "/driver/vehicle" as any });
+      navigate({ to: "/driver/vehicle" });
     } catch (_err) {
-      navigate({ to: "/driver/vehicle" as any });
+      navigate({ to: "/driver/vehicle" });
     } finally {
       setSubmitting(false);
     }
@@ -120,15 +139,29 @@ function DriverLicensePage() {
     >
       <div className="space-y-5">
         {/* Upload Dropzone */}
-        <label className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed p-6 text-center transition-all ${
-          fileUploaded ? "border-emerald-500/50 bg-emerald-500/10" : "border-primary/40 bg-emerald-soft hover:border-primary"
-        }`}>
+        <label
+          className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed p-6 text-center transition-all ${
+            fileUploaded
+              ? "border-emerald-500/50 bg-emerald-500/10"
+              : "border-primary/40 bg-emerald-soft hover:border-primary"
+          }`}
+        >
           <div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/15 text-primary">
-            {ocrLoading ? <Loader2 className="h-6 w-6 animate-spin text-primary" /> : fileUploaded ? <FileCheck2 className="h-6 w-6 text-emerald-500" /> : <Upload className="h-6 w-6" />}
+            {ocrLoading ? (
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            ) : fileUploaded ? (
+              <FileCheck2 className="h-6 w-6 text-emerald-500" />
+            ) : (
+              <Upload className="h-6 w-6" />
+            )}
           </div>
           <div>
-            <div className="text-sm font-semibold">{fileUploaded ? "Driving License Uploaded" : "Upload Driving License (Front/Back)"}</div>
-            <div className="text-xs text-muted-foreground">{fileUploaded ? "OCR extraction complete" : "JPG, PNG or PDF · Max 10MB"}</div>
+            <div className="text-sm font-semibold">
+              {fileUploaded ? "Driving License Uploaded" : "Upload Driving License (Front/Back)"}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {fileUploaded ? "OCR extraction complete" : "JPG, PNG or PDF · Max 10MB"}
+            </div>
           </div>
           <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
         </label>
@@ -136,7 +169,21 @@ function DriverLicensePage() {
         {/* OCR Status Messages */}
         {ocrLoading ? (
           <div className="flex items-center gap-2.5 rounded-2xl bg-primary/10 p-3.5 text-xs text-primary font-medium animate-pulse">
-            <Sparkles className="h-4 w-4" /> AI OCR engine parsing license number, name, expiry date & vehicle category...
+            <Sparkles className="h-4 w-4" /> AI OCR engine parsing license number, name, expiry date
+            & vehicle category...
+          </div>
+        ) : null}
+
+        {uploadError ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-2xl bg-destructive/10 p-3.5 text-xs text-destructive"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold">Upload failed.</span>
+              <p className="mt-0.5 text-[11px] opacity-90">{uploadError}</p>
+            </div>
           </div>
         ) : null}
 
@@ -145,7 +192,9 @@ function DriverLicensePage() {
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
             <div>
               <span className="font-semibold">Unable to automatically read document.</span>
-              <p className="mt-0.5 text-[11px] opacity-90">Please enter your driving license details manually below.</p>
+              <p className="mt-0.5 text-[11px] opacity-90">
+                Please enter your driving license details manually below.
+              </p>
             </div>
           </div>
         ) : null}
@@ -154,22 +203,26 @@ function DriverLicensePage() {
         {isExpired ? (
           <div className="flex items-center gap-2.5 rounded-2xl bg-destructive/10 p-3.5 text-xs text-destructive font-semibold">
             <AlertTriangle className="h-4 w-4 shrink-0" />
-            CRITICAL WARNING: License has expired! Drivers with expired licenses will not be verified.
+            CRITICAL WARNING: License has expired! Drivers with expired licenses will not be
+            verified.
           </div>
         ) : form.validUntil ? (
           <div className="flex items-center gap-2 rounded-2xl bg-emerald-500/10 p-3 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-            <CheckCircle2 className="h-4 w-4" /> License is currently active (Valid until {form.validUntil})
+            <CheckCircle2 className="h-4 w-4" /> License is currently active (Valid until{" "}
+            {form.validUntil})
           </div>
         ) : null}
 
         {/* Form Fields */}
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Full Name (as on License)</Label>
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+              Full Name (as on License)
+            </Label>
             <Input
               value={form.licenseName}
               onChange={(e) => setForm({ ...form, licenseName: e.target.value })}
-              placeholder="Harshit Jain"
+              placeholder="Name exactly as printed"
               required
               className="mt-1"
             />
@@ -177,17 +230,23 @@ function DriverLicensePage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">License Number</Label>
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                License Number
+              </Label>
               <Input
                 value={form.drivingLicenseNumber}
-                onChange={(e) => setForm({ ...form, drivingLicenseNumber: e.target.value.toUpperCase() })}
-                placeholder="GJ0120200048291"
+                onChange={(e) =>
+                  setForm({ ...form, drivingLicenseNumber: e.target.value.toUpperCase() })
+                }
+                placeholder="e.g. GJ01 2020 0012345"
                 required
                 className="mt-1 font-mono uppercase"
               />
             </div>
             <div>
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Vehicle Class</Label>
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                Vehicle Class
+              </Label>
               <Select
                 value={form.vehicleClass}
                 onValueChange={(val) => setForm({ ...form, vehicleClass: val })}
@@ -207,7 +266,9 @@ function DriverLicensePage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Valid From</Label>
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                Valid From
+              </Label>
               <div className="relative mt-1">
                 <Calendar className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
@@ -219,7 +280,9 @@ function DriverLicensePage() {
               </div>
             </div>
             <div>
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Valid Until (Expiry)</Label>
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                Valid Until (Expiry)
+              </Label>
               <div className="relative mt-1">
                 <Calendar className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input

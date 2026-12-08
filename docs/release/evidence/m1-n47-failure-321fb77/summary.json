@@ -1,0 +1,40 @@
+{
+  "scenario": "Scheduled trip via real web UI: one boarded rider + one no-show rider",
+  "commit": "321fb77",
+  "uncommittedCodeChanges": false,
+  "started": "2026-12-01T18:22:32.754Z",
+  "finished": "2026-12-01T18:23:22.232Z",
+  "web": "http://localhost:8085",
+  "api": "http://localhost:5055/api",
+  "browser": "chrome.exe",
+  "driver": "demo.driver.b@greenride.test",
+  "riders": [
+    "demo.rider1@greenride.test",
+    "demo.rider2@greenride.test (no-show)"
+  ],
+  "geolocation": "SIMULATED by the test harness (fixed point at Iscon Cross Roads); labelled on every screenshot",
+  "passed": 0,
+  "runs": 1,
+  "results": [
+    {
+      "run": 1,
+      "result": "FAIL",
+      "rideId": null,
+      "checks": {},
+      "failedAfter": "publish",
+      "error": "locator.waitFor: Timeout 20000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: /1-Click Request/ }).first() to be visible\u001b[22m\n",
+      "totalMs": 48943,
+      "steps": [
+        {
+          "step": "sign-in",
+          "ms": 11404
+        },
+        {
+          "step": "publish",
+          "ms": 11890
+        }
+      ],
+      "consoleErrors": []
+    }
+  ]
+}

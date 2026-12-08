@@ -27,7 +27,12 @@ router.get(
 );
 
 /**
- * Admin or Incident Owner: Retrieve emergency incident details
+ * Student / Driver: their open SOS (or one closed in the last 24 h), with stage evidence.
+ */
+router.get('/sos/mine', authenticate, SosController.getMine);
+
+/**
+ * Safety/System admin or incident owner: Retrieve emergency incident details
  */
 router.get('/sos/:id', authenticate, SosController.getIncidentById);
 

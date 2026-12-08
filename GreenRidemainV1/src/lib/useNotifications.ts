@@ -108,6 +108,16 @@ export function useNotifications() {
         });
       });
 
+      // SOS: staff with the app open are told on screen at once (the reporter is told they were).
+      socket.on("sos_alert", (alert: { incidentId?: string; emergencyType?: string }) => {
+        toast.error("Open SOS alert", {
+          description: `A student or driver raised an SOS (${alert?.emergencyType || "other"}). Open the SOS page to acknowledge it.`,
+          duration: 20000,
+        });
+        fetchNotifications();
+        if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("greenride:sos_alert"));
+      });
+
       socket.on("new_ride_request", (data: any) => {
         setUnreadCount((prev) => prev + 1);
         toast.info("New Ride Request Nearby! 🚗", {

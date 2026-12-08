@@ -31,51 +31,69 @@ export class AdminController {
   // --- MFA FLOW ---
 
   /**
-   * POST /api/admin/mfa/setup
-   * Initiate MFA setup for administrator account
+   * POST /api/admin/mfa/setup  { code? }
+   * Initiate MFA setup for administrator account. With two-factor already on, `code` (a current
+   * 6-digit code or an unused recovery code) is required and used up.
    */
   static setupMfa = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
     const userId = req.user!._id.toString();
-    const result = await MfaService.setupMfa(userId);
+    const result = await MfaService.setupMfa(userId, req.body?.code);
     sendResponse(res, 200, 'MFA setup initiated. Scan QR code or enter secret.', result);
   });
 
   /**
-   * POST /api/admin/mfa/verify
-   * Verify TOTP code or recovery code.
-   * Can accept either an active Bearer token OR a short-lived mfaSessionToken from login Step 1.
+   * POST /api/admin/mfa/verify  { code, mfaToken? }
+   * Two uses, decided by the credential presented:
+   *  - sign-in step 2: the short-lived mfaToken from /auth/login (body or Bearer) + a code from the
+   *    active authenticator or a recovery code;
+   *  - finishing enrolment: a normal admin access token + a code from the NEW (pending) secret.
+   * Either way the account must still be an active admin and the token must not be revoked.
    */
   static verifyMfa = catchAsync(async (req: Request, res: Response) => {
-    const { code, mfaToken } = req.body;
+    const { code, mfaToken } = req.body || {};
     if (!code) {
       throw new ApiError(400, 'Verification code is required');
     }
+    const bearer = req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.slice(7) : undefined;
 
-    let userId: string;
-    let authHeader = req.headers.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      // Authenticated session: can be MFA session token or regular access token
-      const raw = authHeader.split(' ')[1];
-      try {
-        const decoded = verifyMfaSessionToken(raw);
-        userId = decoded.userId;
-      } catch {
-        try {
-          const decodedAccess = verifyAccessToken(raw);
-          userId = decodedAccess.userId;
-        } catch {
-          throw new ApiError(401, 'Invalid authentication or MFA session token');
-        }
+    let user;
+    let method: 'totp' | 'recovery' | 'enrolment';
+    let recoveryCodesLeft: number | undefined;
+    const sessionToken = mfaToken || bearer;
+    let loginStep: { userId: string; tokenVersion?: number } | null = null;
+    try {
+      loginStep = sessionToken ? verifyMfaSessionToken(sessionToken) : null;
+    } catch {
+      loginStep = null;
+    }
+    if (loginStep) {
+      const current = await User.findById(loginStep.userId).select('tokenVersion');
+      if (!current || (current.tokenVersion || 0) > (loginStep.tokenVersion ?? 0)) {
+        throw new ApiError(401, 'This sign-in has expired. Please sign in again.');
       }
-    } else if (mfaToken) {
-      const decoded = verifyMfaSessionToken(mfaToken);
-      userId = decoded.userId;
+      const result = await MfaService.verifyLogin(loginStep.userId, String(code));
+      user = result.user;
+      method = result.method;
+      recoveryCodesLeft = result.recoveryCodesLeft;
+    } else if (bearer) {
+      let decoded;
+      try {
+        decoded = verifyAccessToken(bearer);
+      } catch {
+        throw new ApiError(401, 'Invalid authentication or MFA session token');
+      }
+      const current = await User.findById(decoded.userId).select('tokenVersion mfaEnabled');
+      if (!current || (current.tokenVersion || 0) > (decoded.tokenVersion ?? 0)) {
+        throw new ApiError(401, 'Session has been revoked. Please log in again.');
+      }
+      if (current.mfaEnabled && !decoded.mfaVerified) {
+        throw new ApiError(401, 'Two-factor authentication is required for this account. Please complete MFA verification.');
+      }
+      user = await MfaService.confirmEnrollment(decoded.userId, String(code));
+      method = 'enrolment';
     } else {
       throw new ApiError(401, 'MFA session token or Bearer token is required');
     }
-
-    const result = await MfaService.verifyCode(userId, code);
-    const user = result.user;
 
     // Issue verified tokens with mfaVerified: true
     const accessToken = generateAccessToken({
@@ -93,15 +111,15 @@ export class AdminController {
       tokenVersion: user.tokenVersion || 0,
       jti: crypto.randomUUID(), // unique per issue so rotation invalidates older tokens
     } as any);
-
-    user.refreshToken = refreshToken;
-    await user.save();
+    // Only the refresh token is written: saving the loaded account could write back MFA fields that
+    // were changed atomically meanwhile (a used recovery code coming back - review #2).
+    await User.updateOne({ _id: user._id }, { $set: { refreshToken } });
 
     // Same cross-site cookie settings as normal logins (SameSite=None; Secure in production),
     // and the token is also returned in the body so admins can refresh like everyone else.
     setRefreshCookie(res, refreshToken);
 
-    sendResponse(res, 200, 'MFA verification successful', {
+    sendResponse(res, 200, method === 'enrolment' ? 'Two-factor authentication is now on' : 'MFA verification successful', {
       user: {
         _id: user._id,
         fullName: user.fullName,
@@ -112,7 +130,8 @@ export class AdminController {
       },
       accessToken,
       refreshToken,
-      method: result.method,
+      method,
+      ...(method === 'recovery' ? { recoveryCodesLeft } : {}),
     });
   });
 
@@ -127,6 +146,25 @@ export class AdminController {
     const adminId = req.user!._id.toString();
     const user = await AdminService.suspendUser(adminId, targetUserId, reason, req.ip);
     sendResponse(res, 200, 'User suspended successfully', { user });
+  });
+
+  /**
+   * POST /api/admin/users/:id/mfa/reset  { reason }  (System Admin only)
+   */
+  static resetAdminMfa = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+    const user = await AdminService.resetAdminMfa(req.user!._id.toString(), req.params.id as string, req.body?.reason, req.ip);
+    sendResponse(res, 200, 'Two-factor reset. The administrator must set it up again at next sign-in.', {
+      user: { _id: user._id, fullName: user.fullName, mfaEnabled: user.mfaEnabled },
+    });
+  });
+
+  /**
+   * PATCH /api/admin/users/:id/name  { fullName, reason }
+   */
+  static correctUserName = catchAsync(async (req: AuthenticatedRequest, res: Response) => {
+    const { fullName, reason } = req.body || {};
+    const user = await AdminService.correctUserName(req.user!._id.toString(), req.params.id as string, fullName, reason, req.ip);
+    sendResponse(res, 200, 'Name corrected', { user: { _id: user._id, fullName: user.fullName } });
   });
 
   /**

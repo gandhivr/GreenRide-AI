@@ -105,7 +105,7 @@ function DriverRegisterPage() {
             <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               className="pl-9"
-              placeholder="aditi@iit.ac.in"
+              placeholder="you@ljku.edu.in"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required

@@ -32,41 +32,6 @@ interface CarbonStats {
   recordsCount: number;
 }
 
-const CAMPUS_COMMUNITY_GROUPS = [
-  {
-    name: "SG Highway Corridor Carpoolers",
-    members: "142 members",
-    route: "SG Highway · Vaishnodevi to LJ Campus",
-    time: "8:00 AM - 9:30 AM",
-    badge: "Most Active",
-    desc: "Daily morning commuter pool along SG Highway corridor with verified engineering students.",
-  },
-  {
-    name: "Hostel & Satellite Express",
-    members: "98 members",
-    route: "Shivranjani · Satellite · LJ Main Gate",
-    time: "8:30 AM & 5:00 PM",
-    badge: "Daily Batch",
-    desc: "Fixed scheduled shared rides for hostel residents and nearby PG clusters.",
-  },
-  {
-    name: "Prahlad Nagar & Makarba Loop",
-    members: "76 members",
-    route: "Prahlad Nagar Garden · LJ Canteen",
-    time: "8:45 AM - 9:15 AM",
-    badge: "Zero-Cost Peer Pool",
-    desc: "Peer student pool connecting South Ahmedabad to LJ campus.",
-  },
-  {
-    name: "LJ Tech Fest 2026 Carpool Club",
-    members: "210 members",
-    route: "All Ahmedabad Corridors → LJ Campus",
-    time: "Special Event",
-    badge: "Upcoming Event",
-    desc: "Coordinated green travel groups for the annual campus cultural and technical symposium.",
-  },
-];
-
 function CommunityHubPage() {
   const [activeTab, setActiveTab] = useState("leaderboard");
   const [board, setBoard] = useState<LeaderboardUser[]>([]);
@@ -111,23 +76,20 @@ function CommunityHubPage() {
   return (
     <SectionPage
       title="Campus Community & Impact"
-      subtitle="Connect with verified LJ University peers, track leaderboard rankings, and measure your green footprint."
+      subtitle="Campus leaderboard and your estimated green impact."
       action={
         <Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary gap-1">
-          <Sparkles className="h-3.5 w-3.5" /> 100% Free Campus Carpooling
+          <Sparkles className="h-3.5 w-3.5" /> Free campus carpooling
         </Badge>
       }
     >
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-3 rounded-2xl bg-secondary/50 p-1.5 h-12">
+        <TabsList className="grid w-full grid-cols-2 rounded-2xl bg-secondary/50 p-1.5 h-12">
           <TabsTrigger value="leaderboard" className="rounded-xl font-bold text-xs gap-1.5 data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:shadow-sm">
             <Trophy className="h-4 w-4" /> Leaderboard
           </TabsTrigger>
           <TabsTrigger value="impact" className="rounded-xl font-bold text-xs gap-1.5 data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:shadow-sm">
             <BarChart3 className="h-4 w-4" /> Eco Analytics
-          </TabsTrigger>
-          <TabsTrigger value="groups" className="rounded-xl font-bold text-xs gap-1.5 data-[state=active]:bg-card data-[state=active]:text-primary data-[state=active]:shadow-sm">
-            <Users className="h-4 w-4" /> Commute Groups
           </TabsTrigger>
         </TabsList>
 
@@ -163,7 +125,7 @@ function CommunityHubPage() {
                           </div>
                         </div>
                         <div className="text-base font-bold text-foreground">{u.displayName}</div>
-                        <div className="text-xs text-muted-foreground capitalize mt-0.5">{u.role} · LJ Campus</div>
+                        <div className="text-xs text-muted-foreground capitalize mt-0.5">{u.role}</div>
                         <div className="mt-3 inline-flex items-center gap-1 rounded-full bg-emerald-soft px-3 py-1 text-xs font-bold text-primary">
                           <Leaf className="h-3 w-3" /> {u.points} Green Points
                         </div>
@@ -188,7 +150,7 @@ function CommunityHubPage() {
                         </div>
                         <div>
                           <div className="text-sm font-semibold">{u.displayName}</div>
-                          <div className="text-[10px] text-muted-foreground capitalize">{u.role} · Verified Peer</div>
+                          <div className="text-[10px] text-muted-foreground capitalize">{u.role}</div>
                         </div>
                       </div>
                       <div className="text-right">
@@ -209,7 +171,7 @@ function CommunityHubPage() {
             <div className="grid gap-4 sm:grid-cols-3">
               <GlassCard className="relative overflow-hidden p-6">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">CO₂ Offset</span>
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">CO₂ saved (estimate)</span>
                   <div className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-soft text-primary">
                     <Wind className="h-5 w-5" />
                   </div>
@@ -217,7 +179,7 @@ function CommunityHubPage() {
                 <div className="mt-4 text-3xl font-black text-foreground">
                   <AnimatedCounter value={carbon.totalCarbonSavedKg} decimals={1} suffix=" kg" />
                 </div>
-                <p className="mt-1 text-xs text-primary font-medium">Verified tailpipe emissions prevented</p>
+                <p className="mt-1 text-xs text-primary font-medium">Estimated from your completed shared rides</p>
               </GlassCard>
 
               <GlassCard className="relative overflow-hidden p-6">
@@ -230,7 +192,7 @@ function CommunityHubPage() {
                 <div className="mt-4 text-3xl font-black text-foreground">
                   <AnimatedCounter value={carbon.totalTreesEquivalent} decimals={1} suffix=" trees" />
                 </div>
-                <p className="mt-1 text-xs text-primary font-medium">Urban tree absorption capacity matched</p>
+                <p className="mt-1 text-xs text-primary font-medium">Rough equivalent, not a measurement</p>
               </GlassCard>
 
               <GlassCard className="relative overflow-hidden p-6">
@@ -243,7 +205,7 @@ function CommunityHubPage() {
                 <div className="mt-4 text-3xl font-black text-foreground">
                   <AnimatedCounter value={carbon.totalFuelSavedLiters} decimals={1} suffix=" L" />
                 </div>
-                <p className="mt-1 text-xs text-primary font-medium">Gasoline saved across Ahmedabad roads</p>
+                <p className="mt-1 text-xs text-primary font-medium">Estimated fuel not burned</p>
               </GlassCard>
             </div>
 
@@ -258,7 +220,7 @@ function CommunityHubPage() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 pt-4 text-xs">
-                <span className="text-muted-foreground">All metrics validated according to standard ARAI emission formulas.</span>
+                <span className="text-muted-foreground">Estimates use fixed factors (0.1 kg CO₂ and 0.08 L per shared km); not certified carbon credits.</span>
                 <div className="flex items-center gap-2">
                   <Link to="/student/carbon">
                     <Button variant="outline" size="sm" className="rounded-xl border-primary/30 text-primary hover:bg-emerald-soft font-semibold">
@@ -274,41 +236,6 @@ function CommunityHubPage() {
               </div>
             </GlassCard>
           </motion.div>
-        </TabsContent>
-
-        {/* TAB 3: COMMUTE GROUPS */}
-        <TabsContent value="groups" className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            {CAMPUS_COMMUNITY_GROUPS.map((grp) => (
-              <GlassCard key={grp.name} className="p-5 flex flex-col justify-between space-y-3">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary text-[10px] font-semibold">
-                      {grp.badge}
-                    </Badge>
-                    <span className="text-xs text-muted-foreground font-medium">{grp.members}</span>
-                  </div>
-                  <h4 className="mt-2 text-base font-bold text-foreground">{grp.name}</h4>
-                  <p className="mt-1 text-xs text-muted-foreground leading-relaxed">{grp.desc}</p>
-                </div>
-                <div className="border-t border-border/60 pt-3 space-y-1.5 text-xs text-muted-foreground">
-                  <div className="flex items-center gap-1.5">
-                    <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
-                    <span className="truncate">{grp.route}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Calendar className="h-3.5 w-3.5 text-info shrink-0" />
-                    <span>{grp.time}</span>
-                  </div>
-                </div>
-                <Link to="/student/find" className="w-full">
-                  <Button variant="outline" size="sm" className="w-full rounded-xl border-border/80 text-xs font-semibold hover:border-primary hover:text-primary">
-                    Find Rides on this Corridor <ArrowRight className="ml-1 h-3.5 w-3.5" />
-                  </Button>
-                </Link>
-              </GlassCard>
-            ))}
-          </div>
         </TabsContent>
       </Tabs>
     </SectionPage>

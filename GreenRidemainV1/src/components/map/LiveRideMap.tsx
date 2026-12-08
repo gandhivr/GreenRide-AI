@@ -42,7 +42,15 @@ export interface LiveRideMapProps {
   vehicleType?: "bike" | "car";
   vehicleModel?: string;
   driverName?: string;
-  rideStatus?: "pending" | "scheduled" | "confirmed" | "ongoing" | "in_progress" | "completed" | "cancelled" | string;
+  rideStatus?:
+    | "pending"
+    | "scheduled"
+    | "confirmed"
+    | "ongoing"
+    | "in_progress"
+    | "completed"
+    | "cancelled"
+    | string;
   onCallDriver?: () => void;
   onSOS?: () => void;
   onBack?: () => void;
@@ -52,6 +60,8 @@ export interface LiveRideMapProps {
   mapSkin?: "voyager" | "dark" | "positron";
   className?: string;
   onRefreshRoute?: () => void;
+  /** Road-route distance/ETA to the drop that the page also shows (N48: one set of numbers per screen). */
+  roadEstimate?: { distanceKm: number; minutes: number } | null;
 }
 
 /**
@@ -71,7 +81,7 @@ export function calculateBearing(lat1: number, lon1: number, lat2: number, lon2:
   const x =
     Math.cos((lat1 * Math.PI) / 180) * Math.sin((lat2 * Math.PI) / 180) -
     Math.sin((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.cos(dLon);
-  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
 }
 
 /**
@@ -98,7 +108,12 @@ export function calculatePolylineDistanceMeters(polyline: [number, number][]): n
   if (!polyline || polyline.length < 2) return 0;
   let total = 0;
   for (let i = 0; i < polyline.length - 1; i++) {
-    total += haversineMeters(polyline[i][0], polyline[i][1], polyline[i + 1][0], polyline[i + 1][1]);
+    total += haversineMeters(
+      polyline[i][0],
+      polyline[i][1],
+      polyline[i + 1][0],
+      polyline[i + 1][1],
+    );
   }
   return total;
 }
@@ -120,7 +135,7 @@ export function snapPointToPolyline(
   lat: number,
   lng: number,
   polyline: [number, number][],
-  maxSnapDistanceMeters: number = 55
+  maxSnapDistanceMeters: number = 55,
 ): SnappedLocation {
   if (!polyline || polyline.length < 2) {
     return {
@@ -187,13 +202,18 @@ export function snapPointToPolyline(
  */
 function interpolateAlongWaypoints(
   waypoints: [number, number][],
-  progress: number
+  progress: number,
 ): { coord: [number, number]; heading: number } {
   if (waypoints.length === 1) return { coord: waypoints[0], heading: 0 };
   const dists: number[] = [];
   let totalDist = 0;
   for (let i = 0; i < waypoints.length - 1; i++) {
-    const d = haversineMeters(waypoints[i][0], waypoints[i][1], waypoints[i + 1][0], waypoints[i + 1][1]);
+    const d = haversineMeters(
+      waypoints[i][0],
+      waypoints[i][1],
+      waypoints[i + 1][0],
+      waypoints[i + 1][1],
+    );
     dists.push(d);
     totalDist += d;
   }
@@ -205,7 +225,12 @@ function interpolateAlongWaypoints(
       const segRatio = dists[i] === 0 ? 0 : (targetDist - accumulated) / dists[i];
       const lat = waypoints[i][0] + (waypoints[i + 1][0] - waypoints[i][0]) * segRatio;
       const lng = waypoints[i][1] + (waypoints[i + 1][1] - waypoints[i + 1][1]) * segRatio;
-      const heading = calculateBearing(waypoints[i][0], waypoints[i][1], waypoints[i + 1][0], waypoints[i + 1][1]);
+      const heading = calculateBearing(
+        waypoints[i][0],
+        waypoints[i][1],
+        waypoints[i + 1][0],
+        waypoints[i + 1][1],
+      );
       return { coord: [lat, lng], heading };
     }
     accumulated += dists[i];
@@ -223,18 +248,18 @@ export function useSmoothVehicleMarker(
   targetHeading: number | undefined,
   routeCoordinates?: [number, number][],
   targetSpeed?: number,
-  updateIntervalMs: number = 1500
+  updateIntervalMs: number = 1500,
 ) {
   const [coords, setCoords] = useState<[number, number] | null>(
-    targetLat !== undefined && targetLng !== undefined ? [targetLat, targetLng] : null
+    targetLat !== undefined && targetLng !== undefined ? [targetLat, targetLng] : null,
   );
   const [heading, setHeading] = useState<number>(targetHeading || 0);
 
   const prevCoordsRef = useRef<[number, number] | null>(
-    targetLat !== undefined && targetLng !== undefined ? [targetLat, targetLng] : null
+    targetLat !== undefined && targetLng !== undefined ? [targetLat, targetLng] : null,
   );
   const currentInterpolatedCoordsRef = useRef<[number, number] | null>(
-    targetLat !== undefined && targetLng !== undefined ? [targetLat, targetLng] : null
+    targetLat !== undefined && targetLng !== undefined ? [targetLat, targetLng] : null,
   );
   const currentInterpolatedHeadingRef = useRef<number>(targetHeading || 0);
   const prevSnappedIndexRef = useRef<number>(0);
@@ -255,7 +280,7 @@ export function useSmoothVehicleMarker(
     // First coordinate sample: mount immediately
     if (!currentInterpolatedCoordsRef.current) {
       setCoords(endCoords);
-      const initHeading = snapped.isSnapped ? snapped.segmentBearing : (targetHeading || 0);
+      const initHeading = snapped.isSnapped ? snapped.segmentBearing : targetHeading || 0;
       setHeading(initHeading);
       prevCoordsRef.current = endCoords;
       currentInterpolatedCoordsRef.current = endCoords;
@@ -269,10 +294,20 @@ export function useSmoothVehicleMarker(
 
     // Calculate heading: if snapped, derive from road direction; blend with GPS heading if moving fast
     let rawEndHeading = snapped.isSnapped ? snapped.segmentBearing : targetHeading;
-    const distanceMoved = haversineMeters(startCoords[0], startCoords[1], endCoords[0], endCoords[1]);
+    const distanceMoved = haversineMeters(
+      startCoords[0],
+      startCoords[1],
+      endCoords[0],
+      endCoords[1],
+    );
 
     if (snapped.isSnapped) {
-      if (targetHeading !== undefined && targetHeading > 0 && targetSpeed !== undefined && targetSpeed > 15) {
+      if (
+        targetHeading !== undefined &&
+        targetHeading > 0 &&
+        targetSpeed !== undefined &&
+        targetSpeed > 15
+      ) {
         // Blend 75% road lane vector + 25% compass
         const shortest = calculateShortestAngle(snapped.segmentBearing, targetHeading);
         rawEndHeading = (snapped.segmentBearing * 0.75 + shortest * 0.25) % 360;
@@ -281,7 +316,12 @@ export function useSmoothVehicleMarker(
       }
     } else {
       if ((!rawEndHeading || rawEndHeading === 0) && distanceMoved > 1.5) {
-        rawEndHeading = calculateBearing(startCoords[0], startCoords[1], endCoords[0], endCoords[1]);
+        rawEndHeading = calculateBearing(
+          startCoords[0],
+          startCoords[1],
+          endCoords[0],
+          endCoords[1],
+        );
       } else if (rawEndHeading === undefined) {
         rawEndHeading = startHeading;
       }
@@ -353,7 +393,11 @@ export function useSmoothVehicleMarker(
 /**
  * 3D Vehicle Icon Generator (Uber Car / Rapido Bike)
  */
-export function createVehicleIcon(L: any, heading: number = 0, vehicleType: "bike" | "car" = "bike") {
+export function createVehicleIcon(
+  L: any,
+  heading: number = 0,
+  vehicleType: "bike" | "car" = "bike",
+) {
   const roundedHeading = Math.round(heading);
   return L.divIcon({
     className: "vehicle-marker-wrapper",
@@ -484,6 +528,7 @@ export function LiveRideMap({
   mapSkin = "voyager",
   className = "h-full w-full",
   onRefreshRoute,
+  roadEstimate = null,
 }: LiveRideMapProps) {
   const [mounted, setMounted] = useState(false);
   const [LInstance, setLInstance] = useState<any>(null);
@@ -500,7 +545,7 @@ export function LiveRideMap({
     driverLocation?.heading,
     routeCoordinates,
     driverLocation?.speed,
-    1500
+    1500,
   );
 
   // Initialize Leaflet
@@ -512,9 +557,11 @@ export function LiveRideMap({
         const L = leafletModule.default;
         delete (L.Icon.Default.prototype as any)._getIconUrl;
         L.Icon.Default.mergeOptions({
-          iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
+          iconRetinaUrl:
+            "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
           iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png",
-          shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
+          shadowUrl:
+            "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
         });
 
         setLInstance(L);
@@ -545,7 +592,7 @@ export function LiveRideMap({
         animDriverCoords[0],
         animDriverCoords[1],
         routeCoordinates[i][0],
-        routeCoordinates[i][1]
+        routeCoordinates[i][1],
       );
       if (dist < minDistance) {
         minDistance = dist;
@@ -581,13 +628,13 @@ export function LiveRideMap({
       };
     }
 
-    const target = isTripOngoing ? destination : (source || destination);
+    const target = isTripOngoing ? destination : source || destination;
 
     if (!animDriverCoords) {
       return {
-        headline: "Locating Driver…",
+        headline: "Waiting for driver location",
         distanceText: "--",
-        subtext: "Connecting to campus vehicle telemetry…",
+        subtext: "The driver hasn't shared a live location yet.",
         progressPercent: 10,
         isArrived: false,
       };
@@ -597,7 +644,8 @@ export function LiveRideMap({
     if (remainingRoute && remainingRoute.length > 1) {
       remMeters = calculatePolylineDistanceMeters(remainingRoute);
     } else if (target) {
-      remMeters = haversineMeters(animDriverCoords[0], animDriverCoords[1], target.lat, target.lng) * 1.35;
+      remMeters =
+        haversineMeters(animDriverCoords[0], animDriverCoords[1], target.lat, target.lng) * 1.35;
     }
 
     let totalMeters = 0;
@@ -606,11 +654,24 @@ export function LiveRideMap({
     }
     if (totalMeters === 0) totalMeters = Math.max(remMeters, 1000);
 
-    const progressPercent = Math.max(5, Math.min(100, Math.round(((totalMeters - remMeters) / totalMeters) * 100)));
+    const progressPercent = Math.max(
+      5,
+      Math.min(100, Math.round(((totalMeters - remMeters) / totalMeters) * 100)),
+    );
 
     const effectiveSpeedKmH = currentSpeed > 8 ? Math.max(currentSpeed, 15) : 24;
     const metersPerMinute = (effectiveSpeedKmH * 1000) / 60;
-    const minutes = Math.max(1, Math.round(remMeters / metersPerMinute));
+    // N48: during the trip, use the page's road-route estimate (the same numbers as its trip card) so the
+    // rider never sees two different distances or ETAs on one screen.
+    const useRoad =
+      isTripOngoing &&
+      !!roadEstimate &&
+      Number.isFinite(roadEstimate.distanceKm) &&
+      Number.isFinite(roadEstimate.minutes);
+    if (useRoad) remMeters = roadEstimate!.distanceKm * 1000;
+    const minutes = useRoad
+      ? Math.max(1, Math.round(roadEstimate!.minutes))
+      : Math.max(1, Math.round(remMeters / metersPerMinute));
 
     let headline = "";
     if (remMeters < 75) {
@@ -619,9 +680,8 @@ export function LiveRideMap({
       headline = minutes <= 1 ? "Arriving in 1 min" : `Arriving in ${minutes} min`;
     }
 
-    const distanceText = remMeters < 1000
-      ? `${Math.round(remMeters)} m`
-      : `${(remMeters / 1000).toFixed(1)} km`;
+    const distanceText =
+      remMeters < 1000 ? `${Math.round(remMeters)} m` : `${(remMeters / 1000).toFixed(1)} km`;
 
     const subtext = isTripOngoing
       ? `En route to ${destination?.label || "Campus Destination"}`
@@ -636,7 +696,18 @@ export function LiveRideMap({
       minutes,
       isArrived: remMeters < 75,
     };
-  }, [rideStatus, isTripOngoing, destination, source, animDriverCoords, remainingRoute, routeCoordinates, currentSpeed, driverName]);
+  }, [
+    rideStatus,
+    isTripOngoing,
+    destination,
+    source,
+    animDriverCoords,
+    remainingRoute,
+    routeCoordinates,
+    currentSpeed,
+    driverName,
+    roadEstimate,
+  ]);
 
   const trafficText = useMemo(() => {
     if (currentSpeed >= 28) return "Clear Traffic Flow";
@@ -652,7 +723,7 @@ export function LiveRideMap({
       passengerLocation.latitude,
       passengerLocation.longitude,
       source.lat,
-      source.lng
+      source.lng,
     );
     return dist;
   }, [passengerLocation, source]);
@@ -682,7 +753,7 @@ export function LiveRideMap({
           paddingTopLeft: [60, 40],
           paddingBottomRight: [40, bottomOffsetPx + 40],
           maxZoom: 15,
-        }
+        },
       );
     }
   }, [animDriverCoords, bottomOffsetPx, remainingRoute, source, destination]);
@@ -701,7 +772,9 @@ export function LiveRideMap({
 
   if (!mounted || !LInstance || !ReactLeaflet) {
     return (
-      <div className={`${className} flex flex-col items-center justify-center bg-slate-950 text-slate-400 p-6`}>
+      <div
+        className={`${className} flex flex-col items-center justify-center bg-slate-950 text-slate-400 p-6`}
+      >
         <div className="relative flex h-12 w-12 mb-3">
           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60"></span>
           <span className="relative inline-flex rounded-full h-12 w-12 bg-emerald-500/20 border border-emerald-500/40 items-center justify-center">
@@ -758,7 +831,7 @@ export function LiveRideMap({
               paddingTopLeft: [70, 40],
               paddingBottomRight: [40, bottomOffsetPx + 40],
               maxZoom: 16,
-            }
+            },
           );
         } else if (routeCoordinates && routeCoordinates.length > 1) {
           map.fitBounds(routeCoordinates, {
@@ -776,7 +849,7 @@ export function LiveRideMap({
               paddingTopLeft: [60, 40],
               paddingBottomRight: [40, bottomOffsetPx + 40],
               maxZoom: 15,
-            }
+            },
           );
         }
       } catch {
@@ -902,7 +975,7 @@ export function LiveRideMap({
 
             <span className="flex items-center gap-1">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-              {isStale ? "Reconnecting GPS" : "Road-Snapped 60 FPS"}
+              {isStale ? "Location not updated recently" : "Live location"}
             </span>
           </div>
 
@@ -1002,8 +1075,8 @@ export function LiveRideMap({
                 Pickup Point: {source.label || "Campus Pickup"}
                 {walkingToPickupDistance !== null && walkingToPickupDistance > 15 && (
                   <div className="text-[11px] font-normal text-slate-600 mt-0.5 flex items-center gap-1">
-                    <Footprints className="h-3 w-3 text-blue-500" />
-                    ~{Math.round(walkingToPickupDistance)}m walk from your location
+                    <Footprints className="h-3 w-3 text-blue-500" />~
+                    {Math.round(walkingToPickupDistance)}m walk from your location
                   </div>
                 )}
               </div>

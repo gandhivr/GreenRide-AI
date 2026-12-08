@@ -65,21 +65,20 @@ function CarbonPage() {
   return (
     <SectionPage
       title="Carbon Footprint Accounting"
-      subtitle="Auditable CO₂ offset metrics derived from real completed campus rides."
-      action={<Badge className="bg-brand-gradient text-white gap-1"><Sparkles className="h-3 w-3" /> Verified Footprint</Badge>}
+      subtitle="Estimated from your completed shared rides. Not a certified carbon credit."
     >
       {error && <p role="alert" className="text-destructive">{error}</p>}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Tile label="Lifetime CO₂ Saved" value={loading ? 0 : carbonSavings.totalCarbonSavedKg} decimals={1} suffix=" kg" delta="Real Ledger Total" icon={<Wind className="h-4 w-4" />} gradient="from-emerald-500 to-teal-500" />
         <Tile label="Fuel Saved" value={loading ? 0 : carbonSavings.totalFuelSavedLiters} decimals={1} suffix=" L" delta="Liters Gasoline" icon={<Fuel className="h-4 w-4" />} gradient="from-amber-500 to-orange-500" />
-        <Tile label="Trees Equivalent" value={loading ? 0 : carbonSavings.totalTreesEquivalent} decimals={1} delta="Offset Benchmark" icon={<TreePine className="h-4 w-4" />} gradient="from-lime-500 to-emerald-500" />
+        <Tile label="Trees Equivalent" value={loading ? 0 : carbonSavings.totalTreesEquivalent} decimals={1} delta="Rough equivalent" icon={<TreePine className="h-4 w-4" />} gradient="from-lime-500 to-emerald-500" />
         <Tile label="Rides Contributed" value={loading ? 0 : carbonSavings.recordsCount} delta="Shared Commutes" icon={<CheckCircle className="h-4 w-4" />} gradient="from-sky-500 to-cyan-500" />
       </div>
 
       <GlassCard>
         <div className="flex items-center justify-between mb-4">
           <div>
-            <div className="text-sm font-semibold">Ride-by-Ride Carbon Offset Ledger</div>
+            <div className="text-sm font-semibold">Ride-by-ride estimate</div>
             <div className="text-xs text-muted-foreground">Every shared ride calculates distance & fuel displacement</div>
           </div>
           <Badge variant="outline">{carbonSavings.history.length} Record(s)</Badge>
@@ -87,7 +86,7 @@ function CarbonPage() {
 
         {carbonSavings.history.length === 0 ? (
           <div className="py-8 text-center text-xs text-muted-foreground">
-            No carbon savings records found. Complete a shared campus ride to start tracking your CO₂ offset!
+            No carbon savings records found. Complete a shared campus ride to see your CO₂ estimate.
           </div>
         ) : (
           <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border/60">

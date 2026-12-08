@@ -1,0 +1,280 @@
+{
+  "scenario": "M1 scheduled trip via real web UI",
+  "started": "2026-12-01T12:04:36.133Z",
+  "finished": "2026-12-01T12:06:57.789Z",
+  "web": "http://localhost:8085",
+  "api": "http://localhost:5055/api",
+  "browser": "chrome.exe",
+  "driver": "demo.driver.a@greenride.test",
+  "rider": "demo.rider1@greenride.test",
+  "geolocation": "emulated by test harness (Iscon Cross Roads)",
+  "passed": 5,
+  "runs": 5,
+  "results": [
+    {
+      "run": 1,
+      "result": "PASS",
+      "rideId": "6b0eb7e36514dfbeffbc40fb",
+      "totalMs": 34072,
+      "steps": [
+        {
+          "step": "sign-in",
+          "ms": 6584
+        },
+        {
+          "step": "publish",
+          "ms": 8496
+        },
+        {
+          "step": "find",
+          "ms": 3859
+        },
+        {
+          "step": "request",
+          "ms": 1044
+        },
+        {
+          "step": "accept",
+          "ms": 1576
+        },
+        {
+          "step": "boarding-code-shown",
+          "ms": 4285
+        },
+        {
+          "step": "verify-code",
+          "ms": 2788
+        },
+        {
+          "step": "start",
+          "ms": 404
+        },
+        {
+          "step": "track",
+          "ms": 3498
+        },
+        {
+          "step": "complete",
+          "ms": 928
+        },
+        {
+          "step": "points-once",
+          "ms": 398
+        }
+      ],
+      "consoleErrors": []
+    },
+    {
+      "run": 2,
+      "result": "PASS",
+      "rideId": "6b0eb7ff6514dfbeffbc4322",
+      "totalMs": 26929,
+      "steps": [
+        {
+          "step": "sign-in",
+          "ms": 4904
+        },
+        {
+          "step": "publish",
+          "ms": 4066
+        },
+        {
+          "step": "find",
+          "ms": 3387
+        },
+        {
+          "step": "request",
+          "ms": 999
+        },
+        {
+          "step": "accept",
+          "ms": 1632
+        },
+        {
+          "step": "boarding-code-shown",
+          "ms": 3743
+        },
+        {
+          "step": "verify-code",
+          "ms": 2513
+        },
+        {
+          "step": "start",
+          "ms": 412
+        },
+        {
+          "step": "track",
+          "ms": 3831
+        },
+        {
+          "step": "complete",
+          "ms": 877
+        },
+        {
+          "step": "points-once",
+          "ms": 360
+        }
+      ],
+      "consoleErrors": []
+    },
+    {
+      "run": 3,
+      "result": "PASS",
+      "rideId": "6b0eb81a6514dfbeffbc454e",
+      "totalMs": 27101,
+      "steps": [
+        {
+          "step": "sign-in",
+          "ms": 4785
+        },
+        {
+          "step": "publish",
+          "ms": 4121
+        },
+        {
+          "step": "find",
+          "ms": 3530
+        },
+        {
+          "step": "request",
+          "ms": 1000
+        },
+        {
+          "step": "accept",
+          "ms": 1706
+        },
+        {
+          "step": "boarding-code-shown",
+          "ms": 3808
+        },
+        {
+          "step": "verify-code",
+          "ms": 2436
+        },
+        {
+          "step": "start",
+          "ms": 416
+        },
+        {
+          "step": "track",
+          "ms": 3802
+        },
+        {
+          "step": "complete",
+          "ms": 871
+        },
+        {
+          "step": "points-once",
+          "ms": 398
+        }
+      ],
+      "consoleErrors": []
+    },
+    {
+      "run": 4,
+      "result": "PASS",
+      "rideId": "6b0eb8346514dfbeffbc476f",
+      "totalMs": 26433,
+      "steps": [
+        {
+          "step": "sign-in",
+          "ms": 4899
+        },
+        {
+          "step": "publish",
+          "ms": 3458
+        },
+        {
+          "step": "find",
+          "ms": 3465
+        },
+        {
+          "step": "request",
+          "ms": 1017
+        },
+        {
+          "step": "accept",
+          "ms": 1783
+        },
+        {
+          "step": "boarding-code-shown",
+          "ms": 3673
+        },
+        {
+          "step": "verify-code",
+          "ms": 2542
+        },
+        {
+          "step": "start",
+          "ms": 417
+        },
+        {
+          "step": "track",
+          "ms": 3769
+        },
+        {
+          "step": "complete",
+          "ms": 845
+        },
+        {
+          "step": "points-once",
+          "ms": 356
+        }
+      ],
+      "consoleErrors": []
+    },
+    {
+      "run": 5,
+      "result": "PASS",
+      "rideId": "6b0eb84f6514dfbeffbc499b",
+      "totalMs": 26545,
+      "steps": [
+        {
+          "step": "sign-in",
+          "ms": 4764
+        },
+        {
+          "step": "publish",
+          "ms": 3700
+        },
+        {
+          "step": "find",
+          "ms": 3518
+        },
+        {
+          "step": "request",
+          "ms": 987
+        },
+        {
+          "step": "accept",
+          "ms": 1632
+        },
+        {
+          "step": "boarding-code-shown",
+          "ms": 3782
+        },
+        {
+          "step": "verify-code",
+          "ms": 2593
+        },
+        {
+          "step": "start",
+          "ms": 448
+        },
+        {
+          "step": "track",
+          "ms": 3683
+        },
+        {
+          "step": "complete",
+          "ms": 873
+        },
+        {
+          "step": "points-once",
+          "ms": 364
+        }
+      ],
+      "consoleErrors": []
+    }
+  ]
+}

@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import { mustEnrollMfa } from '../services/mfa.service.js';
 import { AuthService } from '../services/auth.service.js';
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { sendResponse } from '../utils/response.util.js';
@@ -81,6 +82,8 @@ export class AuthController {
       user,
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
+      // S4: an admin who must set up two-factor gets an enrolment-only session.
+      ...((result as any).mfaEnrollmentRequired ? { mfaEnrollmentRequired: true } : {}),
     });
   });
 
@@ -171,6 +174,7 @@ export class AuthController {
     sendResponse(res, 200, 'Current user profile fetched successfully', {
       user: req.user,
       effectiveAdminRole: req.user ? effectiveAdminRole(req.user) : undefined,
+      ...(req.user && mustEnrollMfa(req.user) ? { mfaEnrollmentRequired: true } : {}),
     });
   });
 

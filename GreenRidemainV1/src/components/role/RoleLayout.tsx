@@ -224,11 +224,7 @@ function isDestinationActive(tabUrl: string, currentPath: string): boolean {
     return currentPath.startsWith("/driver/offer") || currentPath.startsWith("/driver/manage");
   }
   if (tabUrl === "/driver/today") {
-    return (
-      currentPath.startsWith("/driver/today") ||
-      currentPath.startsWith("/driver/requests") ||
-      currentPath.startsWith("/driver/history")
-    );
+    return currentPath.startsWith("/driver/today");
   }
   if (tabUrl === "/driver/profile") {
     return (
@@ -254,14 +250,16 @@ type BottomItem = { title: string; url: string; icon: string; roles?: string[] }
 const BOTTOM_NAV_DESTINATIONS: Record<Role, BottomItem[]> = {
   student: [
     { title: "Home", url: "/student/dashboard", icon: "Compass" },
-    { title: "Activity", url: "/student/bookings", icon: "Clock" },
+    { title: "Find", url: "/student/find", icon: "Search" },
+    { title: "My Rides", url: "/student/bookings", icon: "Car" },
     { title: "Community", url: "/student/community", icon: "Users" },
     { title: "Account", url: "/student/profile", icon: "User" },
   ],
   driver: [
     { title: "Home", url: "/driver/dashboard", icon: "Compass" },
     { title: "Offer", url: "/driver/offer", icon: "PlusCircle" },
-    { title: "Activity", url: "/driver/today", icon: "Clock" },
+    { title: "Requests", url: "/driver/requests", icon: "Inbox" },
+    { title: "My Rides", url: "/driver/today", icon: "Car" },
     { title: "Account", url: "/driver/profile", icon: "User" },
   ],
   admin: [

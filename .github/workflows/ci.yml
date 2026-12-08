@@ -1,0 +1,189 @@
+# GreenRide AI continuous integration (M9, ledger C9).
+# Committed locally; pushing it to GitHub is an owner decision (#9). No repository secrets are used:
+# the backend suite and the demo stack each start their own throwaway MongoDB replica set with
+# synthetic secrets and blanked mail transports, exactly as they do on a developer machine.
+name: CI
+
+on:
+  push:
+    branches: [main, "release/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (type-check + test suite)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      # A services: container cannot take --replSet; src/scripts/with-test-replica.mjs starts its
+      # own replica set (random port, temp folder) from this binary, as it does locally.
+      - name: Install MongoDB 8.0 server (apt)
+        run: |
+          curl -fsSL https://pgp.mongodb.com/server-8.0.asc \
+            | sudo gpg --dearmor -o /usr/share/keyrings/mongodb-server-8.0.gpg
+          echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" \
+            | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
+          sudo apt-get update
+          sudo apt-get install -y mongodb-org-server
+          /usr/bin/mongod --version
+      - run: npm ci
+      - name: Type-check (npm run lint = tsc --noEmit)
+        run: npm run lint
+      - name: Test suite (npm test = with-test-replica.mjs + node --test)
+        run: npm test
+        env:
+          MONGOD_BINARY: /usr/bin/mongod
+
+  demo-smoke:
+    name: Demo stack starts from a clean checkout
+    needs: backend
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install MongoDB 8.0 server (apt)
+        run: |
+          curl -fsSL https://pgp.mongodb.com/server-8.0.asc \
+            | sudo gpg --dearmor -o /usr/share/keyrings/mongodb-server-8.0.gpg
+          echo "deb [ arch=amd64,arm64 signed-by=/usr/share/keyrings/mongodb-server-8.0.gpg ] https://repo.mongodb.org/apt/ubuntu noble/mongodb-org/8.0 multiverse" \
+            | sudo tee /etc/apt/sources.list.d/mongodb-org-8.0.list
+          sudo apt-get update
+          sudo apt-get install -y mongodb-org-server
+      - run: npm ci
+      - name: Start demo stack, wait for readiness, sign in as demo.rider1
+        env:
+          MONGOD_BINARY: /usr/bin/mongod
+        run: |
+          log="$RUNNER_TEMP/demo-stack.log"
+          # Own session/process group, so the whole stack (npm -> tsx -> node) stops together.
+          setsid npm run demo:stack > "$log" 2>&1 &
+          stack=$!
+          stop_stack() { kill -TERM -- "-$stack" 2>/dev/null || true; sleep 3; }
+          trap 'stop_stack; echo "--- demo-stack log (tail) ---"; tail -n 60 "$log"' EXIT
+
+          ready=""
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:5055/api/readiness > /dev/null 2>&1; then ready=yes; break; fi
+            sleep 2
+          done
+          [ -n "$ready" ] || { echo "::error::demo stack not ready within 120 s"; exit 1; }
+          echo "readiness: 200"
+
+          # The synthetic demo password is printed by the stack itself (seed-demo.ts DEMO_PASSWORD).
+          password="$(sed -n 's/.*password for every demo account: \(.*\))$/\1/p' "$log" | head -n 1)"
+          [ -n "$password" ] || { echo "::error::demo password line not found in the stack log"; exit 1; }
+          body="$(jq -n --arg email demo.rider1@greenride.test --arg password "$password" '{email: $email, password: $password}')"
+          status="$(curl -sS -o "$RUNNER_TEMP/login.json" -w '%{http_code}' \
+            -H 'Content-Type: application/json' -d "$body" http://127.0.0.1:5055/api/auth/login)"
+          echo "POST /api/auth/login as demo.rider1: HTTP $status"
+          [ "$status" = "200" ] || { echo "::error::demo sign-in returned HTTP $status"; exit 1; }
+
+  web:
+    name: Web (type-check, unit tests, lint ratchet, production build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: GreenRidemainV1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: GreenRidemainV1/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+      # Fails only if a rule's count rises above lint-baseline.json (prettier/prettier excluded:
+      # it depends on CRLF vs LF checkouts). eslint.config.js itself is unchanged (N25).
+      - name: Lint ratchet (eslint . --ignore-pattern "android/**")
+        run: npm run lint:ratchet
+      # D7: a production build refuses a missing, loopback or plain-http VITE_API_URL.
+      - name: Production build
+        run: npm run build
+        env:
+          VITE_API_URL: https://ci.invalid/api
+
+  android:
+    name: Android debug + unsigned release (release guard)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: GreenRidemainV1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: GreenRidemainV1/package-lock.json
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - run: npm ci
+      # Passes only when Gradle fails WITH the guard's own message. Any other Gradle failure (SDK,
+      # dependency, network, syntax) fails this step instead of counting as proof that the guard works.
+      - name: Release guard refuses a dev-server sync
+        run: |
+          set -o pipefail
+          chmod +x android/gradlew
+          mkdir -p android/app/src/main/assets  # git-ignored; cap sync writes its config here
+          CAP_SERVER_URL=http://localhost:8085 npx cap sync android
+          echo "Expecting :app:preReleaseBuild to be REFUSED by the release guard (the failure below is the pass condition)."
+          guard_log="$RUNNER_TEMP/guard.log"
+          status=0
+          (cd android && ./gradlew :app:preReleaseBuild --console=plain) 2>&1 | tee "$guard_log" || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "::error::release guard did not refuse server.url=http://localhost:8085"
+            exit 1
+          fi
+          if ! grep -q 'Release guard refused this build' "$guard_log"; then
+            echo "::error::Gradle failed (exit $status) without the release guard message; this is not the guard refusing the build"
+            exit 1
+          fi
+          echo "Release guard refused the dev-server build as expected (Gradle exit $status)."
+      - name: Restore the checked-in server URL
+        run: |
+          mkdir -p android/app/src/main/assets
+          npx cap sync android
+          grep -q '"url": "https://greenride-ai.vercel.app"' android/app/src/main/assets/capacitor.config.json
+      - name: assembleDebug + assembleRelease (unsigned; the guard must pass)
+        working-directory: GreenRidemainV1/android
+        run: ./gradlew assembleDebug assembleRelease --console=plain

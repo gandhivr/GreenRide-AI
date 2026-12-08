@@ -1,0 +1,9 @@
+[
+  { "enrollmentNumber": "DEMO-R01", "studentName": "Demo Rider One", "universityName": "LJ University", "mobileNumber": "N/A" },
+  { "enrollmentNumber": "DEMO-R02", "studentName": "Demo Rider Two", "universityName": "LJ University", "mobileNumber": "N/A" },
+  { "enrollmentNumber": "DEMO-D0A", "studentName": "Demo Driver A", "universityName": "LJ University", "mobileNumber": "N/A" },
+  { "enrollmentNumber": "DEMO-D0B", "studentName": "Demo Driver B", "universityName": "LJ University", "mobileNumber": "N/A" },
+  { "enrollmentNumber": "DEMO-D0C", "studentName": "Demo Driver C", "universityName": "LJ University", "mobileNumber": "N/A" },
+  { "enrollmentNumber": "DEMO-D0D", "studentName": "Demo Driver D", "universityName": "LJ University", "mobileNumber": "N/A" },
+  { "enrollmentNumber": "DEMO-D0E", "studentName": "Demo Driver E", "universityName": "LJ University", "mobileNumber": "N/A" }
+]

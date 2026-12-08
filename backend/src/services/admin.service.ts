@@ -10,6 +10,7 @@ import { Announcement, AnnouncementRateBucket, ICampusAnnouncement, Announcement
 import { ApiError } from '../utils/ApiError.util.js';
 import { logger } from '../config/logger.js';
 import { effectiveAdminRole } from '../utils/adminRole.util.js';
+import { getIO } from '../socket.js';
 import { sanitizeNotificationText } from './notification.service.js';
 import { audiencesForRole } from './announcementFanout.service.js';
 
@@ -27,6 +28,20 @@ export interface AuditLogOptions {
 const HOUR_MS = 60 * 60 * 1000;
 
 export class AdminService {
+  /**
+   * End every live socket of a user whose sessions were just revoked (suspend, block, reactivate,
+   * admin-role change, two-factor reset and re-enrolment all bump tokenVersion). HTTP already rejects
+   * their old token on the next request; this closes open real-time connections too (chat, live
+   * location, notifications).
+   */
+  static endLiveSessions(userId: string): void {
+    try {
+      getIO()?.in(`user:${userId}`).disconnectSockets(true);
+    } catch (err: any) {
+      logger.warn(`[AdminService] could not disconnect live sessions for ${userId}: ${err?.message || err}`);
+    }
+  }
+
   /**
    * Log an immutable administrative action
    */
@@ -68,6 +83,74 @@ export class AdminService {
   }
 
   /**
+   * S4: a System Admin turns off another administrator's two-factor (lost device). The target is
+   * signed out everywhere and must enrol again at next sign-in (when MFA is required). Audited.
+   */
+  static async resetAdminMfa(adminId: string, userId: string, reason: string, ipAddress?: string): Promise<IUser> {
+    if (!reason || reason.trim().length < 5) {
+      throw new ApiError(400, 'A specific reason (minimum 5 characters) is required to reset two-factor');
+    }
+    if (userId === adminId) {
+      // Self-service path (review #5): works for a lone System Admin too.
+      throw new ApiError(400, 'You cannot reset your own two-factor. Sign in with a recovery code, then choose "Set up a new authenticator".');
+    }
+    const user = await User.findById(userId);
+    if (!user) throw new ApiError(404, 'User not found');
+    if (user.role !== UserRole.ADMIN) throw new ApiError(400, 'Only administrator accounts use two-factor sign-in');
+    await this.assertCanModerate(adminId, user, 'reset two-factor for');
+    const wasEnabled = !!user.mfaEnabled;
+    await User.updateOne(
+      { _id: user._id },
+      {
+        $set: { mfaEnabled: false, mfaAttempts: 0, sessionsRevokedAt: new Date() },
+        $unset: { mfaSecret: 1, mfaRecoveryCodes: 1, mfaPendingSecret: 1, mfaPendingRecoveryCodes: 1, mfaLastUsedStep: 1, mfaLockoutUntil: 1, refreshToken: 1 },
+        $inc: { tokenVersion: 1 },
+      }
+    );
+    this.endLiveSessions(user._id.toString());
+    await this.logAction({
+      adminId,
+      action: 'ADMIN_MFA_RESET',
+      targetType: 'USER',
+      targetId: user._id.toString(),
+      reason: reason.trim(),
+      metadata: { wasEnabled },
+      ipAddress,
+    });
+    return (await User.findById(user._id))!;
+  }
+
+  /**
+   * N4: correct the name on an identity-linked account (the owner cannot change it themselves).
+   * Needs a reason; recorded in the audit log with the old and new name.
+   */
+  static async correctUserName(adminId: string, userId: string, fullName: string, reason: string, ipAddress?: string): Promise<IUser> {
+    const name = typeof fullName === 'string' ? fullName.trim().replace(/\s+/g, ' ') : '';
+    if (name.length < 2 || name.length > 100) throw new ApiError(400, 'Enter the corrected full name (2-100 characters)');
+    if (!reason || reason.trim().length < 5) {
+      throw new ApiError(400, 'A specific reason (minimum 5 characters) is required to correct a name');
+    }
+    const user = await User.findById(userId);
+    if (!user) throw new ApiError(404, 'User not found');
+    if (user._id.toString() === adminId) throw new ApiError(400, 'Another administrator must correct your own name');
+    await this.assertCanModerate(adminId, user, 'rename');
+    const previousName = user.fullName;
+    if (previousName === name) throw new ApiError(400, 'That is already the name on the account');
+    user.fullName = name;
+    await user.save();
+    await this.logAction({
+      adminId,
+      action: 'USER_NAME_CORRECTED',
+      targetType: 'USER',
+      targetId: user._id.toString(),
+      reason: reason.trim(),
+      metadata: { previousName, newName: name },
+      ipAddress,
+    });
+    return user;
+  }
+
+  /**
    * Suspend a user account with mandatory reason and immediate session invalidation
    */
   static async suspendUser(
@@ -91,6 +174,7 @@ export class AdminService {
     user.sessionsRevokedAt = new Date();
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
+    this.endLiveSessions(user._id.toString());
 
     await this.logAction({
       adminId,
@@ -125,6 +209,7 @@ export class AdminService {
     user.sessionsRevokedAt = new Date();
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
+    this.endLiveSessions(user._id.toString());
 
     await this.logAction({
       adminId,
@@ -163,6 +248,7 @@ export class AdminService {
     user.sessionsRevokedAt = new Date();
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
+    this.endLiveSessions(user._id.toString());
 
     await this.logAction({
       adminId,
@@ -270,6 +356,7 @@ export class AdminService {
     targetUser.sessionsRevokedAt = new Date();
     targetUser.tokenVersion = (targetUser.tokenVersion || 0) + 1;
     await targetUser.save();
+    this.endLiveSessions(targetUser._id.toString());
 
     await this.logAction({
       adminId,

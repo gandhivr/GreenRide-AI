@@ -6,6 +6,8 @@ export type Capability =
   | "users.read"
   | "users.suspend"
   | "users.reactivate"
+  | "users.mfaReset"
+  | "users.correctName"
   | "drivers.read"
   | "drivers.review"
   | "drivers.revoke"
@@ -17,7 +19,9 @@ export type Capability =
   | "carbon.read"
   | "rides.monitor"
   | "rides.exactLocation"
-  | "announcements.manage";
+  | "announcements.manage"
+  | "heatmap.read"
+  | "roster.import";
 
 const ALL: AdminRoleKey[] = [
   "system_admin",
@@ -30,6 +34,8 @@ export const CAPABILITY_ROLES: Record<Capability, AdminRoleKey[]> = {
   "users.read": ["system_admin", "support_operator", "verification_reviewer", "safety_operator"],
   "users.suspend": ["system_admin", "safety_operator"],
   "users.reactivate": ["system_admin"],
+  "users.mfaReset": ["system_admin"], // another admin lost their authenticator
+  "users.correctName": ["system_admin", "verification_reviewer"], // audited (N4)
   "drivers.read": ["system_admin", "verification_reviewer", "safety_operator"],
   "drivers.review": ["system_admin", "verification_reviewer"],
   "drivers.revoke": ["system_admin", "verification_reviewer", "safety_operator"],
@@ -42,6 +48,8 @@ export const CAPABILITY_ROLES: Record<Capability, AdminRoleKey[]> = {
   "rides.monitor": ["system_admin", "safety_operator"],
   "rides.exactLocation": ["system_admin", "safety_operator"], // others get coarse (~110 m) positions
   "announcements.manage": ["system_admin", "support_operator"],
+  "heatmap.read": ["system_admin", "safety_operator"], // ~1 km cells, sparse cells hidden
+  "roster.import": ["system_admin"], // reviewers can search the roster but not replace it
 };
 
 export const ADMIN_ROLE_LABELS: Record<AdminRoleKey, string> = {
@@ -59,4 +67,17 @@ export function adminRoleLabel(role?: string | null): string {
 export function can(adminRole: string | null | undefined, capability: Capability): boolean {
   if (!adminRole) return false;
   return CAPABILITY_ROLES[capability].includes(adminRole as AdminRoleKey);
+}
+
+/**
+ * Review #19: "Correct name" only where the server allows it. The server refuses your own account
+ * (400) and any admin account unless you are a System Admin (403, AdminService.assertCanModerate).
+ */
+export function canCorrectUserName(
+  adminRole: string | null | undefined,
+  target: { isSelf: boolean; targetRole?: string | null },
+): boolean {
+  if (!target.targetRole || target.isSelf) return false;
+  if (target.targetRole === "Admin" && adminRole !== "system_admin") return false;
+  return can(adminRole, "users.correctName");
 }

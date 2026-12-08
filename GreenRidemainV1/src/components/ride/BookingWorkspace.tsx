@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { apiRequest, campusDateTime, type PassengerRide } from "@/lib/ride-api";
+import { BOOKING_STATE_LABEL, bookingCardState, cancelBlockedReason } from "@/lib/booking-state";
 import { getBoardingCredential, cancelBooking, submitRideRating } from "@/lib/api/boarding";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { PassengerIdBadge } from "@/components/ride/PassengerIdBadge";
 import { toast } from "sonner";
 import { Radio, Compass, Car, CheckCircle2, KeyRound, Copy } from "lucide-react";
 import {
@@ -29,7 +31,7 @@ import { Textarea } from "@/components/ui/textarea";
 interface RequestView {
   _id: string;
   rideId: PassengerRide | null;
-  passengerId: { fullName: string };
+  passengerId: { fullName: string; studentVerification?: { status?: string } };
   seatsRequested: number;
   requestStatus: string;
   effectiveStatus: string;
@@ -83,6 +85,8 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
 
   // Cancellation Modal
   const [cancelBookingTarget, setCancelBookingTarget] = useState<BookingView | null>(null);
+  // Shown inside the cancel dialog (the page banner is out of sight while the dialog is open).
+  const [cancelError, setCancelError] = useState("");
 
   // Rating Modal
   const [rateBookingTarget, setRateBookingTarget] = useState<BookingView | null>(null);
@@ -162,15 +166,24 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
 
   async function handleCancelPassengerBooking() {
     if (!cancelBookingTarget) return;
-    setBusy(cancelBookingTarget._id);
+    const bookingId = cancelBookingTarget._id;
+    setBusy(bookingId);
     setError("");
+    setCancelError("");
     try {
-      await cancelBooking(cancelBookingTarget._id);
-      setMessage("Booking cancelled. Seat restored.");
+      await cancelBooking(bookingId);
+      // Show the result at once (the list is also re-fetched below).
+      setBookings((list) =>
+        list.map((x) => (x._id === bookingId ? { ...x, bookingStatus: "cancelled" } : x)),
+      );
       setCancelBookingTarget(null);
+      setMessage("Booking cancelled. Your seat was released and the driver was told.");
+      toast.success("Booking cancelled");
       setRefresh((n) => n + 1);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to cancel booking.");
+      const msg = e instanceof Error ? e.message : "Unable to cancel booking.";
+      setCancelError(msg);
+      toast.error(msg);
     } finally {
       setBusy("");
     }
@@ -228,12 +241,18 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
         Refresh status
       </Button>
       {error && (
-        <p role="alert" className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-destructive">
+        <p
+          role="alert"
+          className="rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-destructive"
+        >
           {error}
         </p>
       )}
       {message && (
-        <p role="status" className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-emerald-600 font-medium">
+        <p
+          role="status"
+          className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-emerald-600 font-medium"
+        >
           {message}
         </p>
       )}
@@ -242,12 +261,21 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
       ) : (
         <>
           <section className="space-y-4">
-            <h2 className="font-semibold text-lg">{driver ? "Incoming requests" : "My requests"}</h2>
+            <h2 className="font-semibold text-lg">
+              {driver ? "Incoming requests" : "My requests"}
+            </h2>
             {!requests.length && <p className="text-muted-foreground">No requests yet.</p>}
             {requests.map((r) => {
-              const isRideCompleted = r.effectiveStatus === "completed" || r.rideId?.rideStatus === "completed";
-              const isRideCancelled = r.effectiveStatus === "cancelled" || r.rideId?.rideStatus === "cancelled";
-              const canTrack = r.effectiveStatus === "accepted" && !driver && r.rideId && !isRideCompleted && !isRideCancelled;
+              const isRideCompleted =
+                r.effectiveStatus === "completed" || r.rideId?.rideStatus === "completed";
+              const isRideCancelled =
+                r.effectiveStatus === "cancelled" || r.rideId?.rideStatus === "cancelled";
+              const canTrack =
+                r.effectiveStatus === "accepted" &&
+                !driver &&
+                r.rideId &&
+                !isRideCompleted &&
+                !isRideCancelled;
 
               return (
                 <article className="space-y-3 rounded-3xl border bg-card p-5 shadow-sm" key={r._id}>
@@ -260,11 +288,20 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                       : "Ride unavailable"}
                   </h3>
                   <p className="text-sm">
-                    {driver ? r.passengerId?.fullName : r.rideId?.driverId?.fullName} ·{" "}
-                    {r.seatsRequested} seat(s)
+                    {driver ? r.passengerId?.fullName : r.rideId?.driverId?.fullName}
+                    {driver && (
+                      <PassengerIdBadge status={r.passengerId?.studentVerification?.status} />
+                    )}{" "}
+                    · {r.seatsRequested} seat(s)
                   </p>
-                  <p className="text-xs text-muted-foreground">Requested {campusDateTime(r.requestTime)} IST</p>
-                  {r.rideId && <p className="text-xs text-muted-foreground">Departure {campusDateTime(r.rideId.departureTime)} IST</p>}
+                  <p className="text-xs text-muted-foreground">
+                    Requested {campusDateTime(r.requestTime)} IST
+                  </p>
+                  {r.rideId && (
+                    <p className="text-xs text-muted-foreground">
+                      Departure {campusDateTime(r.rideId.departureTime)} IST
+                    </p>
+                  )}
                   {r.effectiveStatus === "pending" && (
                     <div className="flex gap-3 pt-2">
                       {driver ? (
@@ -298,6 +335,20 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                       )}
                     </div>
                   )}
+                  {driver &&
+                    r.effectiveStatus === "accepted" &&
+                    r.rideId &&
+                    !isRideCompleted &&
+                    !isRideCancelled && (
+                      <div className="pt-2">
+                        {/* Straight from an accepted request to the ride: boarding codes, start, complete. */}
+                        <Link to="/driver/today" search={{ ride: r.rideId._id }}>
+                          <Button className="flex items-center gap-1.5">
+                            <Radio className="h-4 w-4" /> Open this ride (boarding, start)
+                          </Button>
+                        </Link>
+                      </div>
+                    )}
                   {canTrack && (
                     <div className="pt-2">
                       <Link to="/student/track/$id" params={{ id: r.rideId!._id }}>
@@ -309,7 +360,8 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                   )}
                   {isRideCompleted && !driver && (
                     <div className="pt-2 flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-3 py-2 rounded-xl border border-emerald-500/20">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" /> Trip Completed · Archived in Past Rides
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" /> Trip Completed
+                      · Archived in Past Rides
                     </div>
                   )}
                   {r.effectiveStatus === "rejected" && !driver && (
@@ -332,30 +384,48 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                   </div>
                   <div className="font-bold text-sm">No confirmed bookings yet</div>
                   <p className="text-xs text-muted-foreground max-w-sm mx-auto">
-                    When you search and book a ride, your confirmed trips, boarding codes, and live tracking will appear here.
+                    When you search and book a ride, your confirmed trips, boarding codes, and live
+                    tracking will appear here.
                   </p>
                   <Link to="/student/find">
-                    <Button size="sm" className="rounded-2xl bg-brand-gradient text-brand-foreground font-semibold text-xs mt-1 shadow-glow">
+                    <Button
+                      size="sm"
+                      className="rounded-2xl bg-brand-gradient text-brand-foreground font-semibold text-xs mt-1 shadow-glow"
+                    >
                       Find a Ride Now
                     </Button>
                   </Link>
                 </div>
               )}
               {bookings.map((b) => {
-                const isCompleted = b.bookingStatus === "completed" || b.rideId?.rideStatus === "completed";
-                const isOngoing = (b.bookingStatus === "ongoing" || b.rideId?.rideStatus === "ongoing") && !isCompleted;
-                const isConfirmed = (b.bookingStatus === "confirmed" || b.rideId?.rideStatus === "scheduled" || b.rideId?.rideStatus === "upcoming") && !isCompleted && !isOngoing;
+                // The booking's own status decides first (a cancelled booking on a scheduled ride
+                // is cancelled; a no-show on a completed ride is a no-show).
+                const state = bookingCardState(b.bookingStatus, b.rideId?.rideStatus);
+                const isCompleted = state === "completed";
+                const isOngoing = state === "ongoing";
+                const isConfirmed = state === "confirmed";
                 const boardingCode = cachedOtps[b._id];
 
                 return (
-                  <article key={b._id} className="space-y-3 rounded-3xl border bg-card p-5 shadow-sm">
+                  <article
+                    key={b._id}
+                    className="space-y-3 rounded-3xl border bg-card p-5 shadow-sm"
+                  >
                     <div className="flex items-center justify-between">
-                      <Badge variant={isCompleted ? "secondary" : "default"}>
-                        {isCompleted ? "completed" : b.bookingStatus}
+                      <Badge
+                        variant={
+                          state === "cancelled" || state === "no_show"
+                            ? "outline"
+                            : isCompleted
+                              ? "secondary"
+                              : "default"
+                        }
+                      >
+                        {BOOKING_STATE_LABEL[state]}
                       </Badge>
                       {isCompleted && (
                         <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-full">
-                          +20 Green Points · Estimated ~1.2 kg CO₂ saved
+                          Green Points added for this ride (see Community)
                         </span>
                       )}
                     </div>
@@ -367,7 +437,11 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                     <p className="text-sm">
                       Driver: {b.driverId?.fullName} · {b.seatsBooked} seat(s) confirmed
                     </p>
-                    {b.rideId && <p className="text-xs text-muted-foreground">{campusDateTime(b.rideId.departureTime)} IST</p>}
+                    {b.rideId && (
+                      <p className="text-xs text-muted-foreground">
+                        {campusDateTime(b.rideId.departureTime)} IST
+                      </p>
+                    )}
 
                     {/* Prominent Boarding Pass Banner if confirmed */}
                     {isConfirmed && boardingCode && (
@@ -376,7 +450,9 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                           <span className="text-[10px] uppercase font-black tracking-widest text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
                             <KeyRound className="h-3.5 w-3.5" /> Boarding Pass OTP
                           </span>
-                          <p className="text-xs text-muted-foreground">Show code to Captain {b.driverId?.fullName} to board</p>
+                          <p className="text-xs text-muted-foreground">
+                            Show code to Captain {b.driverId?.fullName} to board
+                          </p>
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="text-2xl font-mono font-black tracking-widest text-emerald-600 dark:text-emerald-400">
@@ -398,10 +474,30 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                     )}
 
                     <div className="flex flex-wrap items-center gap-2 pt-2">
+                      {state === "cancelled" && (
+                        <div className="flex w-full flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+                          <span>This booking is cancelled. Nothing more to do.</span>
+                          <Link to="/student/find">
+                            <Button variant="outline" size="sm">
+                              Find another ride
+                            </Button>
+                          </Link>
+                        </div>
+                      )}
+                      {state === "no_show" && (
+                        <p className="text-sm text-muted-foreground">
+                          You were not verified on board with the boarding code, so no points were
+                          given for this ride.
+                        </p>
+                      )}
                       {isConfirmed && (
                         <>
-                          <Button className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5" onClick={() => void handleShowOtp(b._id)}>
-                            <KeyRound className="h-4 w-4" /> {boardingCode ? "Boarding Pass" : "Show Boarding Code"}
+                          <Button
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5"
+                            onClick={() => void handleShowOtp(b._id)}
+                          >
+                            <KeyRound className="h-4 w-4" />{" "}
+                            {boardingCode ? "Boarding Pass" : "Show Boarding Code"}
                           </Button>
                           {b.rideId && (
                             <Link to="/student/track/$id" params={{ id: b.rideId._id }}>
@@ -410,7 +506,13 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                               </Button>
                             </Link>
                           )}
-                          <Button variant="destructive" onClick={() => setCancelBookingTarget(b)}>
+                          <Button
+                            variant="destructive"
+                            onClick={() => {
+                              setCancelError("");
+                              setCancelBookingTarget(b);
+                            }}
+                          >
                             Cancel Booking
                           </Button>
                         </>
@@ -418,7 +520,8 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                       {isOngoing && (
                         <>
                           <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-2 rounded-lg flex items-center gap-1.5 border border-emerald-500/20">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" /> Passenger Boarded · Ride is ongoing
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />{" "}
+                            Passenger Boarded · Ride is ongoing
                           </span>
                           {b.rideId && (
                             <Link to="/student/track/$id" params={{ id: b.rideId._id }}>
@@ -432,9 +535,14 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                       {isCompleted && (
                         <div className="flex items-center gap-3 w-full justify-between pt-1">
                           <div className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 font-medium">
-                            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" /> Completed Ride · Trip Archived
+                            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" /> Completed
+                            Ride · Trip Archived
                           </div>
-                          <Button variant="outline" size="sm" onClick={() => setRateBookingTarget(b)}>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setRateBookingTarget(b)}
+                          >
                             Rate Driver ⭐
                           </Button>
                         </div>
@@ -448,7 +556,9 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
           )}
           <section className="space-y-3">
             <h2 className="font-semibold text-lg">Recent ride notifications</h2>
-            {!notices.length && <p className="text-muted-foreground text-sm">No recent notifications.</p>}
+            {!notices.length && (
+              <p className="text-muted-foreground text-sm">No recent notifications.</p>
+            )}
             {notices.map((n) => (
               <div key={n._id} className="rounded-xl border p-3 bg-muted/30">
                 <p className="font-medium text-sm">{n.title}</p>
@@ -532,20 +642,41 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
       </Dialog>
 
       {/* Cancel Booking Alert Dialog */}
-      <AlertDialog open={!!cancelBookingTarget} onOpenChange={(open) => !open && setCancelBookingTarget(null)}>
+      <AlertDialog
+        open={!!cancelBookingTarget}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCancelBookingTarget(null);
+            setCancelError("");
+          }
+        }}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Cancel confirmed booking?</AlertDialogTitle>
             <AlertDialogDescription>
               Are you sure you want to cancel your booking for{" "}
-              {cancelBookingTarget?.rideId?.source?.address} → {cancelBookingTarget?.rideId?.destination?.address}?
-              Your seat will be returned to available capacity. (Must be at least 15 min before departure).
+              {cancelBookingTarget?.rideId?.source?.address} →{" "}
+              {cancelBookingTarget?.rideId?.destination?.address}? Your seat will be returned to
+              available capacity. (Must be at least 15 min before departure).
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {(() => {
+            const blocked = cancelBlockedReason(cancelBookingTarget?.rideId?.departureTime);
+            const text = cancelError || blocked;
+            return text ? (
+              <p
+                role="alert"
+                className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+              >
+                {text}
+              </p>
+            ) : null;
+          })()}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={!!busy}>Keep booking</AlertDialogCancel>
             <AlertDialogAction
-              disabled={!!busy}
+              disabled={!!busy || !!cancelBlockedReason(cancelBookingTarget?.rideId?.departureTime)}
               onClick={(e) => {
                 e.preventDefault();
                 void handleCancelPassengerBooking();
@@ -558,7 +689,10 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
       </AlertDialog>
 
       {/* Rate Driver Dialog */}
-      <Dialog open={!!rateBookingTarget} onOpenChange={(open) => !open && setRateBookingTarget(null)}>
+      <Dialog
+        open={!!rateBookingTarget}
+        onOpenChange={(open) => !open && setRateBookingTarget(null)}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Rate your driver</DialogTitle>
@@ -567,7 +701,9 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
             </DialogDescription>
           </DialogHeader>
           {ratingSubmitted ? (
-            <p className="py-4 text-center font-medium text-emerald-600 flex items-center justify-center gap-1.5"><CheckCircle2 className="h-4 w-4" /> Thank you for your feedback!</p>
+            <p className="py-4 text-center font-medium text-emerald-600 flex items-center justify-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4" /> Thank you for your feedback!
+            </p>
           ) : (
             <div className="space-y-4 py-2">
               <div className="flex justify-center gap-2">
@@ -591,7 +727,9 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRateBookingTarget(null)}>Close</Button>
+            <Button variant="outline" onClick={() => setRateBookingTarget(null)}>
+              Close
+            </Button>
             {!ratingSubmitted && (
               <Button disabled={!!busy} onClick={() => void handleRatingSubmit()}>
                 {busy ? "Submitting..." : "Submit Rating"}
@@ -603,4 +741,3 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
     </div>
   );
 }
-

@@ -55,6 +55,25 @@ const startServer = async () => {
     const expiryInterval = setInterval(expireStale, 5 * 60 * 1000);
     expiryInterval.unref();
 
+    // SOS alert emails that failed are retried with backoff (M4; the reporter sees each attempt).
+    const { SosService } = await import('./services/sos.service.js');
+    const sosEmailRetry = setInterval(() => {
+      SosService.retryFailedAlertEmails().catch((err) => logger.warn(`[SOS Email Retry] ${err?.message || err}`));
+    }, 60 * 1000);
+    sosEmailRetry.unref();
+
+    // Private documents: delete photos 30 days after their review decision; clear failed temp uploads.
+    const { DocumentStore } = await import('./services/documentStore.service.js');
+    const documentHousekeeping = () =>
+      DocumentStore.purgeExpired().catch((err) => logger.warn(`[Document Retention] ${err?.message || err}`));
+    const tempSweep = () => DocumentStore.sweepTemp().catch((err) => logger.warn(`[Upload Temp Sweep] ${err?.message || err}`));
+    void documentHousekeeping();
+    void tempSweep();
+    const documentInterval = setInterval(documentHousekeeping, 6 * 60 * 60 * 1000);
+    documentInterval.unref();
+    const tempSweepInterval = setInterval(tempSweep, 10 * 60 * 1000);
+    tempSweepInterval.unref();
+
     // In production, multi-document ACID transactions are strictly required.
     const { checkTransactionSupport } = await import('./config/db.js');
     const transactionsSupported = await checkTransactionSupport();

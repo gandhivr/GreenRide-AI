@@ -66,12 +66,9 @@ function RegisterPage() {
   // Real-time domain detection for campus partners (per adjustment #3: Recognized Campus Email Domain)
   const isRecognizedCampusDomain = useMemo(() => {
     const lower = email.trim().toLowerCase();
-    return (
-      lower.endsWith("@ljinstitutes.edu.in") ||
-      lower.endsWith(".edu.in") ||
-      lower.endsWith(".ac.in") ||
-      lower.endsWith(".edu")
-    );
+    // Matches the server rule (ALLOWED_EMAIL_DOMAINS, default ljku.edu.in incl. subdomains such as
+    // mail.ljku.edu.in). Any other college domain is rejected at sign-up, so it is not "recognized".
+    return lower.endsWith("@ljku.edu.in") || lower.endsWith(".ljku.edu.in");
   }, [email]);
 
   async function handleRegister(e: React.FormEvent) {
@@ -320,7 +317,7 @@ function RegisterPage() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="student@college.edu or name@ljinstitutes.edu.in"
+                  placeholder="you@ljku.edu.in"
                   className="h-11 pl-10 rounded-2xl text-sm"
                   required
                   autoComplete="email"

@@ -3,11 +3,12 @@ import { Server, Socket } from 'socket.io';
 import { verifyAccessToken } from './utils/jwt.util.js';
 import { User, IUser, UserRole } from './models/user.model.js';
 import { isAccountActive } from './services/accessPolicy.service.js';
+import { mustEnrollMfa } from './services/mfa.service.js';
+import { SosService } from './services/sos.service.js';
 import { Ride, RideStatus } from './models/ride.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from './models/driverProfile.model.js';
 import { Booking, BookingStatus } from './models/booking.model.js';
 import { Chat, MessageType } from './models/chat.model.js';
-import { SOS } from './models/sos.model.js';
 import { RideTrackingService } from './services/rideTracking.service.js';
 import { logger } from './config/logger.js';
 import { isAllowedOrigin } from './config/origins.js';
@@ -82,6 +83,11 @@ export function initializeSocket(httpServer: HttpServer): Server {
         return next(new Error('Two-factor authentication is required'));
       }
 
+      // S4: an admin who still has to set up two-factor gets no live admin feed (SOS, rides).
+      if (mustEnrollMfa(user)) {
+        return next(new Error('Set up two-factor authentication to continue'));
+      }
+
       if (user.tokenVersion !== undefined && user.tokenVersion > 0 && (decoded.tokenVersion ?? 0) < user.tokenVersion) {
         return next(new Error('Session has been revoked'));
       }
@@ -139,18 +145,19 @@ export function initializeSocket(httpServer: HttpServer): Server {
           bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
         });
 
-        // Admin break-glass rule: only allowed if an active or historical SOS incident exists for this ride
+        // Admin break-glass rule (N12): Safety Operators / System Admins only, while an SOS on this
+        // ride is open or resolved < 24 h ago (same rule as GET /rides/:id/messages).
         let isAdminWithEmergencyAccess = false;
         if (socket.user.role === UserRole.ADMIN) {
-          const sosIncident = await SOS.findOne({ rideId });
-          if (sosIncident) {
-            isAdminWithEmergencyAccess = true;
-          } else {
+          const access = await SosService.adminIncidentChatAccess(socket.user, String(rideId));
+          if (access === 'none') {
             socket.emit('chat_error', {
-              message: 'Admins may only join ride chat when an emergency SOS has been reported for this ride',
+              message: 'Only Safety Operators and System Admins can open ride chat, and only during an SOS on this ride',
             });
             return;
           }
+          isAdminWithEmergencyAccess = true;
+          socket.data.rideAccess = { ...(socket.data.rideAccess || {}), [String(rideId)]: access };
         }
 
         if (!isDriver && !booking && !isAdminWithEmergencyAccess) {
@@ -258,10 +265,12 @@ export function initializeSocket(httpServer: HttpServer): Server {
         // Broadcast to searching passengers on the radar — but only while the ride still has
         // free seats and is public, and only with a coarse position + short name (privacy).
         const radarSeats = Math.max(0, ride.availableSeats - ride.bookedSeats);
-        const radarVisible = radarSeats > 0 && (ride as any).rideVisibility !== 'private' && (ride as any).allowWomenOnly !== true;
+        // Fail closed: only public rides are on the campus-wide radar ('private' is not a visibility
+        // value, so the old `!== 'private'` check leaked campus-only and community-only rides).
+        const radarVisible = radarSeats > 0 && (ride as any).rideVisibility === 'public' && (ride as any).allowWomenOnly !== true;
+        // No permanent driver id and no route endpoints (which can be a home address) before booking.
         if (radarVisible) io.to('corridor_radar').emit('live_driver_moved', {
           rideId,
-          driverId: socket.user._id.toString(),
           driverName: radarDisplayName(socket.user.fullName),
           vehicleType: (ride.vehicleId as any)?.vehicleType || 'car',
           vehicleModel: (ride.vehicleId as any)?.model || 'Campus Ride',
@@ -271,8 +280,6 @@ export function initializeSocket(httpServer: HttpServer): Server {
           speed: speed ?? 0,
           availableSeats: Math.max(0, ride.availableSeats - ride.bookedSeats),
           pricePerSeat: ride.pricePerSeat,
-          source: ride.source,
-          destination: ride.destination,
           rideStatus: ride.rideStatus,
           updatedAt: new Date().toISOString(),
         });
@@ -304,6 +311,14 @@ export function initializeSocket(httpServer: HttpServer): Server {
       try {
         if (!socket.user) {
           socket.emit('chat_error', { message: 'Unauthenticated user' });
+          return;
+        }
+        // Re-check standing on every message: a socket opened before a suspension, block or session
+        // revocation must not keep talking (admin actions also disconnect such sockets).
+        const current = await User.findById(socket.user._id).select('isVerified accountStatus tokenVersion');
+        if (!current || !isAccountActive(current) || (current.tokenVersion || 0) !== (socket.user.tokenVersion || 0)) {
+          socket.emit('chat_error', { message: 'Your session has ended. Please sign in again.' });
+          socket.disconnect(true);
           return;
         }
 
@@ -349,13 +364,9 @@ export function initializeSocket(httpServer: HttpServer): Server {
           bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
         });
 
-        let isAdminWithEmergencyAccess = false;
-        if (socket.user.role === UserRole.ADMIN) {
-          const sosIncident = await SOS.findOne({ rideId });
-          if (sosIncident) {
-            isAdminWithEmergencyAccess = true;
-          }
-        }
+        // Only a Safety Operator may write during an incident; System Admins read only (N12).
+        const isAdminWithEmergencyAccess =
+          socket.user.role === UserRole.ADMIN && (await SosService.adminIncidentChatAccess(socket.user, String(rideId))) === 'write';
 
         if (!isDriver && !booking && !isAdminWithEmergencyAccess) {
           socket.emit('chat_error', { message: 'Not authorized to send messages in this ride' });
@@ -386,6 +397,8 @@ export function initializeSocket(httpServer: HttpServer): Server {
       if (!rideId || !socket.user) return;
       // Only members who were admitted to the ride room (via join_room checks) may signal typing.
       if (!socket.rooms.has(`ride:${rideId}`)) return;
+      // A System Admin reading an SOS ride chat is read-only: no typing signal either (review #18).
+      if (socket.user.role === UserRole.ADMIN && socket.data?.rideAccess?.[String(rideId)] !== 'write') return;
       socket.to(`ride:${rideId}`).emit('user_typing', {
         userId: socket.user._id.toString(),
         userName: socket.user.fullName,

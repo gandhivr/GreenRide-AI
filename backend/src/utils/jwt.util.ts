@@ -16,9 +16,11 @@ export interface MfaSessionPayload {
   userId: string;
   email: string;
   isMfaPending: true;
+  /** Bound to the account's tokenVersion: suspending or resetting the admin voids it. */
+  tokenVersion?: number;
 }
 
-export const generateMfaSessionToken = (payload: { userId: string; email: string }): string => {
+export const generateMfaSessionToken = (payload: { userId: string; email: string; tokenVersion?: number }): string => {
   return jwt.sign({ ...payload, isMfaPending: true }, env.JWT_ACCESS_SECRET, { expiresIn: '5m' });
 };
 

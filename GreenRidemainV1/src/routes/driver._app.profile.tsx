@@ -5,7 +5,7 @@ import { SectionPage } from "@/components/role/SectionPage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { fadeUp, stagger } from "@/components/student/motion";
-import { ShieldCheck, Car, Leaf, CheckCircle, BarChart3, ChevronRight, TrendingUp, Users, MessageSquare, Bell, Settings } from "lucide-react";
+import { ShieldCheck, Car, Leaf, CheckCircle, BarChart3, ChevronRight, TrendingUp, Users, MessageSquare, Bell, Settings, History } from "lucide-react";
 import { apiRequest } from "@/lib/ride-api";
 import { useNotifications } from "@/lib/useNotifications";
 
@@ -171,7 +171,7 @@ function DriverProfilePage() {
                 <div className="text-xs text-muted-foreground">Detailed metrics on carpooled students, ride success & emissions avoided</div>
               </div>
               <Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary gap-1">
-                <TrendingUp className="h-3 w-3" /> Live Metrics
+                <TrendingUp className="h-3 w-3" /> From your rides
               </Badge>
             </div>
 
@@ -186,7 +186,7 @@ function DriverProfilePage() {
                       Full Driver Analytics
                       <span className="text-[10px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">Interactive Charts</span>
                     </div>
-                    <div className="text-xs text-muted-foreground">Trips per day, passenger growth curve, 96% success radial, CO₂ avoided</div>
+                    <div className="text-xs text-muted-foreground">Your trips, completion rate and estimated CO₂</div>
                   </div>
                 </div>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
@@ -225,6 +225,54 @@ function DriverProfilePage() {
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </Link>
 
+              <Link to="/driver/requests" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-foreground">
+                    <Users className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-foreground">Ride requests</div>
+                    <div className="text-xs text-muted-foreground">Accept or decline passengers who asked for a seat</div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+              <Link to="/driver/history" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-foreground">
+                    <History className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-foreground">Ride history</div>
+                    <div className="text-xs text-muted-foreground">Your past trips</div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+              <Link to="/driver/vehicles" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-foreground">
+                    <Car className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-foreground">Your vehicle</div>
+                    <div className="text-xs text-muted-foreground">Vehicle details and approval status</div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
+              <Link to="/driver/settings" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                <div className="flex items-center gap-3">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-foreground">
+                    <Settings className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-bold text-foreground">Settings</div>
+                    <div className="text-xs text-muted-foreground">Profile, emergency contact and notifications</div>
+                  </div>
+                </div>
+                <ChevronRight className="h-4 w-4 text-muted-foreground" />
+              </Link>
               <Link to="/driver/manage" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
                 <div className="flex items-center gap-3">
                   <div className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-foreground">

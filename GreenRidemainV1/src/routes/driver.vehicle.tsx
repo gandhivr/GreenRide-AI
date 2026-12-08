@@ -4,9 +4,26 @@ import { StepShell } from "@/components/auth/StepShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Upload, FileCheck2, ArrowRight, ShieldCheck, Loader2, AlertTriangle, Sparkles, Car, Zap } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Upload,
+  FileCheck2,
+  ArrowRight,
+  ShieldCheck,
+  Loader2,
+  AlertTriangle,
+  Sparkles,
+  Car,
+  Zap,
+} from "lucide-react";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { readUploadResponse, extractedText, UPLOAD_NOT_SENT } from "@/lib/upload-response";
 
 const STEPS = ["Create account", "OTP", "Student ID", "License", "Vehicle RC", "Review", "Status"];
 
@@ -19,6 +36,7 @@ function DriverVehiclePage() {
   const [fileUploaded, setFileUploaded] = useState(false);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrFailed, setOcrFailed] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [form, setForm] = useState({
@@ -33,12 +51,14 @@ function DriverVehiclePage() {
   });
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.currentTarget;
+    const file = input.files?.[0];
     if (!file) return;
 
     setFileUploaded(true);
     setOcrLoading(true);
     setOcrFailed(false);
+    setUploadError(null);
 
     try {
       const token = localStorage.getItem("accessToken");
@@ -51,38 +71,34 @@ function DriverVehiclePage() {
           headers: { Authorization: `Bearer ${token}` },
           body: formData,
         });
-        const data = await res.json();
-        if (data.data?.extracted) {
-          const ext = data.data.extracted;
+        const outcome = await readUploadResponse(res);
+        if (outcome.kind === "extracted") {
+          const ext = outcome.extracted;
           setForm((prev) => ({
             ...prev,
-            ownerName: ext.ownerName || prev.ownerName,
-            registrationNumber: ext.registrationNumber || prev.registrationNumber,
-            model: ext.vehicleModel || prev.model,
-            vehicleType: ext.vehicleType || prev.vehicleType,
-            fuelType: ext.fuelType || prev.fuelType,
+            ownerName: extractedText(ext, "ownerName") || prev.ownerName,
+            registrationNumber: extractedText(ext, "registrationNumber") || prev.registrationNumber,
+            model: extractedText(ext, "vehicleModel") || prev.model,
+            vehicleType: extractedText(ext, "vehicleType") || prev.vehicleType,
+            fuelType: extractedText(ext, "fuelType") || prev.fuelType,
           }));
-        } else {
+        } else if (outcome.kind === "unread") {
           setOcrFailed(true);
+        } else {
+          // Refused or not saved (e.g. a reviewer's decision, storage full): show the server's reason.
+          setFileUploaded(false);
+          setUploadError(outcome.message);
         }
       } else {
-        setTimeout(() => {
-          setForm({
-            ownerName: "Harshit Jain",
-            registrationNumber: "GJ01EV9857",
-            company: "Tata Motors",
-            model: "Nexon EV",
-            vehicleType: "ev_car",
-            fuelType: "electric",
-            color: "Electric Blue",
-            seatCapacity: "4",
-          });
-        }, 1200);
+        // Not signed in (or no file): nothing was read. Never fill in someone else’s details.
+        setOcrFailed(true);
       }
     } catch (_err) {
-      setOcrFailed(true);
+      setFileUploaded(false);
+      setUploadError(UPLOAD_NOT_SENT);
     } finally {
       setOcrLoading(false);
+      input.value = ""; // the same photo can be chosen again
     }
   };
 
@@ -102,9 +118,9 @@ function DriverVehiclePage() {
         });
       }
       localStorage.setItem("driver_vehicle", JSON.stringify(form));
-      navigate({ to: "/driver/review" as any });
+      navigate({ to: "/driver/review" });
     } catch (_err) {
-      navigate({ to: "/driver/review" as any });
+      navigate({ to: "/driver/review" });
     } finally {
       setSubmitting(false);
     }
@@ -119,21 +135,36 @@ function DriverVehiclePage() {
       subtitle="Verify vehicle ownership & EV specifications for eco-friendly campus rides."
       footer={
         <span className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
-          <ShieldCheck className="h-4 w-4 text-primary" /> Vehicle Registration & EV Priority Matching
+          <ShieldCheck className="h-4 w-4 text-primary" /> Vehicle Registration & EV Priority
+          Matching
         </span>
       }
     >
       <div className="space-y-5">
         {/* Upload Zone */}
-        <label className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed p-6 text-center transition-all ${
-          fileUploaded ? "border-emerald-500/50 bg-emerald-500/10" : "border-primary/40 bg-emerald-soft hover:border-primary"
-        }`}>
+        <label
+          className={`flex cursor-pointer flex-col items-center justify-center gap-3 rounded-3xl border-2 border-dashed p-6 text-center transition-all ${
+            fileUploaded
+              ? "border-emerald-500/50 bg-emerald-500/10"
+              : "border-primary/40 bg-emerald-soft hover:border-primary"
+          }`}
+        >
           <div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/15 text-primary">
-            {ocrLoading ? <Loader2 className="h-6 w-6 animate-spin text-primary" /> : fileUploaded ? <FileCheck2 className="h-6 w-6 text-emerald-500" /> : <Upload className="h-6 w-6" />}
+            {ocrLoading ? (
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            ) : fileUploaded ? (
+              <FileCheck2 className="h-6 w-6 text-emerald-500" />
+            ) : (
+              <Upload className="h-6 w-6" />
+            )}
           </div>
           <div>
-            <div className="text-sm font-semibold">{fileUploaded ? "Vehicle RC Uploaded" : "Upload Vehicle RC Certificate"}</div>
-            <div className="text-xs text-muted-foreground">{fileUploaded ? "OCR extraction complete" : "JPG, PNG or PDF · Max 10MB"}</div>
+            <div className="text-sm font-semibold">
+              {fileUploaded ? "Vehicle RC Uploaded" : "Upload Vehicle RC Certificate"}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {fileUploaded ? "OCR extraction complete" : "JPG, PNG or PDF · Max 10MB"}
+            </div>
           </div>
           <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
         </label>
@@ -141,7 +172,21 @@ function DriverVehiclePage() {
         {/* OCR Status Messages */}
         {ocrLoading ? (
           <div className="flex items-center gap-2.5 rounded-2xl bg-primary/10 p-3.5 text-xs text-primary font-medium animate-pulse">
-            <Sparkles className="h-4 w-4" /> AI OCR engine parsing RC registration number, owner name & vehicle model...
+            <Sparkles className="h-4 w-4" /> AI OCR engine parsing RC registration number, owner
+            name & vehicle model...
+          </div>
+        ) : null}
+
+        {uploadError ? (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 rounded-2xl bg-destructive/10 p-3.5 text-xs text-destructive"
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold">Upload failed.</span>
+              <p className="mt-0.5 text-[11px] opacity-90">{uploadError}</p>
+            </div>
           </div>
         ) : null}
 
@@ -150,7 +195,9 @@ function DriverVehiclePage() {
             <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
             <div>
               <span className="font-semibold">Unable to automatically read document.</span>
-              <p className="mt-0.5 text-[11px] opacity-90">Please enter your vehicle RC details manually below.</p>
+              <p className="mt-0.5 text-[11px] opacity-90">
+                Please enter your vehicle RC details manually below.
+              </p>
             </div>
           </div>
         ) : null}
@@ -159,21 +206,27 @@ function DriverVehiclePage() {
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">RC Owner Name</Label>
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                RC Owner Name
+              </Label>
               <Input
                 value={form.ownerName}
                 onChange={(e) => setForm({ ...form, ownerName: e.target.value })}
-                placeholder="Harshit Jain"
+                placeholder="Name exactly as printed"
                 required
                 className="mt-1"
               />
             </div>
             <div>
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Registration Number</Label>
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                Registration Number
+              </Label>
               <Input
                 value={form.registrationNumber}
-                onChange={(e) => setForm({ ...form, registrationNumber: e.target.value.toUpperCase() })}
-                placeholder="GJ01EV9857"
+                onChange={(e) =>
+                  setForm({ ...form, registrationNumber: e.target.value.toUpperCase() })
+                }
+                placeholder="e.g. GJ01 AB 1234"
                 required
                 className="mt-1 font-mono uppercase"
               />
@@ -182,7 +235,9 @@ function DriverVehiclePage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Brand / Company</Label>
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                Brand / Company
+              </Label>
               <Input
                 value={form.company}
                 onChange={(e) => setForm({ ...form, company: e.target.value })}
@@ -192,7 +247,9 @@ function DriverVehiclePage() {
               />
             </div>
             <div>
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Vehicle Model</Label>
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                Vehicle Model
+              </Label>
               <Input
                 value={form.model}
                 onChange={(e) => setForm({ ...form, model: e.target.value })}
@@ -205,7 +262,9 @@ function DriverVehiclePage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Vehicle Type</Label>
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                Vehicle Type
+              </Label>
               <Select
                 value={form.vehicleType}
                 onValueChange={(val) => setForm({ ...form, vehicleType: val })}
@@ -222,7 +281,9 @@ function DriverVehiclePage() {
               </Select>
             </div>
             <div>
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Fuel Type</Label>
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                Fuel Type
+              </Label>
               <Select
                 value={form.fuelType}
                 onValueChange={(val) => setForm({ ...form, fuelType: val })}
@@ -242,7 +303,9 @@ function DriverVehiclePage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Vehicle Color</Label>
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                Vehicle Color
+              </Label>
               <Input
                 value={form.color}
                 onChange={(e) => setForm({ ...form, color: e.target.value })}
@@ -251,7 +314,9 @@ function DriverVehiclePage() {
               />
             </div>
             <div>
-              <Label className="text-xs uppercase tracking-wider text-muted-foreground">Seat Capacity</Label>
+              <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+                Seat Capacity
+              </Label>
               <Input
                 type="number"
                 min="1"

@@ -29,6 +29,10 @@ const PASSENGERS = [
 ];
 
 export const Route = createFileRoute("/driver/_app/today")({
+  // ?ride=<id> opens that ride (links from Home and from ride cards).
+  validateSearch: (search: Record<string, unknown>): { ride?: string } => ({
+    ride: typeof search.ride === "string" ? search.ride : undefined,
+  }),
   component: LiveDriverToday,
 });
 
@@ -222,13 +226,13 @@ function TodayPage() {
       if (res.isDuplicate) {
         toast.info("Active SOS incident already logged for this ride.");
       } else {
-        toast.error("Emergency SOS Alert Transmitted", {
-          description: "Campus security dispatch and emergency response notified.",
+        toast.error("SOS alert recorded", {
+          description: "GreenRide safety staff are alerted in the app. This is not an emergency service: call 112.",
         });
       }
     } catch (err: any) {
       toast.error("Failed to transmit Driver SOS", {
-        description: err.message || "Please call Campus Security directly.",
+        description: err.message || "The alert was not sent. Call 112 now.",
       });
     } finally {
       setSosSubmitting(false);

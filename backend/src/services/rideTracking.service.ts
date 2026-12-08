@@ -1,4 +1,7 @@
 import mongoose from 'mongoose';
+import { ADMIN_CAPABILITIES, hasAdminCapability } from '../config/adminCapabilities.js';
+import { effectiveAdminRole } from '../utils/adminRole.util.js';
+import { coarsenCoordinate } from '../utils/privacy.util.js';
 import { Ride, RideStatus, IRide } from '../models/ride.model.js';
 import { Booking, BookingStatus } from '../models/booking.model.js';
 import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
@@ -412,6 +415,26 @@ export class RideTrackingService {
 
     const elapsedMs = Date.now() - (ride.locationUpdatedAt?.getTime() || 0);
     const isStale = elapsedMs > TRACKING_CONFIG.LIVE_LOCATION_STALE_AFTER_MS;
+
+    // N12: an administrator who is not a Safety Operator or System Admin sees an approximate
+    // (~110 m) position and no phone number; ride participants are unaffected.
+    if (isAdmin && !isDriver && !hasAdminCapability(effectiveAdminRole(user), ADMIN_CAPABILITIES.ridesExactLocation)) {
+      return {
+        rideId: ride._id.toString(),
+        driver: driverData ? { ...driverData, phone: undefined } : undefined,
+        route: routeData,
+        rideStatus: ride.rideStatus,
+        trackingActive: true,
+        location: {
+          latitude: coarsenCoordinate(ride.currentLocation.location.coordinates[1]),
+          longitude: coarsenCoordinate(ride.currentLocation.location.coordinates[0]),
+          precision: 'coarse',
+          updatedAt: ride.locationUpdatedAt,
+        } as any,
+        isStale,
+        secondsSinceUpdate: Math.floor(elapsedMs / 1000),
+      };
+    }
 
     return {
       rideId: ride._id.toString(),

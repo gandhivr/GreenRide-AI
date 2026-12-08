@@ -52,6 +52,9 @@ export function appBaseUrl(): string {
   return process.env.NODE_ENV === 'production' ? 'https://greenride-ai.vercel.app' : 'http://localhost:8080';
 }
 
+/** SOS_EMAIL_SINK sandbox capture (tests and demos read it; nothing here is ever sent). */
+export const sosEmailSink: Array<{ to: string; subject: string; at: Date }> = [];
+
 export class EmailService {
   /** Brevo when BREVO_API_KEY is set, otherwise SMTP (local dev / paid hosts), otherwise null. */
   private static getTransporter(): Mailer | null {
@@ -261,15 +264,25 @@ export class EmailService {
   /**
    * Send Sanitized Emergency SOS Alert Email
    */
-  static async sendEmergencyAlertEmail(
+  /**
+   * SOS alert email. Returns what actually happened (N14): 'accepted' only when a mail provider
+   * accepted it (with its message id), 'simulated' when no provider is configured or the
+   * SOS_EMAIL_SINK sandbox is on (nothing leaves the server), 'failed' with the provider's error.
+   */
+  static async sendEmergencyAlert(
     toEmail: string,
     actorName: string,
     actorRole: string,
     rideId: string | null,
     emergencyType: string
-  ): Promise<boolean> {
-    const transporter = this.getTransporter();
-    const rideLabel = rideId ?? 'None (standalone SOS, not on a ride)';
+  ): Promise<{ status: 'simulated' | 'accepted' | 'failed'; messageId?: string; error?: string }> {
+    const esc = (v: unknown) =>
+      String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+    actorName = esc(actorName);
+    actorRole = esc(actorRole);
+    emergencyType = esc(emergencyType);
+    const rideLabel = rideId ? esc(rideId) : 'None (standalone SOS, not on a ride)';
+    const subject = rideId ? `[CRITICAL] Emergency SOS Alert on Ride ${rideId}` : '[CRITICAL] Emergency SOS Alert (not on a ride)';
 
     const htmlContent = `
       <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 500px; margin: 0 auto; border: 1px solid #f87171; border-radius: 16px; overflow: hidden; background-color: #ffffff;">
@@ -289,24 +302,33 @@ export class EmailService {
       </div>
     `;
 
+    const sink = (process.env.SOS_EMAIL_SINK || '').trim();
+    if (sink) {
+      // Sandbox for demos/tests: recorded locally, never handed to a provider.
+      sosEmailSink.push({ to: toEmail, subject, at: new Date() });
+      if (sink !== 'memory') {
+        const fs = await import('fs');
+        fs.appendFileSync(sink, `${JSON.stringify({ to: toEmail, subject, at: new Date().toISOString() })}\n`);
+      }
+      logger.info(`[SOS EMAIL SINK] captured alert for ${toEmail} (not sent)`);
+      return { status: 'simulated' };
+    }
+
+    const transporter = this.getTransporter();
     if (!transporter) {
-      logger.info(`[EMERGENCY EMAIL SIMULATION] To: ${toEmail} | Actor: ${actorName} | Type: ${emergencyType}`);
-      return true;
+      logger.info(`[EMERGENCY EMAIL SIMULATION] To: ${toEmail} | Type: ${emergencyType} (no mail provider configured; nothing sent)`);
+      return { status: 'simulated' };
     }
 
     try {
-      await transporter.sendMail({
-        from: env.SMTP_FROM,
-        to: toEmail,
-        subject: rideId ? `[CRITICAL] Emergency SOS Alert on Ride ${rideId}` : '[CRITICAL] Emergency SOS Alert (not on a ride)',
-        html: htmlContent,
-      });
-
-      logger.info(`📧 Emergency alert email successfully sent to ${toEmail}`);
-      return true;
+      const info: any = await transporter.sendMail({ from: env.SMTP_FROM, to: toEmail, subject, html: htmlContent });
+      const messageId = info && typeof info.messageId === 'string' ? info.messageId : undefined;
+      logger.info(`📧 Emergency alert email accepted by the provider for ${toEmail}${messageId ? ` (${messageId})` : ''}`);
+      return { status: 'accepted', messageId };
     } catch (error) {
-      logger.error(`❌ Failed to send emergency alert email to ${toEmail}: ${(error as Error).message}`);
-      return false;
+      const message = (error as Error).message || 'unknown error';
+      logger.error(`❌ Emergency alert email to ${toEmail} failed: ${message}`);
+      return { status: 'failed', error: message.slice(0, 300) };
     }
   }
 

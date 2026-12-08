@@ -44,6 +44,28 @@ export interface ISOS extends Document {
   resolvedAt?: Date;
   resolvedBy?: mongoose.Types.ObjectId;
   resolutionNotes?: string;
+  /**
+   * M4: evidence behind each stage the reporter sees. staffNotified = in-app alerts created for
+   * Safety Operators / System Admins; liveDelivered = how many of them had the app open; email =
+   * what the mail provider answered (simulated is never reported as sent).
+   */
+  delivery?: {
+    recordedAt?: Date;
+    staffNotified?: { count: number; at?: Date };
+    liveDelivered?: { count: number; at?: Date };
+    email?: {
+      status?: 'not_configured' | 'sending' | 'simulated' | 'accepted' | 'failed' | 'gave_up' | 'stopped';
+      at?: Date;
+      messageId?: string;
+      attempts?: number;
+      lastError?: string;
+      nextAttemptAt?: Date;
+      /** When the current 'sending' attempt was claimed; a stale claim is reclaimed by the retry job. */
+      claimedAt?: Date;
+    };
+  };
+  /** Goes up by one on every change the reporter can see, so a page never applies an older state. */
+  statusVersion?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -160,11 +182,31 @@ const sosSchema: Schema<ISOS> = new Schema(
       default: '',
       trim: true,
     },
+    delivery: {
+      /** Set once the staff alerts were actually sent: before that, 0 means "not yet", not "nobody" (review #26). */
+      recordedAt: { type: Date },
+      staffNotified: { count: { type: Number, default: 0 }, at: { type: Date } },
+      liveDelivered: { count: { type: Number, default: 0 }, at: { type: Date } },
+      email: {
+        // sending: in progress; gave_up: 5 failed attempts or no address any more; stopped: staff had
+        // already responded, so retrying would only repeat a resolved alarm (reviews #21/#23/#25).
+        // Absent: not recorded yet (the alert step could not store it); the retry job sends it.
+        status: { type: String, enum: ['not_configured', 'sending', 'simulated', 'accepted', 'failed', 'gave_up', 'stopped'] },
+        at: { type: Date },
+        messageId: { type: String },
+        attempts: { type: Number, default: 0 },
+        lastError: { type: String },
+        nextAttemptAt: { type: Date },
+        claimedAt: { type: Date },
+      },
+    },
+    statusVersion: { type: Number, default: 0 },
   },
   {
     timestamps: true,
   }
 );
+sosSchema.index({ 'delivery.email.status': 1, 'delivery.email.nextAttemptAt': 1 });
 
 // 2D Sphere spatial index on location (sparse since location is optional)
 sosSchema.index({ 'currentLocation.location': '2dsphere' }, { sparse: true });

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DEBUG BUILD ONLY. Lets the debug app load a plain-http dev server (CAP_SERVER_URL, e.g.
+  http://localhost:8085 over `adb reverse`, or a private-LAN address in Wi-Fi mode) and call the
+  demo API on http://localhost:5055. Release builds use app/src/main/res/xml/network_security_config.xml,
+  which forbids cleartext. System trust anchors only: no user-installed CAs.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

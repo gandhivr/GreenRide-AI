@@ -7,22 +7,121 @@ export interface LocationPreset {
 }
 
 export const LOCATION_PRESETS: LocationPreset[] = [
-  { id: "lj-main-gate", name: "LJ Campus Main Gate", address: "LJ University Campus Gate 1, L.J. College Road, Near Saket 2", lng: 72.4888, lat: 22.9975 },
-  { id: "lj-canteen", name: "LJ Canteen & Central Hub", address: "LJ University Canteen, Central Campus", lng: 72.4895, lat: 22.9965 },
-  { id: "iscon", name: "Iscon Cross Roads", address: "Iscon Cross Roads, SG Highway, Ahmedabad", lng: 72.5075, lat: 23.0273 },
-  { id: "pakwan", name: "Pakwan Cross Roads", address: "Pakwan Cross Roads, SG Highway & Sindhu Bhavan", lng: 72.5118, lat: 23.0387 },
-  { id: "shivranjani", name: "Satellite / Shivranjani", address: "Shivranjani Cross Roads, Satellite, Ahmedabad", lng: 72.5302, lat: 23.0244 },
-  { id: "prahlad-nagar", name: "Prahlad Nagar Garden", address: "Prahlad Nagar AUDA Garden, Corporate Road", lng: 72.5061, lat: 23.0130 },
-  { id: "commerce-six", name: "Commerce Six Roads / Navrangpura", address: "Commerce Six Roads, Navrangpura", lng: 72.5531, lat: 23.0407 },
-  { id: "maninagar", name: "Maninagar Railway Station", address: "Maninagar Railway Station, Maninagar", lng: 72.6109, lat: 22.9987 },
-  { id: "airport", name: "SVPI International Airport", address: "SVPI Airport, Hansol, Ahmedabad", lng: 72.6306, lat: 23.0759 },
-  { id: "gota-vasantnagar", name: "Gota / Vasant Nagar Township", address: "Vasant Nagar Township, Gota, SG Highway, Ahmedabad", lng: 72.5360, lat: 23.1050 },
-  { id: "gota", name: "Gota Bridge / SG Highway North", address: "Gota Cross Roads, SG Highway", lng: 72.5380, lat: 23.1020 },
+  {
+    id: "lj-main-gate",
+    name: "LJ Campus Main Gate",
+    address: "LJ University Campus Gate 1, L.J. College Road, Near Saket 2",
+    lng: 72.4888,
+    lat: 22.9975,
+  },
+  {
+    id: "lj-canteen",
+    name: "LJ Canteen & Central Hub",
+    address: "LJ University Canteen, Central Campus",
+    lng: 72.4895,
+    lat: 22.9965,
+  },
+  {
+    id: "iscon",
+    name: "Iscon Cross Roads",
+    address: "Iscon Cross Roads, SG Highway, Ahmedabad",
+    lng: 72.5075,
+    lat: 23.0273,
+  },
+  {
+    id: "pakwan",
+    name: "Pakwan Cross Roads",
+    address: "Pakwan Cross Roads, SG Highway & Sindhu Bhavan",
+    lng: 72.5118,
+    lat: 23.0387,
+  },
+  {
+    id: "shivranjani",
+    name: "Satellite / Shivranjani",
+    address: "Shivranjani Cross Roads, Satellite, Ahmedabad",
+    lng: 72.5302,
+    lat: 23.0244,
+  },
+  {
+    id: "prahlad-nagar",
+    name: "Prahlad Nagar Garden",
+    address: "Prahlad Nagar AUDA Garden, Corporate Road",
+    lng: 72.5061,
+    lat: 23.013,
+  },
+  {
+    id: "commerce-six",
+    name: "Commerce Six Roads / Navrangpura",
+    address: "Commerce Six Roads, Navrangpura",
+    lng: 72.5531,
+    lat: 23.0407,
+  },
+  {
+    id: "maninagar",
+    name: "Maninagar Railway Station",
+    address: "Maninagar Railway Station, Maninagar",
+    lng: 72.6109,
+    lat: 22.9987,
+  },
+  {
+    id: "airport",
+    name: "SVPI International Airport",
+    address: "SVPI Airport, Hansol, Ahmedabad",
+    lng: 72.6306,
+    lat: 23.0759,
+  },
+  {
+    id: "gota-vasantnagar",
+    name: "Gota / Vasant Nagar Township",
+    address: "Vasant Nagar Township, Gota, SG Highway, Ahmedabad",
+    lng: 72.536,
+    lat: 23.105,
+  },
+  {
+    id: "gota",
+    name: "Gota Bridge / SG Highway North",
+    address: "Gota Cross Roads, SG Highway",
+    lng: 72.538,
+    lat: 23.102,
+  },
 ];
 
 import { Capacitor } from "@capacitor/core";
 import { Geolocation } from "@capacitor/geolocation";
-import { findMatchingAhmedabadLocation, snapOrFormatGpsLocation, getNearestAhmedabadLocation } from "./ahmedabad-locations";
+import {
+  AHMEDABAD_LOCATIONS,
+  findMatchingAhmedabadLocation,
+  snapOrFormatGpsLocation,
+  getNearestAhmedabadLocation,
+} from "./ahmedabad-locations";
+
+/**
+ * Exact (case-insensitive) lookup by preset or known-place name — never a fuzzy guess.
+ * Used for deep links and typed text, so a partial word ("lj", "ga") can never silently become
+ * a real location; anything else must be picked from the suggestions list or the map.
+ */
+export function findExactPreset(text: string): LocationPreset | undefined {
+  const q = (text || "")
+    .trim()
+    .toLowerCase()
+    .replace(/,\s*ahmedabad$/, "")
+    .trim();
+  if (!q) return undefined;
+  const preset = LOCATION_PRESETS.find(
+    (p) => p.name.toLowerCase() === q || p.address.toLowerCase() === q,
+  );
+  if (preset) return preset;
+  const place = AHMEDABAD_LOCATIONS.find((l) => l.name.toLowerCase() === q);
+  return place
+    ? {
+        id: place.id,
+        name: place.name,
+        address: `${place.name}, ${place.area}, ${place.city}`,
+        lng: place.longitude,
+        lat: place.latitude,
+      }
+    : undefined;
+}
 
 /**
  * Finds a matching location preset by name or keyword.
@@ -32,7 +131,9 @@ export function findMatchingPreset(text: string): LocationPreset | undefined {
   if (!text || !text.trim()) return undefined;
   const q = text.toLowerCase().trim();
   if (q.includes("gota") || q.includes("vasant")) {
-    const gotaMatch = LOCATION_PRESETS.find((p) => p.id === "gota-vasantnagar") || LOCATION_PRESETS.find((p) => p.id === "gota");
+    const gotaMatch =
+      LOCATION_PRESETS.find((p) => p.id === "gota-vasantnagar") ||
+      LOCATION_PRESETS.find((p) => p.id === "gota");
     if (gotaMatch) return gotaMatch;
   }
   const presetMatch = LOCATION_PRESETS.find(
@@ -40,7 +141,7 @@ export function findMatchingPreset(text: string): LocationPreset | undefined {
       p.name.toLowerCase().includes(q) ||
       p.address.toLowerCase().includes(q) ||
       q.includes(p.id) ||
-      (q.includes("lj") && p.id.includes("lj"))
+      (q.includes("lj") && p.id.includes("lj")),
   );
   if (presetMatch) return presetMatch;
 
@@ -111,7 +212,7 @@ export async function getBrowserLocation(): Promise<{ lng: number; lat: number; 
 
       if (permStatus.location === "denied") {
         throw new Error(
-          "Location permission was denied. Please allow location access in your device settings to find nearby rides."
+          "Location permission was denied. Please allow location access in your device settings to find nearby rides.",
         );
       }
 
@@ -130,17 +231,29 @@ export async function getBrowserLocation(): Promise<{ lng: number; lat: number; 
         throw err;
       }
       // If native location failed (e.g. GPS toggled off or indoor timeout), try web fallback or throw clear error
-      if (err.message && (err.message.includes("disabled") || err.message.includes("Location services"))) {
-        throw new Error("Device location (GPS) is turned off. Please turn on Location in your device quick settings.");
+      if (
+        err.message &&
+        (err.message.includes("disabled") || err.message.includes("Location services"))
+      ) {
+        throw new Error(
+          "Device location (GPS) is turned off. Please turn on Location in your device quick settings.",
+        );
       }
-      throw new Error(err?.message || "Unable to acquire GPS lock. Please check your location settings or pick a stop manually.");
+      throw new Error(
+        err?.message ||
+          "Unable to acquire GPS lock. Please check your location settings or pick a stop manually.",
+      );
     }
   }
 
   // Fallback for Web / Desktop / Mobile Browser
   return new Promise((resolve, reject) => {
     if (typeof window === "undefined" || !navigator.geolocation) {
-      reject(new Error("Geolocation is not supported by your browser. Please select your pickup point manually."));
+      reject(
+        new Error(
+          "Geolocation is not supported by your browser. Please select your pickup point manually.",
+        ),
+      );
       return;
     }
 
@@ -162,7 +275,7 @@ export async function getBrowserLocation(): Promise<{ lng: number; lat: number; 
         }
         reject(new Error(errorMsg));
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
     );
   });
 }

@@ -20,7 +20,7 @@ const groups = [
     label: "Earlier",
     items: [
       { icon: XCircle, tone: "danger", title: "Ride cancelled", desc: "Rohan cancelled the 09:00 AM shared ride.", t: "yesterday" },
-      { icon: AlertTriangle, tone: "warning", title: "Emergency alert nearby", desc: "SOS resolved by campus security · Sector 4", t: "yesterday" },
+      { icon: AlertTriangle, tone: "warning", title: "Emergency alert nearby", desc: "An SOS near you was resolved by GreenRide safety staff", t: "yesterday" },
       { icon: Megaphone, tone: "info", title: "Announcement", desc: "Semester break — reduced ride frequency next week.", t: "2d ago" },
     ],
   },

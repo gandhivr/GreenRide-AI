@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { authenticate, authorize } from '../middleware/auth.middleware.js';
 import { requireAdminRole } from '../middleware/rbac.middleware.js';
 import rateLimit from 'express-rate-limit';
-import { authRateLimiter } from '../middleware/rateLimiter.js';
+import { mfaRateLimiter } from '../middleware/rateLimiter.js';
 import { User, UserRole, AdminRole } from '../models/user.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
 import { getAdminAnalytics } from '../controllers/analytics.controller.js';
@@ -18,7 +18,7 @@ const router = Router();
 
 // --- 1. MFA ENDPOINTS ---
 router.post('/admin/mfa/setup', authenticate, authorize(UserRole.ADMIN), AdminController.setupMfa);
-router.post('/admin/mfa/verify', authRateLimiter, AdminController.verifyMfa);
+router.post('/admin/mfa/verify', mfaRateLimiter, AdminController.verifyMfa);
 
 // --- 2. ACCOUNT CONTROLS & RBAC ---
 router.post(
@@ -26,6 +26,20 @@ router.post(
   authenticate,
   requireAdminRole(AdminRole.SYSTEM_ADMIN, AdminRole.SAFETY_OPERATOR),
   AdminController.suspendUser
+);
+
+router.post(
+  '/admin/users/:id/mfa/reset',
+  authenticate,
+  requireAdminRole(AdminRole.SYSTEM_ADMIN),
+  AdminController.resetAdminMfa
+);
+
+router.patch(
+  '/admin/users/:id/name',
+  authenticate,
+  requireAdminRole(AdminRole.SYSTEM_ADMIN, AdminRole.VERIFICATION_REVIEWER),
+  AdminController.correctUserName
 );
 
 router.post(
@@ -98,7 +112,6 @@ const announcementCreateLimiter = rateLimit({
   message: { success: false, message: 'Too many announcement requests, please try again later.' },
   standardHeaders: true,
   legacyHeaders: false,
-  validate: { keyGeneratorIpFallback: false } as any,
 });
 router.post(
   '/admin/announcements',
@@ -135,22 +148,34 @@ const USER_DIRECTORY_ROLES = [AdminRole.SYSTEM_ADMIN, AdminRole.SUPPORT_OPERATOR
 router.get('/admin/users', authenticate, requireAdminRole(...USER_DIRECTORY_ROLES), AdminUsersController.list);
 router.get('/admin/users/:id', authenticate, requireAdminRole(...USER_DIRECTORY_ROLES), AdminUsersController.detail);
 
+// C7: ride starting points are often homes. Safety/System only, rounded to ~1 km cells, and a cell
+// with fewer than 3 rides is not shown at all.
 router.get(
   '/admin/heatmap',
   authenticate,
-  authorize(UserRole.ADMIN),
-  catchAsync(async (req, res) => {
-    const points = await Ride.aggregate([
-      { $match: { isDeleted: false } },
-      { $group: { _id: '$source.location.coordinates', count: { $sum: 1 } } },
-      { $sort: { count: -1 } },
-      { $limit: 200 },
-    ]);
-    sendResponse(res, 200, 'Pickup density', {
-      points: points
-        .filter((p) => Array.isArray(p._id) && p._id.length === 2)
-        .map((p) => ({ lng: p._id[0], lat: p._id[1], count: p.count })),
-    });
+  requireAdminRole(AdminRole.SYSTEM_ADMIN, AdminRole.SAFETY_OPERATOR),
+  catchAsync(async (_req, res) => {
+    const cell = (v: number) => Math.round(v * 100) / 100;
+    const rides = await Ride.find({ isDeleted: false }).select('source.location.coordinates driverId').lean();
+    const counts = new Map<string, { lng: number; lat: number; count: number; drivers: Set<string> }>();
+    for (const r of rides as any[]) {
+      const c = r?.source?.location?.coordinates;
+      if (!Array.isArray(c) || c.length !== 2) continue;
+      const lng = cell(c[0]);
+      const lat = cell(c[1]);
+      const key = `${lng},${lat}`;
+      const cur = counts.get(key) || { lng, lat, count: 0, drivers: new Set<string>() };
+      cur.count += 1;
+      cur.drivers.add(String(r.driverId));
+      counts.set(key, cur);
+    }
+    // Review #16: one commuter's daily rides from home must not form a visible cell on their own.
+    const points = [...counts.values()]
+      .filter((p) => p.drivers.size >= 3)
+      .map(({ lng, lat, count }) => ({ lng, lat, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 200);
+    sendResponse(res, 200, 'Pickup density (about 1 km cells; cells with fewer than 3 different drivers hidden)', { points, cellKm: 1.1, minDrivers: 3 });
   })
 );
 

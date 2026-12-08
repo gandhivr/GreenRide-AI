@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, ShieldOff, UserCheck } from "lucide-react";
+import { KeyRound, Loader2, PencilLine, ShieldOff, UserCheck } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +23,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/ride-api";
-import { adminRoleLabel, can } from "@/lib/admin-permissions";
+import { adminRoleLabel, can, canCorrectUserName } from "@/lib/admin-permissions";
+import { nameEditFor, sosSectionState, type NameEdit } from "@/lib/admin-user-detail";
 import { useMember } from "@/components/role/RoleLayout";
 import { ForbiddenState } from "@/components/admin/ForbiddenState";
 import { ReasonDialog } from "@/components/admin/ReasonDialog";
@@ -54,6 +57,8 @@ export type UserDetail = {
     departureTime: string;
     source?: { address?: string };
     destination?: { address?: string };
+    /** Set for roles that may not see ride addresses (review #15). */
+    addressesHidden?: boolean;
   }>;
   recentSos: Array<{
     _id: string;
@@ -65,7 +70,7 @@ export type UserDetail = {
   auditTrail: AuditEntry[];
 };
 
-type Pending = { kind: "suspend" | "reactivate"; reason?: string } | null;
+type Pending = { kind: "suspend" | "reactivate" | "mfaReset"; reason?: string } | null;
 
 const COPY = {
   suspend: {
@@ -82,7 +87,16 @@ const COPY = {
     destructive: false,
     verb: "reactivated",
   },
+  mfaReset: {
+    title: "Reset two-factor",
+    description:
+      "Use this when an administrator lost their authenticator. They are signed out everywhere and must set up two-factor again at their next sign-in.",
+    confirm: "Reset two-factor",
+    destructive: true,
+    verb: "two-factor reset",
+  },
 } as const;
+const ACTION_PATH = { suspend: "suspend", reactivate: "reactivate", mfaReset: "mfa/reset" } as const;
 
 const dash = (v: unknown) => (v === undefined || v === null || v === "" ? "—" : String(v));
 const fmtDate = (v?: string) => (v ? new Date(v).toLocaleDateString() : "—");
@@ -119,6 +133,7 @@ export function UserDetailSheet({
   const [forbidden, setForbidden] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
   const [busy, setBusy] = useState(false);
+  const [nameEdit, setNameEdit] = useState<NameEdit | null>(null);
 
   // Only the newest request may update state; the currently displayed id is tracked for actions.
   const loadSeq = useRef(0);
@@ -148,6 +163,7 @@ export function UserDetailSheet({
   useEffect(() => {
     setDetail(null);
     setPending(null);
+    setNameEdit(null);
     void load();
   }, [load]);
 
@@ -160,6 +176,33 @@ export function UserDetailSheet({
   const canSuspend = can(adminRole, "users.suspend") && mayActOnTarget && active;
   const canReactivate = can(adminRole, "users.reactivate") && mayActOnTarget && !!user && !active;
   const canViewDocs = can(adminRole, "documents.view");
+  const canResetMfa = can(adminRole, "users.mfaReset") && !isSelf && targetIsAdmin && !!user?.mfaEnabled;
+  const canCorrectName = !!user && canCorrectUserName(adminRole, { isSelf, targetRole: user.role });
+  // The editor only ever belongs to the user it was opened for (review #19).
+  const activeNameEdit = nameEditFor(nameEdit, userId);
+  // Other roles get the SOS count but no entries: never "No SOS alerts" when there are some (#15).
+  const sosState = detail
+    ? sosSectionState({ count: detail.stats.sos, entries: detail.recentSos.length })
+    : "none";
+
+  const submitNameCorrection = async () => {
+    if (!activeNameEdit) return;
+    const { userId: targetId, name, reason } = activeNameEdit;
+    setBusy(true);
+    try {
+      await apiRequest(`/admin/users/${targetId}/name`, "PATCH", { fullName: name, reason });
+      toast.success("Name corrected (recorded in the audit log)");
+      onChanged();
+      if (currentId.current === targetId) {
+        setNameEdit(null);
+        await load();
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not correct the name");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const execute = async () => {
     if (!pending?.reason || !userId) return;
@@ -167,8 +210,8 @@ export function UserDetailSheet({
     const targetId = userId; // the id displayed when the action started
     setBusy(true);
     try {
-      await apiRequest(`/admin/users/${targetId}/${kind}`, "POST", { reason });
-      toast.success(`Account ${COPY[kind].verb}`);
+      await apiRequest(`/admin/users/${targetId}/${ACTION_PATH[kind]}`, "POST", { reason });
+      toast.success(kind === "mfaReset" ? "Two-factor reset" : `Account ${COPY[kind].verb}`);
       setPending(null);
       onChanged();
       if (currentId.current === targetId) await load();
@@ -265,7 +308,9 @@ export function UserDetailSheet({
                     <li key={r._id} className="rounded-lg border border-border/60 p-2.5 text-xs">
                       <div className="flex justify-between gap-2">
                         <span className="font-semibold">
-                          {dash(r.source?.address)} to {dash(r.destination?.address)}
+                          {r.addressesHidden
+                            ? "Route hidden (Safety Operators and System Admins only)"
+                            : `${dash(r.source?.address)} to ${dash(r.destination?.address)}`}
                         </span>
                         <span>{words(r.rideStatus)}</span>
                       </div>
@@ -278,7 +323,12 @@ export function UserDetailSheet({
 
             <section className="space-y-2">
               <h3 className="text-sm font-bold">Recent SOS alerts</h3>
-              {detail.recentSos.length === 0 ? (
+              {sosState === "hidden" ? (
+                <Empty>
+                  SOS alerts are hidden for your role. Only Safety Operators and System Admins can
+                  see them.
+                </Empty>
+              ) : sosState === "none" ? (
                 <Empty>No SOS alerts.</Empty>
               ) : (
                 <ul className="space-y-1.5">
@@ -329,8 +379,68 @@ export function UserDetailSheet({
               )}
             </section>
 
-            {canSuspend || canReactivate ? (
+            {canCorrectName ? (
+              <section className="space-y-2 border-t pt-4">
+                {activeNameEdit ? (
+                  <div className="space-y-2" aria-label="Correct the account name">
+                    <Input
+                      aria-label="Corrected full name"
+                      value={activeNameEdit.name}
+                      onChange={(e) => setNameEdit({ ...activeNameEdit, name: e.target.value })}
+                    />
+                    <Textarea
+                      aria-label="Reason for the correction"
+                      placeholder="Why is the name being corrected? (recorded in the audit log)"
+                      value={activeNameEdit.reason}
+                      onChange={(e) => setNameEdit({ ...activeNameEdit, reason: e.target.value })}
+                    />
+                    <div className="flex justify-end gap-2">
+                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => setNameEdit(null)}>
+                        Cancel
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={
+                          busy ||
+                          activeNameEdit.name.trim().length < 2 ||
+                          activeNameEdit.reason.trim().length < 5
+                        }
+                        onClick={() => void submitNameCorrection()}
+                      >
+                        Save corrected name
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setNameEdit({
+                        userId: String(user._id),
+                        name: user.fullName || "",
+                        reason: "",
+                      })
+                    }
+                  >
+                    <PencilLine className="mr-1 h-4 w-4" /> Correct name
+                  </Button>
+                )}
+              </section>
+            ) : null}
+
+            {canSuspend || canReactivate || canResetMfa ? (
               <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+                {canResetMfa ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setPending({ kind: "mfaReset" })}
+                  >
+                    <KeyRound className="mr-1 h-4 w-4" /> Reset two-factor
+                  </Button>
+                ) : null}
                 {canSuspend ? (
                   <Button
                     size="sm"

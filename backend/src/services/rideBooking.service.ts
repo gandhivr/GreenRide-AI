@@ -15,10 +15,23 @@ import { env } from "../config/env.js";
 import { getIO } from "../socket.js";
 import { RideService } from "./ride.service.js";
 import { RecurringTemplate, TemplateStatus } from "../models/recurringTemplate.model.js";
+import { projectOntoRoute, rideRoute } from "./routeGeometry.js";
 
 const seatsSchema = z.object({
   seatsRequested: z.number().int().min(1).max(8),
 });
+const requestPointSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  address: z.string().trim().min(1).max(300).optional(),
+});
+type RequestPoint = z.infer<typeof requestPointSchema>;
+const directRequestSchema = seatsSchema.extend({
+  pickupPoint: requestPointSchema.optional(),
+  dropPoint: requestPointSchema.optional(),
+});
+/** Same as the maximum search radius: a request can't be further from the route than search allows. */
+const MAX_REQUEST_POINT_OFFSET_M = 10_000;
 const published = [RideStatus.UPCOMING, RideStatus.SCHEDULED];
 const requestFields =
   "rideId driverId passengerId requestStatus pickupPoint dropPoint seatsRequested requestTime acceptedAt expiresAt aiMatchScore eligibleDrivers";
@@ -26,6 +39,9 @@ const bookingFields =
   "rideId passengerId driverId rideRequestId bookingStatus seatsBooked bookingTime otpVerified boardedAt";
 const rideFields =
   "source destination departureTime rideStatus availableSeats bookedSeats driverId vehicleId";
+/** Side effects (socket emits) queued inside a transaction and run only after it commits. */
+type AfterCommit = Array<() => void>;
+
 const notificationTypes = [
   "RIDE_REQUEST_SUBMITTED",
   "RIDE_REQUEST_RECEIVED",
@@ -34,11 +50,21 @@ const notificationTypes = [
   "RIDE_REQUEST_CANCELLED",
 ];
 
+/** What a driver may see about a passenger: the name and whether the student ID was checked (status only). */
+const PASSENGER_PUBLIC = "fullName studentVerification.status";
+
 export class RideBookingService {
   static async manifest(userId:string,rideId:string) {
     this.id(rideId);await this.driver(userId);
     if(!await Ride.exists({_id:rideId,driverId:userId}))throw new ApiError(404,'Ride not found');
-    return Booking.find({rideId,driverId:userId}).select('passengerId seatsBooked bookingStatus OTPVerified boardedAt').populate('passengerId','fullName').sort({_id:1});
+    // Select the stored flag: OTPVerified is only a virtual alias and virtuals are not serialised,
+    // so the manifest used to report nobody as boarded. Both spellings are returned for older clients.
+    const bookings = await Booking.find({rideId,driverId:userId})
+      .select('passengerId seatsBooked bookingStatus otpVerified boardedAt')
+      .populate('passengerId',PASSENGER_PUBLIC)
+      .sort({_id:1})
+      .lean();
+    return bookings.map((b:any)=>({...b,otpVerified:b.otpVerified===true,OTPVerified:b.otpVerified===true}));
   }
 
   private static id(value: string) {
@@ -85,8 +111,13 @@ export class RideBookingService {
     if (!profile._id.equals(ride.driverProfileId) || !vehicle)
       throw new ApiError(409, "This ride is no longer available for requests");
   }
+  /**
+   * Runs `work` in a transaction. Socket emits must not happen inside `work` (the driver retries
+   * the callback on transient errors, and an aborted attempt must not announce anything): push
+   * them onto `after`, which runs once, only for the attempt that actually committed.
+   */
   private static async transaction<T>(
-    work: (session?: ClientSession) => Promise<T>,
+    work: (session: ClientSession | undefined, after: AfterCommit) => Promise<T>,
   ): Promise<T> {
     // Wait for the unique indexes; index-build failures must never weaken duplicate protection.
     await Promise.all([
@@ -95,6 +126,22 @@ export class RideBookingService {
       Notification.init(),
     ]);
 
+    let after: AfterCommit = [];
+    const attempt = (session?: ClientSession) => {
+      after = []; // discard effects queued by an earlier, rolled-back attempt
+      return work(session, after);
+    };
+    const committed = (result: T): T => {
+      for (const effect of after) {
+        try {
+          effect();
+        } catch (e: any) {
+          logger.warn(`[RideBookingService] post-commit notification failed: ${e?.message || e}`);
+        }
+      }
+      return result;
+    };
+
     const supportsTx = await checkTransactionSupport();
     if (!supportsTx) {
       if (env.NODE_ENV !== 'development') {
@@ -102,7 +149,7 @@ export class RideBookingService {
         throw new ApiError(503, 'Database transactions are currently unavailable. Multi-document operations require replica set transactions.');
       }
       try {
-        return await work(undefined);
+        return committed(await attempt(undefined));
       } catch (error: any) {
         if (error.code === 11000)
           throw new ApiError(
@@ -114,10 +161,12 @@ export class RideBookingService {
     }
 
     try {
-      return await mongoose.connection.transaction(work as (session: ClientSession) => Promise<T>, {
-        readConcern: { level: "snapshot" },
-        writeConcern: { w: "majority" },
-      });
+      return committed(
+        await mongoose.connection.transaction(attempt as (session: ClientSession) => Promise<T>, {
+          readConcern: { level: "snapshot" },
+          writeConcern: { w: "majority" },
+        }),
+      );
     } catch (error: any) {
       if (error.code === 20 || error.code === 263 || (error.errmsg && error.errmsg.includes('Transaction numbers are only allowed'))) {
         if (env.NODE_ENV !== 'development') {
@@ -125,7 +174,7 @@ export class RideBookingService {
           throw new ApiError(503, 'Database transactions are currently unavailable. Multi-document operations require replica set transactions.');
         }
         logger.warn('[RideBookingService] Replica set transaction unavailable at runtime, falling back to direct execution');
-        return await work(undefined);
+        return committed(await attempt(undefined));
       }
       if (error.code === 11000)
         throw new ApiError(
@@ -137,6 +186,7 @@ export class RideBookingService {
   }
   private static async notify(
     session: ClientSession | undefined,
+    after: AfterCommit,
     userId: mongoose.Types.ObjectId,
     type: string,
     title: string,
@@ -144,40 +194,34 @@ export class RideBookingService {
     requestId: mongoose.Types.ObjectId,
     driver = false,
   ) {
+    const actionUrl = driver ? "/driver/requests" : "/student/bookings";
     await Notification.create(
-      [
-        {
-          userId,
-          type,
-          title,
-          message,
-          actionUrl: driver ? "/driver/requests" : "/student/bookings",
-          metadata: { requestId },
-        },
-      ],
+      [{ userId, type, title, message, actionUrl, metadata: { requestId } }],
       session ? { session } : undefined,
     );
-    try {
-      const io = getIO();
-      if (io) {
-        io.to(`user:${userId.toString()}`).emit('new_notification', {
-          type,
-          title,
-          message,
-          actionUrl: driver ? "/driver/requests" : "/student/bookings",
-          isRead: false,
-          createdAt: new Date(),
-        });
-      }
-    } catch {}
+    after.push(() => {
+      getIO()?.to(`user:${userId.toString()}`).emit('new_notification', {
+        type,
+        title,
+        message,
+        actionUrl,
+        isRead: false,
+        createdAt: new Date(),
+      });
+    });
   }
   static async submit(rideId: string, passengerId: string, input: unknown) {
     this.id(rideId);
-    const parsed = seatsSchema.safeParse(input);
+    const parsed = directRequestSchema.safeParse(input);
     if (!parsed.success)
-      throw new ApiError(400, "Choose between 1 and 8 whole seats");
+      throw new ApiError(
+        400,
+        parsed.error.issues.some((i) => i.path[0] === "seatsRequested")
+          ? "Choose between 1 and 8 whole seats"
+          : "Pickup and drop must be valid map locations",
+      );
     const seats = parsed.data.seatsRequested;
-    const requestId = await this.transaction(async (session) => {
+    const requestId = await this.transaction(async (session, after) => {
       await this.account(passengerId, session);
       const ride = await Ride.findOne({
         _id: rideId,
@@ -189,6 +233,7 @@ export class RideBookingService {
       await this.eligible(ride, session);
       if (ride.availableSeats - ride.bookedSeats < seats)
         throw new ApiError(409, "Not enough seats remain");
+      const { pickupPoint, dropPoint } = this.passengerSegment(ride, parsed.data.pickupPoint, parsed.data.dropPoint);
       if (
         (await RideRequest.exists({
           rideId,
@@ -214,8 +259,8 @@ export class RideBookingService {
           {
             rideId: ride._id,
             passengerId,
-            pickupPoint: ride.source,
-            dropPoint: ride.destination,
+            pickupPoint,
+            dropPoint,
             seatsRequested: seats,
             requestStatus: RequestStatus.PENDING,
             expiresAt: ride.departureTime,
@@ -225,6 +270,7 @@ export class RideBookingService {
       );
       await this.notify(
         session,
+        after,
         new mongoose.Types.ObjectId(passengerId),
         "RIDE_REQUEST_SUBMITTED",
         "Request submitted",
@@ -233,6 +279,7 @@ export class RideBookingService {
       );
       await this.notify(
         session,
+        after,
         ride.driverId,
         "RIDE_REQUEST_RECEIVED",
         "New ride request",
@@ -241,22 +288,41 @@ export class RideBookingService {
         true,
       );
 
-      const io = getIO();
-      if (io) {
-        io.to(`user:${ride.driverId.toString()}`).emit("new_ride_request", {
+      after.push(() => {
+        getIO()?.to(`user:${ride.driverId.toString()}`).emit("new_ride_request", {
           requestId: request._id,
           rideId: ride._id,
-          pickupLocation: ride.source.address,
-          dropLocation: ride.destination.address,
+          pickupLocation: pickupPoint.address,
+          dropLocation: dropPoint.address,
           seatsRequested: seats,
           departureTime: ride.departureTime,
           requestTime: request.createdAt,
         });
-      }
+      });
 
       return request._id.toString();
     });
     return this.requestResult(requestId);
+  }
+
+  /**
+   * The passenger's own pickup/drop on this ride. Clients that send nothing keep the legacy
+   * behaviour (whole ride). Sent points must lie near the route, pickup before drop.
+   */
+  private static passengerSegment(ride: IRide, pickup?: RequestPoint, drop?: RequestPoint) {
+    const route = rideRoute(ride as any);
+    const place = (p: RequestPoint | undefined, fallback: any, label: string) => {
+      if (!p) return { point: fallback, along: null as number | null };
+      const proj = projectOntoRoute(route, [p.longitude, p.latitude]);
+      if (!proj || proj.offsetM > MAX_REQUEST_POINT_OFFSET_M)
+        throw new ApiError(400, `Your ${label} is too far from this ride's route. Search again from a nearer point.`);
+      return { point: this.toGeoPoint(p), along: proj.alongM };
+    };
+    const a = place(pickup, ride.source, "pickup");
+    const b = place(drop, ride.destination, "drop");
+    if (a.along !== null && b.along !== null && a.along >= b.along)
+      throw new ApiError(400, "This ride travels the other way: your pickup must come before your drop on its route.");
+    return { pickupPoint: a.point, dropPoint: b.point };
   }
 
   /** YYYY-MM-DD of the given instant in India Standard Time (UTC+05:30), matching RideService search. */
@@ -453,7 +519,7 @@ export class RideBookingService {
   private static async requestResult(id: string) {
     return RideRequest.findById(id)
       .select(requestFields)
-      .populate("passengerId", "fullName")
+      .populate("passengerId", PASSENGER_PUBLIC)
       .populate({
         path: "rideId",
         select: rideFields,
@@ -470,7 +536,7 @@ export class RideBookingService {
     optionalRideId?: string,
   ) {
     this.id(id);
-    const bookingId = await this.transaction(async (session) => {
+    const bookingId = await this.transaction(async (session, after) => {
       await this.driver(driverId, session);
       const request = await RideRequest.findById(id).session(session || null);
       if (!request) throw new ApiError(404, "Request not found");
@@ -564,6 +630,7 @@ export class RideBookingService {
         await request.save(session ? { session } : {});
         await this.notify(
           session,
+          after,
           request.passengerId,
           "RIDE_REQUEST_REJECTED",
           "Request rejected",
@@ -650,6 +717,7 @@ export class RideBookingService {
 
       await this.notify(
         session,
+        after,
         claimed.passengerId,
         "RIDE_REQUEST_ACCEPTED",
         "Booking confirmed",
@@ -657,9 +725,10 @@ export class RideBookingService {
         claimed._id,
       );
 
-      // Realtime Socket.IO Broadcast to winning driver, other drivers, and passenger
-      const io = getIO();
-      if (io) {
+      // Realtime broadcast to the passenger, the winning driver and other drivers — after commit.
+      after.push(() => {
+        const io = getIO();
+        if (!io) return;
         io.to(`user:${claimed.passengerId.toString()}`).emit("ride_accepted", {
           requestId: claimed._id,
           bookingId: booking._id,
@@ -675,17 +744,15 @@ export class RideBookingService {
           seatsBooked: claimed.seatsRequested,
         });
 
-        if (claimed.eligibleDrivers && claimed.eligibleDrivers.length > 0) {
-          for (const otherDId of claimed.eligibleDrivers) {
-            if (otherDId.toString() !== driverId) {
-              io.to(`user:${otherDId.toString()}`).emit("request_claimed", {
-                requestId: claimed._id,
-                message: "This ride request has been accepted by another driver.",
-              });
-            }
+        for (const otherDId of claimed.eligibleDrivers || []) {
+          if (otherDId.toString() !== driverId) {
+            io.to(`user:${otherDId.toString()}`).emit("request_claimed", {
+              requestId: claimed._id,
+              message: "This ride request has been accepted by another driver.",
+            });
           }
         }
-      }
+      });
 
       return booking._id.toString();
     });
@@ -698,7 +765,7 @@ export class RideBookingService {
   }
   static async cancel(id: string, passengerId: string) {
     this.id(id);
-    await this.transaction(async (session) => {
+    await this.transaction(async (session, after) => {
       await this.account(passengerId, session);
       const request = await RideRequest.findOne({
         _id: id,
@@ -723,22 +790,23 @@ export class RideBookingService {
       request.requestStatus = RequestStatus.CANCELLED;
       await request.save(session ? { session } : {});
 
-      // Realtime notification to all eligible drivers to close the broadcast prompt
-      const io = getIO();
-      if (io && request.eligibleDrivers && request.eligibleDrivers.length > 0) {
-        for (const dId of request.eligibleDrivers) {
-          io.to(`user:${dId.toString()}`).emit("request_cancelled", {
+      // Realtime notification to all eligible drivers to close the broadcast prompt — after commit.
+      const eligibleDrivers = [...(request.eligibleDrivers || [])];
+      after.push(() => {
+        for (const dId of eligibleDrivers) {
+          getIO()?.to(`user:${dId.toString()}`).emit("request_cancelled", {
             requestId: request._id,
             message: "The passenger cancelled this ride request.",
           });
         }
-      }
+      });
 
       if (request.rideId) {
         const ride = await Ride.findById(request.rideId).session(session || null);
         if (ride)
           await this.notify(
             session,
+            after,
             ride.driverId,
             "RIDE_REQUEST_CANCELLED",
             "Request cancelled",
@@ -865,7 +933,7 @@ export class RideBookingService {
     }
     const requests = await RideRequest.find(filter)
       .select(requestFields)
-      .populate("passengerId", "fullName")
+      .populate("passengerId", PASSENGER_PUBLIC)
       .populate({
         path: "rideId",
         select: rideFields,

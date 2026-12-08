@@ -7,6 +7,7 @@
   "scripts": {
     "test": "node src/scripts/with-test-replica.mjs --test --test-concurrency=1 --test-timeout=120000 \"tests/**/*.test.ts\"",
     "dev": "tsx watch src/server.ts",
+    "demo:stack": "tsx src/scripts/demo-stack.ts",
     "build": "tsc",
     "start": "node dist/server.js",
     "seed:students": "tsx populate-all-267-lj-students.ts",

@@ -542,8 +542,13 @@ export class RideService {
     const dayEnd = new Date(dayStart.getTime() + 86400000);
     const preferred = query.preferredTime ? new Date(query.preferredTime) : undefined;
     if (preferred && (preferred < dayStart || preferred >= dayEnd)) throw new ApiError(400, 'Preferred time must fall on the selected campus date');
-    const lower = new Date(Math.max(Date.now(), dayStart.getTime(), preferred ? preferred.getTime() - tolerance * 60000 : 0));
-    const upper = new Date(Math.min(dayEnd.getTime(), preferred ? preferred.getTime() + tolerance * 60000 : Infinity));
+    const now = Date.now();
+    const lower = new Date(Math.max(now, dayStart.getTime(), preferred ? preferred.getTime() - tolerance * 60000 : 0));
+    // N47: searching TODAY with no preferred time also covers the next 3 hours, even past midnight, so
+    // a ride published at 23:50 for 00:20 is not invisible. Other dates keep their own calendar day.
+    const searchingToday = dayStart.getTime() <= now && now < dayEnd.getTime();
+    const dayLimit = !preferred && searchingToday ? Math.max(dayEnd.getTime(), now + MATCHING.lateNightLookaheadMs) : dayEnd.getTime();
+    const upper = new Date(Math.min(dayLimit, preferred ? preferred.getTime() + tolerance * 60000 : Infinity));
     const filter = await this.publicFilter();
     filter.departureTime = { $gt: lower, $lt: upper };
     filter.$expr = { $gte: [{ $subtract: ['$availableSeats', '$bookedSeats'] }, Number(query.availableSeats || 1)] };
@@ -812,10 +817,10 @@ export class RideService {
       const remainingSeats = Math.max(0, r.availableSeats - r.bookedSeats);
 
       // Privacy: the radar is visible to every student, so never expose phone, licence plate,
-      // full name or an exact position. Phone/plate are only shown inside a confirmed booking.
+      // full name, a permanent driver id, route endpoints (often a home) or an exact position.
+      // Phone/plate/route are only shown inside a confirmed booking.
       drivers.push({
         rideId: r._id.toString(),
-        driverId: driverObj._id.toString(),
         driverName: radarDisplayName(driverObj.fullName),
         driverRating: pData?.rating ?? undefined,
         vehicleType: vehicleObj?.vehicleType || 'car',
@@ -828,14 +833,6 @@ export class RideService {
         isLiveGps,
         availableSeats: remainingSeats,
         pricePerSeat: r.pricePerSeat,
-        source: {
-          address: r.source.address,
-          coords: r.source.location.coordinates,
-        },
-        destination: {
-          address: r.destination.address,
-          coords: r.destination.location.coordinates,
-        },
         departureTime: r.departureTime,
         rideStatus: r.rideStatus,
         distanceToPickupKm,

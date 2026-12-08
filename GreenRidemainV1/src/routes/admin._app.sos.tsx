@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,7 @@ import {
   MessageSquare,
   Lock,
   X,
+  ShieldCheck,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -26,9 +27,11 @@ import {
   resolveSOSIncident,
   SOSIncident,
 } from "@/lib/api/sos";
-import { apiRequest, ApiRequestError } from "@/lib/ride-api";
+import { apiRequest, ApiRequestError, API_BASE_URL } from "@/lib/ride-api";
+import { io } from "socket.io-client";
 import { ForbiddenState } from "@/components/admin/ForbiddenState";
 import { useMember } from "@/components/role/RoleLayout";
+import { isOwnSentMessage } from "@/lib/admin-sos-chat";
 
 export const Route = createFileRoute("/admin/_app/sos")({
   component: AdminSOSPage,
@@ -51,18 +54,70 @@ function AdminSOSPage() {
   const [chatLoading, setChatLoading] = useState(false);
   const [chatMessages, setChatMessages] = useState<any[]>([]);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [chatWritable, setChatWritable] = useState(false);
+  const [reply, setReply] = useState("");
+  const [sending, setSending] = useState(false);
+  // The ride whose chat the drawer shows now. Late results for another ride are ignored (review #19).
+  const chatRideRef = useRef<string | null>(null);
+
+  /** Safety Operators may write while the incident is open (the server decides; System Admins read only). */
+  const sendReply = async () => {
+    const rideId = viewingChatRideId;
+    const text = reply.trim();
+    const token = localStorage.getItem("accessToken");
+    const senderId = member?._id || member?.id;
+    if (!rideId || !text || !token || !senderId) return;
+    setSending(true);
+    const socket = io(API_BASE_URL.replace(/\/api\/?$/, ""), { auth: { token }, transports: ["websocket", "polling"], reconnection: false });
+    const done = () => {
+      setSending(false);
+      socket.disconnect();
+    };
+    socket.once("connect", () => socket.emit("join_room", { rideId }));
+    socket.once("joined_room", () => socket.emit("send_message", { rideId, message: text }));
+    // The room carries everyone's messages: only our own message confirms delivery.
+    socket.on("new_message", (m: any) => {
+      if (!isOwnSentMessage(m, { rideId, senderId, text })) return;
+      if (chatRideRef.current === rideId) {
+        setChatMessages((prev) => (prev.some((x) => x._id === m._id) ? prev : [...prev, m]));
+        setReply("");
+      }
+      done();
+    });
+    socket.once("chat_error", (e: { message?: string }) => {
+      toast.error(e?.message || "Message not sent");
+      done();
+    });
+    socket.once("connect_error", () => {
+      toast.error("Could not connect. Message not sent.");
+      done();
+    });
+  };
+
+  /** Each ride starts with an empty, read-only drawer and no draft until the server says otherwise. */
+  const resetChat = (rideId: string | null) => {
+    chatRideRef.current = rideId;
+    setViewingChatRideId(rideId);
+    setChatMessages([]);
+    setChatError(null);
+    setChatWritable(false);
+    setReply("");
+  };
+  const closeChatLog = () => resetChat(null);
 
   const openChatLog = async (rideId: string) => {
-    setViewingChatRideId(rideId);
+    resetChat(rideId);
     setChatLoading(true);
-    setChatError(null);
     try {
-      const data = await apiRequest<{ messages: any[] }>(`/rides/${rideId}/messages`);
+      const data = await apiRequest<{ messages: any[]; isReadOnly?: boolean }>(`/rides/${rideId}/messages`);
+      if (chatRideRef.current !== rideId) return;
       setChatMessages(data?.messages || []);
+      setChatWritable(data?.isReadOnly === false);
     } catch (err: any) {
+      if (chatRideRef.current !== rideId) return;
       setChatError(err.message || "Failed to load chat history");
     } finally {
-      setChatLoading(false);
+      if (chatRideRef.current === rideId) setChatLoading(false);
     }
   };
 
@@ -92,6 +147,13 @@ function AdminSOSPage() {
   };
 
   useEffect(() => {
+    const onAlert = () => void fetchIncidents();
+    window.addEventListener("greenride:sos_alert", onAlert);
+    return () => window.removeEventListener("greenride:sos_alert", onAlert);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     fetchIncidents();
   }, [page]);
 
@@ -111,7 +173,7 @@ function AdminSOSPage() {
         ),
       );
       toast.success("Incident Acknowledged", {
-        description: `Security team dispatch noted for incident #${id.slice(-6).toUpperCase()}.`,
+        description: `Incident #${id.slice(-6).toUpperCase()}: the person who raised it now sees it was acknowledged.`,
       });
     } catch (err: any) {
       toast.error("Acknowledgement failed", { description: err.message });
@@ -151,7 +213,7 @@ function AdminSOSPage() {
   return (
     <SectionPage
       title="SOS Reports & Incident Queue"
-      subtitle="Active campus emergency alerts requiring immediate security coordination."
+      subtitle="Open SOS alerts from students and drivers. Acknowledge each one, then resolve or mark it a false alarm."
       action={
         <div className="flex items-center gap-2">
           <Badge className="bg-destructive/10 text-destructive border-destructive/20 gap-1.5 px-3 py-1">
@@ -182,19 +244,14 @@ function AdminSOSPage() {
           <div className="mt-1 text-3xl font-black text-destructive">{totalCount}</div>
           <div className="text-xs text-muted-foreground">Action required immediately</div>
         </div>
-        <div className="rounded-3xl border border-border/60 bg-card p-5">
-          <div className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Security Channel
+        <div className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-5 sm:col-span-2">
+          <div className="text-xs font-semibold uppercase tracking-widest text-amber-700 dark:text-amber-300">
+            Coverage
           </div>
-          <div className="mt-1 text-3xl font-black text-primary">24 / 7</div>
-          <div className="text-xs text-muted-foreground">Direct Campus Dispatch Active</div>
-        </div>
-        <div className="rounded-3xl border border-border/60 bg-card p-5">
-          <div className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Audit Retention
+          <div className="mt-1 text-sm font-semibold text-foreground">
+            Not a 24/7 service. Alerts reach Safety Operators and System Admins in this app; there is
+            no link to campus security or emergency services. Call 112 for emergencies.
           </div>
-          <div className="mt-1 text-3xl font-black text-foreground">100%</div>
-          <div className="text-xs text-muted-foreground">Immutable historical record</div>
         </div>
       </div>
 
@@ -289,6 +346,27 @@ function AdminSOSPage() {
                       )}
                     </div>
 
+                    <div className="flex items-center gap-2" data-testid="sos-delivery">
+                      <ShieldCheck className="h-4 w-4 text-muted-foreground" />
+                      <div className="text-muted-foreground">
+                        Alerted {incident.delivery?.staffNotified?.count ?? 0} staff in app ·{" "}
+                        {incident.delivery?.liveDelivered?.count ?? 0} had it open · email{" "}
+                        {incident.delivery?.email?.status === "accepted"
+                          ? "accepted by provider"
+                          : incident.delivery?.email?.status === "simulated"
+                            ? "simulated (not sent)"
+                            : incident.delivery?.email?.status === "failed"
+                              ? `failed (retrying, attempt ${incident.delivery?.email?.attempts ?? 1})`
+                              : incident.delivery?.email?.status === "sending"
+                                ? "sending"
+                                : incident.delivery?.email?.status === "gave_up"
+                                  ? "could not be sent"
+                                  : incident.delivery?.email?.status === "stopped"
+                                    ? "stopped (staff responded)"
+                                    : "not set up"}
+                      </div>
+                    </div>
+
                     <div className="flex items-center gap-2">
                       <MapPin className="h-4 w-4 text-primary" />
                       <div>
@@ -308,9 +386,11 @@ function AdminSOSPage() {
                           )}
                         </div>
                         <div className="text-muted-foreground text-[11px]">
-                          {incident.accuracyMeters
-                            ? `Accurate to ±${Math.round(incident.accuracyMeters)}m`
-                            : "No GPS snapshot provided"}
+                          {!incident.currentLocation
+                            ? "Ask the person where they are"
+                            : incident.accuracyMeters
+                              ? `Accurate to ±${Math.round(incident.accuracyMeters)} m`
+                              : "Accuracy not reported by the phone"}
                         </div>
                       </div>
                     </div>
@@ -395,7 +475,7 @@ function AdminSOSPage() {
                         </label>
                         <textarea
                           rows={2}
-                          placeholder="Document security dispatch, phone call, or safe arrival confirmation…"
+                          placeholder="What did you do? e.g. phoned the student and confirmed they are safe, or told them to call 112"
                           value={resolutionNotes}
                           onChange={(e) => setResolutionNotes(e.target.value)}
                           className="w-full rounded-xl border border-border p-2 bg-secondary/30 text-xs"
@@ -452,7 +532,7 @@ function AdminSOSPage() {
                   size="icon"
                   variant="ghost"
                   className="rounded-full h-8 w-8"
-                  onClick={() => setViewingChatRideId(null)}
+                  onClick={closeChatLog}
                 >
                   <X className="h-4 w-4" />
                 </Button>
@@ -504,13 +584,24 @@ function AdminSOSPage() {
                 )}
               </div>
 
+              {chatWritable ? (
+                <div className="flex gap-2 pt-2">
+                  <input
+                    aria-label="Reply to the people on this ride"
+                    className="flex-1 rounded-xl border border-border bg-background px-3 py-2 text-xs"
+                    placeholder="Write to the people on this ride (they see your name)"
+                    value={reply}
+                    onChange={(e) => setReply(e.target.value)}
+                  />
+                  <Button size="sm" disabled={sending || !reply.trim()} onClick={() => void sendReply()}>
+                    {sending ? "Sending..." : "Send"}
+                  </Button>
+                </div>
+              ) : chatLoading || chatError ? null : (
+                <p className="pt-2 text-[11px] text-muted-foreground">Read only for your role.</p>
+              )}
               <div className="flex justify-end pt-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="rounded-xl"
-                  onClick={() => setViewingChatRideId(null)}
-                >
+                <Button variant="secondary" size="sm" className="rounded-xl" onClick={closeChatLog}>
                   Close Audit View
                 </Button>
               </div>

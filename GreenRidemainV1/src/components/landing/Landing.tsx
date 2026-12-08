@@ -406,7 +406,7 @@ function Features() {
     {
       icon: Zap,
       title: "Live Tracking & SOS",
-      desc: "Real-time moving route with one-tap emergency SOS to campus security dispatch.",
+      desc: "Real-time moving route and an SOS that alerts GreenRide safety staff in the app (call 112 in danger).",
     },
     {
       icon: Users,
@@ -612,9 +612,9 @@ function CTA() {
               Create account
             </Button>
           </Link>
-          <Link to="/app" className="w-full sm:w-auto">
+          <Link to="/login" className="w-full sm:w-auto">
             <Button size="lg" variant="outline" className="w-full sm:w-auto">
-              Explore dashboard
+              Sign in
             </Button>
           </Link>
         </div>

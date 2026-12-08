@@ -75,6 +75,8 @@ export interface IDriverProfile extends Document {
   reviewedBy?: mongoose.Types.ObjectId;
   reviewedAt?: Date;
   rejectionReason?: string;
+  /** Set when an ADMIN rejects the application; only an admin decision (approve / request correction) clears it. */
+  adminRejectedAt?: Date;
   /** Set when an admin revokes a previously granted eligibility; cleared on reinstatement. */
   revokedAt?: Date;
   revokedBy?: mongoose.Types.ObjectId;
@@ -159,6 +161,7 @@ const driverProfileSchema: Schema<IDriverProfile> = new Schema(
     reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
     reviewedAt: { type: Date },
     rejectionReason: { type: String, default: '' },
+    adminRejectedAt: { type: Date },
     revokedAt: { type: Date, index: true },
     revokedBy: { type: Schema.Types.ObjectId, ref: 'User' },
 

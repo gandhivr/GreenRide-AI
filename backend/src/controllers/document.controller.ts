@@ -1,6 +1,5 @@
 import { Request, Response } from 'express';
 import path from 'path';
-import fs from 'fs';
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import mongoose from 'mongoose';
@@ -9,6 +8,7 @@ import { AuditLog } from '../models/auditLog.model.js';
 import { AdminService } from '../services/admin.service.js';
 import { effectiveAdminRole } from '../utils/adminRole.util.js';
 import { findUserDocument } from '../utils/documentFile.util.js';
+import { DocumentStore } from '../services/documentStore.service.js';
 
 const VIEW_AUDIT_WINDOW_MS = 10 * 60 * 1000;
 
@@ -60,16 +60,16 @@ export class DocumentController {
       throw notFound();
     }
 
-    // Check private_uploads directory first, then fallback to uploads directory for legacy files
-    let targetPath = path.join(process.cwd(), 'private_uploads', fileName);
-    if (!fs.existsSync(targetPath)) {
-      const legacyPath = path.join(process.cwd(), 'uploads', fileName);
-      if (!fs.existsSync(legacyPath)) throw notFound();
-      targetPath = legacyPath;
+    const opened = await DocumentStore.open(fileName);
+    if ('state' in opened) {
+      if (opened.state === 'not_retained') {
+        throw ApiError.withCode(410, `This photo was deleted 30 days after the review decision (privacy policy).`, 'DOCUMENT_NOT_RETAINED');
+      }
+      throw ApiError.withCode(404, 'Document not found', 'DOCUMENT_MISSING');
     }
 
-    // Only the explicit full-size view is audited; thumbnails/previews omit `audit=1`.
-    if (auditSubject && req.query.audit === '1') {
+    // N26: EVERY admin read is audited, thumbnails included (deduplicated per file per 10 minutes).
+    if (auditSubject) {
       const recent = await AuditLog.exists({
         adminId: userId,
         action: 'DOCUMENT_VIEWED',
@@ -89,23 +89,12 @@ export class DocumentController {
       }
     }
 
-    const ext = path.extname(fileName).toLowerCase();
-    const mimeTypes: Record<string, string> = {
-      '.jpg': 'image/jpeg',
-      '.jpeg': 'image/jpeg',
-      '.png': 'image/png',
-      '.webp': 'image/webp',
-      '.pdf': 'application/pdf',
-    };
-
-    const contentType = mimeTypes[ext] || 'application/octet-stream';
-
-    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Type', opened.contentType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Pragma', 'no-cache');
 
-    const stream = fs.createReadStream(targetPath);
+    const stream = opened.stream;
     stream.on('error', () => {
       if (!res.headersSent) {
         res.removeHeader('Content-Type');

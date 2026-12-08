@@ -21,7 +21,8 @@ export type RoleConfig = {
 
 const STUDENT_ITEMS: NavItem[] = [
   { title: "Home", url: "/student/dashboard", icon: "Compass" },
-  { title: "Activity", url: "/student/bookings", icon: "Clock" },
+  { title: "Find a Ride", url: "/student/find", icon: "Search" },
+  { title: "My Rides", url: "/student/bookings", icon: "Car" },
   { title: "Community", url: "/student/community", icon: "Users" },
   { title: "Account & Safety", url: "/student/profile", icon: "User" },
 ];
@@ -29,7 +30,9 @@ const STUDENT_ITEMS: NavItem[] = [
 const DRIVER_ITEMS: NavItem[] = [
   { title: "Home", url: "/driver/dashboard", icon: "Compass" },
   { title: "Offer Ride", url: "/driver/offer", icon: "PlusCircle" },
-  { title: "Activity", url: "/driver/today", icon: "Clock" },
+  { title: "Ride Requests", url: "/driver/requests", icon: "Inbox" },
+  { title: "My Rides", url: "/driver/today", icon: "Car" },
+  { title: "Ride History", url: "/driver/history", icon: "History" },
   { title: "Account & Settings", url: "/driver/profile", icon: "User" },
 ];
 
@@ -57,6 +60,12 @@ const ADMIN_ITEMS: NavItem[] = [
     roles: CAPABILITY_ROLES["announcements.manage"],
   },
   { title: "Carbon", url: "/admin/carbon", icon: "Leaf", roles: CAPABILITY_ROLES["carbon.read"] },
+  {
+    title: "Pickup Heatmap",
+    url: "/admin/heatmap",
+    icon: "Map",
+    roles: CAPABILITY_ROLES["heatmap.read"],
+  },
   { title: "Analytics", url: "/admin/analytics", icon: "BarChart3" },
 ];
 
@@ -133,7 +142,7 @@ export const ROLES: Record<Role, RoleConfig> = {
     home: "/admin/dashboard",
     identity: {
       name: "Dr. R. Nair",
-      sub: "Campus Safety · LJ University",
+      sub: "GreenRide admin · LJ University",
       initials: "RN",
       trust: "Admin",
     },

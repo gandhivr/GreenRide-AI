@@ -61,7 +61,9 @@ function LoginPage() {
         if (res.status === 401) {
           throw new Error("Invalid email or password. Please check your credentials.");
         } else if (res.status === 403) {
-          throw new Error(data.message || "Account access is restricted. Please contact campus support.");
+          throw new Error(
+            data.message || "Account access is restricted. Please contact campus support.",
+          );
         } else {
           throw new Error(data.message || "Sign in failed. Please try again.");
         }
@@ -95,7 +97,10 @@ function LoginPage() {
         }
       }, 500);
     } catch (err: any) {
-      setErrorMessage(err.message || "Could not connect to authentication server. Please verify backend is running.");
+      setErrorMessage(
+        err.message ||
+          "Could not connect to authentication server. Please verify backend is running.",
+      );
     } finally {
       setLoading(false);
     }
@@ -124,34 +129,15 @@ function LoginPage() {
         {/* Center Campus Testimonial */}
         <div className="my-auto max-w-lg space-y-6">
           <div className="inline-flex items-center gap-2 rounded-full border border-primary/25 bg-emerald-soft px-3.5 py-1.5 text-xs font-semibold text-primary shadow-sm">
-            <ShieldCheck className="h-4 w-4" /> Verified Campus Mobility Network
+            <ShieldCheck className="h-4 w-4" /> LJ University campus carpooling
           </div>
           <h2 className="text-4xl font-black tracking-tight leading-[1.15]">
-            Safe, eco-friendly rides for students and staff.
+            Free, shared rides for LJ students.
           </h2>
           <p className="text-base text-muted-foreground leading-relaxed">
-            Connect with campus peers, share electric rides, cut transport emissions, and earn Green Points every semester.
+            Share rides with other LJ students, cut solo trips, and earn Green Points for completed
+            shared rides.
           </p>
-
-          <div className="rounded-3xl border border-border/80 bg-background/60 p-5 backdrop-blur-md shadow-elegant space-y-3">
-            <div className="flex items-center gap-2 text-xs font-semibold text-primary uppercase tracking-wider">
-              <Car className="h-4 w-4" /> Real-time Campus Fleet
-            </div>
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="rounded-2xl bg-secondary/50 p-2.5">
-                <div className="font-bold text-foreground text-sm">260+</div>
-                <div className="text-[11px] text-muted-foreground">LJ Students</div>
-              </div>
-              <div className="rounded-2xl bg-secondary/50 p-2.5">
-                <div className="font-bold text-foreground text-sm">100%</div>
-                <div className="text-[11px] text-muted-foreground">ID Verified</div>
-              </div>
-              <div className="rounded-2xl bg-secondary/50 p-2.5">
-                <div className="font-bold text-foreground text-sm">0 kg</div>
-                <div className="text-[11px] text-muted-foreground">Solo Carbon</div>
-              </div>
-            </div>
-          </div>
         </div>
 
         {/* Bottom Footer */}
@@ -174,7 +160,10 @@ function LoginPage() {
               </div>
               <span className="text-lg font-bold">GreenRide.AI</span>
             </Link>
-            <Link to="/" className="-mr-1 inline-flex min-h-11 items-center px-2 text-xs font-medium text-muted-foreground hover:text-foreground">
+            <Link
+              to="/"
+              className="-mr-1 inline-flex min-h-11 items-center px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
               Home
             </Link>
           </div>
@@ -218,7 +207,10 @@ function LoginPage() {
           {/* Form */}
           <form onSubmit={handleSignIn} className="mt-8 space-y-5">
             <div>
-              <Label htmlFor="signin-email" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <Label
+                htmlFor="signin-email"
+                className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+              >
                 College Email
               </Label>
               <div className="relative mt-1.5">
@@ -228,7 +220,7 @@ function LoginPage() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="student@college.edu or name@ljinstitutes.edu.in"
+                  placeholder="you@ljku.edu.in"
                   className="h-12 pl-10 rounded-2xl text-sm"
                   required
                   autoComplete="email"
@@ -238,7 +230,10 @@ function LoginPage() {
 
             <div>
               <div className="flex items-center justify-between">
-                <Label htmlFor="signin-password" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <Label
+                  htmlFor="signin-password"
+                  className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                >
                   Password
                 </Label>
                 <Link
@@ -314,8 +309,11 @@ function LoginPage() {
 
           {/* Campus Admin Portal Link */}
           <div className="mt-6 text-center text-xs text-muted-foreground">
-            Campus security or administrator?{" "}
-            <Link to="/admin/login" className="inline-block whitespace-nowrap py-2 font-semibold text-foreground hover:underline">
+            GreenRide staff (admin)?{" "}
+            <Link
+              to="/admin/login"
+              className="inline-block whitespace-nowrap py-2 font-semibold text-foreground hover:underline"
+            >
               Access Admin Portal
             </Link>
           </div>

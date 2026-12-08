@@ -1,3 +1,5 @@
+> **Historical document — not current.** It describes an earlier state of the project and contains claims that are no longer accurate. For the current state see docs/release/HANDOVER.md.
+
 # GREENRIDE.AI E2E TEST TRANSCRIPT
 
 [2026-09-17T19:43:32.541Z] Phase 1: Navigating to Student Login Page...

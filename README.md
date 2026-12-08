@@ -1,12 +1,13 @@
+> Parts of this document are out of date; docs/release/HANDOVER.md is the current status.
+
 # 🌿 GreenRide.AI — Smart Campus Electric Mobility & AI Verification Platform
 
 [![LJ University](https://img.shields.io/badge/Campus-LJ%20University%20MSc(IT)-10b981?style=for-the-badge)](https://www.ljku.edu.in)
-[![Phase 1 Complete](https://img.shields.io/badge/Phase%201-100%25%20Verified-059669?style=for-the-badge)](#phase-1-architecture--features)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
 Welcome to **GreenRide.AI** — an intelligent, eco-friendly campus electric mobility and verification platform built specifically for **L. J. University (L. J. School of Computer Applications, Ahmedabad)**.
 
-GreenRide.AI combines **Multi-Orientation OCR**, **Fuzzy Ground-Truth Matching**, **Automated Email Dispatch**, and **Multi-Role Security Routing** to power seamless, safe campus rides for students, drivers, and administrators.
+GreenRide.AI combines **multi-orientation OCR** of ID cards, **roster-backed ID checks with a human reviewer for everything else**, **automated emails** and **role-based admin access** for students, drivers and administrators.
 
 ---
 
@@ -15,20 +16,17 @@ GreenRide.AI combines **Multi-Orientation OCR**, **Fuzzy Ground-Truth Matching**
 ### 1. 🪪 Smart Student Verification & Multi-Angle OCR Engine
 - **Smartphone Camera Compatibility**: Handles portrait, rotated (`90°`, `180°`, `270°`), or mirrored (`flop`) ID card photos taken from smartphones (such as Samsung Galaxy A34 5G).
 - **OCR Engine**: Powered by **Tesseract.js** and **Sharp**. Automatically tests 6 geometric transforms to extract maximum clarity student details.
-- **Clarity-Resilient Fuzzy Matching**: Evaluates 10+ core enrollment digits and token-set name overlaps (`SHAH DHVAN T CHIRAL`, `JAIN HARSHIT DILIPBHAI`, `GANDHI VRAJ UMESHKUMAR`) to eliminate false rejections caused by lighting or glare.
+- **Roster-backed matching**: an ID is marked verified automatically only when the enrollment number read from the card finds a roster record, that record's name appears on the card, and it matches the account name (one roster record can back one account). Anything else goes to a Verification Reviewer. The fuzzy match score is shown to reviewers for information only; it never approves an ID by itself.
 
-### 2. 📚 LJ University Ground-Truth Master Attendance Ingestion
-- Ingested **268 official LJ University MSc(IT) Semester-IV student records** into the `StudentMaster` database collection across all 5 campus divisions:
-  - **Division A**: 55 Students (`24004500210004` to `24004500210300`)
-  - **Division B**: 56 Students (`24004500210007` to `24004500210318`)
-  - **Division C**: 52 Students (`24004500210006` to `2500450213001`)
-  - **Division D**: 53 Students (`24004500210003` to `2300450210091`)
-  - **Division E**: 51 Students (`24004500210002` to `24004500210081`, including Harshit Jain)
+### 2. 📚 Student roster (`StudentMaster`)
+- Real student names and enrollment numbers are personal data and are not kept in git.
+- `npm run seed:students` loads the roster from a private, git-ignored file (`backend/private_data/ljStudents.json`, or the path in `STUDENT_MASTER_SEED_FILE`). Without that file only 5 fictional demo records are loaded.
+- On a live server the roster is imported through the admin Student Master importer (PDF; System Admin only). The uploaded sheet is deleted right after import. CSV upload is currently rejected: the upload filter (`backend/src/middleware/upload.middleware.ts`) accepts only JPG, PNG, WEBP and PDF files, so a CSV never reaches the importer's CSV branch. CSV support is planned for M5.
 
 ### 3. 🛡️ Admin Audit & Verification Dashboard (`/admin/students`)
-- **Real-Time Audit Modal**: Displays side-by-side comparison of **Extracted OCR Data** vs **Matched Database Record** with an AI Confidence Score (`0%` to `100%`).
+- **Audit Modal**: shows the extracted OCR data next to the matched roster record (if any) with an informational match score. The score does not decide the outcome; the roster rule above does, or a reviewer.
 - **One-Click Approval / Rejection**: Instantly updates user access privileges and notifies the student.
-- **Master Database Manager**: View and search up to 500 records with drag-and-drop attendance sheet importer (PDF/CSV).
+- **Master Database Manager**: View and search up to 500 records with drag-and-drop attendance sheet importer (PDF only for now; CSV uploads are rejected, see above).
 
 ### 4. 📧 Automated Gmail SMTP Email Dispatcher
 - Dispatches personalized HTML emails when an admin approves or rejects a student verification request.
@@ -88,7 +86,7 @@ Green_Campus_Ride/
 │   │   │   └── email.service.ts          # Gmail SMTP Email Dispatcher
 │   │   └── middleware/
 │   │       └── rateLimiter.ts            # Rate Limiting Middleware
-│   ├── populate-all-267-lj-students.ts  # Ingestion Script for 268 Student Records
+│   ├── populate-all-267-lj-students.ts  # Roster seed (npm run seed:students; reads a private, git-ignored file)
 │   ├── clear-student-registrations.ts   # Cleanup Utility Script
 │   └── package.json
 │
@@ -115,8 +113,9 @@ npm install
 # Build TypeScript
 npm run build
 
-# Populate 268 Official LJ University Student Attendance Records
-npx tsx populate-all-267-lj-students.ts
+# Optional: load the student roster from a private, git-ignored file
+# (without it only 5 fictional demo records are loaded)
+npm run seed:students
 
 # Start Development Server (Runs on http://localhost:5000)
 npm run dev
@@ -172,8 +171,8 @@ SMTP_FROM="GreenRide AI <greenrideai@gmail.com>"
    - Open `http://localhost:8080/student/register` -> Enter student details and receive 6-digit OTP.
 2. **ID Upload & Verification**:
    - Navigate to `http://localhost:8080/student/id-upload`.
-   - Input Full Name (`Harshit Jain` or `Shah Dhvan T Chiral`) & Enrollment Number (`24004500210087` / `24004500210254`).
-   - Upload ID card photo. The system will cross-reference against `StudentMaster` DB and display a **100% Match Score**.
+   - Enter your full name and enrollment number, then upload a photo of the ID card.
+   - The ID is marked verified automatically only if the enrollment number read from the card finds a roster record whose name is on the card and matches your account name. Otherwise it waits for a Verification Reviewer. The student never sees a match score; reviewers see an advisory score, which can read 100 but never approves an ID by itself.
 3. **Admin Review & Approval**:
    - Log in as Admin at `http://localhost:8080/admin/students`.
    - Click **View Audit** to review the side-by-side comparison modal.

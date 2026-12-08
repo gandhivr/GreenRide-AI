@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { withDocumentState } from './documentStore.service.js';
 import { User, UserRole, AccountStatus } from '../models/user.model.js';
 import { DriverProfile } from '../models/driverProfile.model.js';
 import { Vehicle } from '../models/vehicle.model.js';
@@ -69,7 +70,7 @@ export class AdminUsersService {
     ] = await Promise.all([
       DriverProfile.findOne({ userId }).lean(),
       Vehicle.find({ userId }).sort({ createdAt: 1 }).lean(),
-      withDocs ? documentsForUser(userId) : Promise.resolve([]),
+      withDocs ? documentsForUser(userId).then(withDocumentState) : Promise.resolve([]),
       Booking.countDocuments({ passengerId: userId }),
       Ride.countDocuments({ driverId: userId, isDeleted: false }),
       SOS.countDocuments({ userId }),
@@ -88,6 +89,14 @@ export class AdminUsersService {
         .lean(),
     ]);
 
+    // Review #15: SOS entries and ride addresses (a pickup or a drop-off is often a home) are for
+    // Safety/System only. Other roles get the counts, and each ride is marked as hidden.
+    const safetyView = viewerRole === 'safety_operator' || viewerRole === 'system_admin';
+    const HIDDEN = { address: 'Hidden (Safety Operators and System Admins only)' };
+    const ridesForViewer = safetyView
+      ? recentRidesOffered
+      : recentRidesOffered.map((r: any) => ({ ...r, source: HIDDEN, destination: HIDDEN, addressesHidden: true }));
+    const sosForViewer = safetyView ? recentSos : [];
     return {
       user,
       effectiveAdminRole: effectiveAdminRole(user) ?? null,
@@ -96,8 +105,8 @@ export class AdminUsersService {
       documents,
       stats: { bookings, ridesOffered, sos },
       recentBookings,
-      recentRidesOffered,
-      recentSos,
+      recentRidesOffered: ridesForViewer,
+      recentSos: sosForViewer,
       auditTrail,
     };
   }

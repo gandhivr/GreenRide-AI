@@ -7,7 +7,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Mail, Lock, ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
-import { SocialAuth } from "@/components/student/SocialAuth";
 import { StatusFeedback, type FeedbackKind } from "@/components/student/StatusFeedback";
 import { API_BASE_URL } from "@/lib/ride-api";
 
@@ -19,7 +18,9 @@ export const Route = createFileRoute("/student/login")({
 
 function StudentLogin() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState(() => (typeof window !== "undefined" ? localStorage.getItem("rememberedEmail:student") || "" : ""));
+  const [email, setEmail] = useState(() =>
+    typeof window !== "undefined" ? localStorage.getItem("rememberedEmail:student") || "" : "",
+  );
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
   const [show, setShow] = useState(false);
@@ -82,21 +83,41 @@ function StudentLogin() {
       currentStep={0}
       title="Welcome back, student"
       subtitle="Sign in with your verified college email to continue."
-      footer={<>New to GreenRide? <Link to="/register" className="font-semibold text-primary hover:underline">Create an account</Link></>}
+      footer={
+        <>
+          New to GreenRide?{" "}
+          <Link to="/register" className="font-semibold text-primary hover:underline">
+            Create an account
+          </Link>
+        </>
+      }
     >
       <form className="space-y-4" onSubmit={submit}>
         <StatusFeedback kind={feedback} title={msg} />
         <div>
-          <Label className="text-xs uppercase tracking-wider text-muted-foreground">College email</Label>
+          <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+            College email
+          </Label>
           <div className="relative mt-1.5">
             <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-11 pl-9 rounded-2xl" placeholder="you@college.edu" required />
+            <Input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="h-11 pl-9 rounded-2xl"
+              placeholder="you@ljku.edu.in"
+              required
+            />
           </div>
         </div>
         <div>
           <div className="flex items-center justify-between">
-            <Label className="text-xs uppercase tracking-wider text-muted-foreground">Password</Label>
-            <Link to="/student/forgot" className="text-xs text-primary hover:underline">Forgot password?</Link>
+            <Label className="text-xs uppercase tracking-wider text-muted-foreground">
+              Password
+            </Label>
+            <Link to="/student/forgot" className="text-xs text-primary hover:underline">
+              Forgot password?
+            </Link>
           </div>
           <div className="relative mt-1.5">
             <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -119,19 +140,20 @@ function StudentLogin() {
           </div>
         </div>
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Checkbox checked={remember} onCheckedChange={(v) => setRemember(!!v)} /> Remember me on this device
+          <Checkbox checked={remember} onCheckedChange={(v) => setRemember(!!v)} /> Remember me on
+          this device
         </label>
         <motion.div whileTap={{ scale: 0.98 }}>
-          <Button type="submit" disabled={feedback === "loading"} className="mt-1 h-11 w-full rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow">
+          <Button
+            type="submit"
+            disabled={feedback === "loading"}
+            className="mt-1 h-11 w-full rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow"
+          >
             {feedback === "loading" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
             Sign in <ArrowRight className="ml-1 h-4 w-4" />
           </Button>
         </motion.div>
-        <div className="relative my-4 text-center text-xs text-muted-foreground">
-          <div className="absolute inset-x-0 top-1/2 -z-10 h-px bg-border" />
-          <span className="bg-card px-3">or continue with</span>
-        </div>
-        <SocialAuth label="Sign in" />
+        {/* Google / Campus SSO buttons removed: they had no handler and no such sign-in exists. */}
       </form>
     </StepShell>
   );

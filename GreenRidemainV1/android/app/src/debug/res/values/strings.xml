@@ -1,0 +1,6 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- Debug build only: the launcher shows "GreenRide DEBUG" so a debug install is never mistaken for a release. -->
+<resources>
+    <string name="app_name">GreenRide DEBUG</string>
+    <string name="title_activity_main">GreenRide DEBUG</string>
+</resources>

@@ -9,7 +9,6 @@ import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/app/parts";
 import { QuickActions } from "@/components/role/QuickActions";
 import { fadeUp, stagger } from "@/components/student/motion";
-import { WeatherCard } from "@/components/ai/WeatherCard";
 import { apiRequest } from "@/lib/ride-api";
 
 export const Route = createFileRoute("/student/_app/dashboard")({
@@ -111,9 +110,9 @@ function StudentDashboard() {
         </div>
       </motion.div>
 
-      {/* Quick Commute Shortcuts + Weather */}
-      <motion.div variants={fadeUp} className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+      {/* Quick Commute Shortcuts (M7: the weather placeholder was removed) */}
+      <motion.div variants={fadeUp} className="grid gap-6">
+        <div>
           <div className="relative overflow-hidden rounded-3xl border border-border/60 bg-card p-6 shadow-elegant">
             <div className="flex items-center justify-between">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary uppercase tracking-widest">
@@ -160,14 +159,13 @@ function StudentDashboard() {
             </div>
           </div>
         </div>
-        <WeatherCard />
       </motion.div>
 
       {/* Real Stats */}
       <motion.div variants={fadeUp} className="grid gap-4 md:grid-cols-4">
-        <StatCard label="Green points" value={loading ? "…" : data.greenPoints.toString()} delta="Real Ledger Total" icon={<Leaf className="h-4 w-4" />} />
-        <StatCard label="Carbon saved" value={loading ? "…" : `${data.carbonSaved.toFixed(1)} kg`} delta="CO2 offset" icon={<Wind className="h-4 w-4" />} />
-        <StatCard label="Account status" value={data.user.isVerified ? "Verified" : "Pending"} delta="LJ Student" icon={<ShieldCheck className="h-4 w-4" />} />
+        <StatCard label="Green points" value={loading ? "…" : data.greenPoints.toString()} delta="From completed rides" icon={<Leaf className="h-4 w-4" />} />
+        <StatCard label="Carbon saved" value={loading ? "…" : `${data.carbonSaved.toFixed(1)} kg`} delta="Estimate" icon={<Wind className="h-4 w-4" />} />
+        <StatCard label="Account status" value={data.user.isVerified ? "LJ email verified" : "Pending"} delta="ID check is shown on your profile" icon={<ShieldCheck className="h-4 w-4" />} />
         <StatCard label="Total rides booked" value={loading ? "…" : data.totalBookingsCount.toString()} delta="Completed & active" icon={<Car className="h-4 w-4" />} />
       </motion.div>
 
