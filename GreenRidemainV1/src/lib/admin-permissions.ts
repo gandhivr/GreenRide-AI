@@ -21,7 +21,9 @@ export type Capability =
   | "rides.exactLocation"
   | "announcements.manage"
   | "heatmap.read"
-  | "roster.import";
+  | "roster.import"
+  | "exceptions.read"
+  | "affiliation.assign";
 
 const ALL: AdminRoleKey[] = [
   "system_admin",
@@ -50,6 +52,8 @@ export const CAPABILITY_ROLES: Record<Capability, AdminRoleKey[]> = {
   "announcements.manage": ["system_admin", "support_operator"],
   "heatmap.read": ["system_admin", "safety_operator"], // ~1 km cells, sparse cells hidden
   "roster.import": ["system_admin"], // reviewers can search the roster but not replace it
+  "exceptions.read": ["system_admin", "verification_reviewer"], // M5: the single review queue
+  "affiliation.assign": ["system_admin", "verification_reviewer"], // M5: campus access, reason required
 };
 
 export const ADMIN_ROLE_LABELS: Record<AdminRoleKey, string> = {

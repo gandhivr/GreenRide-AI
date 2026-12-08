@@ -15,6 +15,8 @@ export interface RideVehicle {
 export interface RideLocation {
   address: string;
   location: { type: "Point"; coordinates: [number, number] };
+  /** M5: the campus gate this point is (checked by the server against the coordinates). */
+  gateId?: string;
 }
 export interface DriverRide {
   _id: string;
@@ -102,10 +104,16 @@ export async function serverLogout(): Promise<void> {
 
 export class ApiRequestError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** Machine-readable reason from the server (e.g. AFFILIATION_PENDING, GATE_REQUIRED). */
+  code?: string;
+  /** Structured data that comes with `code` (never documents or secrets). */
+  details?: Record<string, any>;
+  constructor(message: string, status: number, code?: string, details?: Record<string, any>) {
     super(message);
     this.name = "ApiRequestError";
     this.status = status;
+    if (code) this.code = code;
+    if (details) this.details = details;
   }
 }
 
@@ -164,6 +172,8 @@ export async function apiRequest<T>(path: string, method = "GET", body?: unknown
           ? "Unable to process this ride. Please try again."
           : "Unable to process this request."),
       response.status,
+      typeof result?.code === "string" ? result.code : undefined,
+      result?.details && typeof result.details === "object" ? result.details : undefined,
     );
   return result.data;
 }

@@ -10,6 +10,9 @@ test("menu/action capabilities mirror the server's role checks", () => {
   assert.deepEqual(CAPABILITY_ROLES["users.mfaReset"], ["system_admin"]);
   assert.deepEqual(CAPABILITY_ROLES["documents.view"], ["system_admin", "verification_reviewer"]);
   assert.deepEqual(CAPABILITY_ROLES["sos.manage"], ["system_admin", "safety_operator"]);
+  // M5: the exceptions queue and campus-access decisions (server: ADMIN_CAPABILITIES.exceptionsRead / affiliationAssign).
+  assert.deepEqual(CAPABILITY_ROLES["exceptions.read"], ["system_admin", "verification_reviewer"]);
+  assert.deepEqual(CAPABILITY_ROLES["affiliation.assign"], ["system_admin", "verification_reviewer"]);
 });
 
 test("a support operator is offered none of the restricted actions", () => {
@@ -20,6 +23,8 @@ test("a support operator is offered none of the restricted actions", () => {
     "documents.view",
     "sos.manage",
     "students.verify",
+    "exceptions.read",
+    "affiliation.assign",
   ] as const) {
     assert.equal(can("support_operator", c), false, c);
   }

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { apiRequest, API_BASE_URL } from "./ride-api";
 import { io, Socket } from "socket.io-client";
 import { toast } from "sonner";
+import { AFFILIATION_UPDATED_EVENT } from "./campus-model";
 
 export interface AppNotification {
   _id: string;
@@ -116,6 +117,14 @@ export function useNotifications() {
         });
         fetchNotifications();
         if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("greenride:sos_alert"));
+      });
+
+      // M5: a reviewer (or the roster) changed this person's campus access. The in-app notification
+      // above shows the toast; pages that depend on it (the commute form) update without a reload.
+      socket.on("affiliation_updated", (payload: unknown) => {
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent(AFFILIATION_UPDATED_EVENT, { detail: payload }));
+        }
       });
 
       socket.on("new_ride_request", (data: any) => {

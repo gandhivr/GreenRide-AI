@@ -10,7 +10,16 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { LocationSearchInput } from "@/components/location/LocationSearchInput";
-import { apiRequest, type RideVehicle } from "@/lib/ride-api";
+import { apiRequest, ApiRequestError, type RideVehicle } from "@/lib/ride-api";
+import {
+  useCampusConfig,
+  gateOptions,
+  permittedCampusIds,
+  affiliationLabel,
+  campusErrorText,
+  AFFILIATION_UPDATED_EVENT,
+  type Affiliation,
+} from "@/lib/campus";
 import {
   Clock,
   Calendar,
@@ -41,7 +50,11 @@ interface CommuteProfile {
   collegeLocation?: {
     address: string;
     coordinates: [number, number];
+    gateId?: string;
   };
+  /** M5: the routine generates no rides until the campus is confirmed / a gate is chosen again. */
+  needsAffiliationReview?: boolean;
+  affiliationReviewReason?: "not_permitted" | "gate_unresolved" | null;
   morningDepartureTime?: string;
   eveningReturnTime?: string;
   activeDays?: number[];
@@ -80,9 +93,23 @@ export function RegularCommuteSection() {
   const [homeLat, setHomeLat] = useState("");
   const [homeLng, setHomeLng] = useState("");
 
-  const [collegeAddress, setCollegeAddress] = useState("LJ University Campus, S.G. Highway, Ahmedabad");
-  const [collegeLat, setCollegeLat] = useState("22.9912");
-  const [collegeLng, setCollegeLng] = useState("72.4862");
+  // M5 (N19): the campus end is one of the gates the server lists (GET /api/geo/campus) - no
+  // coordinates of our own. The old default here was 0.75 km from the gate the server used.
+  const { config: campusConfig, error: campusError } = useCampusConfig();
+  const [collegeGateId, setCollegeGateId] = useState("");
+  const [affiliation, setAffiliation] = useState<Affiliation | null>(null);
+  /**
+   * Set by a 409 AFFILIATION_PENDING: the form is kept and the driver can save again later. `state`
+   * follows that one request (a driver confirmed for another campus is still waiting for this one).
+   */
+  const [pending, setPending] = useState<{
+    message: string;
+    gateName?: string;
+    campusId?: string;
+    state: "waiting" | "confirmed" | "rejected";
+  } | null>(null);
+  const gates = gateOptions(campusConfig, permittedCampusIds(affiliation));
+  const selectedGate = gates.find((g) => g.id === collegeGateId) || null;
 
   const [morningTime, setMorningTime] = useState("08:00");
   const [eveningTime, setEveningTime] = useState("16:30");
@@ -96,10 +123,12 @@ export function RegularCommuteSection() {
   const fetchProfileAndVehicles = async () => {
     setLoading(true);
     try {
-      const [profileRes, vehRes] = await Promise.allSettled([
+      const [profileRes, vehRes, meRes] = await Promise.allSettled([
         apiRequest("/commute/profile", "GET"),
         apiRequest("/rides/vehicles", "GET"),
+        apiRequest<{ user?: { affiliation?: Affiliation } }>("/auth/me", "GET"),
       ]);
+      if (meRes.status === "fulfilled") setAffiliation(meRes.value?.user?.affiliation ?? null);
 
       if (vehRes.status === "fulfilled") {
         const val = vehRes.value as any;
@@ -128,13 +157,7 @@ export function RegularCommuteSection() {
               setHomeLat(String(p.homeLocation.coordinates[1]));
             }
           }
-          if (p.collegeLocation) {
-            setCollegeAddress(p.collegeLocation.address || collegeAddress);
-            if (p.collegeLocation.coordinates) {
-              setCollegeLng(String(p.collegeLocation.coordinates[0]));
-              setCollegeLat(String(p.collegeLocation.coordinates[1]));
-            }
-          }
+          if (p.collegeLocation?.gateId) setCollegeGateId(p.collegeLocation.gateId);
           if (p.morningDepartureTime) setMorningTime(p.morningDepartureTime);
           if (p.eveningReturnTime) setEveningTime(p.eveningReturnTime);
           if (Array.isArray(p.activeDays) && p.activeDays.length > 0) setSelectedDays(p.activeDays);
@@ -157,6 +180,55 @@ export function RegularCommuteSection() {
     void fetchProfileAndVehicles();
   }, []);
 
+  /**
+   * Refresh only the saved routine's summary (hold flag, upcoming rides). Never shows the spinner and
+   * never re-seeds the form, so a live campus decision cannot wipe what the driver is editing.
+   */
+  const refreshSummary = async () => {
+    try {
+      const data = (await apiRequest("/commute/profile", "GET")) as any;
+      if (data?.profile) {
+        setProfile(data.profile);
+        setTemplate(data.template);
+        setUpcomingRides(data.upcomingRides || []);
+      }
+    } catch (e) {
+      console.error("Failed to refresh commute summary:", e);
+    }
+  };
+
+  // M5: no gate chosen yet - preselect the first gate this driver may use (or the first gate).
+  useEffect(() => {
+    if (collegeGateId || gates.length === 0) return;
+    setCollegeGateId((gates.find((g) => g.permitted) || gates[0]).id);
+  }, [campusConfig, affiliation, collegeGateId]);
+
+  // M5: a reviewer's decision arrives live; the form (and any pending notice) updates without a reload.
+  useEffect(() => {
+    const onUpdate = (e: Event) => {
+      const next = (e as CustomEvent).detail as Affiliation | undefined;
+      if (!next) return;
+      setAffiliation(next);
+      setPending((cur) => {
+        if (!cur) return cur;
+        const granted = next.status === "verified" && (!cur.campusId || (next.campusIds ?? []).includes(cur.campusId));
+        if (granted) {
+          return { ...cur, state: "confirmed", message: "A reviewer confirmed your campus. Save your routine again to start it." };
+        }
+        if (next.status === "verified") {
+          return { ...cur, state: "rejected", message: "A reviewer did not approve this campus. Your confirmed campus is unchanged." };
+        }
+        if (next.status === "unassigned") {
+          return { ...cur, state: "rejected", message: `A reviewer did not confirm your campus${next.reason ? `: ${next.reason}` : "."}` };
+        }
+        return cur;
+      });
+      void refreshSummary();
+    };
+    window.addEventListener(AFFILIATION_UPDATED_EVENT, onUpdate);
+    return () => window.removeEventListener(AFFILIATION_UPDATED_EVENT, onUpdate);
+  }, []);
+
   const toggleDay = (day: number) => {
     setSelectedDays((prev) =>
       prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day].sort()
@@ -171,9 +243,9 @@ export function RegularCommuteSection() {
       });
       return;
     }
-    if (!collegeLat || !collegeLng || !collegeAddress) {
-      toast.error("College Location Required", {
-        description: "Please specify your university campus location.",
+    if (!selectedGate) {
+      toast.error("Campus Gate Required", {
+        description: "Choose the campus gate you commute to.",
       });
       return;
     }
@@ -196,9 +268,10 @@ export function RegularCommuteSection() {
         homeAddress,
         homeLat: parseFloat(homeLat),
         homeLng: parseFloat(homeLng),
-        collegeAddress,
-        collegeLat: parseFloat(collegeLat),
-        collegeLng: parseFloat(collegeLng),
+        collegeAddress: selectedGate.name,
+        collegeLat: selectedGate.lat,
+        collegeLng: selectedGate.lng,
+        collegeGateId: selectedGate.id,
         morningDepartureTime: morningTime,
         eveningReturnTime: eveningTime,
         activeDays: selectedDays,
@@ -213,14 +286,26 @@ export function RegularCommuteSection() {
       };
 
       await apiRequest("/commute/profile", "POST", payload);
+      setPending(null);
       toast.success("Regular Commute Saved!", {
         description: "Your daily schedule is active and recurring rides are published automatically.",
       });
       setEditing(false);
       void fetchProfileAndVehicles();
     } catch (err: any) {
+      if (err instanceof ApiRequestError && err.code === "AFFILIATION_PENDING") {
+        // M5: nothing was saved; the form stays as it is, and the request is in the reviewer queue.
+        setPending({
+          message: err.message,
+          gateName: err.details?.requested?.gateName,
+          campusId: err.details?.requested?.campusId,
+          state: "waiting",
+        });
+        setAffiliation((cur) => ({ ...(cur || {}), status: err.details?.affiliationStatus || "pending" }));
+        return;
+      }
       toast.error("Failed to Save Commute Routine", {
-        description: err?.message || "Please check your network connection.",
+        description: campusErrorText(err?.code, err?.message || "Please check your network connection."),
       });
     } finally {
       setSaving(false);
@@ -240,7 +325,7 @@ export function RegularCommuteSection() {
       });
       void fetchProfileAndVehicles();
     } catch (err: any) {
-      toast.error("Action Failed", { description: err?.message });
+      toast.error("Action Failed", { description: campusErrorText(err?.code, err?.message) });
     }
   };
 
@@ -345,6 +430,20 @@ export function RegularCommuteSection() {
       {/* Routine Configured View */}
       {isConfigured && !editing ? (
         <div className="space-y-4">
+          {profile?.needsAffiliationReview && (
+            <div
+              role="status"
+              data-testid="routine-needs-review"
+              className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300"
+            >
+              <p className="font-bold">New rides from this routine are on hold</p>
+              <p>
+                {profile.affiliationReviewReason === "gate_unresolved"
+                  ? "Its campus point is not one of the campus gates. Edit the routine and choose a gate."
+                  : "A reviewer must confirm your campus for this gate first. Rides already created are unchanged."}
+              </p>
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             {/* Morning Journey */}
             <div className="rounded-2xl border border-border/70 bg-secondary/30 p-4 space-y-2">
@@ -490,23 +589,36 @@ export function RegularCommuteSection() {
               accentColor="primary"
             />
 
-            <LocationSearchInput
-              label="College Campus Destination"
-              placeholder="Search campus destination..."
-              value={collegeAddress}
-              coordinates={{
-                lat: collegeLat ? Number(collegeLat) : undefined,
-                lng: collegeLng ? Number(collegeLng) : undefined,
-              }}
-              onSelectLocation={({ address, latitude, longitude }) => {
-                setCollegeAddress(address);
-                setCollegeLat(String(latitude));
-                setCollegeLng(String(longitude));
-              }}
-              presetIds={["lj-main-gate", "lj-canteen"]}
-              required
-              accentColor="primary"
-            />
+            <div>
+              <label htmlFor="commute-campus-gate" className="text-xs font-bold text-foreground block mb-1.5">
+                Campus gate
+              </label>
+              <select
+                id="commute-campus-gate"
+                value={collegeGateId}
+                onChange={(e) => setCollegeGateId(e.target.value)}
+                required
+                disabled={!campusConfig}
+                className="w-full rounded-2xl border border-input bg-card px-3 py-2.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              >
+                {!campusConfig && <option value="">{campusError ? "Campus list unavailable" : "Loading campus gates…"}</option>}
+                {gates.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                    {g.permitted ? "" : " — needs campus confirmation"}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="campus-access-status">
+                Campus access: <strong className="text-foreground">{affiliationLabel(affiliation?.status)}</strong>
+                {selectedGate && !selectedGate.permitted
+                  ? " · A reviewer must confirm your campus before rides to this gate are created."
+                  : ""}
+              </p>
+              {campusConfig?.provisional && (
+                <p className="mt-1 text-[10px] text-muted-foreground/80">Gate list is provisional until LJ confirms it.</p>
+              )}
+            </div>
           </div>
 
           {/* Timings */}
@@ -629,6 +741,35 @@ export function RegularCommuteSection() {
               className="rounded-2xl h-11 text-xs"
             />
           </div>
+
+          {pending && (
+            <div
+              role="status"
+              aria-live="polite"
+              data-testid="affiliation-pending-card"
+              className={`rounded-2xl border px-4 py-3 text-xs space-y-1 ${
+                pending.state === "confirmed"
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                  : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+              }`}
+            >
+              <p className="font-bold flex items-center gap-1.5">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                {pending.state === "confirmed"
+                  ? "Campus confirmed"
+                  : pending.state === "waiting"
+                    ? `Waiting for a reviewer${pending.gateName ? ` · ${pending.gateName}` : ""}`
+                    : "Campus not confirmed"}
+              </p>
+              <p>{pending.message}</p>
+              {pending.state === "waiting" && (
+                <p className="text-[11px] opacity-80">Nothing was saved yet. Your form is kept here; save again once a reviewer confirms you.</p>
+              )}
+              {pending.state === "rejected" && (
+                <p className="text-[11px] opacity-80">Nothing was saved. Saving again sends a new request to a reviewer.</p>
+              )}
+            </div>
+          )}
 
           {/* Form Actions */}
           <div className="flex items-center gap-2 pt-2">

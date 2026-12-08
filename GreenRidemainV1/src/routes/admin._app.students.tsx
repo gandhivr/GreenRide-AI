@@ -24,6 +24,7 @@ import {
   Loader2,
   Database,
   UserCheck,
+  AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { API_BASE_URL } from "@/lib/ride-api";
@@ -31,6 +32,8 @@ import { SecureDocumentImage } from "@/components/admin/DocumentViewer";
 import { useMember } from "@/components/role/RoleLayout";
 import { can } from "@/lib/admin-permissions";
 import { studentDecisionRequest } from "@/lib/student-review";
+import { ExceptionsQueue } from "@/components/admin/ExceptionsQueue";
+import { useCampusConfig } from "@/lib/campus";
 
 export const Route = createFileRoute("/admin/_app/students")({
   component: AdminStudentsPage,
@@ -47,6 +50,11 @@ function AdminStudentsPage() {
   const [importResult, setImportResult] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [tab, setTab] = useState("pending");
+  // M5: the reviewer queue of everyone waiting for a decision (server: GET /admin/exceptions).
+  const showExceptions = can(member?.effectiveAdminRole, "exceptions.read");
+  const { config: campusConfig } = useCampusConfig();
+  const [importInstitute, setImportInstitute] = useState("");
 
   const fetchPendingVerifications = async () => {
     let apiList: any[] = [];
@@ -100,6 +108,8 @@ function AdminStudentsPage() {
 
     const formData = new FormData();
     formData.append("file", file);
+    // N13: rows without their own institute column get this one (unknown codes are refused).
+    if (importInstitute) formData.append("instituteCode", importInstitute);
 
     try {
       const res = await fetch(`${API_BASE_URL}/student-master/import`, {
@@ -179,8 +189,13 @@ function AdminStudentsPage() {
           {error}
         </p>
       )}
-      <Tabs defaultValue="pending" className="w-full">
-        <TabsList className="grid w-full grid-cols-2 rounded-2xl bg-secondary/50 p-1">
+      <Tabs value={tab} onValueChange={setTab} className="w-full">
+        <TabsList
+          className={cn(
+            "grid w-full rounded-2xl bg-secondary/50 p-1",
+            showExceptions ? "grid-cols-3" : "grid-cols-2",
+          )}
+        >
           <TabsTrigger value="pending" className="rounded-xl text-xs font-semibold">
             <UserCheck className="mr-1.5 h-4 w-4" /> Manual Review ({notifications.length})
           </TabsTrigger>
@@ -188,7 +203,23 @@ function AdminStudentsPage() {
             <Database className="mr-1.5 h-4 w-4" /> Master Database (
             {totalMasterCount || masterStudents.length})
           </TabsTrigger>
+          {showExceptions && (
+            <TabsTrigger value="exceptions" className="rounded-xl text-xs font-semibold">
+              <AlertTriangle className="mr-1.5 h-4 w-4" /> Exceptions
+            </TabsTrigger>
+          )}
         </TabsList>
+
+        {showExceptions && (
+          <TabsContent value="exceptions" className="mt-6">
+            {tab === "exceptions" && (
+              <ExceptionsQueue
+                role={member?.effectiveAdminRole}
+                onOpenIdReview={() => setTab("pending")}
+              />
+            )}
+          </TabsContent>
+        )}
 
         <TabsContent value="pending" className="mt-6 space-y-4">
           <div className="overflow-hidden rounded-3xl border border-border/60 bg-card shadow-elegant">
@@ -279,6 +310,26 @@ function AdminStudentsPage() {
               Supports `SEM-4-FINAL ATTENDNACE SUMMERY-TILL-22.04.2026.pdf` or any CSV/PDF
               containing student enrollment records.
             </p>
+            {can(member?.effectiveAdminRole, "roster.import") && (
+              <div className="mx-auto mt-4 max-w-xs text-left">
+                <label htmlFor="roster-institute" className="text-xs font-semibold">
+                  Institute for rows without one (optional)
+                </label>
+                <select
+                  id="roster-institute"
+                  value={importInstitute}
+                  onChange={(e) => setImportInstitute(e.target.value)}
+                  className="mt-1 h-9 w-full rounded-xl border border-border bg-background px-2 text-xs"
+                >
+                  <option value="">None: use the file's institute column</option>
+                  {(campusConfig?.institutes ?? []).map((i) => (
+                    <option key={i.code} value={i.code}>
+                      {i.name} ({i.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             {can(member?.effectiveAdminRole, "roster.import") ? (
               <label className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-brand-gradient px-4 py-2.5 text-xs font-semibold text-white shadow-glow hover:opacity-90">
                 {uploading ? (
@@ -310,6 +361,16 @@ function AdminStudentsPage() {
                     <span className="font-bold text-primary">{importResult.fileName}</span>:
                     Processed: {importResult.summary?.totalProcessed}, Inserted:{" "}
                     {importResult.summary?.inserted}, Updated: {importResult.summary?.updated}
+                    {typeof importResult.summary?.withInstitute === "number" && (
+                      <>
+                        , With institute: {importResult.summary.withInstitute}, Campus access
+                        confirmed: {importResult.summary.affiliationsUpdated ?? 0}
+                        {Object.keys(importResult.summary.unknownInstitutes ?? {}).length > 0 &&
+                          `, Unknown institute values ignored: ${Object.keys(
+                            importResult.summary.unknownInstitutes,
+                          ).join(", ")}`}
+                      </>
+                    )}
                   </div>
                 )}
               </div>
