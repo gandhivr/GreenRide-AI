@@ -186,7 +186,11 @@ export function RegularCommuteSection() {
    */
   const refreshSummary = async () => {
     try {
-      const data = (await apiRequest("/commute/profile", "GET")) as any;
+      const data = await apiRequest<{
+        profile?: CommuteProfile | null;
+        template?: unknown;
+        upcomingRides?: unknown[];
+      }>("/commute/profile", "GET");
       if (data?.profile) {
         setProfile(data.profile);
         setTemplate(data.template);
@@ -199,8 +203,9 @@ export function RegularCommuteSection() {
 
   // M5: no gate chosen yet - preselect the first gate this driver may use (or the first gate).
   useEffect(() => {
-    if (collegeGateId || gates.length === 0) return;
-    setCollegeGateId((gates.find((g) => g.permitted) || gates[0]).id);
+    const options = gateOptions(campusConfig, permittedCampusIds(affiliation));
+    if (collegeGateId || options.length === 0) return;
+    setCollegeGateId((options.find((g) => g.permitted) || options[0]).id);
   }, [campusConfig, affiliation, collegeGateId]);
 
   // M5: a reviewer's decision arrives live; the form (and any pending notice) updates without a reload.

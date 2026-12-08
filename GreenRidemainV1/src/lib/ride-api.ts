@@ -102,13 +102,23 @@ export async function serverLogout(): Promise<void> {
   }
 }
 
+/** What the server sends with an error code (M5 campus codes; never documents or secrets). */
+export interface ApiErrorDetails {
+  requested?: { campusId?: string; gateId?: string; gateName?: string; via?: string };
+  affiliationStatus?: "unassigned" | "pending" | "verified";
+  reason?: string;
+  permittedCampusIds?: string[];
+  gates?: Array<{ id: string; name: string }>;
+  [key: string]: unknown;
+}
+
 export class ApiRequestError extends Error {
   status: number;
   /** Machine-readable reason from the server (e.g. AFFILIATION_PENDING, GATE_REQUIRED). */
   code?: string;
   /** Structured data that comes with `code` (never documents or secrets). */
-  details?: Record<string, any>;
-  constructor(message: string, status: number, code?: string, details?: Record<string, any>) {
+  details?: ApiErrorDetails;
+  constructor(message: string, status: number, code?: string, details?: ApiErrorDetails) {
     super(message);
     this.name = "ApiRequestError";
     this.status = status;
