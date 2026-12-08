@@ -13,29 +13,40 @@ import { canOfferRides } from './accessPolicy.service.js';
 import { createRideSchema, updateRideSchema, searchRideSchema } from '../validations/ride.validation.js';
 import { Booking, BookingStatus } from '../models/booking.model.js';
 import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
+import { AffiliationService, checkGates } from './affiliation.service.js';
+import { getCampusConfig, type EndpointClass } from '../config/campus.js';
 const vehicleFields = 'company model color vehicleType fuelType seatCapacity vehiclePhoto';
 const publicFields = 'source destination intermediateStops departureTime arrivalTime availableSeats bookedSeats pricePerSeat rideStatus rideType rideVisibility allowWomenOnly allowLuggage helmetAvailable musicPreference driverId vehicleId';
+/**
+ * M5 (N19): named places come from config/campus.ts - the same gates and meeting points the web app
+ * shows - instead of a private copy here (several of which were up to 0.9 km off).
+ */
+function namedPlaces(): Array<{ name: string; lng: number; lat: number; gateId?: string; campusId?: string }> {
+  const cfg = getCampusConfig();
+  return [
+    ...cfg.campuses.flatMap((c) => c.gates.map((g) => ({ name: g.name, lng: g.lng, lat: g.lat, gateId: g.id, campusId: c.id }))),
+    ...cfg.meetingPoints.map((p) => ({ name: p.name, lng: p.lng, lat: p.lat })),
+  ];
+}
+
+/** A campus endpoint is stored with the gate's own coordinates and id (never the client's copy). */
+function canonicalGate<T extends { address: string; location: { type: 'Point'; coordinates: [number, number] }; gateId?: string }>(loc: T, cls: EndpointClass | undefined): T {
+  if (!cls || cls.kind !== 'gate') {
+    const { gateId: _ignored, ...rest } = loc as any;
+    return rest as T;
+  }
+  return { ...loc, location: { type: 'Point', coordinates: [cls.gate.lng, cls.gate.lat] }, gateId: cls.gate.id };
+}
+
 function resolveAddressName(addr: string, coords?: [number, number]): string {
   const clean = (addr || '').trim();
   const isGeneric = !clean || /current\s*gps|my\s*location|gps\s*location/i.test(clean);
   if (!isGeneric && clean) return clean;
 
-  const presets = [
-    { name: "LJ Campus Main Gate", lng: 72.4888, lat: 22.9975 },
-    { name: "LJ Canteen & Central Hub", lng: 72.4895, lat: 22.9965 },
-    { name: "Iscon Cross Roads", lng: 72.5120, lat: 23.0270 },
-    { name: "Pakwan Cross Roads", lng: 72.5180, lat: 23.0380 },
-    { name: "Satellite / Shivranjani", lng: 72.5320, lat: 23.0240 },
-    { name: "Prahlad Nagar Garden", lng: 72.5090, lat: 23.0120 },
-    { name: "Commerce Six Roads", lng: 72.5520, lat: 23.0370 },
-    { name: "Gota / Vasant Nagar Township", lng: 72.5360, lat: 23.1050 },
-    { name: "Gota Bridge / SG Highway North", lng: 72.5380, lat: 23.1020 },
-    { name: "Maninagar Railway Station", lng: 72.6020, lat: 22.9980 },
-    { name: "SVPI International Airport", lng: 72.6270, lat: 23.0770 },
-  ];
+  const presets = namedPlaces();
 
   if (coords && coords.length === 2 && !isNaN(coords[0]) && !isNaN(coords[1])) {
-    let min = Infinity, best = "Gota / Vasant Nagar Township";
+    let min = Infinity, best = "";
     for (const p of presets) {
       const d = Math.hypot(p.lng - coords[0], p.lat - coords[1]);
       if (d < min) { min = d; best = p.name; }
@@ -109,6 +120,20 @@ export class RideService {
     data = validated.data;
     const vehicle = validated.vehicle;
 
+    // M5: a campus endpoint (or explicit stop) must be a gate of a campus this driver is confirmed for.
+    const classes = await AffiliationService.assertEndpointsPermitted({
+      userId: driverId,
+      endpoints: [
+        { coordinates: data.source.location.coordinates, gateId: data.source.gateId },
+        { coordinates: data.destination.location.coordinates, gateId: data.destination.gateId },
+        ...(data.intermediateStops || []).map((st) => ({ coordinates: st.location.coordinates })),
+      ],
+      via: 'ride',
+    });
+    data.source = canonicalGate(data.source, classes[0]);
+    data.destination = canonicalGate(data.destination, classes[1]);
+    const owner = await User.findById(driverId).select('affiliation').lean();
+
     // Auto-resolve generic GPS location names
     data.source.address = resolveAddressName(data.source.address, data.source.location.coordinates);
     data.destination.address = resolveAddressName(data.destination.address, data.destination.location.coordinates);
@@ -121,16 +146,13 @@ export class RideService {
       const dx = dLng - sLng, dy = dLat - sLat;
       const lenSq = dx * dx + dy * dy;
       if (lenSq > 0) {
-        const presets = [
-          { name: "LJ Campus Main Gate", lng: 72.4888, lat: 22.9975 },
-          { name: "LJ Canteen & Central Hub", lng: 72.4895, lat: 22.9965 },
-          { name: "Iscon Cross Roads", lng: 72.5120, lat: 23.0270 },
-          { name: "Pakwan Cross Roads", lng: 72.5180, lat: 23.0380 },
-          { name: "Satellite / Shivranjani", lng: 72.5320, lat: 23.0240 },
-          { name: "Prahlad Nagar Garden", lng: 72.5090, lat: 23.0120 },
-          { name: "Commerce Six Roads", lng: 72.5520, lat: 23.0370 },
-          { name: "Gota Bridge", lng: 72.5380, lat: 23.1020 },
-        ];
+        // Gates of a campus this driver is not confirmed for are never inferred as stops (M5).
+        const presets = namedPlaces().filter((p) => {
+          if (!p.campusId) return true;
+          const campus = getCampusConfig().campuses.find((c) => c.id === p.campusId)!;
+          const gate = campus.gates.find((g) => g.id === p.gateId)!;
+          return checkGates(owner?.affiliation, [{ campus, gate }]).ok;
+        });
         let order = 1;
         const projection = (p: {lng:number;lat:number}) => ((p.lng-sLng)*dx+(p.lat-sLat)*dy)/lenSq;
         for (const p of presets.sort((a,b) => projection(a)-projection(b))) {
@@ -224,6 +246,23 @@ export class RideService {
       vehicleId: data.vehicleId || ride.vehicleId.toString(),
       departureTime: data.departureTime || ride.departureTime.toISOString(),
       arrivalTime: data.arrivalTime || ride.arrivalTime?.toISOString() });
+    if (data.source || data.destination || data.intermediateStops) {
+      // M5: an edit may not move a ride onto a gate the driver is not confirmed for.
+      const source = data.source ?? ride.source;
+      const destination = data.destination ?? ride.destination;
+      const stops = data.intermediateStops ?? ride.intermediateStops ?? [];
+      const classes = await AffiliationService.assertEndpointsPermitted({
+        userId: driverId,
+        endpoints: [
+          { coordinates: source.location.coordinates, gateId: source.gateId },
+          { coordinates: destination.location.coordinates, gateId: destination.gateId },
+          ...stops.map((st: any) => ({ coordinates: st.location.coordinates })),
+        ],
+        via: 'ride',
+      });
+      if (data.source) data.source = canonicalGate(data.source, classes[0]);
+      if (data.destination) data.destination = canonicalGate(data.destination, classes[1]);
+    }
     if (data.vehicleId) ride.vehicleId = new mongoose.Types.ObjectId(data.vehicleId);
 
     // Apply updates

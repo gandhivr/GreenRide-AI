@@ -179,6 +179,23 @@ export async function seedDemoUsers(options: { skipDisconnect?: boolean; skipCon
     });
   }
 
+  // M5: the named local/test drivers are confirmed for the seeded (synthetic) campus, as a reviewer
+  // would do it - only once, so a revocation made while testing locally is not undone on restart.
+  await User.updateMany(
+    { email: { $in: ['driver@campus.edu', 'driver@camous.edu', 'driver@greenride.ai'] }, affiliation: { $exists: false } },
+    {
+      $set: {
+        affiliation: {
+          status: 'verified',
+          campusIds: ['lj-main'],
+          source: 'admin',
+          reason: 'local test seed (synthetic campus mapping)',
+          at: new Date(),
+        },
+      },
+    }
+  );
+
   let grAdmin = await User.findOne({ email: 'admin@greenride.ai' });
   if (!grAdmin) {
     await User.create({

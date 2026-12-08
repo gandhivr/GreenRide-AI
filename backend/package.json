@@ -17,6 +17,7 @@
     "test:onboarding": "node src/scripts/with-test-replica.mjs src/scripts/test-smart-onboarding-suite.ts",
     "db:cleanup-test-data": "tsx src/scripts/cleanup-dev-test-data.ts",
     "migrate:active-passengers": "tsx src/scripts/migrate-active-passengers.ts",
+    "migrate:affiliation": "tsx src/scripts/migrate-affiliation.ts",
     "clear:users": "tsx clear-registered-users.ts",
     "graph:3d": "python src/scripts/generate-3d-graph.py",
     "lint": "tsc --noEmit",

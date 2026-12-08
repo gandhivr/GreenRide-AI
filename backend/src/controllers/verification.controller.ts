@@ -87,6 +87,11 @@ async function decideSubmission(
     throw new ApiError(409, 'The account changed while you were deciding. Reload the queue.');
   }
   await DocumentStore.markDecided([updated.idCardFront, updated.idCardBack]);
+  if (decision === 'approved') {
+    // M5: the approved card's roster record may carry an institute (best effort, never throws).
+    const { AffiliationService } = await import('../services/affiliation.service.js');
+    await AffiliationService.syncUserFromRoster(updated._id);
+  }
   return updated;
 }
 

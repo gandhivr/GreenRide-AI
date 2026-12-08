@@ -1,9 +1,9 @@
 {
   "scenario": "Scheduled trip via real web UI: one boarded rider + one no-show rider",
-  "commit": "8a7c878",
+  "commit": "0bfeac7",
   "uncommittedCodeChanges": false,
-  "started": "2026-12-03T16:18:12.001Z",
-  "finished": "2026-12-03T16:18:58.209Z",
+  "started": "2026-12-08T18:21:14.630Z",
+  "finished": "2026-12-08T18:22:04.782Z",
   "web": "http://localhost:8085",
   "api": "http://localhost:5055/api",
   "browser": "chrome.exe",
@@ -21,7 +21,7 @@
     {
       "run": 1,
       "result": "PASS",
-      "rideId": "6b1196553c8e8960bbd71f7d",
+      "rideId": "6b184aaca77502471adab30d",
       "checks": {
         "rider1PointsRows": 1,
         "secondCompleteStatus": 400,
@@ -29,47 +29,47 @@
         "rider2PointsRows": 0,
         "rider2ToldNotBoarded": true
       },
-      "totalMs": 45312,
+      "totalMs": 49450,
       "steps": [
         {
           "step": "sign-in",
-          "ms": 7095
+          "ms": 9904
         },
         {
           "step": "publish",
-          "ms": 10694
+          "ms": 8461
         },
         {
           "step": "request",
-          "ms": 7809
+          "ms": 17038
         },
         {
           "step": "accept",
-          "ms": 2726
+          "ms": 3514
         },
         {
           "step": "boarding-code-shown",
-          "ms": 4028
+          "ms": 1033
         },
         {
           "step": "verify-code",
-          "ms": 4597
+          "ms": 3360
         },
         {
           "step": "start",
-          "ms": 1733
+          "ms": 1224
         },
         {
           "step": "track",
-          "ms": 1966
+          "ms": 1502
         },
         {
           "step": "complete",
-          "ms": 1938
+          "ms": 1564
         },
         {
           "step": "points-once",
-          "ms": 1627
+          "ms": 1120
         }
       ],
       "consoleErrors": []

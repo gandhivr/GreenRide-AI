@@ -6,6 +6,10 @@ import { PdfImportService } from '../services/pdfImport.service.js';
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { sendResponse } from '../utils/response.util.js';
 import { ApiError } from '../utils/ApiError.util.js';
+import mongoose from 'mongoose';
+import { resolveInstituteCode } from '../config/campus.js';
+import { AdminService } from '../services/admin.service.js';
+import { AffiliationService } from '../services/affiliation.service.js';
 
 export class StudentMasterController {
   /**
@@ -21,12 +25,20 @@ export class StudentMasterController {
     const fileName = req.file.originalname;
     const ext = fileName.split('.').pop()?.toLowerCase();
 
+    // M5: optional institute for rows that have none (e.g. a PDF sheet). Must be a known code.
+    const rawInstitute = typeof req.body?.instituteCode === 'string' ? req.body.instituteCode.trim() : '';
+    const defaultInstituteCode = rawInstitute ? resolveInstituteCode(rawInstitute) : null;
+    const touched: mongoose.Types.ObjectId[] = [];
+
     let summary;
     try {
+      if (rawInstitute && !defaultInstituteCode) {
+        throw ApiError.withCode(400, 'Unknown institute. Choose one from the list.', 'UNKNOWN_INSTITUTE');
+      }
       if (ext === 'csv') {
-        summary = await CsvImportService.importCsv(filePath, fileName);
+        summary = await CsvImportService.importCsv(filePath, fileName, { defaultInstituteCode, touched });
       } else if (ext === 'pdf') {
-        summary = await PdfImportService.importPdf(filePath, fileName);
+        summary = await PdfImportService.importPdf(filePath, fileName, { defaultInstituteCode, touched });
       } else {
         throw new ApiError(400, 'Unsupported file format. Please upload a PDF or CSV file.');
       }
@@ -34,6 +46,27 @@ export class StudentMasterController {
       // The roster sheet is personal data: it is never kept after the import.
       await import('fs').then((fs) => fs.promises.unlink(filePath)).catch(() => undefined);
     }
+
+    // M5: accounts holding these roster records get their campus from the institute (never over a
+    // reviewer's decision). Then the import is audited with counts only - no names, no numbers.
+    summary.affiliationsUpdated = touched.length ? await AffiliationService.syncFromRoster({ rosterIds: touched }) : 0;
+    await AdminService.logAction({
+      adminId: String((req as any).user._id),
+      action: 'ROSTER_IMPORTED',
+      targetType: 'SYSTEM',
+      metadata: {
+        fileType: ext,
+        defaultInstituteCode,
+        totalProcessed: summary.totalProcessed,
+        inserted: summary.inserted,
+        updated: summary.updated,
+        skipped: summary.skipped,
+        withInstitute: summary.withInstitute,
+        unknownInstituteValues: Object.keys(summary.unknownInstitutes).length,
+        affiliationsUpdated: summary.affiliationsUpdated,
+      },
+      ipAddress: req.ip,
+    });
 
     sendResponse(res, 200, 'Attendance sheet imported successfully', {
       fileName,

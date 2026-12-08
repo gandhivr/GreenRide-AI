@@ -22,12 +22,12 @@ GreenRide.AI combines **multi-orientation OCR** of ID cards, **roster-backed ID 
 ### 2. 📚 Student roster (`StudentMaster`)
 - Real student names and enrollment numbers are personal data and are not kept in git.
 - `npm run seed:students` loads the roster from a private, git-ignored file (`backend/private_data/ljStudents.json`, or the path in `STUDENT_MASTER_SEED_FILE`). Without that file only 5 fictional demo records are loaded.
-- On a live server the roster is imported through the admin Student Master importer (PDF; System Admin only). The uploaded sheet is deleted right after import. CSV upload is currently rejected: the upload filter (`backend/src/middleware/upload.middleware.ts`) accepts only JPG, PNG, WEBP and PDF files, so a CSV never reaches the importer's CSV branch. CSV support is planned for M5.
+- On a live server the roster is imported through the admin Student Master importer (a CSV file or a text-based PDF, up to 5 MB; System Admin only). The uploaded sheet is deleted right after import. A row can carry an institute code from `backend/src/config/campus.ts`, and that confirms the campus of the account linked to that roster record (M5).
 
 ### 3. 🛡️ Admin Audit & Verification Dashboard (`/admin/students`)
 - **Audit Modal**: shows the extracted OCR data next to the matched roster record (if any) with an informational match score. The score does not decide the outcome; the roster rule above does, or a reviewer.
 - **One-Click Approval / Rejection**: Instantly updates user access privileges and notifies the student.
-- **Master Database Manager**: View and search up to 500 records with drag-and-drop attendance sheet importer (PDF only for now; CSV uploads are rejected, see above).
+- **Master Database Manager**: View and search up to 500 records with drag-and-drop attendance sheet importer (CSV or text-based PDF, with an optional institute for rows that have none).
 
 ### 4. 📧 Automated Gmail SMTP Email Dispatcher
 - Dispatches personalized HTML emails when an admin approves or rejects a student verification request.

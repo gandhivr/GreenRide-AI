@@ -54,6 +54,8 @@ export interface IGeoPoint {
 export interface IRideLocation {
   address: string;
   location: IGeoPoint;
+  /** M5: the campus gate this endpoint is, when it is one. */
+  gateId?: string;
 }
 
 export interface IIntermediateStop {
@@ -139,6 +141,8 @@ const locationSchema = new Schema<IRideLocation>(
   {
     address: { type: String, required: true, trim: true },
     location: { type: geoPointSchema, required: true },
+    /** M5: set by the server when this endpoint is a campus gate (canonical coordinates stored). */
+    gateId: { type: String },
   },
   { _id: false }
 );

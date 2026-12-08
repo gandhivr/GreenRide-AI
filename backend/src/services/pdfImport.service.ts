@@ -2,7 +2,7 @@ import fs from 'fs';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const pdf = require('pdf-parse');
-import { CsvImportService, ImportSummary } from './csvImport.service.js';
+import { CsvImportService, ImportSummary, type ImportOptions } from './csvImport.service.js';
 import { logger } from '../config/logger.js';
 import { ApiError } from '../utils/ApiError.util.js';
 
@@ -10,7 +10,7 @@ export class PdfImportService {
   /**
    * Parse PDF Attendance Sheet and upsert into StudentMaster
    */
-  static async importPdf(filePath: string, sourceFileName: string): Promise<ImportSummary> {
+  static async importPdf(filePath: string, sourceFileName: string, options: ImportOptions = {}): Promise<ImportSummary> {
     let fullText = '';
     try {
       const dataBuffer = fs.readFileSync(filePath);
@@ -38,7 +38,8 @@ export class PdfImportService {
       );
     }
 
-    const summary = await CsvImportService.processRecords(records, sourceFileName);
+    // M5: a PDF has no institute column; the admin may pick one institute for the whole sheet.
+    const summary = await CsvImportService.processRecords(records, sourceFileName, options);
 
     return summary;
   }

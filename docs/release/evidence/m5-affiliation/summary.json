@@ -1,0 +1,63 @@
+{
+  "scenario": "M5 campus access: refused until a reviewer confirms; reviewer assigns in the UI; driver sees it live",
+  "commit": "0bfeac7",
+  "appCodeDirty": false,
+  "startedAt": "2026-12-08T18:20:15.158Z",
+  "finishedAt": "2026-12-08T18:20:26.824Z",
+  "environment": {
+    "web": "http://localhost:8085",
+    "api": "http://localhost:5055/api",
+    "browser": "chrome.exe",
+    "headless": true,
+    "stack": "demo stack (synthetic accounts, synthetic institute DEMO-INST, throwaway DB)"
+  },
+  "results": [
+    {
+      "step": "precondition: fresh demo stack, Driver E has no confirmed campus and no routine",
+      "ok": true,
+      "detail": "affiliation=unassigned · routine=none"
+    },
+    {
+      "step": "the form says the campus is not confirmed for this gate",
+      "ok": true,
+      "detail": "Campus access: Campus not confirmed yet · A reviewer must confirm your campus before rides to this gate are created. · option \"LJ Campus Main Gate — needs campus confirmation\""
+    },
+    {
+      "step": "saving to the gate is refused: waiting card, nothing saved, campus request pending",
+      "ok": true,
+      "detail": "Waiting for a reviewer · LJ Campus Main GateA reviewer needs to confirm your campus before you can use LJ Campus Main Gate. Your request is  · affiliation=pending"
+    },
+    {
+      "step": "a forged gate id is refused (400 UNKNOWN_GATE)",
+      "ok": true,
+      "detail": "400 UNKNOWN_GATE"
+    },
+    {
+      "step": "Support Operator: no Exceptions tab; the queue and the assign action are refused (403)",
+      "ok": true,
+      "detail": "tabs=0 · queue 403 · assign 403"
+    },
+    {
+      "step": "the reviewer sees Driver E's request in Students → Exceptions",
+      "ok": true,
+      "detail": "Demo Driver Edemo.driver.e@greenride.test · DriverAsked for LJ Campus Main Gate (LJ University Campus (S.G. Highway)) while saving their regular commute.Waiting"
+    },
+    {
+      "step": "the decision is saved and in the audit trail; the row leaves the queue",
+      "ok": true,
+      "detail": "audit AFFILIATION_ASSIGNED"
+    },
+    {
+      "step": "Driver E's open page shows the confirmation without a reload",
+      "ok": true,
+      "detail": "Campus confirmedA reviewer confirmed your campus. Save your routine again to start it."
+    },
+    {
+      "step": "the routine saves to the gate and rides are generated",
+      "ok": true,
+      "detail": "20 upcoming · gateId=lj-main-gate · affiliation=verified/admin"
+    }
+  ],
+  "completed": true,
+  "passed": true
+}

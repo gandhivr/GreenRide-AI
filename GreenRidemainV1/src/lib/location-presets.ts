@@ -6,6 +6,9 @@ export interface LocationPreset {
   lat: number;
 }
 
+// M5 (N19): campus gates and meeting points below are a first-paint fallback only. Once the app
+// loads GET /api/geo/campus, lib/campus.ts overwrites them (by id) with the server's values, so the
+// app and the server always use the same gate coordinates.
 export const LOCATION_PRESETS: LocationPreset[] = [
   {
     id: "lj-main-gate",
@@ -13,6 +16,13 @@ export const LOCATION_PRESETS: LocationPreset[] = [
     address: "LJ University Campus Gate 1, L.J. College Road, Near Saket 2",
     lng: 72.4888,
     lat: 22.9975,
+  },
+  {
+    id: "lj-sanand-gate",
+    name: "LJ Campus Sanand Circle Gate",
+    address: "LJ University Campus, Sanand Circle side gate",
+    lng: 72.4887,
+    lat: 22.9875,
   },
   {
     id: "lj-canteen",

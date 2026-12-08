@@ -5,6 +5,7 @@ import { geoSearchSchema, geoReverseSchema, geoRouteSchema } from '../validation
 
 const router = Router();
 
+router.get('/campus', GeoController.campus);
 router.get('/search', validate(geoSearchSchema), GeoController.search);
 router.get('/reverse', validate(geoReverseSchema), GeoController.reverse);
 router.get('/route', validate(geoRouteSchema), GeoController.route);

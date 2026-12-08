@@ -9,6 +9,7 @@ import { getAdminAnalytics } from '../controllers/analytics.controller.js';
 import { AdminController } from '../controllers/admin.controller.js';
 import { AdminDriversController } from '../controllers/adminDrivers.controller.js';
 import { AdminUsersController } from '../controllers/adminUsers.controller.js';
+import { AdminExceptionsController } from '../controllers/adminExceptions.controller.js';
 import { Ride } from '../models/ride.model.js';
 import { catchAsync } from '../utils/catchAsync.util.js';
 import { ADMIN_CAPABILITIES } from '../config/adminCapabilities.js';
@@ -142,6 +143,11 @@ router.get(
     sendResponse(res, 200, 'Verification queue retrieved', { queue: profiles });
   })
 );
+
+// --- 6b. M5: EXCEPTIONS QUEUE AND CAMPUS ACCESS (System Admin + Verification Reviewer) ---
+router.get('/admin/exceptions', authenticate, requireAdminRole(...ADMIN_CAPABILITIES.exceptionsRead), AdminExceptionsController.list);
+router.put('/admin/users/:id/affiliation', authenticate, requireAdminRole(...ADMIN_CAPABILITIES.affiliationAssign), AdminExceptionsController.assign);
+router.delete('/admin/users/:id/affiliation', authenticate, requireAdminRole(...ADMIN_CAPABILITIES.affiliationAssign), AdminExceptionsController.clear);
 
 // --- 7. CORE ANALYTICS & DIRECTORY ---
 const USER_DIRECTORY_ROLES = [AdminRole.SYSTEM_ADMIN, AdminRole.SUPPORT_OPERATOR, AdminRole.VERIFICATION_REVIEWER, AdminRole.SAFETY_OPERATOR] as const;

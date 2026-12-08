@@ -3,7 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { rideRequest, type DriverRide, type RideVehicle, type RideLocation } from "@/lib/ride-api";
+import { rideRequest, ApiRequestError, type DriverRide, type RideVehicle, type RideLocation } from "@/lib/ride-api";
+import { useCampusConfig, gateIdAt, campusErrorText } from "@/lib/campus";
 
 import { LOCATION_PRESETS, findMatchingPreset, getBrowserLocation } from "@/lib/location-presets";
 import { AHMEDABAD_LOCATIONS } from "@/lib/ahmedabad-locations";
@@ -22,6 +23,8 @@ export function RideEditor({
 }) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [gpsLoading, setGpsLoading] = useState(false);
+  // M5: gates come from the server's campus list (the chips update once it loads).
+  const { config: campusConfig } = useCampusConfig();
   const [vehicles, setVehicles] = useState<RideVehicle[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -252,10 +255,14 @@ export function RideEditor({
 
     setBusy(true);
     setError("");
-    const location = (address: string, lng: string, lat: string): RideLocation => ({
-      address: address.trim(),
-      location: { type: "Point", coordinates: [Number(lng), Number(lat)] },
-    });
+    const location = (address: string, lng: string, lat: string): RideLocation => {
+      const gateId = gateIdAt(campusConfig, Number(lat), Number(lng));
+      return {
+        address: address.trim(),
+        location: { type: "Point", coordinates: [Number(lng), Number(lat)] },
+        ...(gateId ? { gateId } : {}),
+      };
+    };
     try {
       await rideRequest(ride ? `/${ride._id}` : "", ride ? "PATCH" : "POST", {
         source: location(form.source, sLng, sLat),
@@ -271,7 +278,12 @@ export function RideEditor({
       setSuccess(true);
       onSaved?.();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to save ride.");
+      if (e instanceof ApiRequestError && e.code === "AFFILIATION_PENDING") {
+        // M5: nothing was published; the request waits in the reviewer queue.
+        setError(`${e.message} Nothing was published yet - try again once a reviewer confirms your campus.`);
+      } else {
+        setError(e instanceof ApiRequestError ? campusErrorText(e.code, e.message) : e instanceof Error ? e.message : "Unable to save ride.");
+      }
     } finally {
       setBusy(false);
     }
@@ -348,10 +360,10 @@ export function RideEditor({
               <button
                 key="route-pakwan"
                 type="button"
-                onClick={() => applyRoutePreset("lj-canteen", "pakwan", 0)}
+                onClick={() => applyRoutePreset("lj-sanand-gate", "pakwan", 0)}
                 className="text-xs px-3 py-1.5 rounded-xl border border-border/80 bg-card hover:border-primary hover:bg-emerald-soft text-foreground hover:text-primary font-semibold transition-all shadow-xs active:scale-95 flex items-center gap-1.5"
               >
-                <span>Canteen</span>
+                <span>Sanand Gate</span>
                 <ArrowRight className="h-3 w-3 opacity-60" />
                 <span>Pakwan (Free)</span>
               </button>
@@ -402,7 +414,7 @@ export function RideEditor({
                 setForm((f) => ({ ...f, source: "", sourceLat: "", sourceLng: "" }));
                 setReview(false);
               }}
-              presetIds={["lj-main-gate", "lj-canteen", "iscon", "pakwan"]}
+              presetIds={["lj-main-gate", "lj-sanand-gate", "iscon", "pakwan"]}
               enableGpsButton={true}
               required
               disabled={busy}

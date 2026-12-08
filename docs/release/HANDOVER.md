@@ -1,6 +1,6 @@
-# GreenRide AI — Release handover (checkpoint after M2, M3, M4 and two review rounds)
+# GreenRide AI — Release handover (checkpoint after M2, M3, M4, M5 and two review rounds)
 
-_Updated 3 Dec 2026. Durable checkpoint: what changed, evidence, open blockers, next step, rollback._
+_Updated 8 Dec 2026 (M5, §6a). Durable checkpoint: what changed, evidence, open blockers, next step, rollback._
 
 ## 1. Where things stand
 
@@ -9,7 +9,8 @@ _Updated 3 Dec 2026. Durable checkpoint: what changed, evidence, open blockers, 
 | Branch | `release/lj-demo-readiness` — **pushed to GitHub on 3 Dec at the owner's request** (`origin/release/lj-demo-readiness`). Nothing merged into `main`, nothing deployed |
 | Base | `fix/standalone-sos` @ `50b6930` + `origin/main` @ `d124e6c` (PR #4) merged → **`94aa1b4`** (M0 baseline commit); `origin/main` @ `82fddd5` (PR #5 merge, same files) merged in `d4f97c5` |
 | Milestones done | M0, M1, M2, M3, M4, plus N47 (search past midnight), two multi-agent review rounds (§9), early M9 pieces (API base, production build guard, Android debug target, CI file, lint ratchet) |
-| Not started | M5 (campus/gates/affiliation), M6 (one-tap live dispatch), M7 (visible-feature honesty), M8 (jobs/operations), rest of M9 (device checks, release docs) |
+| M5 (8 Dec) | **Done on branch `feat/m5-campus-affiliation`** (cut from `main` @ `fcec7fe`, pushed, **not merged, no PR yet**) — §6a |
+| Not started | M6 (one-tap live dispatch), M8 (jobs/operations), rest of M9 (device checks, release docs); M7 partly done (§11) |
 | **Pending — not claimed** | **One-tap live dispatch (M6): no evidence yet. Android testing of this branch on a phone: not done** (a debug APK pointing at the local demo was built on 3 Dec — `evidence/m9-android/build.json` — but never installed on a device) |
 | Untouched (not ours) | `GreenRidemainV1/src/routeTree.gen.ts` (line-ending drift only), `graphify-out/*` (graphify hook), untracked `PROJECT_OVERVIEW_AND_STATUS.md` |
 | PRs | gandhivr/GreenRide-AI#5 (standalone SOS) was **merged** into `main` (`82fddd5`). No PR is open for this branch yet |
@@ -113,6 +114,68 @@ without deleting anything); recorded as a standing rule for future sessions.
   after a reload a *resolved* alert replaced the SOS button for up to 24 h — fixed in `294c658`. **12/12 PASS on `294c658`**
   (`evidence/m4-sos-status/`), starting from exactly the state that exposed N46.
 
+## 6a. M5 — campus, gates and server-enforced affiliation (branch `feat/m5-campus-affiliation`, cut from `main` @ `fcec7fe`)
+
+**What changed**
+
+- **One campus config, served by the server (N19).** `backend/src/config/campus.ts` holds the campus (`lj-main`, centre
+  22.9925 / 72.4888, 900 m), its two gates (`lj-main-gate` 22.9975 / 72.4888, `lj-sanand-gate` 22.9875 / 72.4887), nine public
+  meeting points and the institute → campus map. It is checked at start-up and served at `GET /api/geo/campus`. The web app's
+  location chips, search list, commute form and ride editor take their gate coordinates from it (the old web default
+  22.9912 / 72.4862, 0.27 km from the server's point, is gone). **The gate list is provisional until LJ confirms it** (the
+  config says so and the commute form shows it).
+- **Affiliation on the user** (`User.affiliation {status: unassigned | pending | verified, instituteCode, campusIds, source:
+  roster | admin, rosterRecordId, reviewedBy, reason, at, requested}`). It becomes verified only (a) from a roster record that
+  carries a known institute and that the account holds (ID roster-/reviewer-verified, or a reviewer-approved driver profile), or
+  (b) from a reviewer's assignment with a written reason (audited, shown to the person). An LJ e-mail, a university name or a
+  driver's "college" text never verifies; users cannot set it through account settings.
+- **Server enforcement wherever a driver commits to a gate:** commute save, routine create/resume, one-off ride create/edit, and
+  the rolling generator (a routine whose gate is no longer permitted is flagged, generates nothing, and is never deleted; rides
+  already created are untouched). A point within 50 m of a gate is that gate (stored with the gate's own coordinates and id); a
+  point inside the campus that is not a gate → 400 `GATE_REQUIRED` with the gate list; an unknown gate id → 400 `UNKNOWN_GATE`;
+  a real id with other coordinates → 400 `GATE_LOCATION_MISMATCH`; not permitted → **409 `AFFILIATION_PENDING`** with details,
+  the person becomes `pending` (a verified person stays verified) and the request is in the reviewer queue. Every gate of a
+  permitted campus is valid. The reusable check for M6 is `AffiliationService.assertEndpointsPermitted` (pure part:
+  `checkGates`); `passengerPolicyDecision` is ready for M6.
+- **`PASSENGER_INSTITUTE_POLICY`** (`any_lj` default, `same_campus`, `same_institute`) is config only (validated at start-up,
+  served in the campus config); **M6 enforces it.**
+- **Roster (N13):** `StudentMaster.instituteCode`; the roster route now accepts CSV as well as PDF (5 MB, content checked,
+  `ROSTER_FILE_REJECTED`); header aliases fixed ("Enrollment No.", "Enrollment_No"; a serial `id` column no longer wins);
+  institute values are matched exactly against the config and unknown values are reported, never stored; an optional
+  "institute for rows without one" never moves an existing record to another institute. Import → accounts that hold those
+  records are verified (source roster; a reviewer decision is never overridden) and the import is audited with counts only.
+- **Reviewer exceptions queue (A4):** `GET /api/admin/exceptions` — ID manual review, driver manual review, campus access
+  pending, re-upload required — System Admin and Verification Reviewer only, no documents or OCR data in it. In the web app it
+  is a third tab, **Students → Exceptions** (no new route file): "Assign campus" (campus, optional institute, reason ≥ 10
+  characters) and "Reject" / "Reject request" (a confirmed person asking for another campus keeps what they have). The person's
+  open page updates live (`affiliation_updated`) and gets an in-app notice with the reason.
+- **N57 fixed:** route-local error handlers now forward `code` and `details`, so the UI can branch on them.
+- **Migration** `npm --prefix backend run migrate:affiliation` (dry run; `--apply` to write): users without affiliation →
+  unassigned, roster holders with an institute → verified; saved routines checked — not permitted → flagged and queued, campus
+  end not a gate (e.g. the old web default) → flagged `gate_unresolved`; nothing deleted; rides and bookings untouched. Refuses a
+  non-local database without `CONFIRM_DB=<database name>`.
+- **Seeds:** the synthetic institute `DEMO-INST` (→ `lj-main`, hidden from the production config) is on the demo roster; demo
+  Drivers A–D are campus-confirmed from it, **Driver E is not** (the M5 walkthrough). Local test seeds confirm their drivers.
+
+**Evidence**
+
+| Check | Result |
+|---|---|
+| Acceptance test `affiliation-enforcement` written first | **13 fail / 2 pass / 2 todo on `main` @ `fcec7fe`** (`evidence/m5-affiliation/failing-first-fcec7fe.txt`) → **15/15 pass, 2 M6 todos** on the M5 code (full suite below) |
+| New tests | `campus-config` 5/5, `roster-import` 8/8, `admin-exceptions` 6/6, `affiliation-migration` 3/3, web `campus` 6/6. These were written alongside the code, so no failing-first record exists for them |
+| Changed test | `commute-routes`: its payload now names the gate (`collegeGateId`) — the old payload sat 0.27 km from the gate and is refused by design |
+| Browser walkthrough `backend/e2e/m5-affiliation.mjs` (demo build) | **9/9 PASS on `0bfeac7`** (`evidence/m5-affiliation/`, screenshots 01–07, `summary.json`): Driver E's commute to LJ Campus Main Gate refused with a waiting card and nothing saved → forged gate id 400 `UNKNOWN_GATE` → Support Operator: no Exceptions tab, queue and assign 403 → Verification Reviewer confirms the campus with a reason in Students → Exceptions (audited; row leaves the queue) → Driver E's open page shows "Campus confirmed" without a reload → the routine saves to the gate, 20 rides generated. Two first attempts stopped on harness selectors (N60, N61 below), fixed in the harness, not the app |
+| Regressions | Same stack and commit: `m3-documents-rbac` **9/9 PASS**, `m1-scheduled-trip --with-no-show` **PASS** (Driver B, roster-confirmed, publishes through the Main Gate). Backend full suite **369 tests: 367 pass, 0 fail, 2 todo** (583 s; an earlier run had one SOS test cancelled at 217 s under load — it passes here). Backend `tsc` 0 · web `tsc` 0 · web unit tests **84/84** · lint ratchet pass · production `vite build` exit 0 (placeholder https `VITE_API_URL`) · `demo:build` exit 0 |
+
+**Reviews:** the backend was read by an independent reviewer before commit; its findings were fixed before `8835bdf` (a confirmed driver's other-campus request can be rejected without losing their campus — `scope: 'request'`; a request can no longer undo a reviewer confirmation made at the same moment; an upload's default institute never moves an existing record; roster sync catches up routines it clears; stable queue order). The web part had a second review; fixed before `34e9216`: a slow queue response could show another kind's rows; a live decision reloaded the commute form and wiped unsaved edits; the waiting card followed the account instead of its own request; the assign dialog now warns when the person's institute cannot be kept. The lint ratchet caught three new problems, fixed in `63dc713`.
+
+**Sign-off rows:** R4 **signed (demo, seeded data)** — `affiliation-enforcement` + `m5-affiliation`; pilot needs LJ's gate list · A3 **signed (demo) for CSV** — `roster-import`, roster → verified in `affiliation-enforcement`, assign with reason audited (`admin-exceptions`, `m5-affiliation`); the PDF path has no institute test · A4 **signed** — single queue (`admin-exceptions`, `m5-affiliation`); the audited document viewer is unchanged from M3.
+
+**Not done / limits:** M6 parts are `test.todo` (go-online and live-offer re-checks). LJ's real gate list, institute codes and
+the passenger policy are owner decisions (plan §2) — the seeded values are synthetic/provisional. The PDF roster path passes
+the institute option through but has no test of its own (the CSV path is tested). A roster-verified person's campus follows
+their roster record; a reviewer decision (source admin) always wins over a later import.
+
 ## 7. Suites and builds
 
 | Check | Commit | Result |
@@ -130,6 +193,7 @@ without deleting anything); recorded as a standing rule for future sessions.
 | Browser walkthroughs on `f146757` (demo stack, fresh DB) | `f146757` | **M4 SOS 13/13 PASS**, **M3 documents/RBAC 9/9 PASS**, **M1 trip + no-show PASS** (`evidence/m4-sos-status/`, `m3-documents-rbac/`, `m1-no-show/`). The first M4 attempt timed out at the first page load while the full suite was running (machine load; manual sign-in checked fine) — re-run after the suite |
 | Navigation fix (`ba12b2a`) on the demo build | `8a7c878` | **m7-navigation 19/19** (driver reaches the booked ride from Ride Requests, Home and My Rides by clicking only; rider reaches Live Tracking from My Rides), **M4 13/13, M3 9/9, M1 trip + no-show — all PASS** |
 | Demo build (`npm run demo:build` / `demo:serve`, Node preset, demo mode) | `310b266` | form live 0.4–0.7 s after opening (dev server: 0.4–1.3 s warm, 2–4 s cold); 15/15 sign-ins typed right after load succeeded; **M4 13/13, M3 9/9, M1 trip + no-show, M2 10/10 all PASS against the build** |
+| M5 (backend full suite, web, builds, walkthroughs) | `0bfeac7` | **369 tests: 367 pass, 0 fail, 2 todo** · web 84/84 · both `tsc` 0 · lint ratchet pass · `vite build` and `demo:build` exit 0 · **M5 9/9, M3 9/9, M1 trip + no-show PASS** on the demo build (§6a) |
 | Browser walkthroughs after M7 (fresh dev server) | `abb90a1` | **M4 13/13, M3 9/9, M1 trip + no-show, M2 two-factor 10/10 — all PASS**. Harness fixes first: wait for React hydration before typing (in the dev server typed text was cleared when the form finished loading 2–4 s after load), M3 accepts the renamed "Submit ID" button, M2 accepts the clearer reused-code message |
 
 A run started on `f4c1f7b` was discarded (I edited sources while it ran; its results were not reported).
@@ -154,8 +218,11 @@ A run started on `f4c1f7b` was discarded (I edited sources while it ran; its res
 | N54 | Geolocation is blocked on a plain-http LAN address (not a secure context) | P1 | open → M9: phone checks use USB + `adb reverse` to `http://localhost`; Wi-Fi mode has no GPS |
 | N55 | The test runner loaded the local private roster file (when present) into throwaway test databases | P1 | fixed `233544c`. Nothing left the machine (local databases, deleted after each run). On 3 Dec an agent also briefly started a repo-wide text search that would have scanned that file; it was stopped and its output never read |
 | N56 | Every socket client keeps the token it started with, so reconnects after 15 min fail | P1 (live) | open → M6 |
-| N57 | Route-local error handlers drop `ApiError.code`, so the UI cannot branch on error codes | P2 | open → M5/M6 |
+| N57 | Route-local error handlers drop `ApiError.code`, so the UI cannot branch on error codes | P2 | fixed `4563ce1` (code and details forwarded) |
 | N58 | Every completed booking shows a hard-coded "+20 Green Points · ~1.2 kg CO₂" | P1 | open → M6/M7 |
+| N60 | The commute form's home quick-picks name `bapunagar` and `satellite`, which have no preset, so only two chips show (found by the M5 harness) | P3 | open → M7 |
+| N61 | The commute form defaults to 3 seats whatever the vehicle; a one-seat scooter's routine is refused until the driver lowers it (server check is right) | P2 | open → M7 |
+| N62 | The commute form's vehicle list shows "Demo EV Scooter E ()": the registration number is missing from what it receives | P3 | open → M7 |
 | N59 | `seed-test-accounts.ts` hard-codes one roster row with a person's name and enrolment number (local/test seeding only) | — | **owner to confirm** whether it is real personal data; if so, replace it with a synthetic row |
 
 ## 9. Multi-agent review of the M2–M4 changes (2–3 Dec)
@@ -212,7 +279,9 @@ exercises alert delivery); it was not worked around — the same behaviour is co
 | R13 revocation mid-session | `admin-suspend-sockets` (live sessions end) | partial (passenger safety access not separately tested) |
 | A1 role × action matrix | `admin-rbac-matrix`, `admin-permissions.test.ts`, earlier RBAC tests | signed for the covered actions; full endpoint matrix partial |
 | A2 visible denied action | `m3-documents-rbac` (heatmap card), `m2-admin-mfa` (no reset button) | signed |
-| A4 audited document viewer | `document-store`, `admin-documents`, `m3-documents-rbac` | signed; single exceptions queue not built |
+| R4 verified affiliation, server-enforced gate | `affiliation-enforcement` (13/15 failing first on `fcec7fe`), `m5-affiliation` | **signed (demo, seeded data)**; pilot needs LJ's real gate list and institute codes |
+| A3 roster import + affiliation assignment | `roster-import`, `affiliation-enforcement`, `admin-exceptions`, `m5-affiliation` | **signed (demo) for CSV**; PDF path not tested with an institute |
+| A4 audited document viewer + single exceptions queue | `document-store`, `admin-documents`, `m3-documents-rbac`, `admin-exceptions`, `m5-affiliation` | **signed** (queue added in M5) |
 | A5 suspension/reactivation immediate incl. sockets | `admin-suspend-sockets` | signed |
 | A6 location precision by role | `admin-rbac-matrix` | signed |
 | A7 SOS acknowledge/resolve | `sos-status` + `m4-sos-status` | signed |
@@ -220,7 +289,7 @@ exercises alert delivery); it was not worked around — the same behaviour is co
 | A10 heatmap (pilot row) | `admin-rbac-matrix` + `m3-documents-rbac` | signed |
 | A12 admin MFA | `admin-mfa` + `m2-admin-mfa` | signed (demo: bypass closed; pilot: requires `ADMIN_MFA_REQUIRED` on in production) |
 
-All other rows remain **not signed** (P6, P7, P9, P10, P13, P16–P19, P21, R3–R10, R12, R14, R15, A3, A9, A11).
+All other rows remain **not signed** (P6, P7, P9, P10, P13, P16–P19, P21, R3, R5–R10, R12, R14, R15, A9, A11).
 
 ## 11. Verdicts
 
@@ -234,11 +303,18 @@ All other rows remain **not signed** (P6, P7, P9, P10, P13, P16–P19, P21, R3�
   leaderboard filter, approved-vehicle lock (N51), invented RC defaults (N44), full aria-live coverage (C10).
 - **Client demo (plan §7 definition): BLOCKED** — the definition also requires both commute directions incl. evening from the gate,
   decline-then-accept, the one-tap flow (M6, **pending, no evidence**), the debug APK on the phone (**Android branch testing
-  pending**) and the visible-feature clean-up (M7). M5–M7 are not started.
+  pending**) and the rest of the visible-feature clean-up (M7). M5 is done on its branch (§6a, not merged); M6 is not
+  started; M7 is partly done (above).
 - **Controlled LJ pilot: BLOCKED** — unchanged: identity-data retention period, passenger and cross-institute policy, institute
-  mapping, incident owner and campus security number, hosting, authorized mailbox test, push, signing, plus M5–M9.
+  mapping (M5 is built; LJ's real gate list and institute codes are still needed), incident owner and campus security number,
+  hosting, authorized mailbox test, push, signing, plus M6–M9.
 
 ## 12. Next step
+
+**8 Dec:** M5 is pushed on `feat/m5-campus-affiliation`; a PR into `main` is opened only with the owner's go-ahead
+(`main` deploys live). Before merging, the owner decides the real gate list, institute codes and
+`PASSENGER_INSTITUTE_POLICY`, and approves the `migrate:affiliation` run (§13). Next milestone: M6, which calls
+`assertEndpointsPermitted` for go-online and offer acceptance (the two `test.todo` cases).
 
 Owner's instruction (3 Dec): finish, commit, push and review one task before starting the next. Priority for the 4 Dec
 university review: M7 (visible-feature honesty and settings — the most visible open items F4, F5, F11, N18, N45), then a demo
@@ -251,6 +327,13 @@ plan §2.
 - **Whole branch:** the branch is pushed but **not merged and not deployed** — `git switch main` locally; production and
   `main` (which Lovable syncs) are unaffected. Do not force-push or rewrite pushed commits (Lovable history); undo with
   `git revert` commits instead.
+- **M5 (branch `feat/m5-campus-affiliation`, not merged):** until it is merged nothing on `main` changes. After a merge, undo
+  with `git revert 0bfeac7 63dc713 34e9216 c930544 d8ce2e1 8835bdf 4563ce1` (test/evidence/doc commits `c087250`, `f5a5450`
+  and the docs commit can stay). Data is additive: `User.affiliation` (+ index on `affiliation.status`),
+  `StudentMaster.instituteCode`, `Ride/RecurringTemplate` location `gateId`, `RecurringTemplate.needsAffiliationReview` /
+  `affiliationReviewReason` (+ index); audit actions `AFFILIATION_ASSIGNED`, `AFFILIATION_REVOKED`,
+  `AFFILIATION_REQUEST_REJECTED`, `ROSTER_IMPORTED`. Old code ignores these fields; routines the migration flagged would start
+  generating again after a revert.
 - **One change at a time** (newest first; docs/test/evidence commits are safe to keep):
   early M9 `git revert 8133da7` (after it, a production `npm run build` no longer refuses a missing `VITE_API_URL`) · N55
   `git revert 233544c` · second review `git revert 5f36975 85ac89e 6698016 455afc6` · first review `git revert 19c53df 3b7887e
@@ -267,7 +350,12 @@ plan §2.
      accounts a reviewer approved earlier;
   2. `npx tsx src/scripts/register-legacy-document-decisions.ts` (then `--apply`) on the host that holds the legacy upload
      folders, so legacy files of already-decided records get their 30-day clock.
-  Both refuse a non-local database unless `CONFIRM_DB=<database name>` is set. Break-glass only:
+  3. (M5, after merge) `npm --prefix backend run migrate:affiliation` (dry run: prints what it would change), then
+     `npm --prefix backend run migrate:affiliation -- --apply`. Users without affiliation → unassigned; roster holders whose
+     record has an institute → verified; routines through a gate their driver may not use → flagged (no new rides) and queued
+     for reviewers; nothing deleted. Run it only after the real gate list and institute codes are in `config/campus.ts`, and
+     tell drivers beforehand that a reviewer must confirm their campus.
+  All three refuse a non-local database unless `CONFIRM_DB=<database name>` is set. Break-glass only:
   `npx tsx src/scripts/reset-admin-mfa.ts --email <admin> --reason "<how identity was confirmed>"` (then `--apply`).
 - **Before reverting on a shared database:**
   - `f4c1f7b` (S4): admins who enrolled under it have `enc:v1:` secrets and `rc1:` recovery codes the old code cannot read — they
@@ -276,7 +364,8 @@ plan §2.
   - `fd175d1` (M3): documents uploaded under it live in GridFS; the old code only serves disk files, so they would show as missing
     and those users would need to upload again. Export GridFS first if they matter.
   - `b85f109`: codes issued while it was live are hashes the old code cannot read — users simply request a new code.
-- **New environment variables:** `ADMIN_MFA_REQUIRED`, `MFA_ENCRYPTION_KEY` (set it in production; if unset the key is derived
+- **New environment variables:** (M5) `PASSENGER_INSTITUTE_POLICY` = `any_lj` (default) | `same_campus` | `same_institute`
+  — an invalid value stops the server starting; M6 enforces it. Earlier: `ADMIN_MFA_REQUIRED`, `MFA_ENCRYPTION_KEY` (set it in production; if unset the key is derived
   from `JWT_ACCESS_SECRET`, and rotating that secret then means admins re-enrol), `DOCUMENT_STORE_CAP_MB`, `SOS_EMAIL_SINK`,
   `UPLOAD_ROOT` (temp/legacy upload folder; tests set their own). Web: **`VITE_API_URL` must now be an https URL for every
   production build** (Vercel Production *and* Preview) or the build stops on purpose; `CAP_SERVER_URL` (debug APK builds only,

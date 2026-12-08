@@ -1,0 +1,40 @@
+# M5 failing-first: tests/affiliation-enforcement.test.ts on main @ fcec7fe (before any M5 code)
+# Command (from backend/): node src/scripts/with-test-replica.mjs --test --test-concurrency=1 --test-timeout=120000 tests/affiliation-enforcement.test.ts
+# Run: 2026-12-08, isolated throwaway replica set, synthetic accounts only
+
+✖ an unassigned driver cannot save a commute to a campus gate: 409 AFFILIATION_PENDING, queued, nothing written (12620.4356ms)
+✖ the same pending driver cannot publish a one-off ride from the gate either (83.0918ms)
+✖ leaving out the gateId does not bypass the check: a point 30 m from the gate is the gate (62.0921ms)
+✖ a point inside the campus that is not a gate is refused with the list of gates (400 GATE_REQUIRED) (67.5658ms)
+✖ a forged gateId sent to the API is rejected: unknown id → UNKNOWN_GATE, real id with other coordinates → GATE_LOCATION_MISMATCH (528.4914ms)
+✖ Support and Safety operators cannot assign a campus (403) (456.3796ms)
+✖ a reviewer assignment with a reason unlocks the driver: audited, pushed live, then both gates of the campus are accepted (457.5818ms)
+✖ verified for one campus, asking for another campus gate: 409 CAMPUS_NOT_PERMITTED, still verified, request queued (37.9287ms)
+✖ revoking the assignment flags the saved routine: no new rides, old rides untouched, resume refused (383.6697ms)
+✖ an LJ e-mail address, university name and driver "college" never verify affiliation (883.9998ms)
+✖ a user cannot set their own affiliation through account settings (403) (434.2594ms)
+✖ a roster record with an institute verifies a roster-linked account; one without an institute does not (1165.1205ms)
+✖ a missing home location is refused instead of silently defaulting (400 HOME_LOCATION_REQUIRED) (672.112ms)
+✔ control: an unassigned driver can still offer a ride between two non-campus meeting points (371.7968ms)
+✔ control: a verified driver can publish from the gate to home (305.4428ms)
+✔ M6: go-online re-checks the gate with assertEndpointsPermitted(..., "go_online") (0.1747ms) # TODO
+✔ M6: live offer accept re-checks checkGates inside the accept transaction (0.0851ms) # TODO
+ℹ tests 17
+ℹ pass 2
+ℹ fail 13
+ℹ todo 2
+
+# First failing assertion per case (actual -> expected HTTP status)
+200 -> 409
+201 -> 409
+201 -> 409
+201 -> 400
+201 -> 400
+404 -> 403
+404 -> 400
+201 -> 409
+404 -> 200
+200 -> 409
+200 -> 403
+200 -> 409
+200 -> 400
