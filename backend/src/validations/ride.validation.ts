@@ -15,6 +15,8 @@ const geoPointSchema = z.object({
 const locationSchema = z.object({
   address: z.string().trim().min(3, 'Address must be at least 3 characters').max(300),
   location: geoPointSchema,
+  /** M5: the campus gate the client chose. The server checks it against the coordinates. */
+  gateId: z.string().trim().min(1).max(64).optional(),
 });
 
 const intermediateStopSchema = z.object({

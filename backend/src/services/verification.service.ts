@@ -176,6 +176,11 @@ export class VerificationService {
     // card - including a back side kept from an earlier upload - is under review again (review #8).
     if (verifiedByAI) await DocumentStore.markDecided([idCardFrontUrl, idCardBackUrl]);
     else await DocumentStore.reopen([idCardFrontUrl, idCardBackUrl]);
+    // M5: a roster record that carries an institute confirms the campus too (best effort, never throws).
+    if (verifiedByAI) {
+      const { AffiliationService } = await import('./affiliation.service.js');
+      await AffiliationService.syncUserFromRoster(user._id);
+    }
 
     // 6. Create Admin Notification
     const finalScore = score;

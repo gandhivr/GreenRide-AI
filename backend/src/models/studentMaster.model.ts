@@ -6,6 +6,8 @@ export interface IStudentMaster extends Document {
   universityName: string;
   mobileNumber?: string;
   sourceFile?: string;
+  /** M5: the institute this student belongs to (a known code from config/campus.ts), when the roster says so. */
+  instituteCode?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -38,6 +40,12 @@ const studentMasterSchema: Schema<IStudentMaster> = new Schema(
     sourceFile: {
       type: String,
       default: 'Manual Import',
+    },
+    instituteCode: {
+      type: String,
+      trim: true,
+      uppercase: true,
+      index: { sparse: true },
     },
   },
   {

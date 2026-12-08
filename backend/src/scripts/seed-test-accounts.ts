@@ -145,6 +145,23 @@ export async function seedTestAccounts(options: { skipDisconnect?: boolean; skip
       await vehicle.save();
     }
 
+    // M5: the named local/test drivers are confirmed for the seeded (synthetic) campus, as a reviewer
+    // would do it - only once, so a revocation made while testing locally is not undone on restart.
+    await User.updateMany(
+      { email: { $in: [driverEmail] }, affiliation: { $exists: false } },
+      {
+        $set: {
+          affiliation: {
+            status: 'verified',
+            campusIds: ['lj-main'],
+            source: 'admin',
+            reason: 'local test seed (synthetic campus mapping)',
+            at: new Date(),
+          },
+        },
+      }
+    );
+
     // 3. Ensure ALL Driver users in MongoDB have fully VERIFIED status + APPROVED Vehicles attached
     const allDrivers = await User.find({ role: UserRole.DRIVER });
     for (const dUser of allDrivers) {

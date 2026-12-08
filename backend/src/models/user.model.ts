@@ -72,6 +72,30 @@ export interface IUser extends Document {
     reason?: string;
     at?: Date;
   };
+  /**
+   * M5: which campuses this person is confirmed to belong to. `verified` comes ONLY from a roster record
+   * that carries an institute (source 'roster') or from a reviewer assignment with a reason (source
+   * 'admin', audited) - never from an LJ e-mail address, universityName or a driver's free-text college.
+   * A missing value means `unassigned`.
+   */
+  affiliation?: {
+    status: 'unassigned' | 'pending' | 'verified';
+    instituteCode?: string;
+    campusIds: string[];
+    source?: 'roster' | 'admin';
+    rosterRecordId?: mongoose.Types.ObjectId;
+    reviewedBy?: mongoose.Types.ObjectId;
+    reason?: string;
+    at?: Date;
+    /** The last gate this person tried to use without permission (the reviewer queue shows it). */
+    requested?: {
+      campusId?: string;
+      gateId?: string;
+      instituteCode?: string;
+      via?: string;
+      at?: Date;
+    };
+  };
   refreshToken?: string;
   otp?: string;
   /** What the pending one-time code may be used for (codes are stored as a keyed hash). */
@@ -217,6 +241,35 @@ const userSchema: Schema<IUser> = new Schema(
       reason: { type: String },
       at: { type: Date },
     },
+    affiliation: {
+      type: new Schema(
+        {
+          status: { type: String, enum: ['unassigned', 'pending', 'verified'], default: 'unassigned' },
+          instituteCode: { type: String, trim: true, uppercase: true },
+          campusIds: { type: [String], default: [] },
+          source: { type: String, enum: ['roster', 'admin'] },
+          rosterRecordId: { type: Schema.Types.ObjectId, ref: 'StudentMaster' },
+          reviewedBy: { type: Schema.Types.ObjectId, ref: 'User' },
+          reason: { type: String, trim: true, maxlength: 500 },
+          at: { type: Date },
+          requested: {
+            type: new Schema(
+              {
+                campusId: { type: String },
+                gateId: { type: String },
+                instituteCode: { type: String },
+                via: { type: String },
+                at: { type: Date },
+              },
+              { _id: false }
+            ),
+            default: undefined,
+          },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
     verificationScore: {
       type: Number,
       default: 0,
@@ -349,5 +402,8 @@ userSchema.methods.comparePassword = async function (
 ): Promise<boolean> {
   return bcrypt.compare(candidatePassword, this.password!);
 };
+
+// M5: the reviewer queue lists pending affiliations.
+userSchema.index({ 'affiliation.status': 1 });
 
 export const User = mongoose.model<IUser>('User', userSchema);

@@ -466,6 +466,12 @@ export class DriverVerificationService {
       ipAddress,
     });
 
+    if (action === 'approve') {
+      // M5: a reviewer-approved profile linked to a roster record with an institute confirms the campus.
+      const { AffiliationService } = await import('./affiliation.service.js');
+      await AffiliationService.syncUserFromRoster(user._id);
+    }
+
     logger.info(`[Admin Review Complete] Driver: ${user.email} | Action: ${action}`);
     return { driverProfile: dp, user };
   }

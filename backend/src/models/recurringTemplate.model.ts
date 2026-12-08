@@ -42,6 +42,13 @@ export interface IRecurringTemplate extends Document {
   helmetAvailable: boolean;
   musicPreference: MusicPreference;
   rideVisibility: RideVisibility;
+  /**
+   * M5: the driver may no longer use a gate of this routine (or its gate could not be resolved), so it
+   * generates no rides until the driver is confirmed for that campus or saves a valid gate again.
+   * Existing rides are left alone.
+   */
+  needsAffiliationReview?: boolean;
+  affiliationReviewReason?: 'not_permitted' | 'gate_unresolved';
   version: number;
   createdAt: Date;
   updatedAt: Date;
@@ -67,6 +74,8 @@ const locationSchema = new Schema<IRideLocation>(
   {
     address: { type: String, required: true, trim: true },
     location: { type: geoPointSchema, required: true },
+    /** M5: set by the server when this endpoint is a campus gate (canonical coordinates stored). */
+    gateId: { type: String },
   },
   { _id: false }
 );
@@ -238,6 +247,14 @@ const recurringTemplateSchema = new Schema<IRecurringTemplate>(
       enum: Object.values(RideVisibility),
       default: RideVisibility.PUBLIC,
     },
+    needsAffiliationReview: {
+      type: Boolean,
+      default: false,
+    },
+    affiliationReviewReason: {
+      type: String,
+      enum: ['not_permitted', 'gate_unresolved'],
+    },
     version: {
       type: Number,
       default: 1,
@@ -314,6 +331,8 @@ recurringTemplateSchema.pre('updateMany', enforceZeroPriceOnTemplateQuery);
 recurringTemplateSchema.pre('replaceOne', enforceZeroPriceOnTemplateQuery);
 
 recurringTemplateSchema.index({ driverId: 1, status: 1 });
+// M5: the rolling generator skips routines waiting for an affiliation review.
+recurringTemplateSchema.index({ status: 1, needsAffiliationReview: 1 });
 recurringTemplateSchema.index({ 'source.location': '2dsphere' });
 recurringTemplateSchema.index({ 'destination.location': '2dsphere' });
 

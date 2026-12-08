@@ -14,7 +14,8 @@ import { documentsForUser } from '../utils/documentFile.util.js';
 // Explicit allow-list: never password, otp*, refreshToken, mfaSecret, recovery codes or tokens.
 const SAFE_USER_FIELDS =
   'fullName email phone profileImage role adminRole accountStatus isVerified mfaEnabled approvalStatus ' +
-  'onboardingCompleted enrollmentNumber universityName createdAt updatedAt';
+  'onboardingCompleted enrollmentNumber universityName createdAt updatedAt ' +
+  'affiliation.status affiliation.instituteCode affiliation.campusIds affiliation.source affiliation.reason affiliation.at affiliation.requested';
 const MAX_LIMIT = 100;
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

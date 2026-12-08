@@ -704,6 +704,8 @@ export class AuthService {
       'mfaEnabled',
       'mfaSecret',
       'mfaRecoveryCodes',
+      // M5: campus affiliation comes only from the roster or a reviewer, never from the account owner.
+      'affiliation',
     ];
 
     for (const field of forbiddenFields) {

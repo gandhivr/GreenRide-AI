@@ -8,6 +8,22 @@ import { Vehicle } from '../models/vehicle.model.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import { logger } from '../config/logger.js';
 import { RideAlertService } from './rideAlert.service.js';
+import { AffiliationService } from './affiliation.service.js';
+import { User } from '../models/user.model.js';
+import { findGate, type EndpointClass } from '../config/campus.js';
+
+/** A campus endpoint is stored with the gate's own coordinates and id (never the client's copy). */
+function canonicalise(loc: any, cls: EndpointClass | undefined) {
+  if (!loc || !cls || cls.kind !== 'gate') return loc;
+  return {
+    ...loc,
+    address: loc.address?.trim() || cls.gate.name,
+    location: { type: 'Point' as const, coordinates: [cls.gate.lng, cls.gate.lat] as [number, number] },
+    gateId: cls.gate.id,
+  };
+}
+
+const finite = (v: unknown) => (v === null || v === undefined || v === '' ? NaN : Number(v));
 
 export const ROLLING_WINDOW_DAYS = 14;
 export const MAX_SERIES_DAYS = 60;
@@ -98,6 +114,22 @@ export class RecurringTemplateService {
       );
     }
 
+    // M5: a campus endpoint must be a gate of a campus this driver is confirmed for (409 otherwise).
+    if (!data.source?.location?.coordinates || !data.destination?.location?.coordinates) {
+      throw new ApiError(400, 'A routine needs a start and an end location');
+    }
+    const classes = await AffiliationService.assertEndpointsPermitted({
+      userId: driverId,
+      endpoints: [
+        { coordinates: data.source.location.coordinates, gateId: data.source.gateId },
+        { coordinates: data.destination.location.coordinates, gateId: data.destination.gateId },
+        ...(data.intermediateStops || []).map((st: any) => ({ coordinates: st?.location?.coordinates })),
+      ],
+      via: 'template',
+    });
+    data.source = canonicalise(data.source, classes[0]);
+    data.destination = canonicalise(data.destination, classes[1]);
+
     const template = await RecurringTemplate.create({
       driverId,
       driverProfileId: profile._id,
@@ -145,6 +177,10 @@ export class RecurringTemplateService {
     if (template.status !== TemplateStatus.ACTIVE) {
       return [];
     }
+    // M5: a routine waiting for an affiliation review generates nothing (its old rides stay as they are).
+    if (template.needsAffiliationReview) {
+      return [];
+    }
 
     // Recheck driver and vehicle validity
     const profile = await DriverProfile.findOne({
@@ -160,6 +196,20 @@ export class RecurringTemplateService {
       logger.warn(`[RecurringTemplateService] Driver/Vehicle no longer active for template ${template._id}. Pausing template.`);
       template.status = TemplateStatus.PAUSED;
       await template.save();
+      return [];
+    }
+
+    // M5: re-check the gates against the driver's affiliation; flag (never delete) when not allowed.
+    const owner = await User.findById(template.driverId).select('affiliation').lean();
+    const check = AffiliationService.templateCheck(template, owner?.affiliation);
+    if (check.problem) {
+      template.needsAffiliationReview = true;
+      template.affiliationReviewReason = check.problem;
+      await template.save();
+      if (check.problem === 'not_permitted') {
+        await AffiliationService.recordRequest(template.driverId, { campusId: check.hit.campus.id, gateId: check.hit.gate.id, via: 'template' });
+      }
+      logger.warn(`[RecurringTemplateService] Template ${template._id} flagged for affiliation review (${check.problem}); no rides generated.`);
       return [];
     }
 
@@ -327,7 +377,7 @@ export class RecurringTemplateService {
    * Run rolling window generation for all active templates
    */
   static async runRollingGeneratorJob(): Promise<number> {
-    const activeTemplates = await RecurringTemplate.find({ status: TemplateStatus.ACTIVE });
+    const activeTemplates = await RecurringTemplate.find({ status: TemplateStatus.ACTIVE, needsAffiliationReview: { $ne: true } });
     let totalGenerated = 0;
     for (const t of activeTemplates) {
       const rides = await this.generateOccurrencesForTemplate(t);
@@ -401,7 +451,11 @@ export class RecurringTemplateService {
    */
   static async resumeTemplate(driverId: string, templateId: string): Promise<IRecurringTemplate> {
     const template = await this.getTemplateById(driverId, templateId);
+    // M5: resuming re-checks the gates (400 for a campus point that is not a gate, 409 when not confirmed).
+    await AffiliationService.assertEndpointsPermitted({ userId: driverId, endpoints: AffiliationService.endpointsOf(template), via: 'resume' });
     template.status = TemplateStatus.ACTIVE;
+    template.needsAffiliationReview = false;
+    template.affiliationReviewReason = undefined;
     await template.save();
     // Catch up rolling window
     await this.generateOccurrencesForTemplate(template);
@@ -514,30 +568,41 @@ export class RecurringTemplateService {
       maxPickupRadiusMeters?: number;
       maxRouteDeviationKm?: number;
       preferredPickupAreas?: string[];
+      /** M5: the campus gate chosen in the form (required unless the college point is within 50 m of a gate). */
+      collegeGateId?: string;
     }
   ): Promise<{ template: IRecurringTemplate; profile?: any; ridesCreated?: any[]; generatedRidesCount: number; upcomingRides: any[] }> {
-    const defaultCollegeAddress = 'LJ Campus Main Gate, Ahmedabad';
-    const defaultCollegeCoords: [number, number] = [72.4888, 22.9975];
-
     const daysOfWeek = (data.daysOfWeek && data.daysOfWeek.length > 0)
       ? data.daysOfWeek
       : (data.activeDays && data.activeDays.length > 0)
       ? data.activeDays
       : [1, 2, 3, 4, 5];
 
-    const collegeAddress = data.collegeAddress?.trim() || defaultCollegeAddress;
-    const homeCoords: [number, number] = data.homeCoordinates || (data.homeLng && data.homeLat ? [data.homeLng, data.homeLat] : [72.6322, 23.0378]);
-    const collegeCoords: [number, number] = data.collegeCoordinates || (data.collegeLng && data.collegeLat ? [data.collegeLng, data.collegeLat] : defaultCollegeCoords);
-
-    const source = {
-      address: data.homeAddress.trim(),
-      location: { type: 'Point' as const, coordinates: homeCoords },
-    };
-
-    const destination = {
-      address: collegeAddress,
-      location: { type: 'Point' as const, coordinates: collegeCoords },
-    };
+    // N19 / M5: no silent defaults. Without a home point the routine would start somewhere the driver
+    // never chose (it used to be Bapunagar); without a gate it would end at a point that is not a gate.
+    const homeAddress = typeof data.homeAddress === 'string' ? data.homeAddress.trim() : '';
+    const homeCoords: [number, number] | null = Array.isArray(data.homeCoordinates)
+      ? data.homeCoordinates
+      : Number.isFinite(finite(data.homeLng)) && Number.isFinite(finite(data.homeLat))
+      ? [finite(data.homeLng), finite(data.homeLat)]
+      : null;
+    if (!homeAddress || !homeCoords) {
+      throw ApiError.withCode(400, 'Choose your home area or a public meeting point on the map before saving.', 'HOME_LOCATION_REQUIRED');
+    }
+    const collegeGateId = typeof data.collegeGateId === 'string' && data.collegeGateId.trim() ? data.collegeGateId.trim() : undefined;
+    let collegeCoords: [number, number] | null = Array.isArray(data.collegeCoordinates)
+      ? data.collegeCoordinates
+      : Number.isFinite(finite(data.collegeLng)) && Number.isFinite(finite(data.collegeLat))
+      ? [finite(data.collegeLng), finite(data.collegeLat)]
+      : null;
+    if (!collegeCoords && collegeGateId) {
+      const hit = findGate(collegeGateId);
+      if (!hit) throw ApiError.withCode(400, 'That campus gate does not exist', 'UNKNOWN_GATE');
+      collegeCoords = [hit.gate.lng, hit.gate.lat];
+    }
+    if (!collegeCoords) {
+      throw ApiError.withCode(400, 'Choose the campus gate you commute to.', 'GATE_REQUIRED');
+    }
 
     const now = new Date();
     const startDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -553,6 +618,22 @@ export class RecurringTemplateService {
     if (data.availableSeats > vehicle.seatCapacity) {
       throw new ApiError(400, `Available seats (${data.availableSeats}) cannot exceed vehicle capacity (${vehicle.seatCapacity})`);
     }
+
+    // M5: the campus end must be a gate, and the driver must be confirmed for its campus - checked
+    // before anything is written. A 409 records a pending request for the reviewer queue.
+    const endpoints = [{ coordinates: homeCoords }, { coordinates: collegeCoords, gateId: collegeGateId }];
+    const preview = AffiliationService.classifyEndpoints(endpoints);
+    const campusEnd = preview[1];
+    if (campusEnd.kind !== 'gate') {
+      throw ApiError.withCode(400, 'Your regular commute must end at a campus gate. Choose one of the gates.', 'GATE_REQUIRED');
+    }
+    const classes = await AffiliationService.assertEndpointsPermitted({ userId: driverId, endpoints, via: 'template' });
+    const source = canonicalise({ address: homeAddress, location: { type: 'Point' as const, coordinates: homeCoords } }, classes[0]);
+    const destination = canonicalise(
+      { address: campusEnd.gate.name, location: { type: 'Point' as const, coordinates: collegeCoords } },
+      classes[1],
+    );
+    const collegeAddress = destination.address;
 
     if (template) {
       template.name = 'Daily College Commute';
@@ -572,6 +653,8 @@ export class RecurringTemplateService {
       template.startDate = startDate;
       template.endDate = endDate;
       template.pricePerSeat = 0;
+      template.needsAffiliationReview = false;
+      template.affiliationReviewReason = undefined;
       await template.save();
     } else {
       template = await RecurringTemplate.create({
@@ -610,12 +693,13 @@ export class RecurringTemplateService {
       template,
       profile: {
         homeLocation: {
-          address: data.homeAddress.trim(),
-          coordinates: homeCoords,
+          address: homeAddress,
+          coordinates: source.location.coordinates,
         },
         collegeLocation: {
           address: collegeAddress,
-          coordinates: collegeCoords,
+          coordinates: destination.location.coordinates,
+          gateId: destination.gateId,
         },
         morningDepartureTime: data.morningDepartureTime,
         eveningReturnTime: data.eveningReturnTime,
@@ -661,7 +745,10 @@ export class RecurringTemplateService {
         collegeLocation: {
           address: template.destination.address,
           coordinates: template.destination.location.coordinates,
+          gateId: template.destination.gateId,
         },
+        needsAffiliationReview: Boolean(template.needsAffiliationReview),
+        affiliationReviewReason: template.affiliationReviewReason ?? null,
         morningDepartureTime: template.departureTime,
         eveningReturnTime: template.returnDepartureTime,
         activeDays: template.daysOfWeek,
