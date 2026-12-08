@@ -1,0 +1,128 @@
+# Start here: GreenRide AI for the team
+
+GreenRide AI is a free carpool app for LJ University students. Drivers offer seats, students request them, and safety and
+verification are built in. `backend/` is the API (Node.js, Express, TypeScript, MongoDB, Socket.IO). `GreenRidemainV1/` is the
+web and Android app (React 19, TanStack Start, Vite, Capacitor; synced with Lovable).
+
+## 1. Where things stand (8 Dec 2026, `main` at `fcec7fe`)
+
+| Done and live | Not built yet |
+|---|---|
+| M0 demo stack · M1 honest scheduled trip (boarding code, no-show, points once) · M2 account and identity security (hashed codes, real password reset, admin two-factor, roster-backed ID checks) · M3 private documents and admin permissions · M4 SOS stages · M7 real settings and honest pages · part of M9 (CI, Android debug target, release docs) | M5 campus, gates and affiliation · M6 one-tap live rides · M8 background jobs · rest of M9 (phone testing, release checks) · M7 leftovers F7, N51, N44, C10 |
+
+Live site: `greenride-ai.vercel.app` (Vercel project `greenride-ai`). API: `greenride-ai.onrender.com` (Render). Database:
+MongoDB Atlas.
+
+## 2. Read these, in this order
+
+1. [`docs/release/PLAN.md`](docs/release/PLAN.md): the plan (milestones M0–M9, issue ledger, owner decisions, sign-off tables).
+2. [`docs/release/HANDOVER.md`](docs/release/HANDOVER.md): what was done and its evidence, test results, rollback, operator
+   steps and new settings (§13).
+3. [`docs/release/blueprints/`](docs/release/blueprints/): detailed designs for M5, M6, M7, M8 and M9. Line numbers were
+   checked on 3 Dec, so re-check them before editing.
+4. [`docs/release/ISSUE_LEDGER.md`](docs/release/ISSUE_LEDGER.md) and [`docs/release/DEMO_SCRIPT.md`](docs/release/DEMO_SCRIPT.md).
+
+The many older documents in the top folder (reports, viva guides, `PROJECT_STATUS.md`, the project documentation) are
+history and are partly out of date. Trust `docs/release/` first.
+
+## 3. Run it on your laptop (no passwords or secrets needed)
+
+**Install once:** Git, Node.js 24 and MongoDB Community Server 8.x. The scripts look for `mongod` at
+`C:\Program Files\MongoDB\Server\8.2\bin\mongod.exe`, then on `PATH`. Otherwise, set `MONGOD_BINARY` to its full path.
+
+From the project folder:
+
+```powershell
+npm ci --prefix backend; npm ci --prefix GreenRidemainV1
+```
+
+**Terminal 1, the API:**
+
+```powershell
+npm --prefix backend run demo:stack
+```
+
+This starts the API on http://localhost:5055 with a throwaway database, synthetic accounts and simulated email. `Ctrl+C`
+stops it and deletes that database.
+
+**Terminal 2, the web app.** While coding (reloads on save):
+
+```powershell
+npm --prefix GreenRidemainV1 run dev -- --mode demo --port 8085 --strictPort
+```
+
+To present it (fast production bundle):
+
+```powershell
+npm --prefix GreenRidemainV1 run demo:build; npm --prefix GreenRidemainV1 run demo:serve
+```
+
+Open http://localhost:8085. The test accounts are in [`DEMO_SCRIPT.md` §2](docs/release/DEMO_SCRIPT.md); the password is
+`GreenRideDemo#2026` and only works on the demo stack.
+
+**Checks (the same ones CI runs):**
+
+| What | Command |
+|---|---|
+| Backend type check and full test suite (starts its own temporary MongoDB, email blanked) | `cd backend; npm run lint; npm test` |
+| One backend test file | `cd backend; node src/scripts/with-test-replica.mjs --test --test-concurrency=1 --test-timeout=120000 tests/<name>.test.ts` |
+| Web type check, unit tests and lint | `cd GreenRidemainV1; npx tsc --noEmit; npm test; npm run lint:ratchet` |
+| Web build on your laptop | `cd GreenRidemainV1; npm run build:dev` (`npm run build` refuses to build unless `VITE_API_URL` is a real https address, on purpose) |
+| Browser walkthroughs (demo stack and web app running) | e.g. `node backend/e2e/m1-scheduled-trip.mjs --runs 1 --with-no-show`; the others are in `backend/e2e/` |
+
+## 4. Rules that protect real people's data
+
+- **Never commit or share `backend/.env`** (live email and database credentials) or **`backend/private_data/`** (the real
+  student roster). Both are git-ignored, so keep it that way. Get the project with `git clone`, never as a ZIP of someone's folder.
+- Test only with the synthetic `*@greenride.test` accounts on the demo stack. Never point local runs, tests or scripts at the
+  live database. The migration scripts refuse a non-local database unless `CONFIRM_DB=<name>` is set, and only the owner decides that.
+- Tests and the demo stack never send real email. Keep it that way.
+- Live admins come from `ADMIN_EMAILS` on Render: a listed account becomes System Admin when it signs in. Removing an address
+  later does **not** remove the rights (a System Admin demotes or suspends in the app), and an admin account no longer works
+  as a rider account. Don't make your personal student account an admin.
+
+## 5. How we work together
+
+- **`main` is live.** Every merge redeploys Vercel and Render, and Lovable syncs `main`. Nobody pushes directly to `main`.
+- **One task, one branch.** Start from the latest `main`, then make small commits (`feat(m5): …`, `fix: …`, `docs: …`), push,
+  open a pull request into `main`, wait for green CI, let the other person look at it, and merge with **"Create a merge
+  commit"**. Don't squash or rebase, so any single commit can still be reverted.
+  ```powershell
+  git switch main; git pull; git switch -c feat/<short-name>
+  ```
+- **Never force-push, rebase, amend or squash commits that are already pushed.** Lovable keeps its own history. Undo with
+  `git revert`.
+- Pull `main` before starting each task, especially after edits made in Lovable.
+- `GreenRidemainV1/src/routeTree.gen.ts` is generated. Commit it only when you add or rename a route on purpose. Changes to it
+  that are only line endings stay uncommitted.
+- Finish, test and push one task before starting the next. Add a short checkpoint to `HANDOVER.md`: what changed, the
+  evidence, and how to undo it.
+- Live settings and live-database changes: make a backup first, do a trial run first, and the owner decides.
+
+## 6. Who does what next (suggested on 8 Dec, change it as you agree)
+
+| Who | Next |
+|---|---|
+| veer-shah-dev | M5 (campus, gates, affiliation; `blueprints/M5.md`), then M6 (one-tap live rides; `blueprints/M6-*.md`) |
+| gandhivr | The live-site steps in §7, then the M7 leftovers: saved-ride alerts for manual rides (F7), approved-vehicle lock (N51), no invented RC values (N44), screen-reader status messages (C10); see `blueprints/M7.md` |
+
+M5 and the M7 leftovers mostly touch different files, so both can run at the same time on separate branches. Tell each other
+before editing a shared file (for example the ride or commute services).
+
+## 7. Live-site steps still open after pull request 6 (owner)
+
+- [ ] **Render:** set `MFA_ENCRYPTION_KEY` to a long random value and `ADMIN_MFA_REQUIRED=true`, **before any admin sets up
+      two-factor**. Setting the key later breaks the two-factor setups made before it. To make a key:
+      `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Never commit the key or paste it in a chat.
+- [ ] **Vercel project `green-ride-ai`:** its production build has failed since the merge, probably because `VITE_API_URL` is
+      missing there. It must be `https://greenride-ai.onrender.com/api` for Production and Preview. Fix it, or delete the
+      project if nobody uses it. The live site (`greenride-ai`) deployed fine.
+- [ ] **Database:** take a backup, then run `migrate-student-verification.ts`: trial run first, then `--apply` (`HANDOVER.md`
+      §13). Students approved by the old automatic ID check go back to "pending" for a reviewer, and they can still ride.
+- [ ] `register-legacy-document-decisions.ts`: only needed if the Render server keeps uploaded files on a permanent disk.
+- [ ] First real admin: the college's own account through `ADMIN_EMAILS`. Tell every admin they will set up two-factor at
+      their next sign-in.
+- [ ] The updated project document on branch `release/lj-demo-presentation`: open a pull request if it should go into `main`.
+
+Decisions only LJ can make (data retention, campus and gate data, incident owner, hosting, email sender) are listed in
+[`PLAN.md` §2](docs/release/PLAN.md). Until they are made, the pilot stays blocked even when the code is finished.
