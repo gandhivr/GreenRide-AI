@@ -3,6 +3,8 @@
  *
  * Creates clearly synthetic LJ accounts on the reserved `.test` domain (riders, Drivers A–E,
  * one admin per sub-role). Every name starts with "Demo" and every roster id with "DEMO-".
+ * M5: roster rows carry the synthetic institute DEMO-INST; Drivers A–D are campus-confirmed from
+ * it, Driver E is left unassigned for the reviewer walkthrough.
  * The shared password below is public and demo-only: this script refuses to run against
  * anything except a loopback MongoDB database named `greenride_demo`.
  *
@@ -75,10 +77,13 @@ async function upsertUser(fields: Record<string, unknown> & { email: string }) {
 export async function seedDemo(): Promise<void> {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const roster = JSON.parse(fs.readFileSync(path.join(here, 'synthetic-roster.json'), 'utf8')) as Array<Record<string, string>>;
-  for (const r of roster) {
+  for (const { instituteCode, ...r } of roster) {
+    // M5: rows name the synthetic institute DEMO-INST (→ campus lj-main); a row without one is reset.
     await StudentMaster.findOneAndUpdate(
       { enrollmentNumber: r.enrollmentNumber },
-      { ...r, sourceFile: 'synthetic-demo-roster' },
+      instituteCode
+        ? { $set: { ...r, instituteCode, sourceFile: 'synthetic-demo-roster' } }
+        : { $set: { ...r, sourceFile: 'synthetic-demo-roster' }, $unset: { instituteCode: 1 } },
       { upsert: true, new: true },
     );
   }
@@ -97,12 +102,25 @@ export async function seedDemo(): Promise<void> {
 
   for (const d of DRIVERS) {
     const master = await StudentMaster.findOne({ enrollmentNumber: d.enrollment });
+    // M5: Drivers A–D hold a roster record with an institute, so their campus is confirmed from the
+    // roster. Driver E's record has none: unassigned until a reviewer confirms (the M5 walkthrough).
+    const affiliation = master?.instituteCode
+      ? {
+          status: 'verified',
+          source: 'roster',
+          instituteCode: master.instituteCode,
+          campusIds: ['lj-main'],
+          rosterRecordId: master._id,
+          at: new Date(),
+        }
+      : { status: 'unassigned', campusIds: [] };
     const user = await upsertUser({
       ...common,
       email: `demo.driver.${d.key}@${DEMO_DOMAIN}`,
       fullName: d.name,
       role: UserRole.DRIVER,
       enrollmentNumber: d.enrollment,
+      affiliation,
     });
     const profileFields = {
       userId: user._id,
