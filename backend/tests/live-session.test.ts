@@ -243,7 +243,12 @@ test('session expires after 90 min; extend is capped at 120 min', async () => {
   assert.equal(ext.status, 200, JSON.stringify(ext.json));
   assert.equal(new Date(ext.json.data.session.expiresAt).getTime() - started, 120 * 60_000, 'never past 120 min');
 
-  await advance(121 * 60_000);
+  // The app keeps sending heartbeats (every few minutes here), so only the time limit can end it.
+  for (let t = 0; t < 120; t += 4) {
+    await advance(4 * 60_000);
+    await heartbeat(server, d.token, H);
+  }
+  await advance(60_000); // 121 min
   await sweep();
   const state = await server.api('/commute/live', { token: d.token });
   assert.equal(state.json.data.session, null);

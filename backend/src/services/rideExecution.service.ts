@@ -17,6 +17,13 @@ import { logger } from '../config/logger.js';
 import { checkTransactionSupport } from '../config/db.js';
 import { env } from '../config/env.js';
 import { getIO } from '../socket.js';
+import { CommuteSession } from '../models/commuteSession.model.js';
+
+/** M6 (6g): a finished or cancelled ride ends the live session riding on it. Never throws. */
+async function endLiveSessionForRide(rideId: string, reason: 'ride_completed' | 'ride_cancelled'): Promise<void> {
+  const { CommuteSessionService } = await import('./commuteSession.service.js');
+  await CommuteSessionService.endForRide(rideId, reason);
+}
 
 function encryptOtp(otp: string, secret: string): string {
   const key = crypto.createHash('sha256').update(secret).digest();
@@ -672,6 +679,7 @@ export class RideExecutionService {
         io.to(`user:${pid}`).emit('ride_status_updated', { ...payload });
       }
     }
+    await endLiveSessionForRide(rideId, 'ride_completed');
 
     return { ride: result.ride, completedBookingsCount: result.completedBookingsCount, noShowCount: result.noShowCount };
   }
@@ -702,10 +710,17 @@ export class RideExecutionService {
       throw new ApiError(400, `Cannot cancel booking after ride has already ${ride.rideStatus === RideStatus.COMPLETED ? 'completed' : 'started'}.`);
     }
 
+    // M6: a live (Ride now) booking departs "now", so the 15-minute cutoff would make it impossible to
+    // cancel; it may be cancelled until the passenger boards, and the seat is offered again.
+    const liveRequest = booking.rideRequestId
+      ? await RideRequest.findOne({ _id: booking.rideRequestId, mode: 'live' }).select('_id').lean()
+      : null;
+    const isLiveBooking = Boolean(liveRequest) && !booking.otpVerified;
+
     // Cutoff Check: Must cancel at least 15 minutes before departure
     const now = Date.now();
     const cutoffTime = ride.departureTime.getTime() - BOARDING_CONFIG.PASSENGER_CANCELLATION_CUTOFF_MINUTES * 60 * 1000;
-    if (now > cutoffTime) {
+    if (!isLiveBooking && now > cutoffTime) {
       throw new ApiError(400, `Cancellation cutoff period of ${BOARDING_CONFIG.PASSENGER_CANCELLATION_CUTOFF_MINUTES} minutes before departure has passed.`);
     }
 
@@ -727,6 +742,15 @@ export class RideExecutionService {
         { $inc: { bookedSeats: -updatedBooking.seatsBooked } },
         session ? { session } : {}
       );
+
+      // M6: the live session that took this booking offers the seat again.
+      if (isLiveBooking) {
+        await CommuteSession.updateOne(
+          { rideId: ride._id, status: 'online', seatsBooked: { $gte: updatedBooking.seatsBooked } },
+          { $inc: { seatsBooked: -updatedBooking.seatsBooked, version: 1 } },
+          session ? { session } : {}
+        );
+      }
 
       // 3. Linked Request update inside session
       if (updatedBooking.rideRequestId) {
@@ -772,7 +796,7 @@ export class RideExecutionService {
     while (attempts < maxAttempts) {
       attempts++;
       try {
-        return await this.withTransaction(async (session) => {
+        const cancelledRide = await this.withTransaction(async (session) => {
           const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false }).session(session || null);
           if (!ride) {
             const check = await Ride.findOne({ _id: rideId, driverId }).session(session || null);
@@ -823,6 +847,8 @@ export class RideExecutionService {
           logger.info(`[RideExecutionService] Driver cancelled ride ${rideId}`);
           return ride;
         });
+        await endLiveSessionForRide(rideId, 'ride_cancelled');
+        return cancelledRide;
       } catch (error: any) {
         if (error instanceof ApiError && error.statusCode === 503) {
           throw error;
