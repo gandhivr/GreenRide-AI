@@ -14,7 +14,7 @@ import { liveApi, newClientRequestId, type LiveDirection, type PreviewCounts, ty
 import { useCampusConfig } from "@/lib/campus";
 import { bookingFinished, previewLine, requestHeadline, searchingLine } from "@/lib/live/format";
 import { secondsLeft } from "@/lib/live/countdown";
-import { gpsPickup } from "@/lib/live/pickup";
+import { fixTime, gpsPickup } from "@/lib/live/pickup";
 import { acquireLiveSocket, releaseLiveSocket } from "@/lib/live/live-socket";
 import { ApiRequestError } from "@/lib/ride-api";
 
@@ -146,7 +146,7 @@ export function RideNowCard() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const g = gpsPickup(
-          { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy, timestamp: pos.timestamp || Date.now() },
+          { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy, timestamp: fixTime(pos.timestamp, Date.now(), 30_000) },
           Date.now(),
         );
         if (g.ok) setHome({ ...g.point, label: "My current location" });

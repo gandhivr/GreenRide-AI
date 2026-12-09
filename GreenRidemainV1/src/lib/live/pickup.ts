@@ -23,3 +23,13 @@ export function gpsPickup(fix: Fix | null, nowMs: number): GpsPickup {
   if (!(fix.accuracy <= MAX_ACCURACY_M)) return { ok: false, reason: "inaccurate", accuracyM: Math.round(fix.accuracy) };
   return { ok: true, point: { lat: fix.lat, lng: fix.lng }, accuracyM: Math.round(fix.accuracy) };
 }
+
+/**
+ * The time to use for a fix. A position the browser returns for a request with `maximumAge` is at most that old
+ * (Geolocation API), so an older stamp is capped at it. A location override keeps the time it was set
+ * (DevTools Sensors in a manual demo, test harnesses); without the cap it would look stale after a minute.
+ */
+export function fixTime(stampMs: number, receivedAtMs: number, maximumAgeMs: number): number {
+  if (!stampMs || !Number.isFinite(stampMs)) return receivedAtMs;
+  return Math.max(stampMs, receivedAtMs - maximumAgeMs);
+}

@@ -7,7 +7,7 @@
  * Prereqs: the synthetic demo stack is running (LIVE_COMMUTE_ENABLED is on there by default)
  *   npm --prefix backend run demo:stack                      (API on :5055)
  *   npm --prefix GreenRidemainV1 run dev -- --mode demo --port 8085 --strictPort
- * Run (from backend/):  node e2e/m6-live-commute.mjs [--runs 1] [--headed] [--out <dir>]
+ * Run (from backend/):  node e2e/m6-live-commute.mjs [--runs 1] [--headed] [--fixed-gps] [--out <dir>]
  *
  * SIMULATED GPS: browser geolocation is EMULATED by this test harness at fixed synthetic points
  * (driver C near Prahlad Nagar Garden, driver D near Iscon Cross Roads, the rider on the road to the
@@ -35,6 +35,8 @@ const DRIVER_D = 'demo.driver.d@greenride.test';
 const RIDER = 'demo.rider1@greenride.test';
 const RUNS = Number(arg('--runs', '1'));
 const HEADED = process.argv.includes('--headed');
+// --fixed-gps: set each location once and never again, like DevTools Sensors in a manual demo.
+const FIXED_GPS = process.argv.includes('--fixed-gps');
 const EXPLICIT_OUT = arg('--out', '');
 const TRACKED_OUT = path.join(here, '..', '..', 'docs', 'release', 'evidence', 'm6-live-commute');
 const OUT = path.resolve(EXPLICIT_OUT || fs.mkdtempSync(path.join(os.tmpdir(), 'greenride-m6-live-')));
@@ -87,7 +89,7 @@ async function newPerson(browser, who, geolocation, where) {
   await ctx.addInitScript({ content: harnessBanner(who, where) });
   // Chrome stamps an emulated position with the time it was set, so it ages; a phone keeps giving fresh
   // fixes. Re-setting the same simulated point every 10 s stands in for that live GPS feed.
-  const feed = setInterval(() => void ctx.setGeolocation(geolocation).catch(() => undefined), 10_000);
+  const feed = FIXED_GPS ? undefined : setInterval(() => void ctx.setGeolocation(geolocation).catch(() => undefined), 10_000);
   return { ctx, page: await ctx.newPage(), who, feed };
 }
 
@@ -320,7 +322,7 @@ const summary = {
   browser: path.basename(executablePath),
   drivers: [DRIVER_C, DRIVER_D],
   riders: [RIDER],
-  geolocation: 'SIMULATED by the test harness at fixed synthetic points; labelled on every screenshot',
+  geolocation: `SIMULATED by the test harness at fixed synthetic points (${FIXED_GPS ? 'set once, like DevTools Sensors' : 're-sent every 10 s like a live feed'}); labelled on every screenshot`,
   flag: 'LIVE_COMMUTE_ENABLED=true (demo stack default)',
   passed: results.filter((r) => r.result === 'PASS').length,
   runs: results.length,

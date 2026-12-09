@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { previewLine, searchingLine, offerSummary, ineligibleText, endReasonText, requestHeadline, bookingFinished } from "./format.ts";
 import { secondsLeft, shouldAnnounce } from "./countdown.ts";
 import { upsertOffer, closeOffer, type QueuedOffer } from "./offers.ts";
-import { gpsPickup, MAX_FIX_AGE_MS, MAX_ACCURACY_M } from "./pickup.ts";
+import { gpsPickup, fixTime, MAX_FIX_AGE_MS, MAX_ACCURACY_M } from "./pickup.ts";
 
 const HEX = /\b[0-9a-f]{24}\b/;
 
@@ -127,4 +127,16 @@ test("pickup from GPS only when fresh and accurate; otherwise the rider must cho
   assert.deepEqual(gpsPickup({ ...fix, timestamp: now - MAX_FIX_AGE_MS - 1_000 }, now), { ok: false, reason: "stale" });
   assert.deepEqual(gpsPickup({ ...fix, accuracy: MAX_ACCURACY_M + 50 }, now), { ok: false, reason: "inaccurate", accuracyM: MAX_ACCURACY_M + 50 });
   assert.deepEqual(gpsPickup(null, now), { ok: false, reason: "unavailable" });
+});
+
+test("fix time: a position asked for with maximumAge is at most that old, whatever stamp it carries", () => {
+  const now = 1_700_000_000_000;
+  // A browser location override keeps the time it was set (DevTools Sensors, test harnesses).
+  assert.equal(fixTime(now - 5 * 60_000, now, 15_000), now - 15_000);
+  // A real fresh fix keeps its own time.
+  assert.equal(fixTime(now - 2_000, now, 15_000), now - 2_000);
+  // No stamp at all: the time it arrived.
+  assert.equal(fixTime(0, now, 15_000), now);
+  // So an old-stamped override still counts as a usable pickup.
+  assert.equal(gpsPickup({ lat: 23.0, lng: 72.5, accuracy: 20, timestamp: fixTime(now - 5 * 60_000, now, 30_000) }, now).ok, true);
 });

@@ -9,6 +9,7 @@ import { liveApi, type DriverLiveState, type OfferView } from "@/lib/api/live";
 import { acquireLiveSocket, releaseLiveSocket } from "@/lib/live/live-socket";
 import { upsertOffer, closeOffer, type QueuedOffer } from "@/lib/live/offers";
 import { ApiRequestError } from "@/lib/ride-api";
+import { fixTime } from "@/lib/live/pickup";
 import { DriverLiveContext as Ctx, type DriverLive, type GoOnlineOptions } from "./driver-live-context";
 import { LiveOfferSheet } from "./LiveOfferSheet";
 
@@ -26,7 +27,7 @@ function currentFix(): Promise<Fix | null> {
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
           accuracy: pos.coords.accuracy,
-          timestamp: pos.timestamp || Date.now(),
+          timestamp: fixTime(pos.timestamp, Date.now(), 15_000),
         }),
       () => resolve(null),
       { enableHighAccuracy: true, maximumAge: 15_000, timeout: 8_000 },
@@ -174,7 +175,7 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
           accuracy: pos.coords.accuracy,
-          timestamp: pos.timestamp || Date.now(),
+          timestamp: fixTime(pos.timestamp, Date.now(), 10_000),
         };
         setGeoError(null);
         if (!sentFirstFix.current) {
