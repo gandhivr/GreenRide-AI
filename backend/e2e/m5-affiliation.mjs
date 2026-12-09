@@ -8,8 +8,10 @@
  *      campus with a written reason (audited).
  *   5. Driver E's open page updates without a reload; the routine then saves and rides are generated.
  *
- * Prereqs: a FRESH demo stack (Driver E is seeded with no confirmed campus; admin two-factor off)
- *   npm --prefix backend run demo:stack
+ * Prereqs: a FRESH demo stack with the limited admin roles (Driver E is seeded with no confirmed
+ * campus; admin two-factor off). The default demo has one admin since 9 Dec 2026; this walkthrough
+ * also signs in as the support and reviewer accounts.
+ *   npm --prefix backend run demo:stack -- --all-admin-roles
  *   npm --prefix GreenRidemainV1 run demo:build && npm --prefix GreenRidemainV1 run demo:serve
  * Run (from backend/): node e2e/m5-affiliation.mjs [--headed] [--out <dir>]
  */

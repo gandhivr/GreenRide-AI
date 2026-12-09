@@ -10,7 +10,8 @@ _Updated 9 Dec 2026 (SOS switched off by college decision, §6b; M5 merged, §6a
 | Base | `fix/standalone-sos` @ `50b6930` + `origin/main` @ `d124e6c` (PR #4) merged → **`94aa1b4`** (M0 baseline commit); `origin/main` @ `82fddd5` (PR #5 merge, same files) merged in `d4f97c5` |
 | Milestones done | M0, M1, M2, M3, M4, plus N47 (search past midnight), two multi-agent review rounds (§9), early M9 pieces (API base, production build guard, Android debug target, CI file, lint ratchet) |
 | M5 (8 Dec) | **Done and merged into `main`** (PR gandhivr/GreenRide-AI#8, merge `6ea3bff`) — §6a |
-| SOS (9 Dec) | **Switched off by college decision** on branch `feat/sos-switch-off` (cut from `main` @ `6ea3bff`); only a "Call 112" button remains — §6b |
+| SOS (9 Dec) | **Switched off by college decision and merged into `main`** (PR gandhivr/GreenRide-AI#9, merge `63e64e2`); only a "Call 112" button remains — §6b. The recorded demo tour's fix (`5532a6a`) came after that merge and arrives with the one-admin PR |
+| One admin (9 Dec) | **The demo has one admin who can do everything** (college decision), on branch `feat/one-admin` (cut from `feat/sos-switch-off`) — §6c |
 | Not started | M6 (one-tap live dispatch), M8 (jobs/operations), rest of M9 (device checks, release docs); M7 partly done (§11) |
 | **Pending — not claimed** | **One-tap live dispatch (M6): no evidence yet. Android testing of this branch on a phone: not done** (a debug APK pointing at the local demo was built on 3 Dec — `evidence/m9-android/build.json` — but never installed on a device) |
 | Untouched (not ours) | `GreenRidemainV1/src/routeTree.gen.ts` (line-ending drift only), `graphify-out/*` (graphify hook), untracked `PROJECT_OVERVIEW_AND_STATUS.md` |
@@ -163,6 +164,55 @@ The M4 browser walkthrough (`backend/e2e/m4-sos-status.mjs`) needs both. Before 
 hours, campus number, `ADMIN_ALERT_EMAIL`) must be answered. **Rollback of the change itself:** `git revert b7aacf2 1cc8a19`
 (keep `c6da22b` or revert it too: its test fails once the switch is gone). **Nothing needs setting on Render or Vercel after the
 merge: off is the default.**
+
+## 6c. One admin who can do everything (9 Dec 2026, branch `feat/one-admin`, cut from `feat/sos-switch-off`)
+
+**Why.** The professor asked for a single admin account holding everything related to admin.
+
+**What was already true.** The System Admin passes every admin permission check on the server
+(`backend/src/middleware/rbac.middleware.ts:30`), and every capability in the web permission map
+includes it. On the live server, admin accounts come only from `ADMIN_EMAILS`, and each one is made
+a System Admin. So one admin already *could* do everything. What showed four admins was the demo.
+
+**What changed** (`9da0da2` test · `d9dea7f` seed · docs)
+- The demo stack seeds **one admin**, `demo.sysadmin@greenride.test` (System Admin). The start-up log
+  says so.
+- The three limited-role accounts (`demo.reviewer@`, `demo.safety@`, `demo.support@greenride.test`)
+  are seeded only with `npm --prefix backend run demo:stack -- --all-admin-roles`. Only the automated
+  permission walkthroughs (`backend/e2e/m2`, `m3`, `m5`, and `m4` with SOS switched on) use them, and
+  their headers say so. A default seed removes them from a demo database that still has them.
+- The permission code is unchanged and still tested (`admin-rbac-matrix` and others create their own
+  admins). It is dormant: every admin created through `ADMIN_EMAILS` is a System Admin. The only way to
+  give an admin a limited role is the System-Admin-only API call `POST /api/admin/users/:id/role`
+  (audited), which no screen in the app uses.
+- Demo script §2/§5b/§5c and the presentation guide now show one admin.
+
+**Evidence**
+
+| Check | Result |
+|---|---|
+| `demo-one-admin` test written first | **3 of 4 fail on `796fcd7`** (`evidence/one-admin/failing-first-796fcd7.txt`; the `--all-admin-roles` case is the control and passes on both) → **4/4 pass** on `d9dea7f` |
+| Backend `tsc` | exit 0 |
+| Browser check, default demo stack (`evidence/one-admin/summary.json`) | **PASS**: the log lists one admin; it signs in as System Admin; the three old addresses get 401; its menu has every admin section; heatmap, students, announcements and drivers open with no "no access" message; analytics, review queue, heatmap, users, roster and notifications APIs answer 200; the Users list holds 8 accounts with one admin |
+| Backend full suite | not re-run locally: only the demo seed changed, and it is used by nothing but `demo-stack` and the new test. The PR's CI runs the full suite |
+
+**One admin and two-factor sign-in.** Nobody else can reset the admin's two-factor. Self-reset is
+blocked, and recovery is by **one of the recovery codes shown at set-up**, so the admin must keep them
+safe. If both the phone and the codes are lost, switching `ADMIN_MFA_REQUIRED` off does **not** help:
+an admin who has set up two-factor is always asked for a code (`auth.service.ts:277`). The way back is
+the operator's break-glass script, run by whoever operates the server against the live database
+(dry run first): `npx tsx src/scripts/reset-admin-mfa.ts --email <admin email> --reason "<why; how
+identity was confirmed>"`, then the same with `--apply`. A non-local database also needs
+`CONFIRM_DB=<database name>` for that run. The script is audited and tested (`admin-mfa.test.ts`).
+
+**Owner steps on the live server (gandhivr):**
+1. On Render, list exactly one address in `ADMIN_EMAILS`.
+2. Removing an address does **not** take admin rights away from that account. In Admin → **Users**,
+   suspend any other admin account that is still active. A System Admin may do that, and the server
+   refuses to suspend the last active System Admin.
+
+**Rollback:** `git revert d9dea7f` (and `9da0da2`, whose test expects one admin). No data changed
+outside the throwaway demo database.
 
 ## 6a. M5 — campus, gates and server-enforced affiliation (branch `feat/m5-campus-affiliation`, cut from `main` @ `fcec7fe`)
 
@@ -328,7 +378,7 @@ exercises alert delivery); it was not worked around — the same behaviour is co
 | R2 revocation/rejection sticks | `driver-submit-guard`, `admin-driver-review` | signed |
 | R11 boarding, start, complete, no-show | M1 tests + `m1-final` | signed |
 | R13 revocation mid-session | `admin-suspend-sockets` (live sessions end) | partial (passenger safety access not separately tested) |
-| A1 role × action matrix | `admin-rbac-matrix`, `admin-permissions.test.ts`, earlier RBAC tests | signed for the covered actions; full endpoint matrix partial |
+| A1 role × action matrix | `admin-rbac-matrix`, `admin-permissions.test.ts`, earlier RBAC tests | signed for the covered actions; full endpoint matrix partial. Since 9 Dec the college keeps **one admin (System Admin)**, so the limited roles are dormant (§6c) |
 | A2 visible denied action | `m3-documents-rbac` (heatmap card), `m2-admin-mfa` (no reset button) | signed |
 | R4 verified affiliation, server-enforced gate | `affiliation-enforcement` (13/15 failing first on `fcec7fe`), `m5-affiliation` | **signed (demo, seeded data)**; pilot needs LJ's real gate list and institute codes |
 | A3 roster import + affiliation assignment | `roster-import`, `affiliation-enforcement`, `admin-exceptions`, `m5-affiliation` | **signed (demo) for CSV**; PDF path not tested with an institute |
@@ -364,7 +414,7 @@ All other rows remain **not signed** (P6, P7, P9, P10, P13, P16–P19, P21, R3, 
 
 **9 Dec:** M5 is merged into `main` (`6ea3bff`). The owner still decides the real gate list, institute codes and
 `PASSENGER_INSTITUTE_POLICY`, and approves the `migrate:affiliation` run on the live database (§13). The SOS switch-off (§6b)
-is pushed on `feat/sos-switch-off`; a PR into `main` is opened only with the owner's go-ahead (`main` deploys live). Next
+is merged into `main` (PR #9, `63e64e2`). The one-admin change (§6c) is in its own PR; `main` deploys live, so the owner merges. Next
 milestone: M6, which calls `assertEndpointsPermitted` for go-online and offer acceptance (the two `test.todo` cases). M6
 touches the tracking screen, `LiveDriverToday` and `RoleLayout`, so it builds on `main` after the SOS change is merged.
 
@@ -386,6 +436,8 @@ plan §2.
   `affiliationReviewReason` (+ index); audit actions `AFFILIATION_ASSIGNED`, `AFFILIATION_REVOKED`,
   `AFFILIATION_REQUEST_REJECTED`, `ROSTER_IMPORTED`. Old code ignores these fields; routines the migration flagged would start
   generating again after a revert.
+- **One admin (branch `feat/one-admin`):** `git revert d9dea7f` (and `9da0da2`); the demo then seeds four
+  admins again. Nothing on the live server changes either way.
 - **SOS switch-off (branch `feat/sos-switch-off`):** to undo after a merge, `git revert b7aacf2 1cc8a19` (and `c6da22b`, whose
   test expects the switch). To bring SOS back without reverting, set the two flags in §6b. No data was changed.
 - **One change at a time** (newest first; docs/test/evidence commits are safe to keep):
