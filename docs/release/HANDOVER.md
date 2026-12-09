@@ -10,7 +10,7 @@ _Updated 9 Dec 2026 (SOS switched off by college decision, §6b; M5 merged, §6a
 | Base | `fix/standalone-sos` @ `50b6930` + `origin/main` @ `d124e6c` (PR #4) merged → **`94aa1b4`** (M0 baseline commit); `origin/main` @ `82fddd5` (PR #5 merge, same files) merged in `d4f97c5` |
 | Milestones done | M0, M1, M2, M3, M4, plus N47 (search past midnight), two multi-agent review rounds (§9), early M9 pieces (API base, production build guard, Android debug target, CI file, lint ratchet) |
 | M5 (8 Dec) | **Done and merged into `main`** (PR gandhivr/GreenRide-AI#8, merge `6ea3bff`) — §6a |
-| SOS (9 Dec) | **Switched off by college decision** on branch `feat/sos-switch-off` (cut from `main` @ `6ea3bff`); only a "Call 112" button remains — §6b |
+| SOS (9 Dec) | **Switched off by college decision and merged into `main`** (PR gandhivr/GreenRide-AI#9, merge `63e64e2`); only a "Call 112" button remains — §6b. The recorded demo tour's fix (`5532a6a`) came after that merge and arrives with the one-admin PR |
 | One admin (9 Dec) | **The demo has one admin who can do everything** (college decision), on branch `feat/one-admin` (cut from `feat/sos-switch-off`) — §6c |
 | Not started | M6 (one-tap live dispatch), M8 (jobs/operations), rest of M9 (device checks, release docs); M7 partly done (§11) |
 | **Pending — not claimed** | **One-tap live dispatch (M6): no evidence yet. Android testing of this branch on a phone: not done** (a debug APK pointing at the local demo was built on 3 Dec — `evidence/m9-android/build.json` — but never installed on a device) |
@@ -414,7 +414,7 @@ All other rows remain **not signed** (P6, P7, P9, P10, P13, P16–P19, P21, R3, 
 
 **9 Dec:** M5 is merged into `main` (`6ea3bff`). The owner still decides the real gate list, institute codes and
 `PASSENGER_INSTITUTE_POLICY`, and approves the `migrate:affiliation` run on the live database (§13). The SOS switch-off (§6b)
-is pushed on `feat/sos-switch-off`; a PR into `main` is opened only with the owner's go-ahead (`main` deploys live). Next
+is merged into `main` (PR #9, `63e64e2`). The one-admin change (§6c) is in its own PR; `main` deploys live, so the owner merges. Next
 milestone: M6, which calls `assertEndpointsPermitted` for go-online and offer acceptance (the two `test.todo` cases). M6
 touches the tracking screen, `LiveDriverToday` and `RoleLayout`, so it builds on `main` after the SOS change is merged.
 
