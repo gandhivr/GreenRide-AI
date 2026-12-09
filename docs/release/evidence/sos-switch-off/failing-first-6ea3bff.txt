@@ -1,0 +1,29 @@
+# tests/sos-disabled.test.ts run on main @ 6ea3bff (before the switch-off), 9 Dec 2026
+# Command: cd backend; node src/scripts/with-test-replica.mjs --test --test-concurrency=1 --test-timeout=120000 tests/sos-disabled.test.ts
+
+✖ every SOS endpoint answers 410 SOS_REMOVED, signed in or not (6276.721ms)
+✖ a refused SOS stores nothing and notifies nobody (352.7765ms)
+✖ an SOS record left over from before no longer opens a ride's private messages to admins (15.8809ms)
+✖ the switch is real: SOS_ENABLED=true brings SOS back (for a later decision by the college) (55.3717ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8495.5455
+✖ failing tests:
+✖ every SOS endpoint answers 410 SOS_REMOVED, signed in or not (6276.721ms)
+  AssertionError [ERR_ASSERTION]: anonymous POST /sos: {"success":false,"message":"Authentication token is required"}
+    actual: 401,
+    expected: 410,
+✖ a refused SOS stores nothing and notifies nobody (352.7765ms)
+  AssertionError [ERR_ASSERTION]: no SOS record
+    actual: 2,
+    expected: 0,
+✖ an SOS record left over from before no longer opens a ride's private messages to admins (15.8809ms)
+✖ the switch is real: SOS_ENABLED=true brings SOS back (for a later decision by the college) (55.3717ms)
+  AssertionError [ERR_ASSERTION]: after switching back off: {"success":true,"message":"Your current SOS alert","data":{"incident":{"_id":"…","rideId":"…","actorRole":"passenger","emergencyType":"other","emergencyStatus":"triggered","createdAt":"2026-12-09T13:28:07.589Z","version":1,"delivery":{"recordedAt":"2026-12-09T13:28:07.685Z","staffNotified":{"count":4,"at":"2026-12-09T13:28:07.607Z"},"liveDelivered":{"count":0,"at":"2026-12-09T13:28:07.607Z"},"email":{"status":"not_configured","attempts":0}}}}}
+    actual: 200,
+    expected: 410,
