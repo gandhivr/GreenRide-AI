@@ -35,8 +35,50 @@ export interface IRideRequest extends Document {
   acceptedAt?: Date;
   expiresAt?: Date;
   requestTime: Date;
+  // ---- M6 live commute (all optional: older documents are unchanged) ----
+  /** direct = on one ride; broadcast = legacy; live = Ride now. Missing on old documents. */
+  mode?: 'direct' | 'broadcast' | 'live';
+  direction?: 'to_campus' | 'from_campus';
+  campusId?: string;
+  gateId?: string;
+  pickupRef?: string;
+  clientRequestId?: string;
+  dispatchRound?: number;
+  dispatchVersion?: number;
+  /** Drivers passing every hard gate at the latest dispatch (a count, never who). */
+  eligibleCount?: number;
+  eligibleComputedAt?: Date;
+  rounds?: ILiveRound[];
+  offers?: ILiveOffer[];
+  closeReason?: 'accepted' | 'passenger_cancelled' | 'no_match' | 'expired' | 'no_eligible_drivers' | 'migrated_stale';
+  closedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface ILiveRound {
+  round: number;
+  eligibleCount: number;
+  contactedDriverCount: number;
+  offerIds: mongoose.Types.ObjectId[];
+  startedAt: Date;
+}
+
+export type LiveOfferStatus = 'offered' | 'accepted' | 'declined' | 'expired' | 'withdrawn';
+
+export interface ILiveOffer {
+  _id: mongoose.Types.ObjectId;
+  driverId: mongoose.Types.ObjectId;
+  sessionId: mongoose.Types.ObjectId;
+  rideId: mongoose.Types.ObjectId;
+  round: number;
+  rank: number;
+  status: LiveOfferStatus;
+  offeredAt: Date;
+  expiresAt: Date;
+  respondedAt?: Date;
+  withdrawReason?: 'taken' | 'cancelled' | 'expired' | 'seat_full' | 'driver_offline';
+  metrics: { pickupOffsetM: number; dropOffsetM: number; detourM: number; detourMin: number; pickupEtaMin: number };
 }
 
 const geoPointSchema = new Schema<IGeoPoint>(
@@ -140,6 +182,61 @@ const rideRequestSchema: Schema<IRideRequest> = new Schema(
       type: Date,
       default: Date.now,
     },
+    // ---- M6 live commute ----
+    mode: { type: String, enum: ['direct', 'broadcast', 'live'] },
+    direction: { type: String, enum: ['to_campus', 'from_campus'] },
+    campusId: { type: String },
+    gateId: { type: String },
+    pickupRef: { type: String, maxlength: 64 },
+    clientRequestId: { type: String, maxlength: 80 },
+    dispatchRound: { type: Number, default: undefined },
+    dispatchVersion: { type: Number, default: undefined },
+    eligibleCount: { type: Number },
+    eligibleComputedAt: { type: Date },
+    rounds: {
+      type: [
+        new Schema<ILiveRound>(
+          {
+            round: { type: Number, required: true },
+            eligibleCount: { type: Number, required: true },
+            contactedDriverCount: { type: Number, required: true },
+            offerIds: [{ type: Schema.Types.ObjectId }],
+            startedAt: { type: Date, required: true },
+          },
+          { _id: false },
+        ),
+      ],
+      default: undefined,
+    },
+    offers: {
+      type: [
+        new Schema<ILiveOffer>({
+          driverId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+          sessionId: { type: Schema.Types.ObjectId, ref: 'CommuteSession', required: true },
+          rideId: { type: Schema.Types.ObjectId, ref: 'Ride', required: true },
+          round: { type: Number, required: true },
+          rank: { type: Number, required: true },
+          status: { type: String, enum: ['offered', 'accepted', 'declined', 'expired', 'withdrawn'], required: true },
+          offeredAt: { type: Date, required: true },
+          expiresAt: { type: Date, required: true },
+          respondedAt: { type: Date },
+          withdrawReason: { type: String, enum: ['taken', 'cancelled', 'expired', 'seat_full', 'driver_offline'] },
+          metrics: {
+            pickupOffsetM: Number,
+            dropOffsetM: Number,
+            detourM: Number,
+            detourMin: Number,
+            pickupEtaMin: Number,
+          },
+        }),
+      ],
+      default: undefined,
+    },
+    closeReason: {
+      type: String,
+      enum: ['accepted', 'passenger_cancelled', 'no_match', 'expired', 'no_eligible_drivers', 'migrated_stale'],
+    },
+    closedAt: { type: Date },
   },
   {
     timestamps: true,
@@ -166,6 +263,14 @@ rideRequestSchema.index(
       requestStatus: { $in: [RequestStatus.BROADCASTING] },
     },
   }
+);
+
+// M6 live commute
+rideRequestSchema.index({ 'offers.driverId': 1, 'offers.status': 1 });
+rideRequestSchema.index({ mode: 1, requestStatus: 1, expiresAt: 1 });
+rideRequestSchema.index(
+  { passengerId: 1, clientRequestId: 1 },
+  { name: 'unique_passenger_client_request', unique: true, partialFilterExpression: { clientRequestId: { $type: 'string' } } },
 );
 
 export const RideRequest = mongoose.model<IRideRequest>('RideRequest', rideRequestSchema);
