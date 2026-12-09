@@ -43,6 +43,15 @@ export class AdminService {
   }
 
   /**
+   * M6 6g: end the driver's live commute session, if any, so no new offer reaches them. Passengers who
+   * already booked keep their booking and the ride. Never throws.
+   */
+  private static async endLiveCommute(userId: string, reason: 'suspended' | 'driver_revoked'): Promise<void> {
+    const { CommuteSessionService } = await import('./commuteSession.service.js');
+    await CommuteSessionService.endForUser(userId, reason);
+  }
+
+  /**
    * Log an immutable administrative action
    */
   static async logAction(options: AuditLogOptions): Promise<IAuditLog> {
@@ -175,6 +184,7 @@ export class AdminService {
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
     this.endLiveSessions(user._id.toString());
+    await this.endLiveCommute(user._id.toString(), 'suspended');
 
     await this.logAction({
       adminId,
@@ -249,6 +259,7 @@ export class AdminService {
     user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
     this.endLiveSessions(user._id.toString());
+    await this.endLiveCommute(user._id.toString(), 'suspended');
 
     await this.logAction({
       adminId,
@@ -289,6 +300,8 @@ export class AdminService {
     profile.revokedAt = new Date();
     profile.revokedBy = new mongoose.Types.ObjectId(adminId);
     await profile.save();
+    // M6 6g: first end the live session (its open offer is withdrawn, an unbooked live ride removed).
+    await this.endLiveCommute(driverUserId, 'driver_revoked');
 
     // Cancel unbooked upcoming rides hosted by this driver
     const updateResult = await Ride.updateMany(
