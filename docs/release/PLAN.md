@@ -4,6 +4,11 @@
 > On `main` at `fcec7fe` (pull request 6, merged 8 Dec): **M0–M4 and M7 done** (M7 leftovers F7, N51, N44 and C10 still open),
 > **M9 partly done** (CI, Android debug target, release docs); **M5, M6, M8 and the rest of M9 not started**.
 > Section 0 below describes the repository as it was on 1 Dec 2026. Paths: B = `backend/src/`, F = `GreenRidemainV1/src/`.
+>
+> **College decision (9 Dec 2026): SOS is removed.** The owner decision "Out-of-ride SOS: keep" in §2 no longer applies. Nobody
+> at the college can watch for alerts around the clock, so the app shows no SOS and offers only the phone's own call to 112.
+> SOS is switched off (`SOS_ENABLED`, `VITE_SOS_ENABLED`; see [`HANDOVER.md`](HANDOVER.md) §6b). Sign-off rows P14, A7 and A8
+> and open decision 4 (incident owner, coverage hours, `ADMIN_ALERT_EMAIL`) no longer apply.
 
 # GreenRide AI — LJ demo readiness & pilot evaluation plan (rev 2)
 

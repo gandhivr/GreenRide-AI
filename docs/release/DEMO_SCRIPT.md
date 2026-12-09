@@ -11,7 +11,7 @@ development build; this is **not** a signed release and **not** the deployed sit
 |---|---|
 | Accounts, students, drivers, admins | **Synthetic** (seeded by the demo stack) |
 | Database | **Throwaway** local MongoDB, deleted when the stack stops |
-| Email (sign-up codes, SOS alert email) | **Simulated** — written to the server log / a memory sink; nothing is sent |
+| Email (sign-up codes) | **Simulated** — written to the server log / a memory sink; nothing is sent |
 | **GPS / location** | **Simulated** unless you are physically moving: see §3. Automated runs paint a red **"TEST HARNESS · SIMULATED GPS (fixed point: Iscon Cross Roads)"** banner on every screen |
 | Admin two-factor codes | Real codes from an authenticator app when you demo it (§5b); the automated run **simulates the authenticator** and says so on screen |
 | ID card image (if shown) | **Synthetic** card printed "TEST DOCUMENT - NOT A REAL ID" |
@@ -113,14 +113,13 @@ passenger(s) verified on board". Automated: `node backend/e2e/m1-scheduled-trip.
 
 ## 5. Optional segments (each ≈1–2 minutes; all role-specific, all synthetic)
 
-**5a. SOS with honest status (student + Safety Operator).** Safety Operator signs in at
-`/admin/login` → **SOS** (keep it open). Rider One → **Account & Safety → SOS** → tap the SOS button.
-The rider sees *only what happened*: "Alert received (ref #…)", "Sent to 2 safety staff accounts",
-"1 of them had the app open", "Alert email simulated (demo setup: no real email was sent)",
-"Waiting for a Safety Operator to acknowledge". Safety Operator → **Refresh** → **Acknowledge** → the
-rider's page updates live → **Resolve** with a note → updates live again. Say: *GreenRide is not a
-24/7 service and has no link to campus security; 112 comes first.*
-Automated: `node backend/e2e/m4-sos-status.mjs`.
+**5a. Emergency: "Call 112" (SOS removed by college decision, 9 Dec 2026).** There is no SOS in the
+app any more: nobody at the college watches for alerts around the clock, so the app does not pretend to.
+On the live tracking screen (and the driver's Today screen, the header and Profile) the red **Call 112**
+button opens the phone's dialer and sends nothing to GreenRide or the college. Say: *GreenRide connects
+verified LJ students; in an emergency, call 112.* (The old SOS can be switched back on with
+`SOS_ENABLED=true` on the API and `VITE_SOS_ENABLED=true` on the web build; then
+`node backend/e2e/m4-sos-status.mjs` checks it. See `HANDOVER.md` §6b.)
 
 **5b. Admin two-factor (start the stack with `-- --admin-mfa`).** Verification Reviewer signs in →
 is sent to **Set up two-factor sign-in** (setup key + recovery codes) → add the key to an
@@ -144,7 +143,8 @@ heatmap is for Safety Operators and System Admins" card. Automated: `node backen
 | `m1-final/` | trip + no-show on the current branch (see HANDOVER §3) | see HANDOVER |
 | `m2-admin-mfa/` | admin two-factor per role, re-run on `abb90a1` (3 Dec, after M7) | 10/10 PASS |
 | `m3-documents-rbac/` | private documents + permissions per role, re-run on `abb90a1` | 9/9 PASS |
-| `m4-sos-status/` | SOS student + Safety Operator, live stages, re-run on `abb90a1` | 13/13 PASS |
+| `m4-sos-status/` | SOS student + Safety Operator, live stages, re-run on `abb90a1` (SOS switched off on 9 Dec; kept as history) | 13/13 PASS |
+| `sos-switch-off/` | SOS switched off: API answers 410, no SOS anywhere in the app, "Call 112" instead | see HANDOVER §6b |
 
 ## 7. Known limitations to state during the demo
 
@@ -156,8 +156,8 @@ heatmap is for Safety Operators and System Admins" card. Automated: `node backen
   has not been installed or tested on a phone yet.
 - Location in the demo is **simulated** (§3). Real phones use their own GPS.
 - Alerts appear while the app is open; there are no push notifications when backgrounded or locked.
-- SOS is **not a 24/7 service**, has **no link to campus security or emergency services**, and its
-  email is simulated in the demo. LJ has not yet named an incident owner or a campus security number.
+- **There is no SOS** (college decision, 9 Dec 2026). The app offers only the phone's own call to 112;
+  GreenRide does not monitor emergencies.
 - Institute/gate affiliation (M5), evening departure from the gate and same-gate pickups (M6) and
   background jobs (M8) are not part of this demo. M7 (real settings, no fabricated groups/claims) is
   done (`2cf3ea4`); saved-ride alerts for manually published rides (F7) are still pending.

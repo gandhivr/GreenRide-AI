@@ -1,5 +1,9 @@
 # GreenRide AI — University review presentation guide (4 December 2026)
 
+> **9 Dec 2026: SOS was removed by college decision** (`HANDOVER.md` §6b). The app now offers only a
+> "Call 112" button that opens the phone's dialer. The SOS parts of this guide were updated; the rest still
+> describes the 4 Dec review.
+
 A short, practical guide for presenting GreenRide AI to the examiner. The exact click-by-click demo
 steps are in [`DEMO_SCRIPT.md`](DEMO_SCRIPT.md); this guide tells you **what to say, in what order,
 and what to do if something goes wrong.** Everything runs locally with synthetic accounts.
@@ -9,7 +13,7 @@ and what to do if something goes wrong.** Everything runs locally with synthetic
 1. `git pull` on branch `release/lj-demo-readiness` (or keep this checkout as it is).
 2. Do one full rehearsal of §3 below with the demo stack running (DEMO_SCRIPT §1).
 3. Open these evidence folders once so you know what is in them (your backup if a live step fails):
-   `docs/release/evidence/m1-no-show/`, `m3-documents-rbac/`, `m4-sos-status/`, `m2-admin-mfa/`.
+   `docs/release/evidence/m1-no-show/`, `m3-documents-rbac/`, `sos-switch-off/`, `m2-admin-mfa/`.
 4. **Build the demo version of the web app once** (about 40 s), from the project folder:
    `npm --prefix GreenRidemainV1 run demo:build` → ends with `[demo:build] done … Start it with: npm run demo:serve`.
    Do this again only if the code changes.
@@ -38,7 +42,7 @@ and what to do if something goes wrong.** Everything runs locally with synthetic
 | Driver | **Ride History** | Past trips |
 | Rider | **Find a Ride** | Search and request |
 | Rider | **My Rides** | Your requests and bookings → **Live Tracking** (boarding code, map) |
-| Rider | **Account & Safety** | Profile, **Settings**, SOS |
+| Rider | **Account & Safety** | Profile, **Settings**, "Emergency: call 112" |
 
 ## 3b. Presentation flow (about 12 minutes)
 
@@ -48,7 +52,7 @@ and what to do if something goes wrong.** Everything runs locally with synthetic
 | 1–2 | Honesty slide | DEMO_SCRIPT §0 table | Synthetic accounts, throwaway database, **simulated GPS and email** in this demo. |
 | 2–6 | Core trip | DEMO_SCRIPT §4 steps 1–11 | Driver publishes → rider finds and requests → driver accepts → **6-digit boarding code** → start → live tracking → complete → **Green Points given once**. |
 | 6–7 | No-show | DEMO_SCRIPT §4 "No-show" | The boarding code really gates the trip: an un-boarded passenger is marked **no-show** and gets **no points**. |
-| 7–9 | Safety (SOS) | DEMO_SCRIPT §5a | The student sees **only stages that really happened** (received → staff alerted → email outcome → acknowledged → resolved), updated live. 112 first; not a 24/7 service. |
+| 7–8 | Emergency | DEMO_SCRIPT §5a | There is **no SOS**: nobody at the college can watch for alerts around the clock, so the app does not pretend to. The red **Call 112** button opens the phone's dialer; GreenRide is not told. |
 | 9–10 | Admin roles | DEMO_SCRIPT §5c | Four admin roles with different permissions: the Reviewer can open an ID (and it is **audited**); the Support Operator cannot and sees a clear "no access" message. |
 | 10–11 | Settings & honesty | Student → Account & Safety → **Settings** | Real settings saved to the server (emergency contact, notifications); no fake data on the community page; the ID-review page shows the real status. |
 | 11–12 | Quality & next steps | §4 and §7 below | Tests, CI, reviews; what is planned next. |
@@ -59,8 +63,8 @@ If time is short, skip the no-show and admin parts; never skip the honesty slide
 
 - **Backend:** 324 automated tests passed in the full suite, plus 6 new settings tests (M7).
 - **Web:** 68 unit tests; type check clean; production build OK.
-- **Browser walkthroughs** (real UI, separate sessions per role): SOS 13/13, documents and
-  permissions 9/9, scheduled trip with a no-show PASS.
+- **Browser walkthroughs** (real UI, separate sessions per role): SOS 13/13 (before it was switched
+  off on 9 Dec), documents and permissions 9/9, scheduled trip with a no-show PASS.
 - **GitHub Actions CI:** backend (type check + full test suite), web (type check, tests, lint
   ratchet, build), demo stack from a clean checkout, and Android build with a release guard.
 - **Two independent multi-agent code reviews:** 44 + 26 confirmed findings, all fixed, each with a
@@ -69,7 +73,7 @@ If time is short, skip the no-show and admin parts; never skip the honesty slide
 ## 5. Architecture in one minute
 
 - **Backend:** Node.js + Express + TypeScript, MongoDB (replica set, so bookings use transactions),
-  Socket.IO for live updates (tracking, SOS, chat), JWT access/refresh tokens.
+  Socket.IO for live updates (tracking, chat), JWT access/refresh tokens.
 - **Security:** sign-up codes stored as HMAC hashes; admin two-factor (TOTP, encrypted secrets,
   salted recovery codes); role-based permissions checked on every API and socket action; ID and
   licence photos re-encoded (EXIF/GPS removed) and stored privately in MongoDB (GridFS), deleted
@@ -84,9 +88,10 @@ If time is short, skip the no-show and admin parts; never skip the honesty slide
   the browser's real GPS is used. We say so on screen.
 - **"What stops a fake student?"** LJ email verification to sign up; ID card checked against the
   roster or by a reviewer; the name is locked once linked to the ID; drivers need verified documents.
-- **"What if someone presses SOS?"** It is recorded, Safety Operators and System Admins are alerted in
-  the app (and by email when configured), and the student sees each real stage. It is not an
-  emergency service — the page tells students to call 112 first.
+- **"Why is there no SOS?"** The college decided to remove it (9 Dec 2026). Nobody can watch for
+  alerts around the clock, and an accidental press could lead staff into unnecessary action. The app
+  connects verified LJ students; in an emergency the **Call 112** button opens the phone's dialer. The
+  SOS code is kept switched off and can be turned back on if the college ever names someone to answer it.
 - **"How are points protected from cheating?"** Points are given only to passengers who were verified
   on board with the boarding code, and only once per ride (tested).
 - **"Why not one-tap live booking?"** It is designed (M6 blueprint) but not built yet; we only claim
@@ -103,7 +108,7 @@ If time is short, skip the no-show and admin parts; never skip the honesty slide
 | Background jobs and email retry schedule (M8) | Designed, not built |
 | Android app tested on a phone (M9) | Debug APK built, not yet installed/tested |
 | Saved-ride alerts for manually published rides (F7) | Pending |
-| LJ decisions (incident owner, data retention period, policies) | Waiting for LJ |
+| LJ decisions (data retention period, policies) | Waiting for LJ |
 
 ## 8. If something fails during the demo
 

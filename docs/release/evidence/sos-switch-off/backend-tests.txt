@@ -1,0 +1,24 @@
+SOS switch-off: backend test results (9 Dec 2026, local Windows, Node v24.16.0, IST)
+
+1) Full backend suite (npm test), run on the server change 1cc8a19 plus the uncommitted web files (web files do not affect backend tests);
+   started before the final edit to tests/sos-disabled.test.ts (env pinned to '' instead of deleted), so that file is re-run in (2).
+ℹ tests 373
+ℹ suites 4
+ℹ pass 371
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 2
+ℹ duration_ms 890364.3311
+✔ M6: go-online re-checks the gate with assertEndpointsPermitted(..., "go_online") # TODO
+✔ M6: live offer accept re-checks checkGates inside the accept transaction # TODO
+
+2) SOS-related files on the committed code b7aacf2: sos-disabled, sos-status, sos-standalone, admin-rbac-matrix
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 47168.3291
