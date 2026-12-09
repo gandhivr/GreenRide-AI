@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmergencyCallButton } from "@/components/safety/EmergencyCallButton";
 import { liveApi, newClientRequestId, type LiveDirection, type PreviewCounts, type RequestView, type TripInput } from "@/lib/api/live";
 import { useCampusConfig } from "@/lib/campus";
-import { previewLine, requestHeadline, searchingLine } from "@/lib/live/format";
+import { bookingFinished, previewLine, requestHeadline, searchingLine } from "@/lib/live/format";
 import { secondsLeft } from "@/lib/live/countdown";
 import { gpsPickup } from "@/lib/live/pickup";
 import { acquireLiveSocket, releaseLiveSocket } from "@/lib/live/live-socket";
@@ -105,8 +105,10 @@ export function RideNowCard() {
 
   // Debounced counts while the rider is choosing (12 a minute at most on the server).
   const reqStatus = request?.status;
+  const finished = request ? bookingFinished(request) : false;
+  const busyRequest = reqStatus === "searching" || (reqStatus === "accepted" && !finished);
   useEffect(() => {
-    if (!enabled || !trip || reqStatus === "searching" || reqStatus === "accepted") {
+    if (!enabled || !trip || busyRequest) {
       setPreview(null);
       return;
     }
@@ -131,7 +133,7 @@ export function RideNowCard() {
       alive = false;
       window.clearTimeout(t);
     };
-  }, [enabled, trip, reqStatus]);
+  }, [enabled, trip, busyRequest]);
 
   if (!enabled) return null;
 
@@ -194,7 +196,7 @@ export function RideNowCard() {
   };
 
   const left = request && searching ? secondsLeft({ expiresAt: request.expiresAt, serverNow: request.serverNow, receivedAtMs, nowMs: now }) : 0;
-  const showForm = !request || !["searching", "accepted"].includes(request.status);
+  const showForm = !busyRequest;
 
   return (
     <section aria-labelledby="ride-now-title" className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant" data-testid="ride-now-card">
@@ -221,7 +223,7 @@ export function RideNowCard() {
               </Button>
             </>
           )}
-          {request.status === "accepted" && request.booking && (
+          {request.status === "accepted" && request.booking && !finished && (
             <>
               <p className="text-sm">
                 {request.booking.driverFirstName} · {request.booking.vehicleLabel} · {request.booking.seats} seat(s)

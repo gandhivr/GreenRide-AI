@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { previewLine, searchingLine, offerSummary, ineligibleText, endReasonText, requestHeadline } from "./format.ts";
+import { previewLine, searchingLine, offerSummary, ineligibleText, endReasonText, requestHeadline, bookingFinished } from "./format.ts";
 import { secondsLeft, shouldAnnounce } from "./countdown.ts";
 import { upsertOffer, closeOffer, type QueuedOffer } from "./offers.ts";
 import { gpsPickup, MAX_FIX_AGE_MS, MAX_ACCURACY_M } from "./pickup.ts";
@@ -55,6 +55,17 @@ test("request headline for every passenger state", () => {
   assert.match(requestHeadline({ status: "no_match", closeReason: "no_match" }), /No driver accepted/);
   assert.match(requestHeadline({ status: "cancelled" }), /cancelled/i);
   assert.match(requestHeadline({ status: "expired" }), /timed out/i);
+});
+
+test("an accepted request follows its booking: on the way, then done (the card offers a new request)", () => {
+  assert.match(requestHeadline({ status: "accepted", booking: { status: "confirmed" } }), /driver is coming/i);
+  assert.match(requestHeadline({ status: "accepted", booking: { status: "ongoing" } }), /on your way/i);
+  assert.match(requestHeadline({ status: "accepted", booking: { status: "completed" } }), /ride is complete/i);
+  assert.match(requestHeadline({ status: "accepted", booking: { status: "cancelled" } }), /booking was cancelled/i);
+  assert.equal(bookingFinished({ status: "accepted", booking: { status: "confirmed" } }), false);
+  assert.equal(bookingFinished({ status: "accepted", booking: { status: "ongoing" } }), false);
+  for (const s of ["completed", "cancelled", "no_show"]) assert.equal(bookingFinished({ status: "accepted", booking: { status: s } }), true);
+  assert.equal(bookingFinished({ status: "searching" }), false);
 });
 
 test("offer summary: areas and extra distance, no ids or exact points", () => {

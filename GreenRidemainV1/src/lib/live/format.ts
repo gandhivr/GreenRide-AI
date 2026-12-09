@@ -24,6 +24,7 @@ export interface RequestLike {
   currentRound?: number;
   totalRounds?: number;
   rounds?: Array<{ round: number; eligible?: number; contacted: number }>;
+  booking?: { status: string } | null;
 }
 
 export function searchingLine(r: RequestLike): string {
@@ -33,12 +34,28 @@ export function searchingLine(r: RequestLike): string {
   return `${plural(eligible, "driver", "drivers")} can take this route · asking ${asking} now · round ${r.currentRound ?? 1} of ${r.totalRounds ?? 2}`;
 }
 
-export function requestHeadline(r: Pick<RequestLike, "status" | "closeReason">): string {
+/** The booking made from an accepted request has ended (completed, cancelled or not boarded). */
+export function bookingFinished(r: Pick<RequestLike, "status" | "booking">): boolean {
+  return r.status === "accepted" && ["completed", "cancelled", "no_show"].includes(r.booking?.status ?? "");
+}
+
+export function requestHeadline(r: Pick<RequestLike, "status" | "closeReason" | "booking">): string {
   switch (r.status) {
     case "searching":
       return "Looking for a driver…";
     case "accepted":
-      return "Your driver is coming";
+      switch (r.booking?.status) {
+        case "ongoing":
+          return "You're on your way";
+        case "completed":
+          return "Your ride is complete";
+        case "cancelled":
+          return "This booking was cancelled";
+        case "no_show":
+          return "This ride ended without you on board";
+        default:
+          return "Your driver is coming";
+      }
     case "no_match":
       return r.closeReason === "no_eligible_drivers"
         ? "No driver can take this route right now"

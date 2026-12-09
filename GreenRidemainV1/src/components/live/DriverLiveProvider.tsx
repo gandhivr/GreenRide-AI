@@ -14,6 +14,26 @@ import { LiveOfferSheet } from "./LiveOfferSheet";
 
 const toQueued = (o: OfferView): QueuedOffer => ({ ...o, receivedAtMs: Date.now() }) as QueuedOffer;
 
+type Fix = { lat: number; lng: number; accuracy: number; timestamp: number };
+
+/** A stationary phone's watch does not fire again, so the heartbeat asks for a fresh fix when the last is old. */
+function currentFix(): Promise<Fix | null> {
+  return new Promise((resolve) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) =>
+        resolve({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: pos.coords.accuracy,
+          timestamp: pos.timestamp || Date.now(),
+        }),
+      () => resolve(null),
+      { enableHighAccuracy: true, maximumAge: 15_000, timeout: 8_000 },
+    );
+  });
+}
+
 const withdrawText: Record<string, string> = {
   taken: "Taken by another driver",
   cancelled: "Cancelled by the passenger",
@@ -28,8 +48,10 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
   const [closing, setClosing] = useState<Record<string, string>>({});
   const [geoError, setGeoError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const fix = useRef<{ lat: number; lng: number; accuracy: number; timestamp: number } | null>(null);
+  const fix = useRef<Fix | null>(null);
   const sentFirstFix = useRef(false);
+  /** Offers the driver already answered (or that failed): a poll or resync never shows them again. */
+  const handled = useRef(new Set<string>());
   const closingRef = useRef(closing);
   closingRef.current = closing;
 
@@ -39,7 +61,10 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
       setState(s);
       setOffers((q) => {
         let next = q.filter((o) => closingRef.current[o.offerId] || s.openOffers.some((x) => x.offerId === o.offerId));
-        for (const o of s.openOffers) next = upsertOffer(next, next.find((x) => x.offerId === o.offerId) ?? toQueued(o));
+        for (const o of s.openOffers) {
+          if (handled.current.has(o.offerId)) continue;
+          next = upsertOffer(next, next.find((x) => x.offerId === o.offerId) ?? toQueued(o));
+        }
         return next;
       });
     } catch {
@@ -74,6 +99,7 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
     if (!enabled) return;
     const s = acquireLiveSocket();
     const onOffer = (o: OfferView) => {
+      if (handled.current.has(o.offerId)) return;
       setOffers((q) => upsertOffer(q, toQueued(o)));
       try {
         navigator.vibrate?.(200);
@@ -111,12 +137,24 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
   const heartbeatSec = state?.session?.heartbeatSec ?? 20;
 
   const beat = useCallback(async () => {
-    const f = fix.current;
-    const fresh = f && Date.now() - f.timestamp < 60_000;
+    let f = fix.current;
+    if (!f || Date.now() - f.timestamp > 30_000) {
+      const again = await currentFix();
+      if (again) {
+        fix.current = again;
+        f = again;
+      }
+    }
+    const fresh = f && Date.now() - f.timestamp < 60_000 ? f : null;
     try {
       const r = await liveApi.heartbeat(
         fresh
-          ? { lat: f.lat, lng: f.lng, accuracyM: Math.round(f.accuracy), capturedAt: new Date(f.timestamp).toISOString() }
+          ? {
+              lat: fresh.lat,
+              lng: fresh.lng,
+              accuracyM: Math.round(fresh.accuracy),
+              capturedAt: new Date(fresh.timestamp).toISOString(),
+            }
           : undefined,
       );
       if (r.session.status !== "online") await refresh();
@@ -167,7 +205,10 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
         .then(({ offers: open }) =>
           setOffers((q) => {
             let next = q.filter((x) => closingRef.current[x.offerId] || open.some((o) => o.offerId === x.offerId));
-            for (const o of open) next = upsertOffer(next, next.find((x) => x.offerId === o.offerId) ?? toQueued(o));
+            for (const o of open) {
+              if (handled.current.has(o.offerId)) continue;
+              next = upsertOffer(next, next.find((x) => x.offerId === o.offerId) ?? toQueued(o));
+            }
             return next;
           }),
         )
@@ -203,6 +244,7 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
 
   const accept = useCallback(
     async (offer: QueuedOffer) => {
+      handled.current.add(offer.offerId);
       try {
         const r = await liveApi.accept(offer.requestId, offer.offerId);
         setOffers((q) => closeOffer(q, offer.offerId));
@@ -221,6 +263,9 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
                   ? e.message
                   : "Could not accept this ride";
         showClosing(offer.offerId, text);
+        // Refused for a reason on the driver's side (location, seats, campus): pass the request on at once
+        // instead of letting it wait out the 40 s. A closed offer simply answers with an error here.
+        if (e instanceof ApiRequestError) void liveApi.decline(offer.requestId, offer.offerId).catch(() => undefined);
         return null;
       }
     },
@@ -228,6 +273,7 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
   );
 
   const decline = useCallback(async (offer: QueuedOffer) => {
+    handled.current.add(offer.offerId);
     setOffers((q) => closeOffer(q, offer.offerId));
     try {
       await liveApi.decline(offer.requestId, offer.offerId);
