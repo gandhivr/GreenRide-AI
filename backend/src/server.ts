@@ -56,11 +56,17 @@ const startServer = async () => {
     expiryInterval.unref();
 
     // SOS alert emails that failed are retried with backoff (M4; the reporter sees each attempt).
-    const { SosService } = await import('./services/sos.service.js');
-    const sosEmailRetry = setInterval(() => {
-      SosService.retryFailedAlertEmails().catch((err) => logger.warn(`[SOS Email Retry] ${err?.message || err}`));
-    }, 60 * 1000);
-    sosEmailRetry.unref();
+    // Only while SOS is on: the college switched it off on 9 Dec 2026 (SOS_ENABLED, config/sos.ts).
+    const { sosEnabled } = await import('./config/sos.js');
+    if (sosEnabled()) {
+      const { SosService } = await import('./services/sos.service.js');
+      const sosEmailRetry = setInterval(() => {
+        SosService.retryFailedAlertEmails().catch((err) => logger.warn(`[SOS Email Retry] ${err?.message || err}`));
+      }, 60 * 1000);
+      sosEmailRetry.unref();
+    } else {
+      logger.info('[SOS] Switched off (college decision); SOS_ENABLED=true turns it back on.');
+    }
 
     // Private documents: delete photos 30 days after their review decision; clear failed temp uploads.
     const { DocumentStore } = await import('./services/documentStore.service.js');

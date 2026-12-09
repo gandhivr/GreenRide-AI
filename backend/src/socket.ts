@@ -5,6 +5,7 @@ import { User, IUser, UserRole } from './models/user.model.js';
 import { isAccountActive } from './services/accessPolicy.service.js';
 import { mustEnrollMfa } from './services/mfa.service.js';
 import { SosService } from './services/sos.service.js';
+import { sosEnabled } from './config/sos.js';
 import { Ride, RideStatus } from './models/ride.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from './models/driverProfile.model.js';
 import { Booking, BookingStatus } from './models/booking.model.js';
@@ -152,7 +153,9 @@ export function initializeSocket(httpServer: HttpServer): Server {
           const access = await SosService.adminIncidentChatAccess(socket.user, String(rideId));
           if (access === 'none') {
             socket.emit('chat_error', {
-              message: 'Only Safety Operators and System Admins can open ride chat, and only during an SOS on this ride',
+              message: sosEnabled()
+                ? 'Only Safety Operators and System Admins can open ride chat, and only during an SOS on this ride'
+                : 'Ride chat is private to the driver and passengers',
             });
             return;
           }

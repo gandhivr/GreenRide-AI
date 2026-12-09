@@ -8,11 +8,16 @@ import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProf
 import { Notification, NotificationPriority } from '../models/notification.model.js';
 import { isAccountActive, canOfferRides } from './accessPolicy.service.js';
 import { EmailService } from './email.service.js';
-import { SOS_CONFIG } from '../config/sos.js';
+import { SOS_CONFIG, sosEnabled, SOS_REMOVED_MESSAGE } from '../config/sos.js';
 import { BOARDING_CONFIG } from '../config/boarding.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import { logger } from '../config/logger.js';
 import { TriggerSOSInput } from '../validations/sos.validation.js';
+
+/** Second line of defence behind the route switch: nothing can raise an SOS while it is off. */
+function assertSosEnabled(): void {
+  if (!sosEnabled()) throw ApiError.withCode(410, SOS_REMOVED_MESSAGE, 'SOS_REMOVED');
+}
 
 export interface SOSResult {
   incident: ISOS;
@@ -44,6 +49,7 @@ export class SosService {
    * emergency records are NEVER lost.
    */
   static async triggerSOS(user: IUser, rideId: string, input: TriggerSOSInput): Promise<SOSResult> {
+    assertSosEnabled();
     // 1. Account Active & Verified Check
     if (!isAccountActive(user)) {
       throw new ApiError(403, `Account is ${user.accountStatus}. Active account is required to trigger SOS.`);
@@ -189,6 +195,7 @@ export class SosService {
    * repeat taps return the existing incident. Alerts go out exactly like ride SOS.
    */
   static async triggerStandaloneSOS(user: IUser, input: TriggerSOSInput): Promise<SOSResult> {
+    assertSosEnabled();
     if (!isAccountActive(user)) {
       throw new ApiError(403, `Account is ${user.accountStatus}. Active account is required to trigger SOS.`);
     }
@@ -536,6 +543,7 @@ export class SosService {
    * Returns how many were tried.
    */
   static async retryFailedAlertEmails(now = new Date()): Promise<number> {
+    if (!sosEnabled()) return 0; // SOS is off (college decision, 9 Dec 2026): no alert email goes out
     if (SosService.retryRunning) return 0;
     SosService.retryRunning = true;
     try {
@@ -689,6 +697,8 @@ export class SosService {
    * System Admins may read, while an incident on the ride is open or resolved < 24 h ago.
    */
   static async adminIncidentChatAccess(user: IUser, rideId: string): Promise<'none' | 'read' | 'write'> {
+    // SOS is off (college decision, 9 Dec 2026): an old incident no longer opens a ride's private chat.
+    if (!sosEnabled()) return 'none';
     const adminRole = effectiveAdminRole(user);
     if (adminRole !== AdminRole.SAFETY_OPERATOR && adminRole !== AdminRole.SYSTEM_ADMIN) return 'none';
     if (!mongoose.isValidObjectId(rideId)) return 'none';

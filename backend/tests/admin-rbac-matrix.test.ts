@@ -1,6 +1,10 @@
 import './helpers.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+
+// SOS is switched off by default (college decision, 9 Dec 2026). The SOS rows of this matrix check the
+// SOS code itself, so it is switched on here; tests/sos-disabled.test.ts covers the default.
+process.env.SOS_ENABLED = 'true';
 import { io as ioClient } from 'socket.io-client';
 import { setupTestDb, startTestServer, disconnectDb, type TestServer } from './helpers.js';
 import { adminToken, makeDriver, makeRide } from './admin-fixtures.js';
