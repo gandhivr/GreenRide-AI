@@ -1,0 +1,44 @@
+{
+  "scenario": "SOS switched off by college decision (9 Dec 2026): no SOS anywhere, Call 112 instead",
+  "branch": "feat/sos-switch-off (from main @ 6ea3bff). Checked on the uncommitted working tree; the code was committed afterwards as 1cc8a19 (server) and b7aacf2 (web)",
+  "checkedAt": "2026-12-09",
+  "how": "Manual check in the in-app browser against the demo stack (synthetic accounts, throwaway database, simulated email); SOS_ENABLED and VITE_SOS_ENABLED unset",
+  "environment": {
+    "web": "http://localhost:8085 (dev server, demo mode)",
+    "api": "http://localhost:5055/api (npm --prefix backend run demo:stack)"
+  },
+  "results": [
+    { "step": "API start-up log", "ok": true, "detail": "[SOS] Switched off (college decision); SOS_ENABLED=true turns it back on." },
+    { "step": "POST /api/sos, GET /api/sos/mine, GET /api/sos/active, POST /api/rides/:id/sos without sign-in", "ok": true, "detail": "each 410 {code: SOS_REMOVED, message: 'SOS is not part of GreenRide. In an emergency, call 112.'}" },
+    { "step": "Rider One dashboard", "ok": true, "detail": "header shows a red '112' link (tel:112, aria-label 'Emergency: call 112. Opens your phone's dialer; GreenRide is not told.'); no SOS text or /sos link on the page" },
+    { "step": "Rider One opens /student/sos directly", "ok": true, "detail": "redirected to /student/dashboard" },
+    { "step": "Rider One profile", "ok": true, "detail": "'Emergency: call 112 — Opens your phone's dialer. GreenRide does not monitor emergencies.' (tel:112); no SOS text" },
+    { "step": "Demo System Admin dashboard", "ok": true, "detail": "no SOS item in the sidebar, no 'Active SOS' tile, no header shield" },
+    { "step": "Demo System Admin opens /admin/sos directly", "ok": true, "detail": "redirected to /admin/dashboard" },
+    { "step": "Admin Analytics, Notifications, Live Rides", "ok": true, "detail": "no SOS text and no /sos link on any of them" },
+    { "step": "Demo Driver A Today screen", "ok": true, "detail": "header shows the '112' link; no active ride today, so the in-ride Call 112 button was not shown (covered by the type check, not by this browser check)" },
+    { "step": "Browser console", "ok": true, "detail": "no errors" }
+  ],
+  "recheckOnCommit": {
+    "commit": "b7aacf2",
+    "why": "Several web files (incl. UserDetailSheet.tsx and useNotifications.ts, review fixes) were edited after the first check, so it was repeated on the committed code",
+    "results": [
+      { "step": "API start-up log", "ok": true, "detail": "[SOS] Switched off (college decision); SOS_ENABLED=true turns it back on." },
+      { "step": "POST /api/sos, GET /api/sos/mine, GET /api/sos/active, POST /api/rides/:id/sos without sign-in", "ok": true, "detail": "each 410 SOS_REMOVED with the call-112 message" },
+      { "step": "Rider One dashboard", "ok": true, "detail": "no SOS text, no /sos link; one tel:112 link with the dialer aria-label" },
+      { "step": "Rider One opens /student/sos", "ok": true, "detail": "redirected to /student/dashboard" },
+      { "step": "Rider One profile", "ok": true, "detail": "'Emergency: call 112 / Opens your phone's dialer. GreenRide does not monitor emergencies.'; no SOS text" },
+      { "step": "Demo System Admin: dashboard, /admin/sos, analytics, rides, notifications", "ok": true, "detail": "no SOS text or /sos link on any page; no 112 link for admins; /admin/sos redirected to /admin/dashboard" },
+      { "step": "Demo System Admin opens Demo Rider One in Users (UserDetailSheet)", "ok": true, "detail": "sheet shows Bookings and Rides offered only; no SOS count or Recent SOS section" },
+      { "step": "App calls to SOS endpoints", "ok": true, "detail": "the API log shows exactly 4 SOS refusals, all from the 4 manual test calls above; the pages made none" },
+      { "step": "Browser console", "ok": true, "detail": "errors: the 4 manual 410s, 2 x 401 and several socket connection failures, all from earlier page loads (the session was signed out once and pages were opened by direct navigation); not investigated further, none mention SOS" }
+    ],
+    "web": "tsc 0, unit tests 84/84, lint ratchet pass, build:dev exit 0 on b7aacf2",
+    "backend": "see backend-tests.txt"
+  },
+  "notCovered": [
+    "The in-ride Call 112 buttons on the passenger tracking screen and the driver's ride card were not opened in the browser (they need an active booking); they replace the SOS button in the same JSX branch and pass the type check.",
+    "Tapping tel:112 on a real phone (Android check, M9)."
+  ],
+  "passed": true
+}

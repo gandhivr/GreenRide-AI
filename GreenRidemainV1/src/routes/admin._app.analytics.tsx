@@ -15,6 +15,7 @@ import {
 import { AdminStatTile } from "@/components/admin/AdminStatTile";
 import { Badge } from "@/components/ui/badge";
 import { apiRequest } from "@/lib/ride-api";
+import { SOS_ENABLED } from "@/lib/features";
 
 export interface AnalyticsData {
   metrics: {
@@ -151,18 +152,23 @@ export function AnalyticsPage() {
           delta="Calculated Offset"
           icon={<Leaf className="h-4 w-4" />}
         />
-        <AdminStatTile
-          label="Active SOS Alerts"
-          value={m.activeSOS}
-          delta="Pending Resolution"
-          icon={<ShieldAlert className="h-4 w-4 text-destructive" />}
-        />
-        <AdminStatTile
-          label="Resolved SOS Alerts"
-          value={m.resolvedSOS}
-          delta="Handled Incidents"
-          icon={<ShieldCheck className="h-4 w-4 text-emerald-500" />}
-        />
+        {/* SOS is switched off by college decision (9 Dec 2026, lib/features.ts). */}
+        {SOS_ENABLED && (
+          <>
+            <AdminStatTile
+              label="Active SOS Alerts"
+              value={m.activeSOS}
+              delta="Pending Resolution"
+              icon={<ShieldAlert className="h-4 w-4 text-destructive" />}
+            />
+            <AdminStatTile
+              label="Resolved SOS Alerts"
+              value={m.resolvedSOS}
+              delta="Handled Incidents"
+              icon={<ShieldCheck className="h-4 w-4 text-emerald-500" />}
+            />
+          </>
+        )}
       </div>
 
       {/* Top Source & Destination Aggregations */}
@@ -176,7 +182,9 @@ export function AnalyticsPage() {
             <MapPin className="h-4 w-4 text-primary" />
           </div>
           {data?.topSources?.length === 0 ? (
-            <div className="py-8 text-center text-xs text-muted-foreground">No pickup data available</div>
+            <div className="py-8 text-center text-xs text-muted-foreground">
+              No pickup data available
+            </div>
           ) : (
             <div className="divide-y divide-border">
               {data?.topSources.map((s, i) => (
@@ -198,7 +206,9 @@ export function AnalyticsPage() {
             <MapPin className="h-4 w-4 text-info" />
           </div>
           {data?.topDestinations?.length === 0 ? (
-            <div className="py-8 text-center text-xs text-muted-foreground">No dropoff data available</div>
+            <div className="py-8 text-center text-xs text-muted-foreground">
+              No dropoff data available
+            </div>
           ) : (
             <div className="divide-y divide-border">
               {data?.topDestinations.map((d, i) => (

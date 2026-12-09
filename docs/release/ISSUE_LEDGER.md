@@ -2,6 +2,9 @@
 
 _Branch `release/lj-demo-readiness` (local only; nothing pushed or deployed). Checked against **`19c53df`** on 3 Dec 2026._
 
+> **9 Dec 2026:** the college decided to remove SOS. It is switched off (`HANDOVER.md` §6b), so the SOS rows (F1, F2, N14 as far
+> as SOS email goes, N46) are closed as "feature removed"; the app offers only the phone's own call to 112.
+
 ## What this is
 
 This is the release's issue ledger. It lists every known issue in one place:

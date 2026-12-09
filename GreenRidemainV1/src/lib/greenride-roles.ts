@@ -1,5 +1,6 @@
 import type { NavItem } from "./greenride-data";
 import { CAPABILITY_ROLES } from "./admin-permissions";
+import { SOS_ENABLED } from "./features";
 
 export type Role = "student" | "driver" | "admin";
 
@@ -52,7 +53,17 @@ const ADMIN_ITEMS: NavItem[] = [
     icon: "ShieldCheck",
     roles: CAPABILITY_ROLES["students.verify"],
   },
-  { title: "SOS", url: "/admin/sos", icon: "AlertTriangle", roles: CAPABILITY_ROLES["sos.manage"] },
+  // SOS is switched off by college decision (9 Dec 2026, lib/features.ts).
+  ...(SOS_ENABLED
+    ? [
+        {
+          title: "SOS",
+          url: "/admin/sos",
+          icon: "AlertTriangle",
+          roles: CAPABILITY_ROLES["sos.manage"],
+        },
+      ]
+    : []),
   {
     title: "Announcements",
     url: "/admin/announcements",
@@ -76,7 +87,11 @@ export const ROLES: Record<Role, RoleConfig> = {
     emoji: "",
     tagline: "Passenger",
     description: "Find safe, verified rides across campus with intelligent corridor matching.",
-    bullets: ["Smart route matching", "Green points & badges", "SOS + live GPS tracking"],
+    bullets: [
+      "Smart route matching",
+      "Green points & badges",
+      SOS_ENABLED ? "SOS + live GPS tracking" : "Live GPS tracking",
+    ],
     icon: "GraduationCap",
     accent: "from-emerald-400 to-teal-500",
     ring: "ring-emerald-500/30",
@@ -94,7 +109,7 @@ export const ROLES: Record<Role, RoleConfig> = {
       { label: "Cancel Ride", icon: "XCircle", href: "/student/bookings" },
       { label: "View Driver", icon: "User", href: "/student/bookings" },
       { label: "Track Ride", icon: "MapPin", href: "/student/bookings" },
-      { label: "SOS", icon: "Siren", href: "/student/sos" },
+      ...(SOS_ENABLED ? [{ label: "SOS", icon: "Siren", href: "/student/sos" }] : []),
       { label: "Rate Driver", icon: "Star", href: "/student/history" },
     ],
   },
@@ -126,7 +141,7 @@ export const ROLES: Record<Role, RoleConfig> = {
       { label: "End Ride", icon: "Square", href: "/driver/today" },
       { label: "Share Live Location", icon: "MapPin", href: "/driver/today" },
       { label: "Chat", icon: "MessageSquare", href: "/driver/messages" },
-      { label: "SOS", icon: "Siren", href: "/driver/today" },
+      ...(SOS_ENABLED ? [{ label: "SOS", icon: "Siren", href: "/driver/today" }] : []),
     ],
   },
   admin: {
@@ -134,8 +149,14 @@ export const ROLES: Record<Role, RoleConfig> = {
     label: "Admin",
     emoji: "",
     tagline: "Campus operator",
-    description: "Verify users, monitor SOS reports, and analyze impact.",
-    bullets: ["User & vehicle verification", "SOS + safety oversight", "Campus-wide analytics"],
+    description: SOS_ENABLED
+      ? "Verify users, monitor SOS reports, and analyze impact."
+      : "Verify users and drivers, confirm campus access, and analyze impact.",
+    bullets: [
+      "User & vehicle verification",
+      SOS_ENABLED ? "SOS + safety oversight" : "Campus access confirmation",
+      "Campus-wide analytics",
+    ],
     icon: "ShieldCheck",
     accent: "from-fuchsia-500 to-purple-600",
     ring: "ring-fuchsia-500/30",
@@ -150,7 +171,7 @@ export const ROLES: Record<Role, RoleConfig> = {
     quickActions: [
       { label: "Verify students", icon: "CheckCircle2", href: "/admin/students" },
       { label: "Review drivers", icon: "Car", href: "/admin/drivers" },
-      { label: "Review SOS", icon: "AlertTriangle", href: "/admin/sos" },
+      ...(SOS_ENABLED ? [{ label: "Review SOS", icon: "AlertTriangle", href: "/admin/sos" }] : []),
     ],
   },
 };

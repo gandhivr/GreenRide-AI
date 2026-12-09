@@ -35,6 +35,8 @@ import { toast } from "sonner";
 import { getRideTracking, type RideTrackingStatus } from "@/lib/api/tracking";
 import { getBoardingCredential, cancelBooking, submitRideRating } from "@/lib/api/boarding";
 import { triggerEmergencySOS, type SOSIncident } from "@/lib/api/sos";
+import { SOS_ENABLED } from "@/lib/features";
+import { EmergencyCallButton } from "@/components/safety/EmergencyCallButton";
 import { sosLocationLine, sosStaffLine } from "@/lib/sos-status";
 import { getRoadRoute } from "@/lib/api/geo";
 import { API_BASE_URL, apiRequest } from "@/lib/ride-api";
@@ -941,7 +943,7 @@ function TrackPage() {
                   </div>
                 )}
 
-                {/* Action Buttons: Call Captain, Ride Chat & SOS */}
+                {/* Action Buttons: Call Captain, Ride Chat, and Call 112 (SOS is off by college decision, 9 Dec 2026) */}
                 <div className="grid grid-cols-3 gap-2 pt-1">
                   <Button
                     variant="outline"
@@ -962,15 +964,19 @@ function TrackPage() {
                     </Button>
                   </Link>
 
-                  <Button
-                    variant="destructive"
-                    onClick={handleSOS}
-                    disabled={isSubmittingSOS}
-                    className="h-11 rounded-2xl font-bold text-xs bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center gap-1.5 shadow-xs"
-                  >
-                    <ShieldAlert className="h-3.5 w-3.5" />
-                    {isSubmittingSOS ? "Sending…" : "SOS"}
-                  </Button>
+                  {SOS_ENABLED ? (
+                    <Button
+                      variant="destructive"
+                      onClick={handleSOS}
+                      disabled={isSubmittingSOS}
+                      className="h-11 rounded-2xl font-bold text-xs bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center gap-1.5 shadow-xs"
+                    >
+                      <ShieldAlert className="h-3.5 w-3.5" />
+                      {isSubmittingSOS ? "Sending…" : "SOS"}
+                    </Button>
+                  ) : (
+                    <EmergencyCallButton className="h-11 rounded-2xl" />
+                  )}
                 </div>
               </>
             )}

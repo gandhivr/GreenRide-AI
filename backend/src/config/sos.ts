@@ -27,3 +27,16 @@ export const SOS_CONFIG = {
 };
 
 export type EmergencyType = (typeof SOS_CONFIG.ALLOWED_EMERGENCY_TYPES)[number];
+
+/**
+ * College decision (9 Dec 2026): SOS is switched off. Nobody at the college can watch for alerts around
+ * the clock, an alert nobody answers is worse than none, and an accidental tap could lead staff to act
+ * when nothing is wrong. In an emergency the app only offers the phone's own call to 112.
+ * `SOS_ENABLED=true` turns it back on. Read on every call, so a later decision (or a test) can flip it.
+ */
+export function sosEnabled(): boolean {
+  return process.env.SOS_ENABLED === 'true';
+}
+
+/** What every SOS endpoint answers while SOS is off (410, code `SOS_REMOVED`). */
+export const SOS_REMOVED_MESSAGE = 'SOS is not part of GreenRide. In an emergency, call 112.';

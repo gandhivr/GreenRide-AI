@@ -1,6 +1,6 @@
 # GreenRide AI — Release handover (checkpoint after M2, M3, M4, M5 and two review rounds)
 
-_Updated 8 Dec 2026 (M5, §6a). Durable checkpoint: what changed, evidence, open blockers, next step, rollback._
+_Updated 9 Dec 2026 (SOS switched off by college decision, §6b; M5 merged, §6a). Durable checkpoint: what changed, evidence, open blockers, next step, rollback._
 
 ## 1. Where things stand
 
@@ -9,7 +9,8 @@ _Updated 8 Dec 2026 (M5, §6a). Durable checkpoint: what changed, evidence, open
 | Branch | `release/lj-demo-readiness` — **pushed to GitHub on 3 Dec at the owner's request** (`origin/release/lj-demo-readiness`). Nothing merged into `main`, nothing deployed |
 | Base | `fix/standalone-sos` @ `50b6930` + `origin/main` @ `d124e6c` (PR #4) merged → **`94aa1b4`** (M0 baseline commit); `origin/main` @ `82fddd5` (PR #5 merge, same files) merged in `d4f97c5` |
 | Milestones done | M0, M1, M2, M3, M4, plus N47 (search past midnight), two multi-agent review rounds (§9), early M9 pieces (API base, production build guard, Android debug target, CI file, lint ratchet) |
-| M5 (8 Dec) | **Done on branch `feat/m5-campus-affiliation`** (cut from `main` @ `fcec7fe`, pushed, **not merged, no PR yet**) — §6a |
+| M5 (8 Dec) | **Done and merged into `main`** (PR gandhivr/GreenRide-AI#8, merge `6ea3bff`) — §6a |
+| SOS (9 Dec) | **Switched off by college decision** on branch `feat/sos-switch-off` (cut from `main` @ `6ea3bff`); only a "Call 112" button remains — §6b |
 | Not started | M6 (one-tap live dispatch), M8 (jobs/operations), rest of M9 (device checks, release docs); M7 partly done (§11) |
 | **Pending — not claimed** | **One-tap live dispatch (M6): no evidence yet. Android testing of this branch on a phone: not done** (a debug APK pointing at the local demo was built on 3 Dec — `evidence/m9-android/build.json` — but never installed on a device) |
 | Untouched (not ours) | `GreenRidemainV1/src/routeTree.gen.ts` (line-ending drift only), `graphify-out/*` (graphify hook), untracked `PROJECT_OVERVIEW_AND_STATUS.md` |
@@ -101,6 +102,9 @@ without deleting anything); recorded as a standing rule for future sessions.
 
 ## 6. M4 — SOS honesty (`c0a1fe8`, `2317c9c`, `8d4e829`, `294c658`)
 
+> **9 Dec 2026: SOS is switched off by college decision (§6b).** This section records what M4 built; none of it is shown while
+> `SOS_ENABLED` / `VITE_SOS_ENABLED` are unset.
+
 - Each stage the reporter sees is backed by evidence recorded on the incident: received (reference) → **in-app alerts to Safety
   Operators and System Admins only** (count) → how many had the app open (live socket push, counted) → the alert email's **real**
   outcome (accepted with the provider's message id / **simulated — never "sent"** / failed then retried with backoff / not set up)
@@ -113,6 +117,52 @@ without deleting anything); recorded as a standing rule for future sessions.
 - Browser evidence: `backend/e2e/m4-sos-status.mjs` (student + Safety Operator, live updates). The run on `8d4e829` found **N46**:
   after a reload a *resolved* alert replaced the SOS button for up to 24 h — fixed in `294c658`. **12/12 PASS on `294c658`**
   (`evidence/m4-sos-status/`), starting from exactly the state that exposed N46.
+
+## 6b. SOS switched off by college decision (9 Dec 2026, branch `feat/sos-switch-off`, cut from `main` @ `6ea3bff`)
+
+**Why.** After seeing the app, the professor asked for SOS to be removed, and said the Director would ask the same. The college
+can only connect LJ students with trusted LJ student drivers. Nobody can watch SOS alerts around the clock, so an alert could be
+missed. An accidental press could also lead staff into unnecessary action. The owner asked for SOS to be switched off and only a
+"Call 112" button kept.
+
+**What changed** (`c6da22b` test · `1cc8a19` server · `b7aacf2` web)
+
+- **Server:** `SOS_ENABLED` (unset = off; read on every request, `backend/src/config/sos.ts`). With it off, all 7 SOS endpoints
+  answer **410 `SOS_REMOVED`** "SOS is not part of GreenRide. In an emergency, call 112." The gate sits in front of each route,
+  so no other `/api` route is affected. No SOS record or admin SOS alert can be created, even by a direct service call. Admins
+  get no ride-chat access through an old SOS incident; the chat refusal no longer mentions SOS. The SOS email retry job does not
+  run, and the API logs `[SOS] Switched off (college decision)` at start-up.
+- **Web:** `VITE_SOS_ENABLED` (unset = off; `GreenRidemainV1/src/lib/features.ts`). Every SOS button, link, menu item, quick
+  action, tile, badge and sentence is hidden for students, drivers and admins. The in-ride SOS buttons (passenger tracking
+  screen, driver's ride card and Today screen) and the header shield become a red **"Call 112"** link
+  (`components/safety/EmergencyCallButton.tsx`). It only opens the phone's dialer, and GreenRide is not told. The Profile row
+  now reads "Emergency: call 112. Opens your phone's dialer. GreenRide does not monitor emergencies." `/student/sos` and
+  `/admin/sos` redirect to the dashboards. Notifications left over from SOS are not shown or counted. The landing page no
+  longer promises SOS.
+- **What stays:** the SOS code, collections and records are untouched, and nothing is deleted or migrated. Old incidents stay
+  in the database for audit. The M4 tests run with `SOS_ENABLED=true`, so the feature is still tested and can return.
+
+**Evidence**
+
+| Check | Result |
+|---|---|
+| Acceptance test `sos-disabled` written first | **4/4 fail on `main` @ `6ea3bff`** (`evidence/sos-switch-off/failing-first-6ea3bff.txt`) → **4/4 pass**. It covers: 7 endpoints × 4 callers (anonymous, student, System Admin, Safety Operator) get 410; no record and no admin alert are created; an old incident gives no chat access; `SOS_ENABLED=true` brings it back and unsetting it switches it off again |
+| SOS-related files with SOS on (`sos-status`, `sos-standalone`, `admin-rbac-matrix`) + `sos-disabled`, on `b7aacf2` | **35/35 pass** (47 s) |
+| Backend full suite on the `1cc8a19` server code | **373 tests: 371 pass, 0 fail, 2 todo (M6)**, 890 s (`evidence/sos-switch-off/backend-tests.txt`). The last edit to `sos-disabled` came after this run started; it is covered by the row above |
+| Backend `tsc` · web `tsc` · web unit tests · lint ratchet · `build:dev` (web re-run on `b7aacf2`) | 0 · 0 · **84/84** · pass · exit 0 |
+| Browser check, demo stack, both flags unset (`evidence/sos-switch-off/summary.json`; repeated on `b7aacf2` because review fixes came after the first run, incl. the admin's user sheet; the API log shows the pages made no SOS calls) | **PASS**: endpoints 410; Rider One sees the "112" header link and the Profile row with no SOS text; `/student/sos` and `/admin/sos` redirect; the System Admin's dashboard, sidebar, analytics, notifications and live rides show no SOS; Driver A sees the "112" link; no console errors |
+| Independent review of the diff | no defects; its three minor points were fixed before commit |
+
+**Not covered:** the in-ride "Call 112" buttons were not opened in the browser, because they need an active booking. They
+replace the SOS button in the same place in the code and pass the type check. Tapping `tel:112` on a real phone is part of the
+M9 phone check.
+
+**Switching it back on** (only if the college changes its mind): set `SOS_ENABLED=true` on the API (Render) **and**
+`VITE_SOS_ENABLED=true` for the web build (Vercel, then redeploy). With both set, the app behaves exactly as M4 (§6) describes.
+The M4 browser walkthrough (`backend/e2e/m4-sos-status.mjs`) needs both. Before switching on, plan §2 decision 4 (incident owner,
+hours, campus number, `ADMIN_ALERT_EMAIL`) must be answered. **Rollback of the change itself:** `git revert b7aacf2 1cc8a19`
+(keep `c6da22b` or revert it too: its test fails once the switch is gone). **Nothing needs setting on Render or Vercel after the
+merge: off is the default.**
 
 ## 6a. M5 — campus, gates and server-enforced affiliation (branch `feat/m5-campus-affiliation`, cut from `main` @ `fcec7fe`)
 
@@ -193,6 +243,7 @@ their roster record; a reviewer decision (source admin) always wins over a later
 | Browser walkthroughs on `f146757` (demo stack, fresh DB) | `f146757` | **M4 SOS 13/13 PASS**, **M3 documents/RBAC 9/9 PASS**, **M1 trip + no-show PASS** (`evidence/m4-sos-status/`, `m3-documents-rbac/`, `m1-no-show/`). The first M4 attempt timed out at the first page load while the full suite was running (machine load; manual sign-in checked fine) — re-run after the suite |
 | Navigation fix (`ba12b2a`) on the demo build | `8a7c878` | **m7-navigation 19/19** (driver reaches the booked ride from Ride Requests, Home and My Rides by clicking only; rider reaches Live Tracking from My Rides), **M4 13/13, M3 9/9, M1 trip + no-show — all PASS** |
 | Demo build (`npm run demo:build` / `demo:serve`, Node preset, demo mode) | `310b266` | form live 0.4–0.7 s after opening (dev server: 0.4–1.3 s warm, 2–4 s cold); 15/15 sign-ins typed right after load succeeded; **M4 13/13, M3 9/9, M1 trip + no-show, M2 10/10 all PASS against the build** |
+| SOS switch-off (backend full suite, web, browser check) | `1cc8a19` / `b7aacf2` | **373 tests: 371 pass, 0 fail, 2 todo** · SOS files 35/35 · web 84/84 · both `tsc` 0 · lint ratchet pass · `build:dev` exit 0 · browser check PASS (§6b) |
 | M5 (backend full suite, web, builds, walkthroughs) | `0bfeac7` | **369 tests: 367 pass, 0 fail, 2 todo** · web 84/84 · both `tsc` 0 · lint ratchet pass · `vite build` and `demo:build` exit 0 · **M5 9/9, M3 9/9, M1 trip + no-show PASS** on the demo build (§6a) |
 | Browser walkthroughs after M7 (fresh dev server) | `abb90a1` | **M4 13/13, M3 9/9, M1 trip + no-show, M2 two-factor 10/10 — all PASS**. Harness fixes first: wait for React hydration before typing (in the dev server typed text was cleared when the form finished loading 2–4 s after load), M3 accepts the renamed "Submit ID" button, M2 accepts the clearer reused-code message |
 
@@ -271,7 +322,7 @@ exercises alert delivery); it was not worked around — the same behaviour is co
 | P4 no self-reactivation | `auth-otp-purpose` | signed |
 | P5 ID verification + badge | `verification-roster`, M3 walkthrough, manifest badge in `m1-final` | signed (demo); pilot needs LJ's real roster |
 | P8, P11, P12, P15 | M1 tests + `m1-final` | signed |
-| P14 SOS staged status | `sos-status` + `m4-sos-status` | signed (demo); pilot needs an incident owner |
+| P14 SOS staged status | `sos-status` + `m4-sos-status` | **no longer applies: SOS switched off (§6b)**. Replaced by "Call 112" (`sos-disabled`, `evidence/sos-switch-off/`) |
 | P20 privacy before/after ride | radar stop-gap (M1) + admin precision (M3) | partial (full in M6) |
 | R1 no auto-verify without evidence | `driver-submit-guard` | signed (test) |
 | R2 revocation/rejection sticks | `driver-submit-guard`, `admin-driver-review` | signed |
@@ -284,8 +335,8 @@ exercises alert delivery); it was not worked around — the same behaviour is co
 | A4 audited document viewer + single exceptions queue | `document-store`, `admin-documents`, `m3-documents-rbac`, `admin-exceptions`, `m5-affiliation` | **signed** (queue added in M5) |
 | A5 suspension/reactivation immediate incl. sockets | `admin-suspend-sockets` | signed |
 | A6 location precision by role | `admin-rbac-matrix` | signed |
-| A7 SOS acknowledge/resolve | `sos-status` + `m4-sos-status` | signed |
-| A8 incident-scoped chat | `admin-rbac-matrix` | signed |
+| A7 SOS acknowledge/resolve | `sos-status` + `m4-sos-status` | **no longer applies (§6b)** |
+| A8 incident-scoped chat | `admin-rbac-matrix` | **no longer applies (§6b)**: with SOS off, admins get no ride-chat access through an incident (`sos-disabled`) |
 | A10 heatmap (pilot row) | `admin-rbac-matrix` + `m3-documents-rbac` | signed |
 | A12 admin MFA | `admin-mfa` + `m2-admin-mfa` | signed (demo: bypass closed; pilot: requires `ADMIN_MFA_REQUIRED` on in production) |
 
@@ -305,16 +356,17 @@ All other rows remain **not signed** (P6, P7, P9, P10, P13, P16–P19, P21, R3, 
   decline-then-accept, the one-tap flow (M6, **pending, no evidence**), the debug APK on the phone (**Android branch testing
   pending**) and the rest of the visible-feature clean-up (M7). M5 is done on its branch (§6a, not merged); M6 is not
   started; M7 is partly done (above).
-- **Controlled LJ pilot: BLOCKED** — unchanged: identity-data retention period, passenger and cross-institute policy, institute
-  mapping (M5 is built; LJ's real gate list and institute codes are still needed), incident owner and campus security number,
-  hosting, authorized mailbox test, push, signing, plus M6–M9.
+- **Controlled LJ pilot: BLOCKED** — identity-data retention period, passenger and cross-institute policy, institute
+  mapping (M5 is built; LJ's real gate list and institute codes are still needed), hosting, authorized mailbox test, push,
+  signing, plus M6–M9. (The incident owner and campus security number are no longer needed: SOS is switched off, §6b.)
 
 ## 12. Next step
 
-**8 Dec:** M5 is pushed on `feat/m5-campus-affiliation`; a PR into `main` is opened only with the owner's go-ahead
-(`main` deploys live). Before merging, the owner decides the real gate list, institute codes and
-`PASSENGER_INSTITUTE_POLICY`, and approves the `migrate:affiliation` run (§13). Next milestone: M6, which calls
-`assertEndpointsPermitted` for go-online and offer acceptance (the two `test.todo` cases).
+**9 Dec:** M5 is merged into `main` (`6ea3bff`). The owner still decides the real gate list, institute codes and
+`PASSENGER_INSTITUTE_POLICY`, and approves the `migrate:affiliation` run on the live database (§13). The SOS switch-off (§6b)
+is pushed on `feat/sos-switch-off`; a PR into `main` is opened only with the owner's go-ahead (`main` deploys live). Next
+milestone: M6, which calls `assertEndpointsPermitted` for go-online and offer acceptance (the two `test.todo` cases). M6
+touches the tracking screen, `LiveDriverToday` and `RoleLayout`, so it builds on `main` after the SOS change is merged.
 
 Owner's instruction (3 Dec): finish, commit, push and review one task before starting the next. Priority for the 4 Dec
 university review: M7 (visible-feature honesty and settings — the most visible open items F4, F5, F11, N18, N45), then a demo
@@ -334,6 +386,8 @@ plan §2.
   `affiliationReviewReason` (+ index); audit actions `AFFILIATION_ASSIGNED`, `AFFILIATION_REVOKED`,
   `AFFILIATION_REQUEST_REJECTED`, `ROSTER_IMPORTED`. Old code ignores these fields; routines the migration flagged would start
   generating again after a revert.
+- **SOS switch-off (branch `feat/sos-switch-off`):** to undo after a merge, `git revert b7aacf2 1cc8a19` (and `c6da22b`, whose
+  test expects the switch). To bring SOS back without reverting, set the two flags in §6b. No data was changed.
 - **One change at a time** (newest first; docs/test/evidence commits are safe to keep):
   early M9 `git revert 8133da7` (after it, a production `npm run build` no longer refuses a missing `VITE_API_URL`) · N55
   `git revert 233544c` · second review `git revert 5f36975 85ac89e 6698016 455afc6` · first review `git revert 19c53df 3b7887e

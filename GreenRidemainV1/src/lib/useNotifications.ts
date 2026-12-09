@@ -3,6 +3,7 @@ import { apiRequest, API_BASE_URL } from "./ride-api";
 import { io, Socket } from "socket.io-client";
 import { toast } from "sonner";
 import { AFFILIATION_UPDATED_EVENT } from "./campus-model";
+import { SOS_ENABLED } from "./features";
 
 export interface AppNotification {
   _id: string;
@@ -14,6 +15,14 @@ export interface AppNotification {
   isRead: boolean;
   actionUrl?: string;
   createdAt: string;
+}
+
+/**
+ * SOS is switched off by college decision (9 Dec 2026, lib/features.ts): notifications left over from it
+ * (ADMIN_SOS_ALERT, SOS_ALERT, SOS_RESOLVED) are not shown anywhere.
+ */
+export function isHiddenSosNotification(n: Pick<AppNotification, "type">): boolean {
+  return !SOS_ENABLED && /SOS/i.test(n.type ?? "");
 }
 
 export function useNotifications() {
@@ -31,13 +40,16 @@ export function useNotifications() {
       }>("/notifications");
 
       if (res && Array.isArray(res.notifications)) {
-        setNotifications(res.notifications);
+        const hiddenUnread = res.notifications.filter(
+          (n) => !n.isRead && isHiddenSosNotification(n),
+        ).length;
+        setNotifications(res.notifications.filter((n) => !isHiddenSosNotification(n)));
         const count =
           typeof res.unreadCount === "number"
             ? res.unreadCount
             : res.pagination?.unreadCount ??
               res.notifications.filter((n) => !n.isRead).length;
-        setUnreadCount(count);
+        setUnreadCount(Math.max(0, count - hiddenUnread));
       }
     } catch {
       // Non-blocking failover
@@ -101,7 +113,7 @@ export function useNotifications() {
       });
 
       socket.on("new_notification", (notif: AppNotification) => {
-        if (!notif) return;
+        if (!notif || isHiddenSosNotification(notif)) return;
         setNotifications((prev) => [notif, ...prev]);
         setUnreadCount((prev) => prev + 1);
         toast.info(notif.title || "New Notification", {

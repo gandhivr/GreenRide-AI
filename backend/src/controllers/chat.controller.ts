@@ -8,6 +8,7 @@ import { Chat } from '../models/chat.model.js';
 import { UserRole } from '../models/user.model.js';
 import { AuthenticatedRequest } from '../middleware/auth.middleware.js';
 import { SosService } from '../services/sos.service.js';
+import { sosEnabled } from '../config/sos.js';
 
 /**
  * GET /api/rides/:rideId/messages
@@ -49,7 +50,9 @@ export const getRideMessages = catchAsync(async (req: AuthenticatedRequest, res:
     if (adminAccess === 'none') {
       throw new ApiError(
         403,
-        'Ride messages are private. Safety Operators and System Admins can open them only while an SOS on this ride is open or was resolved in the last 24 hours.'
+        sosEnabled()
+          ? 'Ride messages are private. Safety Operators and System Admins can open them only while an SOS on this ride is open or was resolved in the last 24 hours.'
+          : 'Ride messages are private to the driver and passengers.'
       );
     }
     isAdminWithEmergencyAccess = true;

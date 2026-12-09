@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { SectionPage } from "@/components/role/SectionPage";
+import { SOS_ENABLED, EMERGENCY_NUMBER } from "@/lib/features";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -177,21 +178,42 @@ function Profile() {
             <div className="text-sm font-semibold">Safety & System Hub</div>
             
             <div className="divide-y divide-border/60 rounded-2xl border border-border/60 overflow-hidden bg-secondary/20">
-              <Link to="/student/sos" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
-                <div className="flex items-center gap-3">
-                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-rose-500/10 text-rose-600">
-                    <ShieldAlert className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <div className="text-sm font-bold text-foreground flex items-center gap-2">
-                      Safety Toolkit & SOS
-                      <span className="text-[10px] font-semibold text-rose-600 bg-rose-500/10 px-2 py-0.5 rounded-full">Call 112 in danger</span>
+              {SOS_ENABLED ? (
+                <Link to="/student/sos" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
+                  <div className="flex items-center gap-3">
+                    <div className="grid h-10 w-10 place-items-center rounded-xl bg-rose-500/10 text-rose-600">
+                      <ShieldAlert className="h-5 w-5" />
                     </div>
-                    <div className="text-xs text-muted-foreground">Call 112 first; SOS alerts GreenRide safety staff in the app</div>
+                    <div>
+                      <div className="text-sm font-bold text-foreground flex items-center gap-2">
+                        Safety Toolkit & SOS
+                        <span className="text-[10px] font-semibold text-rose-600 bg-rose-500/10 px-2 py-0.5 rounded-full">Call 112 in danger</span>
+                      </div>
+                      <div className="text-xs text-muted-foreground">Call 112 first; SOS alerts GreenRide safety staff in the app</div>
+                    </div>
                   </div>
-                </div>
-                <ChevronRight className="h-4 w-4 text-muted-foreground" />
-              </Link>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                </Link>
+              ) : (
+                // SOS is off (college decision, 9 Dec 2026): only the phone's own call to 112.
+                <a
+                  href={`tel:${EMERGENCY_NUMBER}`}
+                  className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="grid h-10 w-10 place-items-center rounded-xl bg-rose-500/10 text-rose-600">
+                      <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-bold text-foreground">Emergency: call {EMERGENCY_NUMBER}</div>
+                      <div className="text-xs text-muted-foreground">
+                        Opens your phone's dialer. GreenRide does not monitor emergencies.
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                </a>
+              )}
 
               <Link to="/student/carbon" className="flex items-center justify-between p-4 hover:bg-secondary/40 transition-colors">
                 <div className="flex items-center gap-3">

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { SOS_ENABLED } from "@/lib/features";
 import {
   Accordion,
   AccordionContent,
@@ -403,11 +404,17 @@ function Features() {
       title: "Campus Pickup Hubs",
       desc: "Choose designated campus pickup gates or share your direct GPS coordinates.",
     },
-    {
-      icon: Zap,
-      title: "Live Tracking & SOS",
-      desc: "Real-time moving route and an SOS that alerts GreenRide safety staff in the app (call 112 in danger).",
-    },
+    SOS_ENABLED
+      ? {
+          icon: Zap,
+          title: "Live Tracking & SOS",
+          desc: "Real-time moving route and an SOS that alerts GreenRide safety staff in the app (call 112 in danger).",
+        }
+      : {
+          icon: Zap,
+          title: "Live Tracking",
+          desc: "Real-time moving route for booked passengers. GreenRide does not monitor emergencies: in danger, call 112.",
+        },
     {
       icon: Users,
       title: "Fair Seat Requests",
@@ -555,7 +562,9 @@ function FAQ() {
     },
     {
       q: "What safety features are available?",
-      a: "Drivers undergo document review. Active rides support location sharing and SOS alerts in the admin console. Location updates depend on the driver's device and permissions; these features do not guarantee safety or an emergency response.",
+      a: SOS_ENABLED
+        ? "Drivers undergo document review. Active rides support location sharing and SOS alerts in the admin console. Location updates depend on the driver's device and permissions; these features do not guarantee safety or an emergency response."
+        : "Drivers undergo document review, and only verified LJ students can ride or drive. Active rides support location sharing, which depends on the driver's device and permissions. GreenRide does not monitor emergencies: in danger, call 112.",
     },
     {
       q: "How are Green Points earned?",

@@ -1,6 +1,10 @@
 import './helpers.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+
+// SOS is switched off by default (college decision, 9 Dec 2026). These tests check the SOS code itself,
+// so they switch it on; tests/sos-disabled.test.ts covers the default.
+process.env.SOS_ENABLED = 'true';
 import { setupTestDb, startTestServer, disconnectDb, TEST_ACCOUNTS, TestServer } from './helpers.js';
 
 let server: TestServer;

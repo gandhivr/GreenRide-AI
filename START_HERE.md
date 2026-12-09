@@ -8,7 +8,7 @@ web and Android app (React 19, TanStack Start, Vite, Capacitor; synced with Lova
 
 | Done and live | Not built yet |
 |---|---|
-| M0 demo stack · M1 honest scheduled trip (boarding code, no-show, points once) · M2 account and identity security (hashed codes, real password reset, admin two-factor, roster-backed ID checks) · M3 private documents and admin permissions · M4 SOS stages · M5 campus, gates and campus confirmation for drivers (the gate list is provisional until LJ confirms it) · M7 real settings and honest pages · part of M9 (CI, Android debug target, release docs) | M6 one-tap live rides (including the passenger institute rule) · M8 background jobs · rest of M9 (phone testing, release checks) · M7 leftovers F7, N51, N44, C10, and the commute-form issues N60–N62 |
+| M0 demo stack · M1 honest scheduled trip (boarding code, no-show, points once) · M2 account and identity security (hashed codes, real password reset, admin two-factor, roster-backed ID checks) · M3 private documents and admin permissions · M4 SOS (built, then **switched off by college decision on 9 Dec**; only a "Call 112" button remains, `HANDOVER.md` §6b) · M5 campus, gates and campus confirmation for drivers (the gate list is provisional until LJ confirms it) · M7 real settings and honest pages · part of M9 (CI, Android debug target, release docs) | M6 one-tap live rides (including the passenger institute rule) · M8 background jobs · rest of M9 (phone testing, release checks) · M7 leftovers F7, N51, N44, C10, and the commute-form issues N60–N62 |
 
 Live site: `greenride-ai.vercel.app` (Vercel project `greenride-ai`). API: `greenride-ai.onrender.com` (Render). Database:
 MongoDB Atlas.
