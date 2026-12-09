@@ -3,7 +3,9 @@
  *
  * 1. Starts a throwaway MongoDB replica set (transactions on) on a loopback port with its data
  *    in the OS temp folder. A leftover demo instance from an earlier run is shut down first.
- * 2. Seeds clearly synthetic accounts (scripts/demo/seed-demo.ts).
+ * 2. Seeds clearly synthetic accounts (scripts/demo/seed-demo.ts): riders, drivers and one admin
+ *    (the System Admin, every admin permission; college decision, 9 Dec 2026). `--all-admin-roles`
+ *    also seeds one account per limited admin role, for the automated permission walkthroughs.
  * 3. Runs the real backend in-process on DEMO_API_PORT with email transports blanked
  *    (every email is a logged simulation), auto-seeding disabled, the synthetic roster only,
  *    and fresh per-run JWT secrets — nothing is read from or written to anyone's dev database.
@@ -156,17 +158,21 @@ async function main() {
   });
 
   const mongoose = (await import('mongoose')).default;
-  const { seedDemo, demoDbProblem, DEMO_PASSWORD } = await import('./demo/seed-demo.js');
+  const { seedDemo, demoDbProblem, DEMO_PASSWORD, wantsAllAdminRoles } = await import('./demo/seed-demo.js');
+  const allAdminRoles = wantsAllAdminRoles();
   const problem = demoDbProblem(process.env.MONGO_URI, process.env.NODE_ENV);
   if (problem) throw new Error(`refusing to seed: ${problem}`);
   await mongoose.connect(process.env.MONGO_URI!);
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
-  await seedDemo();
+  await seedDemo({ allAdminRoles });
   await mongoose.disconnect();
   console.log(`[demo-stack] synthetic accounts seeded (password for every demo account: ${DEMO_PASSWORD})`);
   console.log('[demo-stack] riders: demo.rider1@greenride.test, demo.rider2@greenride.test');
   console.log('[demo-stack] drivers: demo.driver.a … demo.driver.e @greenride.test');
-  console.log('[demo-stack] admins: demo.sysadmin / demo.reviewer / demo.safety / demo.support @greenride.test');
+  console.log('[demo-stack] admin: demo.sysadmin@greenride.test (the one admin: every admin permission)');
+  if (allAdminRoles) {
+    console.log('[demo-stack] --all-admin-roles: also demo.reviewer / demo.safety / demo.support @greenride.test (permission walkthroughs only)');
+  }
   console.log(
     `[demo-stack] admin two-factor: ${process.env.ADMIN_MFA_REQUIRED === 'true' ? 'REQUIRED (each admin sets it up at first sign-in)' : 'optional (start with --admin-mfa to require it)'}`
   );

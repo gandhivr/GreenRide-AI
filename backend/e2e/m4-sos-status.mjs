@@ -7,7 +7,10 @@
  *   4. The Safety Operator sees the alert with its delivery evidence and acknowledges it → the
  *      student's page updates live; then resolves it → updates live; a reload still shows it.
  *
- * Prereqs: demo stack (default) + web on :8085 — see docs/release/DEMO_SCRIPT.md.
+ * Prereqs: SOS is switched off by college decision (9 Dec 2026, docs/release/HANDOVER.md §6b), so this
+ * only runs with SOS switched back on: the API with SOS_ENABLED=true, the web app with
+ * VITE_SOS_ENABLED=true, and the Safety Operator account seeded:
+ *   SOS_ENABLED=true npm --prefix backend run demo:stack -- --all-admin-roles   + web on :8085.
  * Run (from backend/): node e2e/m4-sos-status.mjs [--headed] [--out <dir>]
  */
 import fs from 'fs';

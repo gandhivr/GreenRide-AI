@@ -2,7 +2,8 @@
  * Synthetic demo seed for the local demo stack (see ../demo-stack.mjs).
  *
  * Creates clearly synthetic LJ accounts on the reserved `.test` domain (riders, Drivers A–E,
- * one admin per sub-role). Every name starts with "Demo" and every roster id with "DEMO-".
+ * one admin: the System Admin; `--all-admin-roles` adds one account per limited admin role for the
+ * permission walkthroughs). Every name starts with "Demo" and every roster id with "DEMO-".
  * M5: roster rows carry the synthetic institute DEMO-INST; Drivers A–D are campus-confirmed from
  * it, Driver E is left unassigned for the reviewer walkthrough.
  * The shared password below is public and demo-only: this script refuses to run against
@@ -58,12 +59,32 @@ const DRIVERS: DemoDriver[] = [
   { key: 'e', enrollment: 'DEMO-D0E', name: 'Demo Driver E', vehicle: { type: VehicleType.EV_SCOOTER, fuel: FuelType.ELECTRIC, company: 'Demo', model: 'EV Scooter E', color: 'Black', seats: 1, plate: 'DEMO0E0005' } },
 ];
 
-const ADMINS = [
-  { email: `demo.sysadmin@${DEMO_DOMAIN}`, name: 'Demo System Admin', adminRole: AdminRole.SYSTEM_ADMIN },
+/**
+ * College decision (9 Dec 2026): one admin, who can do everything. The System Admin passes every
+ * admin permission check (rbac.middleware.ts), so the demo seeds only this account.
+ */
+const ADMIN = { email: `demo.sysadmin@${DEMO_DOMAIN}`, name: 'Demo System Admin', adminRole: AdminRole.SYSTEM_ADMIN };
+
+/**
+ * Role-limited admin accounts, seeded only with `--all-admin-roles`. The permission code still
+ * supports these roles, and the automated browser walkthroughs (backend/e2e/m2, m3, m5) use them
+ * to show that a limited admin is refused. They are not part of the college's set-up.
+ */
+const ROLE_ADMINS = [
   { email: `demo.reviewer@${DEMO_DOMAIN}`, name: 'Demo Verification Reviewer', adminRole: AdminRole.VERIFICATION_REVIEWER },
   { email: `demo.safety@${DEMO_DOMAIN}`, name: 'Demo Safety Operator', adminRole: AdminRole.SAFETY_OPERATOR },
   { email: `demo.support@${DEMO_DOMAIN}`, name: 'Demo Support Operator', adminRole: AdminRole.SUPPORT_OPERATOR },
 ];
+
+/** True when the command line asks for the role-limited admin accounts as well. */
+export function wantsAllAdminRoles(argv: readonly string[] = process.argv): boolean {
+  return argv.includes('--all-admin-roles');
+}
+
+export interface SeedDemoOptions {
+  /** Also seed the three role-limited admin accounts (permission walkthroughs only). */
+  allAdminRoles?: boolean;
+}
 
 async function upsertUser(fields: Record<string, unknown> & { email: string }) {
   let user = await User.findOne({ email: fields.email });
@@ -74,7 +95,7 @@ async function upsertUser(fields: Record<string, unknown> & { email: string }) {
   return user;
 }
 
-export async function seedDemo(): Promise<void> {
+export async function seedDemo(options: SeedDemoOptions = {}): Promise<void> {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const roster = JSON.parse(fs.readFileSync(path.join(here, 'synthetic-roster.json'), 'utf8')) as Array<Record<string, string>>;
   for (const { instituteCode, ...r } of roster) {
@@ -174,8 +195,14 @@ export async function seedDemo(): Promise<void> {
     }
   }
 
-  for (const a of ADMINS) {
-    await upsertUser({ ...common, email: a.email, fullName: a.name, role: UserRole.ADMIN, adminRole: a.adminRole });
+  await upsertUser({ ...common, email: ADMIN.email, fullName: ADMIN.name, role: UserRole.ADMIN, adminRole: ADMIN.adminRole });
+  if (options.allAdminRoles) {
+    for (const a of ROLE_ADMINS) {
+      await upsertUser({ ...common, email: a.email, fullName: a.name, role: UserRole.ADMIN, adminRole: a.adminRole });
+    }
+  } else {
+    // A demo database seeded earlier may still hold them: one admin means removing them.
+    await User.deleteMany({ email: { $in: ROLE_ADMINS.map((a) => a.email) } });
   }
 
   // M6: Drivers C and D get a saved commute to the LJ main gate, so "Go online" works in one tap.
@@ -215,11 +242,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   (async () => {
     await mongoose.connect(process.env.MONGO_URI!);
     await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
-    await seedDemo();
+    const allAdminRoles = wantsAllAdminRoles();
+    await seedDemo({ allAdminRoles });
     const counts = {
       riders: RIDERS.length,
       drivers: DRIVERS.length,
-      admins: ADMINS.length,
+      admins: allAdminRoles ? 1 + ROLE_ADMINS.length : 1,
       roster: await StudentMaster.countDocuments({}),
     };
     console.log(`[seed-demo] synthetic accounts ready ${JSON.stringify(counts)}`);

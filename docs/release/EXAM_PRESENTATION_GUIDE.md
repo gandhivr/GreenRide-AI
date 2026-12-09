@@ -1,7 +1,8 @@
 # GreenRide AI — University review presentation guide (4 December 2026)
 
 > **9 Dec 2026: SOS was removed by college decision** (`HANDOVER.md` §6b). The app now offers only a
-> "Call 112" button that opens the phone's dialer. The SOS parts of this guide were updated; the rest still
+> "Call 112" button that opens the phone's dialer. **The college also keeps one admin who can do
+> everything** (`HANDOVER.md` §6c). The SOS and admin parts of this guide were updated; the rest still
 > describes the 4 Dec review.
 
 A short, practical guide for presenting GreenRide AI to the examiner. The exact click-by-click demo
@@ -53,7 +54,7 @@ and what to do if something goes wrong.** Everything runs locally with synthetic
 | 2–6 | Core trip | DEMO_SCRIPT §4 steps 1–11 | Driver publishes → rider finds and requests → driver accepts → **6-digit boarding code** → start → live tracking → complete → **Green Points given once**. |
 | 6–7 | No-show | DEMO_SCRIPT §4 "No-show" | The boarding code really gates the trip: an un-boarded passenger is marked **no-show** and gets **no points**. |
 | 7–8 | Emergency | DEMO_SCRIPT §5a | There is **no SOS**: nobody at the college can watch for alerts around the clock, so the app does not pretend to. The red **Call 112** button opens the phone's dialer; GreenRide is not told. |
-| 9–10 | Admin roles | DEMO_SCRIPT §5c | Four admin roles with different permissions: the Reviewer can open an ID (and it is **audited**); the Support Operator cannot and sees a clear "no access" message. |
+| 9–10 | Admin | DEMO_SCRIPT §5c | **One admin who can do everything** (college decision, 9 Dec). The admin opens a student's ID photo, and **every view is audited**; photos are private and deleted 30 days after the decision. |
 | 10–11 | Settings & honesty | Student → Account & Safety → **Settings** | Real settings saved to the server (emergency contact, notifications); no fake data on the community page; the ID-review page shows the real status. |
 | 11–12 | Quality & next steps | §4 and §7 below | Tests, CI, reviews; what is planned next. |
 

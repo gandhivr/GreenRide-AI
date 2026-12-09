@@ -8,8 +8,9 @@
  *      card; the document URL itself is refused.
  *   5. Safety Operator can open the heatmap.
  *
- * Prereqs: demo stack (default; admin two-factor off)
- *   npm --prefix backend run demo:stack
+ * Prereqs: demo stack with the limited admin roles (admin two-factor off). The default demo has one
+ * admin since 9 Dec 2026; this walkthrough also signs in as the reviewer, support and safety accounts.
+ *   npm --prefix backend run demo:stack -- --all-admin-roles
  *   npm --prefix GreenRidemainV1 run dev -- --mode demo --port 8085 --strictPort
  * Run (from backend/): node e2e/m3-documents-rbac.mjs [--headed] [--out <dir>]
  */

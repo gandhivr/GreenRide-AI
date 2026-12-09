@@ -1,0 +1,33 @@
+One admin (college decision, 9 Dec 2026): backend/tests/demo-one-admin.test.ts run BEFORE the change,
+on feat/sos-switch-off @ 796fcd7 (main @ 6ea3bff + the SOS switch-off). Expected: 3 fail, 1 control passes.
+
+✖ the default demo seed creates exactly one admin: the System Admin
+✔ --all-admin-roles adds the three role-limited accounts for the permission walkthroughs
+✖ a default seed on a database that still has the role accounts leaves only the System Admin
+✖ the flag is read from the command line only when given
+ℹ tests 4
+ℹ pass 1
+ℹ fail 3
+
+Failure details:
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
++     'demo.reviewer@greenride.test',
++     'verification_reviewer',
++     'active'
++   ],
++   [
++     'demo.safety@greenride.test',
++     'safety_operator',
++     'active'
++   ],
++   [
++     'demo.support@greenride.test',
++     'support_operator',
++     'active'
++   ],
++   [
+AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
++ actual - expected
++   'demo.reviewer@greenride.test',
+Test 4: TypeError: M.seed.wantsAllAdminRoles is not a function
