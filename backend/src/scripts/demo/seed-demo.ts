@@ -177,7 +177,33 @@ export async function seedDemo(): Promise<void> {
   for (const a of ADMINS) {
     await upsertUser({ ...common, email: a.email, fullName: a.name, role: UserRole.ADMIN, adminRole: a.adminRole });
   }
+
+  // M6: Drivers C and D get a saved commute to the LJ main gate, so "Go online" works in one tap.
+  // Their "home areas" are public landmarks (synthetic; nobody lives there), stored snapped by M6.
+  const { RecurringTemplateService } = await import('../../services/recurringTemplate.service.js');
+  for (const c of DEMO_COMMUTES) {
+    const user = await User.findOne({ email: `demo.driver.${c.key}@${DEMO_DOMAIN}` });
+    const vehicle = user ? await Vehicle.findOne({ userId: user._id }) : null;
+    if (!user || !vehicle) continue;
+    await RecurringTemplateService.saveRegularCommuteProfile(String(user._id), {
+      vehicleId: String(vehicle._id),
+      homeAddress: c.homeLabel,
+      homeLat: c.home.lat,
+      homeLng: c.home.lng,
+      collegeGateId: 'lj-main-gate',
+      morningDepartureTime: '08:30',
+      eveningReturnTime: '17:30',
+      activeDays: [0, 1, 2, 3, 4, 5, 6],
+      availableSeats: 2,
+    });
+  }
 }
+
+/** M6 demo commutes (public landmarks as synthetic home areas). */
+export const DEMO_COMMUTES = [
+  { key: 'c', homeLabel: 'Prahlad Nagar Garden area (synthetic home)', home: { lat: 23.013, lng: 72.5061 } },
+  { key: 'd', homeLabel: 'Iscon Cross Roads area (synthetic home)', home: { lat: 23.0273, lng: 72.5075 } },
+];
 
 // CLI entry: `node ... tsx src/scripts/demo/seed-demo.ts` (run by demo-stack.mjs).
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
