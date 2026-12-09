@@ -424,5 +424,51 @@ test('control: a verified driver can publish from the gate to home', async () =>
   assert.equal(r.status, 201, JSON.stringify(r.json));
 });
 
-test.todo('M6: go-online re-checks the gate with assertEndpointsPermitted(..., "go_online")');
-test.todo('M6: live offer accept re-checks checkGates inside the accept transaction');
+// ---------------------------------------------------------------------------------------------
+// M6: live commute re-checks the gate at go-online and inside the offer-accept transaction
+// ---------------------------------------------------------------------------------------------
+
+test('M6: go-online re-checks the gate with assertEndpointsPermitted(..., "go_online")', async () => {
+  process.env.LIVE_COMMUTE_ENABLED = 'true';
+  const { makeLiveDriver, goOnline } = await import('./live-fixtures.js');
+  const d = await makeLiveDriver(server); // verified when the commute was saved
+  // A reviewer later clears the campus: the saved routine stays, but going online is refused.
+  await M.User.updateOne({ _id: d.user._id }, { $set: { 'affiliation.status': 'pending', 'affiliation.campusIds': [] } });
+  const r = await goOnline(server, d.token);
+  assert.equal(r.status, 409, JSON.stringify(r.json));
+  assert.equal(r.json.code, 'AFFILIATION_PENDING');
+  assert.equal(r.json.details.requested.via, 'go_online');
+  assert.equal(r.json.details.requested.gateId, 'lj-main-gate');
+  assert.equal(r.json.details.queued, true);
+  assert.equal((await affiliationOf(d.user._id))?.requested?.via, 'go_online', 'queued for the reviewer');
+  assert.equal(await M.Ride.countDocuments({ driverId: d.user._id, rideType: 'instant' }), 0, 'no live ride created');
+  const state = await server.api('/commute/live', { token: d.token });
+  assert.equal(state.json.data.session, null, 'not online');
+});
+
+test('M6: live offer accept re-checks checkGates inside the accept transaction', async () => {
+  process.env.LIVE_COMMUTE_ENABLED = 'true';
+  const { makeLiveDriver, makePassenger, onlineAt, rideNow, offersFor, accept, H } = await import('./live-fixtures.js');
+  const d = await makeLiveDriver(server);
+  await onlineAt(server, d.token, H);
+  const rider = await makePassenger(server);
+  const made = await rideNow(server, rider.token);
+  assert.equal(made.status, 201, JSON.stringify(made.json));
+  const req = made.json.data.request;
+  const [offer] = await offersFor(server, d.token);
+  assert.ok(offer, 'the verified driver was offered the ride');
+
+  // Between the offer and the tap, the driver's campus is cleared.
+  await M.User.updateOne({ _id: d.user._id }, { $set: { 'affiliation.status': 'pending', 'affiliation.campusIds': [] } });
+  const r = await accept(server, d.token, req.id, offer.offerId);
+  assert.equal(r.status, 409, JSON.stringify(r.json));
+  assert.equal(r.json.code, 'AFFILIATION_PENDING');
+  assert.equal(r.json.details.requested.via, 'offer_accept');
+  assert.equal(await M.Booking.countDocuments({ rideRequestId: req.id }), 0, 'no booking: the transaction rolled back');
+  const live = await M.Ride.findOne({ driverId: d.user._id, rideType: 'instant' }).lean();
+  assert.equal(live.bookedSeats, 0, 'no seat reserved');
+  // The reviewer-queue entry is written after the abort, so it survives the rollback.
+  assert.equal((await affiliationOf(d.user._id))?.requested?.via, 'offer_accept');
+  const current = await server.api('/ride-requests/live/current', { token: rider.token });
+  assert.notEqual(current.json.data.request.status, 'accepted');
+});
