@@ -182,7 +182,9 @@ a System Admin. So one admin already *could* do everything. What showed four adm
   permission walkthroughs (`backend/e2e/m2`, `m3`, `m5`, and `m4` with SOS switched on) use them, and
   their headers say so. A default seed removes them from a demo database that still has them.
 - The permission code is unchanged and still tested (`admin-rbac-matrix` and others create their own
-  admins). It is dormant: no admin created through `ADMIN_EMAILS` ever gets a limited role.
+  admins). It is dormant: every admin created through `ADMIN_EMAILS` is a System Admin. The only way to
+  give an admin a limited role is the System-Admin-only API call `POST /api/admin/users/:id/role`
+  (audited), which no screen in the app uses.
 - Demo script §2/§5b/§5c and the presentation guide now show one admin.
 
 **Evidence**

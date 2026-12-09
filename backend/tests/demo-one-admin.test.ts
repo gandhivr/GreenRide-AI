@@ -56,6 +56,9 @@ test('--all-admin-roles adds the three role-limited accounts for the permission 
 });
 
 test('a default seed on a database that still has the role accounts leaves only the System Admin', async () => {
+  // Create the role accounts here too, so this test never depends on the one before it.
+  await M.seed.seedDemo({ allAdminRoles: true });
+  assert.equal((await demoAdmins()).length, 4);
   await M.seed.seedDemo();
   const admins = await demoAdmins();
   assert.deepEqual(
