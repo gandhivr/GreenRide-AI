@@ -11,7 +11,8 @@
  *
  * SIMULATED GPS: browser geolocation is EMULATED by this test harness at fixed synthetic points
  * (driver C near Prahlad Nagar Garden, driver D near Iscon Cross Roads, the rider on the road to the
- * LJ main gate). Every screenshot carries a visible "SIMULATED GPS" banner painted by the harness.
+ * LJ main gate), re-sent every 10 s like a live GPS feed. Every screenshot carries a visible
+ * "SIMULATED GPS" banner painted by the harness.
  */
 import fs from 'fs';
 import os from 'os';
@@ -84,7 +85,10 @@ const harnessBanner = (who, where) => `
 async function newPerson(browser, who, geolocation, where) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, geolocation, permissions: ['geolocation'] });
   await ctx.addInitScript({ content: harnessBanner(who, where) });
-  return { ctx, page: await ctx.newPage(), who };
+  // Chrome stamps an emulated position with the time it was set, so it ages; a phone keeps giving fresh
+  // fixes. Re-setting the same simulated point every 10 s stands in for that live GPS feed.
+  const feed = setInterval(() => void ctx.setGeolocation(geolocation).catch(() => undefined), 10_000);
+  return { ctx, page: await ctx.newPage(), who, feed };
 }
 
 async function login(page, loginPath, email) {
@@ -283,7 +287,10 @@ async function runOnce(browser, n) {
     }
     return { run: n, result: 'FAIL', requestId, rideId, checks, failedAfter: steps.at(-1)?.step || 'start', error: String(err?.message || err).slice(0, 500), totalMs: Date.now() - t0, steps, consoleErrors };
   } finally {
-    for (const { ctx } of people) await ctx.close();
+    for (const { ctx, feed } of people) {
+      clearInterval(feed);
+      await ctx.close();
+    }
   }
 }
 

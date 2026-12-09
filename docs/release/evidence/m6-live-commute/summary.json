@@ -1,0 +1,196 @@
+{
+  "scenario": "Live commute via real web UI: drivers C and D go online to campus → rider Ride now → offers to both → C declines → D accepts → boarding code → start → complete",
+  "commit": "fdec43f",
+  "uncommittedCodeChanges": false,
+  "started": "2026-12-09T17:23:31.589Z",
+  "finished": "2026-12-09T17:26:29.451Z",
+  "web": "http://localhost:8085",
+  "api": "http://localhost:5055/api",
+  "browser": "chrome.exe",
+  "drivers": [
+    "demo.driver.c@greenride.test",
+    "demo.driver.d@greenride.test"
+  ],
+  "riders": [
+    "demo.rider1@greenride.test"
+  ],
+  "geolocation": "SIMULATED by the test harness at fixed synthetic points; labelled on every screenshot",
+  "flag": "LIVE_COMMUTE_ENABLED=true (demo stack default)",
+  "passed": 2,
+  "runs": 2,
+  "requestedRuns": 2,
+  "allPassed": true,
+  "results": [
+    {
+      "run": 1,
+      "result": "PASS",
+      "requestId": "6b198e…",
+      "rideId": "6b198e…",
+      "checks": {
+        "previewText": "2 drivers online within 5 km · 2 can take this route now",
+        "searchingText": "2 drivers can take this route · asking 2 now · round 1 of 2",
+        "eligibleCount": 2,
+        "round1Contacted": 2,
+        "riderViewHasDriverIds": false,
+        "roundKeys": [
+          "round",
+          "eligible",
+          "contacted",
+          "startedAt"
+        ],
+        "offerHasRiderId": false,
+        "offerSummaryC": {
+          "pickup": "Near Prahlad Nagar Garden",
+          "drop": "LJ Campus Main Gate",
+          "extraKm": 0.7,
+          "extraMin": 2
+        },
+        "statusAfterDecline": "searching",
+        "acceptedStatus": "accepted",
+        "bookingDriverFirstName": "Demo",
+        "driverDOnlineAfterComplete": false,
+        "driverDLastEndReason": "ride_completed"
+      },
+      "totalMs": 86513,
+      "steps": [
+        {
+          "step": "sign-in",
+          "ms": 31919
+        },
+        {
+          "step": "go-online",
+          "ms": 13751
+        },
+        {
+          "step": "ride-now-filled",
+          "ms": 7855
+        },
+        {
+          "step": "requested",
+          "ms": 1608
+        },
+        {
+          "step": "offers-shown",
+          "ms": 1642
+        },
+        {
+          "step": "declined-by-c",
+          "ms": 1733
+        },
+        {
+          "step": "accepted-by-d",
+          "ms": 2387
+        },
+        {
+          "step": "boarding-code-shown",
+          "ms": 4351
+        },
+        {
+          "step": "verify-code",
+          "ms": 3410
+        },
+        {
+          "step": "start",
+          "ms": 2405
+        },
+        {
+          "step": "complete",
+          "ms": 3947
+        },
+        {
+          "step": "c-offline",
+          "ms": 9228
+        }
+      ],
+      "consoleErrors": [
+        "rider1: Failed to load resource: the server responded with a status of 403 (Forbidden)"
+      ]
+    },
+    {
+      "run": 2,
+      "result": "PASS",
+      "requestId": "6b198f…",
+      "rideId": "6b198f…",
+      "checks": {
+        "previewText": "2 drivers online within 5 km · 2 can take this route now",
+        "searchingText": "2 drivers can take this route · asking 2 now · round 1 of 2",
+        "eligibleCount": 2,
+        "round1Contacted": 2,
+        "riderViewHasDriverIds": false,
+        "roundKeys": [
+          "round",
+          "eligible",
+          "contacted",
+          "startedAt"
+        ],
+        "offerHasRiderId": false,
+        "offerSummaryC": {
+          "pickup": "Near Prahlad Nagar Garden",
+          "drop": "LJ Campus Main Gate",
+          "extraKm": 0.7,
+          "extraMin": 2
+        },
+        "statusAfterDecline": "searching",
+        "acceptedStatus": "accepted",
+        "bookingDriverFirstName": "Demo",
+        "driverDOnlineAfterComplete": false,
+        "driverDLastEndReason": "ride_completed"
+      },
+      "totalMs": 88876,
+      "steps": [
+        {
+          "step": "sign-in",
+          "ms": 24798
+        },
+        {
+          "step": "go-online",
+          "ms": 17802
+        },
+        {
+          "step": "ride-now-filled",
+          "ms": 9322
+        },
+        {
+          "step": "requested",
+          "ms": 2439
+        },
+        {
+          "step": "offers-shown",
+          "ms": 1933
+        },
+        {
+          "step": "declined-by-c",
+          "ms": 1543
+        },
+        {
+          "step": "accepted-by-d",
+          "ms": 2137
+        },
+        {
+          "step": "boarding-code-shown",
+          "ms": 4985
+        },
+        {
+          "step": "verify-code",
+          "ms": 3271
+        },
+        {
+          "step": "start",
+          "ms": 2386
+        },
+        {
+          "step": "complete",
+          "ms": 5904
+        },
+        {
+          "step": "c-offline",
+          "ms": 10538
+        }
+      ],
+      "consoleErrors": [
+        "rider1: Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "rider1: Failed to load resource: the server responded with a status of 403 (Forbidden)"
+      ]
+    }
+  ]
+}
