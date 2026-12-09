@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/app/parts";
 import { QuickActions } from "@/components/role/QuickActions";
 import { RegularCommuteSection } from "@/components/driver/RegularCommuteSection";
+import { GoOnlineCard } from "@/components/live/GoOnlineCard";
 import { fadeUp, stagger } from "@/components/student/motion";
 import { apiRequest } from "@/lib/ride-api";
 import { pickCurrentRide, rideWhen } from "@/lib/driver-ride-pick";
@@ -152,6 +153,10 @@ export function DriverDashboard() {
           {error}
         </p>
       )}
+      {/* M6: one-tap live commute (hidden while LIVE_COMMUTE_ENABLED is off) */}
+      <motion.div variants={fadeUp}>
+        <GoOnlineCard />
+      </motion.div>
       {/* Header Banner */}
       <motion.div
         variants={fadeUp}
