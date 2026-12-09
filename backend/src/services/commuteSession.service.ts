@@ -147,8 +147,11 @@ export class CommuteSessionService {
     const route: LngLat[] = [origin.location.coordinates, ...orderedStops.map((x: any) => x.location.coordinates as LngLat), destination.location.coordinates];
 
     let result: { sessionId: string; rideId: string; rideOrigin: string };
+    // 6e row 2: booked passengers of a reused ride, told once the transaction has committed.
+    let toNotify: { ride: IRide; passengerIds: string[] } | null = null;
     try {
       result = await runTransaction(async (s, after) => {
+        toNotify = null; // a retried attempt starts clean
         const now = liveNow();
         const departAt = new Date(now.getTime() + departInMin * 60_000);
         if (await CommuteSession.exists({ driverId, status: 'online' }).session(s)) {
@@ -160,6 +163,11 @@ export class CommuteSessionService {
         let rideDepartureBefore: Date | undefined;
         if (reuse) {
           ({ ride, rideOrigin, rideDepartureBefore } = reuse);
+          if (rideOrigin === 'reused' && !['driver_en_route', 'driver_arrived', 'ongoing'].includes(ride.rideStatus)) {
+            // 6e row 2: passengers already booked on this ride are told their driver is now on the way.
+            const booked = await Booking.find({ rideId: ride._id, bookingStatus: BookingStatus.CONFIRMED }).select('passengerId').session(s);
+            toNotify = { ride, passengerIds: booked.map((b) => String(b.passengerId)) };
+          }
         } else {
           ride = await this.createRide(s, driverId, prep, { direction, origin, destination, stops: orderedStops, departAt, seats });
           rideOrigin = 'created';
@@ -205,6 +213,8 @@ export class CommuteSessionService {
       }
       throw e;
     }
+    const notify = toNotify as { ride: IRide; passengerIds: string[] } | null;
+    if (notify) await this.tellBookedPassengers(notify.ride, notify.passengerIds);
     const session = await CommuteSession.findById(result.sessionId);
     const ride = await Ride.findById(result.rideId);
     return {
@@ -212,6 +222,28 @@ export class CommuteSessionService {
       ride: { id: result.rideId, departureTime: ride!.departureTime, remainingSeats: ride!.availableSeats - ride!.bookedSeats },
       rideOrigin: result.rideOrigin,
     };
+  }
+
+  /** After commit: an in-app notice to each passenger booked on a reused ride. Never throws. */
+  private static async tellBookedPassengers(ride: IRide, passengerIds: string[]): Promise<void> {
+    if (!passengerIds.length) return;
+    try {
+      const { NotificationService } = await import('./notification.service.js');
+      const { NotificationCategory } = await import('../models/notification.model.js');
+      const at = ride.departureTime.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+      for (const userId of passengerIds) {
+        await NotificationService.publishNotification({
+          userId,
+          title: 'Your driver is on the way',
+          message: `Your driver went online for your ${at} ride. Your booking and pickup are unchanged.`,
+          category: NotificationCategory.RIDE,
+          actionUrl: `/student/track/${String(ride._id)}`,
+          dedupKey: `live-reuse:${String(ride._id)}:${userId}:${ride.departureTime.toISOString()}`,
+        });
+      }
+    } catch (err: any) {
+      logger.warn(`[CommuteSession] could not tell booked passengers of ride ${String(ride._id)}: ${err?.message || err}`);
+    }
   }
 
   /**

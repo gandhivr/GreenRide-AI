@@ -1,0 +1,92 @@
+✅ Created Demo Passenger: student@campus.edu
+✅ Created Demo Driver User: driver@campus.edu
+✅ Created Demo Driver Profile for driver@campus.edu
+✅ Created Demo Driver Vehicle for driver@campus.edu
+✅ Created Demo Driver User: driver@camous.edu
+✅ Created Demo Driver Profile for driver@camous.edu
+✅ Created Demo Driver Vehicle for driver@camous.edu
+✅ Created Demo Admin: admin@campus.edu
+🎉 Demo users seeding complete!
+✔ 6e row 1: a booked same-route ride departing within 15 min is reused unchanged; seats offered ≤ remaining (9453.9279ms)
+[2026-12-09 23:05:44:544] [31merror[39m: [31m[409] - 1 passenger(s) booked for this ride. Go online for it now? - Error: 1 passenger(s) booked for this ride. Go online for it now?[39m
+[31m    at ApiError.withCode (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\ApiError.util.ts:10:19)[39m
+[31m    at CommuteSessionService.chooseRide (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:298:24)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:157:23)[39m
+[31m    at async _wrapUserTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\mongoose\lib\connection.js:755:9)[39m
+[31m    at async ClientSession.withTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\mongodb\src\sessions.ts:750:20)[39m
+[31m    at async runTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\transaction.ts:25:18)[39m
+[31m    at async CommuteSessionService.goOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:151:16)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\routes\liveCommute.routes.ts:53:75)[39m
+✖ 6e row 2: a booked ride departing later asks first; after the yes, booked passengers are told the driver is on the way (1667.883ms)
+✔ 6e row 3: a ride already en route is reused as the same trip (1478.1186ms)
+✔ 6e row 4: today's unbooked occurrence is reused and its departure moved to now (1108.8902ms)
+[2026-12-09 23:05:48:548] [31merror[39m: [31m[409] - Your ride on this route is not open to everyone, so it cannot take live requests. - Error: Your ride on this route is not open to everyone, so it cannot take live requests.[39m
+[31m    at ApiError.withCode (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\ApiError.util.ts:10:19)[39m
+[31m    at CommuteSessionService.chooseRide (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:279:22)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:157:23)[39m
+[31m    at async _wrapUserTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\mongoose\lib\connection.js:755:9)[39m
+[31m    at async ClientSession.withTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\mongodb\src\sessions.ts:750:20)[39m
+[31m    at async runTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\transaction.ts:25:18)[39m
+[31m    at async CommuteSessionService.goOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:151:16)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\routes\liveCommute.routes.ts:53:75)[39m
+[2026-12-09 23:05:50:550] [31merror[39m: [31m[409] - Your ride on this route uses a different vehicle. - Error: Your ride on this route uses a different vehicle.[39m
+[31m    at ApiError.withCode (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\ApiError.util.ts:10:19)[39m
+[31m    at CommuteSessionService.chooseRide (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:285:22)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:157:23)[39m
+[31m    at async _wrapUserTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\mongoose\lib\connection.js:755:9)[39m
+[31m    at async ClientSession.withTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\mongodb\src\sessions.ts:750:20)[39m
+[31m    at async runTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\transaction.ts:25:18)[39m
+[31m    at async CommuteSessionService.goOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:151:16)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\routes\liveCommute.routes.ts:53:75)[39m
+✔ 6e row 5: a women-only ride or a ride with another vehicle is refused with a reason and left untouched (2871.7304ms)
+[2026-12-09 23:05:51:551] [31merror[39m: [31m[409] - You have a booked ride within the next 3 hours on another route. Your schedule is unchanged. - Error: You have a booked ride within the next 3 hours on another route. Your schedule is unchanged.[39m
+[31m    at ApiError.withCode (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\ApiError.util.ts:10:19)[39m
+[31m    at CommuteSessionService.chooseRide (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:259:24)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:157:23)[39m
+[31m    at async _wrapUserTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\mongoose\lib\connection.js:755:9)[39m
+[31m    at async ClientSession.withTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\mongodb\src\sessions.ts:750:20)[39m
+[31m    at async runTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\transaction.ts:25:18)[39m
+[31m    at async CommuteSessionService.goOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:151:16)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\routes\liveCommute.routes.ts:53:75)[39m
+✔ 6e row 6: a booked ride on another route within 3 h refuses go-online and leaves the schedule untouched (1595.6494ms)
+[2026-12-09 23:05:53:553] [31merror[39m: [31m[409] - You have more than one ride on this route. Choose which one to go online for. - Error: You have more than one ride on this route. Choose which one to go online for.[39m
+[31m    at ApiError.withCode (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\ApiError.util.ts:10:19)[39m
+[31m    at CommuteSessionService.chooseRide (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:271:24)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:157:23)[39m
+[31m    at async _wrapUserTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\mongoose\lib\connection.js:755:9)[39m
+[31m    at async ClientSession.withTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\mongodb\src\sessions.ts:750:20)[39m
+[31m    at async runTransaction (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\transaction.ts:25:18)[39m
+[31m    at async CommuteSessionService.goOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\commuteSession.service.ts:151:16)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\routes\liveCommute.routes.ts:53:75)[39m
+✔ 6e row 7: two candidate rides are both returned and the driver picks one (1477.9482ms)
+✔ 6e row 8: going offline on a reused ride keeps it as published (booked or not) (2885.3949ms)
+ℹ tests 8
+ℹ suites 0
+ℹ pass 7
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 24277.6187
+
+✖ failing tests:
+
+test at tests\live-reuse.test.ts:1:3014
+✖ 6e row 2: a booked ride departing later asks first; after the yes, booked passengers are told the driver is on the way (1667.883ms)
+  AssertionError [ERR_ASSERTION]: the booked passenger is told the driver is on the way (got: none)
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-reuse.test.ts:105:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
