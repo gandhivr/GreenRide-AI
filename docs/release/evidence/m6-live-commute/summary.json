@@ -1,9 +1,9 @@
 {
   "scenario": "Live commute via real web UI: drivers C and D go online to campus → rider Ride now → offers to both → C declines → D accepts → boarding code → start → complete",
-  "commit": "fdec43f",
+  "commit": "acb8f0e",
   "uncommittedCodeChanges": false,
-  "started": "2026-12-09T17:23:31.589Z",
-  "finished": "2026-12-09T17:26:29.451Z",
+  "started": "2026-12-09T17:53:45.957Z",
+  "finished": "2026-12-09T18:02:07.869Z",
   "web": "http://localhost:8085",
   "api": "http://localhost:5055/api",
   "browser": "chrome.exe",
@@ -14,7 +14,7 @@
   "riders": [
     "demo.rider1@greenride.test"
   ],
-  "geolocation": "SIMULATED by the test harness at fixed synthetic points; labelled on every screenshot",
+  "geolocation": "SIMULATED by the test harness at fixed synthetic points (re-sent every 10 s like a live feed); labelled on every screenshot",
   "flag": "LIVE_COMMUTE_ENABLED=true (demo stack default)",
   "passed": 2,
   "runs": 2,
@@ -24,8 +24,8 @@
     {
       "run": 1,
       "result": "PASS",
-      "requestId": "6b198e…",
-      "rideId": "6b198e…",
+      "requestId": "6b1996…",
+      "rideId": "6b1996…",
       "checks": {
         "previewText": "2 drivers online within 5 km · 2 can take this route now",
         "searchingText": "2 drivers can take this route · asking 2 now · round 1 of 2",
@@ -51,66 +51,67 @@
         "driverDOnlineAfterComplete": false,
         "driverDLastEndReason": "ride_completed"
       },
-      "totalMs": 86513,
+      "totalMs": 334098,
       "steps": [
         {
           "step": "sign-in",
-          "ms": 31919
+          "ms": 54814
         },
         {
           "step": "go-online",
-          "ms": 13751
+          "ms": 121114
         },
         {
           "step": "ride-now-filled",
-          "ms": 7855
+          "ms": 50215
         },
         {
           "step": "requested",
-          "ms": 1608
+          "ms": 9797
         },
         {
           "step": "offers-shown",
-          "ms": 1642
+          "ms": 4357
         },
         {
           "step": "declined-by-c",
-          "ms": 1733
+          "ms": 3664
         },
         {
           "step": "accepted-by-d",
-          "ms": 2387
+          "ms": 15435
         },
         {
           "step": "boarding-code-shown",
-          "ms": 4351
+          "ms": 29102
         },
         {
           "step": "verify-code",
-          "ms": 3410
+          "ms": 7886
         },
         {
           "step": "start",
-          "ms": 2405
+          "ms": 4390
         },
         {
           "step": "complete",
-          "ms": 3947
+          "ms": 10073
         },
         {
           "step": "c-offline",
-          "ms": 9228
+          "ms": 21505
         }
       ],
       "consoleErrors": [
+        "rider1: Failed to load resource: the server responded with a status of 403 (Forbidden)",
         "rider1: Failed to load resource: the server responded with a status of 403 (Forbidden)"
       ]
     },
     {
       "run": 2,
       "result": "PASS",
-      "requestId": "6b198f…",
-      "rideId": "6b198f…",
+      "requestId": "6b1997…",
+      "rideId": "6b1997…",
       "checks": {
         "previewText": "2 drivers online within 5 km · 2 can take this route now",
         "searchingText": "2 drivers can take this route · asking 2 now · round 1 of 2",
@@ -136,55 +137,55 @@
         "driverDOnlineAfterComplete": false,
         "driverDLastEndReason": "ride_completed"
       },
-      "totalMs": 88876,
+      "totalMs": 125922,
       "steps": [
         {
           "step": "sign-in",
-          "ms": 24798
+          "ms": 40387
         },
         {
           "step": "go-online",
-          "ms": 17802
+          "ms": 21540
         },
         {
           "step": "ride-now-filled",
-          "ms": 9322
+          "ms": 11447
         },
         {
           "step": "requested",
-          "ms": 2439
+          "ms": 2632
         },
         {
           "step": "offers-shown",
-          "ms": 1933
+          "ms": 1811
         },
         {
           "step": "declined-by-c",
-          "ms": 1543
+          "ms": 1415
         },
         {
           "step": "accepted-by-d",
-          "ms": 2137
+          "ms": 2960
         },
         {
           "step": "boarding-code-shown",
-          "ms": 4985
+          "ms": 5767
         },
         {
           "step": "verify-code",
-          "ms": 3271
+          "ms": 5505
         },
         {
           "step": "start",
-          "ms": 2386
+          "ms": 3607
         },
         {
           "step": "complete",
-          "ms": 5904
+          "ms": 8810
         },
         {
           "step": "c-offline",
-          "ms": 10538
+          "ms": 18373
         }
       ],
       "consoleErrors": [

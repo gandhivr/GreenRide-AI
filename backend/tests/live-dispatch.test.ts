@@ -309,7 +309,9 @@ test('each hard gate refuses on its own (stale GPS, seats, off route, pickup beh
   assert.equal(await count(), 0, 'wrong direction');
 });
 
-test('simultaneous accepts: exactly one booking every time (20 rounds)', async () => {
+// Each round builds three drivers from scratch (about 4 s a round on a quiet machine, 80 s in all), so this test gets
+// its own limit: under load the suite-wide 120 s ran out mid-loop, and the loop kept running into the next test.
+test('simultaneous accepts: exactly one booking every time (20 rounds)', { timeout: 360_000 }, async () => {
   for (let i = 0; i < 20; i++) {
     await clearLive();
     const drivers = await driversOnline(3);
