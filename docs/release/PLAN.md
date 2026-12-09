@@ -9,6 +9,10 @@
 > at the college can watch for alerts around the clock, so the app shows no SOS and offers only the phone's own call to 112.
 > SOS is switched off (`SOS_ENABLED`, `VITE_SOS_ENABLED`; see [`HANDOVER.md`](HANDOVER.md) §6b). Sign-off rows P14, A7 and A8
 > and open decision 4 (incident owner, coverage hours, `ADMIN_ALERT_EMAIL`) no longer apply.
+>
+> **College decision (9 Dec 2026): one admin who can do everything.** The demo seeds only the System Admin; the four-role
+> walkthroughs in §3 M3/M7/M9 and the "four admins" seed in M0 now need `demo:stack -- --all-admin-roles`. The permission code
+> (row A1) stays and is still tested, but the limited roles are dormant. See [`HANDOVER.md`](HANDOVER.md) §6c.
 
 # GreenRide AI — LJ demo readiness & pilot evaluation plan (rev 2)
 

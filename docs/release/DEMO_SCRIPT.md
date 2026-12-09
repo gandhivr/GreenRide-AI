@@ -68,7 +68,13 @@ It must end with `passed 1/1`. Then restart `demo:stack` so the audience sees a 
 | Riders | `demo.rider1@greenride.test`, `demo.rider2@greenride.test` |
 | Driver A (1 seat, scooter) | `demo.driver.a@greenride.test` |
 | Driver B (3 seats) … Driver E | `demo.driver.b@…` to `demo.driver.e@greenride.test` |
-| System Admin / Verification Reviewer / Safety Operator / Support Operator | `demo.sysadmin@`, `demo.reviewer@`, `demo.safety@`, `demo.support@greenride.test` |
+| Admin (the one admin; can do everything) | `demo.sysadmin@greenride.test` |
+
+**One admin (college decision, 9 Dec 2026).** The college keeps a single admin who can do everything,
+so the demo stack seeds only this account. The permission code still supports limited admin roles.
+Only the automated permission walkthroughs use them, after starting the stack with
+`-- --all-admin-roles` (then `demo.reviewer@`, `demo.safety@` and `demo.support@greenride.test` also
+exist). They are not part of the college's set-up.
 
 Use **separate browser profiles (or one normal + one InPrivate window) per person** so sign-ins do
 not share storage. A laptop and a phone browser on the same Wi-Fi also work if the phone can reach
@@ -121,18 +127,20 @@ verified LJ students; in an emergency, call 112.* (The old SOS can be switched b
 `SOS_ENABLED=true` on the API and `VITE_SOS_ENABLED=true` on the web build; then
 `node backend/e2e/m4-sos-status.mjs` checks it. See `HANDOVER.md` §6b.)
 
-**5b. Admin two-factor (start the stack with `-- --admin-mfa`).** Verification Reviewer signs in →
-is sent to **Set up two-factor sign-in** (setup key + recovery codes) → add the key to an
-authenticator app → enter the code → dashboard. Opening any admin page before that sends them back to
-setup. Signing in again needs a **new** code; the same code twice is refused. A System Admin can
-**Reset two-factor** for another admin with a reason (audited); a Support Operator is not offered it.
-Automated (authenticator simulated by the harness): `node backend/e2e/m2-admin-mfa.mjs`.
+**5b. Admin two-factor (start the stack with `-- --admin-mfa`).** The admin signs in → is sent to
+**Set up two-factor sign-in** (setup key + recovery codes) → add the key to an authenticator app →
+enter the code → dashboard. Opening any admin page before that sends them back to setup. Signing in
+again needs a **new** code; the same code twice is refused. With one admin, nobody else can reset
+their two-factor: **a lost phone is recovered with one of the recovery codes shown at setup**, so
+they must be kept somewhere safe. Automated (authenticator simulated by the harness; it also checks
+the limited roles, so start with `-- --admin-mfa --all-admin-roles`): `node backend/e2e/m2-admin-mfa.mjs`.
 
-**5c. Private documents and admin permissions.** Rider Two → `/student/id-upload` → upload the
-synthetic card (the automated run generates one) → "Submitted. A reviewer will check your ID…".
-Verification Reviewer → **Users** → Rider Two → open the ID (dialog says viewing is recorded in the
-audit log). Support Operator → same user: no documents; **/admin/heatmap** shows a clear "Pickup
-heatmap is for Safety Operators and System Admins" card. Automated: `node backend/e2e/m3-documents-rbac.mjs`.
+**5c. Private documents.** Rider Two → `/student/id-upload` → upload the synthetic card (the
+automated run generates one) → "Submitted. A reviewer will check your ID…". The admin → **Users** →
+Rider Two → open the ID (the dialog says viewing is recorded in the audit log). The photo is kept
+privately in the database (re-encoded, location data removed) and deleted 30 days after the
+decision. Automated (it also checks that a limited admin role is refused, so start the stack with
+`-- --all-admin-roles`): `node backend/e2e/m3-documents-rbac.mjs`.
 
 ## 6. Evidence on file (`docs/release/evidence/`)
 
@@ -145,6 +153,7 @@ heatmap is for Safety Operators and System Admins" card. Automated: `node backen
 | `m3-documents-rbac/` | private documents + permissions per role, re-run on `abb90a1` | 9/9 PASS |
 | `m4-sos-status/` | SOS student + Safety Operator, live stages, re-run on `abb90a1` (SOS switched off on 9 Dec; kept as history) | 13/13 PASS |
 | `sos-switch-off/` | SOS switched off: API answers 410, no SOS anywhere in the app, "Call 112" instead | see HANDOVER §6b |
+| `one-admin/` | one admin who can do everything: the demo seeds only the System Admin | see HANDOVER §6c |
 
 ## 7. Known limitations to state during the demo
 

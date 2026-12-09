@@ -1,0 +1,28 @@
+{
+  "scenario": "One admin who can do everything (college decision, 9 Dec 2026)",
+  "branch": "feat/one-admin (from feat/sos-switch-off @ 796fcd7); checked on the code committed as d9dea7f, merged with the SOS branch (cbe3ab8)",
+  "checkedAt": "2026-12-09",
+  "how": "Manual check in the in-app browser against the default demo stack (no --all-admin-roles), synthetic accounts, throwaway database, simulated email",
+  "environment": {
+    "web": "http://localhost:8085 (dev server, demo mode)",
+    "api": "http://localhost:5055/api (npm --prefix backend run demo:stack)"
+  },
+  "results": [
+    { "step": "Demo stack start-up log", "ok": true, "detail": "[demo-stack] admin: demo.sysadmin@greenride.test (the one admin: every admin permission); no other admin listed" },
+    { "step": "POST /api/auth/login for the four old demo admin addresses", "ok": true, "detail": "demo.sysadmin 200 (Admin / system_admin); demo.reviewer, demo.safety, demo.support 401 (the accounts do not exist)" },
+    { "step": "Admin sidebar for demo.sysadmin", "ok": true, "detail": "Dashboard, Live Rides, Users, Drivers, Student Verification, Announcements, Carbon, Pickup Heatmap, Analytics, Students; no SOS" },
+    { "step": "Admin pages opened: heatmap, students, announcements, drivers", "ok": true, "detail": "no 'no access' or permission message on any of them" },
+    { "step": "Admin API as demo.sysadmin: analytics, exceptions queue, heatmap, users, roster, notifications", "ok": true, "detail": "all 200" },
+    { "step": "Users list", "ok": true, "detail": "8 accounts (2 riders, 5 drivers, 1 admin); the only admin is demo.sysadmin@greenride.test / system_admin" },
+    { "step": "Browser console", "ok": true, "detail": "errors only from the manual checks: 3 x 401 (the three refused sign-ins) and 1 x 404 (a wrong API path tried by hand)" }
+  ],
+  "tests": {
+    "demo-one-admin": "3 of 4 fail on 796fcd7 (failing-first-796fcd7.txt); 4/4 pass on d9dea7f",
+    "backendTypeCheck": "tsc --noEmit exit 0"
+  },
+  "notCovered": [
+    "The automated permission walkthroughs (m2, m3, m5) were not re-run; they now need the stack started with --all-admin-roles, as their headers and DEMO_SCRIPT say.",
+    "The live server: admins there come only from ADMIN_EMAILS (each a System Admin). Keeping one admin there means listing one address in ADMIN_EMAILS on Render and checking Admin -> Users for older admin accounts (owner step)."
+  ],
+  "passed": true
+}

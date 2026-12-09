@@ -7,8 +7,9 @@
  *   4. System Admin enrols; resets the reviewer's two-factor with a reason → the reviewer's open
  *      session ends; the reset is in the audit log.
  *
- * Prereqs: demo stack WITH admin two-factor required
- *   npm --prefix backend run demo:stack -- --admin-mfa        (API on :5055)
+ * Prereqs: demo stack WITH admin two-factor required and the limited admin roles (the default demo
+ * has one admin since 9 Dec 2026; this walkthrough also signs in as the reviewer and support accounts)
+ *   npm --prefix backend run demo:stack -- --admin-mfa --all-admin-roles        (API on :5055)
  *   npm --prefix GreenRidemainV1 run dev -- --mode demo --port 8085 --strictPort
  * Run (from backend/): node e2e/m2-admin-mfa.mjs [--headed] [--out <dir>]
  *
