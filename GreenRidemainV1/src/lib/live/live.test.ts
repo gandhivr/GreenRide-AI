@@ -4,7 +4,15 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { previewLine, searchingLine, offerSummary, ineligibleText, endReasonText, requestHeadline, bookingFinished } from "./format.ts";
+import {
+  previewLine,
+  searchingLine,
+  offerSummary,
+  ineligibleText,
+  endReasonText,
+  requestHeadline,
+  bookingFinished,
+} from "./format.ts";
 import { secondsLeft, shouldAnnounce } from "./countdown.ts";
 import { upsertOffer, closeOffer, type QueuedOffer } from "./offers.ts";
 import { gpsPickup, fixTime, MAX_FIX_AGE_MS, MAX_ACCURACY_M } from "./pickup.ts";
@@ -28,7 +36,9 @@ test("preview line: nearby and eligible are separate, never summed; capped and s
     previewLine({ nearbyOnline: 0, eligibleForRoute: 0, scopeKm: 5, capped: false }),
     "No drivers online within 5 km right now",
   );
-  assert.ok(!previewLine({ nearbyOnline: 4, eligibleForRoute: 2, scopeKm: 5, capped: false }).includes("6"));
+  assert.ok(
+    !previewLine({ nearbyOnline: 4, eligibleForRoute: 2, scopeKm: 5, capped: false }).includes("6"),
+  );
 });
 
 test("searching line: eligible vs asked this round, round x of y; no ids even if the input has some", () => {
@@ -51,20 +61,39 @@ test("searching line: eligible vs asked this round, round x of y; no ids even if
 test("request headline for every passenger state", () => {
   assert.match(requestHeadline({ status: "searching" }), /Looking for a driver/);
   assert.match(requestHeadline({ status: "accepted" }), /driver is coming/i);
-  assert.match(requestHeadline({ status: "no_match", closeReason: "no_eligible_drivers" }), /No driver can take this route right now/);
-  assert.match(requestHeadline({ status: "no_match", closeReason: "no_match" }), /No driver accepted/);
+  assert.match(
+    requestHeadline({ status: "no_match", closeReason: "no_eligible_drivers" }),
+    /No driver can take this route right now/,
+  );
+  assert.match(
+    requestHeadline({ status: "no_match", closeReason: "no_match" }),
+    /No driver accepted/,
+  );
   assert.match(requestHeadline({ status: "cancelled" }), /cancelled/i);
   assert.match(requestHeadline({ status: "expired" }), /timed out/i);
 });
 
 test("an accepted request follows its booking: on the way, then done (the card offers a new request)", () => {
-  assert.match(requestHeadline({ status: "accepted", booking: { status: "confirmed" } }), /driver is coming/i);
-  assert.match(requestHeadline({ status: "accepted", booking: { status: "ongoing" } }), /on your way/i);
-  assert.match(requestHeadline({ status: "accepted", booking: { status: "completed" } }), /ride is complete/i);
-  assert.match(requestHeadline({ status: "accepted", booking: { status: "cancelled" } }), /booking was cancelled/i);
+  assert.match(
+    requestHeadline({ status: "accepted", booking: { status: "confirmed" } }),
+    /driver is coming/i,
+  );
+  assert.match(
+    requestHeadline({ status: "accepted", booking: { status: "ongoing" } }),
+    /on your way/i,
+  );
+  assert.match(
+    requestHeadline({ status: "accepted", booking: { status: "completed" } }),
+    /ride is complete/i,
+  );
+  assert.match(
+    requestHeadline({ status: "accepted", booking: { status: "cancelled" } }),
+    /booking was cancelled/i,
+  );
   assert.equal(bookingFinished({ status: "accepted", booking: { status: "confirmed" } }), false);
   assert.equal(bookingFinished({ status: "accepted", booking: { status: "ongoing" } }), false);
-  for (const s of ["completed", "cancelled", "no_show"]) assert.equal(bookingFinished({ status: "accepted", booking: { status: s } }), true);
+  for (const s of ["completed", "cancelled", "no_show"])
+    assert.equal(bookingFinished({ status: "accepted", booking: { status: s } }), true);
   assert.equal(bookingFinished({ status: "searching" }), false);
 });
 
@@ -79,7 +108,10 @@ test("offer summary: areas and extra distance, no ids or exact points", () => {
     extraMin: 2,
     pickupEtaMin: 5,
   });
-  assert.equal(text, "Pickup near Iscon Cross Roads (0.2 km off your route) → LJ Campus Main Gate · 1 seat · +0.5 km · +2 min · pickup in ~5 min");
+  assert.equal(
+    text,
+    "Pickup near Iscon Cross Roads (0.2 km off your route) → LJ Campus Main Gate · 1 seat · +0.5 km · +2 min · pickup in ~5 min",
+  );
   assert.ok(!HEX.test(text));
 });
 
@@ -98,8 +130,14 @@ test("countdown uses the server clock: a device 90 s fast still shows 40 s, neve
   const expiresAt = "2026-12-10T08:00:40.000Z";
   const receivedAtMs = Date.parse("2026-12-10T08:01:30.000Z"); // device clock 90 s fast
   assert.equal(secondsLeft({ expiresAt, serverNow, receivedAtMs, nowMs: receivedAtMs }), 40);
-  assert.equal(secondsLeft({ expiresAt, serverNow, receivedAtMs, nowMs: receivedAtMs + 15_000 }), 25);
-  assert.equal(secondsLeft({ expiresAt, serverNow, receivedAtMs, nowMs: receivedAtMs + 60_000 }), 0);
+  assert.equal(
+    secondsLeft({ expiresAt, serverNow, receivedAtMs, nowMs: receivedAtMs + 15_000 }),
+    25,
+  );
+  assert.equal(
+    secondsLeft({ expiresAt, serverNow, receivedAtMs, nowMs: receivedAtMs + 60_000 }),
+    0,
+  );
 });
 
 test("announce once at the start and once at 10 s", () => {
@@ -110,22 +148,47 @@ test("announce once at the start and once at 10 s", () => {
 });
 
 test("offer queue: dedupes, orders by expiry, a closed offer leaves", () => {
-  const a: QueuedOffer = { offerId: "a", requestId: "r1", expiresAt: "2026-12-10T08:00:40.000Z" } as QueuedOffer;
-  const b: QueuedOffer = { offerId: "b", requestId: "r2", expiresAt: "2026-12-10T08:00:20.000Z" } as QueuedOffer;
+  const a: QueuedOffer = {
+    offerId: "a",
+    requestId: "r1",
+    expiresAt: "2026-12-10T08:00:40.000Z",
+  } as QueuedOffer;
+  const b: QueuedOffer = {
+    offerId: "b",
+    requestId: "r2",
+    expiresAt: "2026-12-10T08:00:20.000Z",
+  } as QueuedOffer;
   let q = upsertOffer([], a);
   q = upsertOffer(q, b);
   q = upsertOffer(q, { ...a });
-  assert.deepEqual(q.map((o) => o.offerId), ["b", "a"]);
+  assert.deepEqual(
+    q.map((o) => o.offerId),
+    ["b", "a"],
+  );
   q = closeOffer(q, "b");
-  assert.deepEqual(q.map((o) => o.offerId), ["a"]);
+  assert.deepEqual(
+    q.map((o) => o.offerId),
+    ["a"],
+  );
 });
 
 test("pickup from GPS only when fresh and accurate; otherwise the rider must choose", () => {
   const now = Date.parse("2026-12-10T08:00:00.000Z");
   const fix = { lat: 23.02, lng: 72.5, accuracy: 30, timestamp: now - 5_000 };
-  assert.deepEqual(gpsPickup(fix, now), { ok: true, point: { lat: 23.02, lng: 72.5 }, accuracyM: 30 });
-  assert.deepEqual(gpsPickup({ ...fix, timestamp: now - MAX_FIX_AGE_MS - 1_000 }, now), { ok: false, reason: "stale" });
-  assert.deepEqual(gpsPickup({ ...fix, accuracy: MAX_ACCURACY_M + 50 }, now), { ok: false, reason: "inaccurate", accuracyM: MAX_ACCURACY_M + 50 });
+  assert.deepEqual(gpsPickup(fix, now), {
+    ok: true,
+    point: { lat: 23.02, lng: 72.5 },
+    accuracyM: 30,
+  });
+  assert.deepEqual(gpsPickup({ ...fix, timestamp: now - MAX_FIX_AGE_MS - 1_000 }, now), {
+    ok: false,
+    reason: "stale",
+  });
+  assert.deepEqual(gpsPickup({ ...fix, accuracy: MAX_ACCURACY_M + 50 }, now), {
+    ok: false,
+    reason: "inaccurate",
+    accuracyM: MAX_ACCURACY_M + 50,
+  });
   assert.deepEqual(gpsPickup(null, now), { ok: false, reason: "unavailable" });
 });
 
@@ -138,5 +201,11 @@ test("fix time: a position asked for with maximumAge is at most that old, whatev
   // No stamp at all: the time it arrived.
   assert.equal(fixTime(0, now, 15_000), now);
   // So an old-stamped override still counts as a usable pickup.
-  assert.equal(gpsPickup({ lat: 23.0, lng: 72.5, accuracy: 20, timestamp: fixTime(now - 5 * 60_000, now, 30_000) }, now).ok, true);
+  assert.equal(
+    gpsPickup(
+      { lat: 23.0, lng: 72.5, accuracy: 20, timestamp: fixTime(now - 5 * 60_000, now, 30_000) },
+      now,
+    ).ok,
+    true,
+  );
 });

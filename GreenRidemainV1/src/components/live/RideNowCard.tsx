@@ -10,7 +10,14 @@ import { Zap, Crosshair, Minus, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmergencyCallButton } from "@/components/safety/EmergencyCallButton";
-import { liveApi, newClientRequestId, type LiveDirection, type PreviewCounts, type RequestView, type TripInput } from "@/lib/api/live";
+import {
+  liveApi,
+  newClientRequestId,
+  type LiveDirection,
+  type PreviewCounts,
+  type RequestView,
+  type TripInput,
+} from "@/lib/api/live";
 import { useCampusConfig } from "@/lib/campus";
 import { bookingFinished, previewLine, requestHeadline, searchingLine } from "@/lib/live/format";
 import { secondsLeft } from "@/lib/live/countdown";
@@ -100,7 +107,11 @@ export function RideNowCard() {
     const gatePlace = { lat: gate.lat, lng: gate.lng, label: gate.name, gateId: gate.id };
     return direction === "to_campus"
       ? { pickup: home, destination: { gateId: gate.id }, seats }
-      : { pickup: gatePlace, destination: { lat: home.lat, lng: home.lng, label: home.label }, seats };
+      : {
+          pickup: gatePlace,
+          destination: { lat: home.lat, lng: home.lng, label: home.label },
+          seats,
+        };
   }, [home, gate, direction, seats]);
 
   // Debounced counts while the rider is choosing (12 a minute at most on the server).
@@ -125,7 +136,9 @@ export function RideNowCard() {
           if (!alive) return;
           setPreview(null);
           setPreviewNote(
-            e instanceof ApiRequestError && e.status === 429 ? "Counts paused for a minute. You can still request a ride." : null,
+            e instanceof ApiRequestError && e.status === 429
+              ? "Counts paused for a minute. You can still request a ride."
+              : null,
           );
         });
     }, 600);
@@ -146,7 +159,12 @@ export function RideNowCard() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         const g = gpsPickup(
-          { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy, timestamp: fixTime(pos.timestamp, Date.now(), 30_000) },
+          {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracy: pos.coords.accuracy,
+            timestamp: fixTime(pos.timestamp, Date.now(), 30_000),
+          },
           Date.now(),
         );
         if (g.ok) setHome({ ...g.point, label: "My current location" });
@@ -195,16 +213,30 @@ export function RideNowCard() {
     }
   };
 
-  const left = request && searching ? secondsLeft({ expiresAt: request.expiresAt, serverNow: request.serverNow, receivedAtMs, nowMs: now }) : 0;
+  const left =
+    request && searching
+      ? secondsLeft({
+          expiresAt: request.expiresAt,
+          serverNow: request.serverNow,
+          receivedAtMs,
+          nowMs: now,
+        })
+      : 0;
   const showForm = !busyRequest;
 
   return (
-    <section aria-labelledby="ride-now-title" className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant" data-testid="ride-now-card">
+    <section
+      aria-labelledby="ride-now-title"
+      className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant"
+      data-testid="ride-now-card"
+    >
       <div className="flex items-center justify-between gap-2">
         <h2 id="ride-now-title" className="inline-flex items-center gap-2 text-base font-bold">
           <Zap className="h-4 w-4 text-primary" aria-hidden="true" /> Ride now
         </h2>
-        <Badge variant="outline" className="text-[10px]">Live</Badge>
+        <Badge variant="outline" className="text-[10px]">
+          Live
+        </Badge>
       </div>
 
       {request && (
@@ -216,9 +248,16 @@ export function RideNowCard() {
             <>
               <p className="text-xs text-muted-foreground">{searchingLine(request)}</p>
               <p className="text-xs text-muted-foreground">
-                {request.pickup.label} → {request.destination.label} · {request.seats} seat(s) · {left}s left
+                {request.pickup.label} → {request.destination.label} · {request.seats} seat(s) ·{" "}
+                {left}s left
               </p>
-              <Button size="sm" variant="outline" className="rounded-xl" disabled={busy} onClick={() => void cancel()}>
+              <Button
+                size="sm"
+                variant="outline"
+                className="rounded-xl"
+                disabled={busy}
+                onClick={() => void cancel()}
+              >
                 <X className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> Cancel request
               </Button>
             </>
@@ -226,7 +265,8 @@ export function RideNowCard() {
           {request.status === "accepted" && request.booking && !finished && (
             <>
               <p className="text-sm">
-                {request.booking.driverFirstName} · {request.booking.vehicleLabel} · {request.booking.seats} seat(s)
+                {request.booking.driverFirstName} · {request.booking.vehicleLabel} ·{" "}
+                {request.booking.seats} seat(s)
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button asChild size="sm" className="rounded-xl">
@@ -238,13 +278,17 @@ export function RideNowCard() {
               </div>
             </>
           )}
-          {(request.status === "no_match" || request.status === "expired") && request.fallbackSearch && (
-            <Button asChild size="sm" variant="outline" className="rounded-xl">
-              <Link to="/student/find" search={{ source: request.pickup.label, destination: request.destination.label }}>
-                Find a scheduled ride instead
-              </Link>
-            </Button>
-          )}
+          {(request.status === "no_match" || request.status === "expired") &&
+            request.fallbackSearch && (
+              <Button asChild size="sm" variant="outline" className="rounded-xl">
+                <Link
+                  to="/student/find"
+                  search={{ source: request.pickup.label, destination: request.destination.label }}
+                >
+                  Find a scheduled ride instead
+                </Link>
+              </Button>
+            )}
         </div>
       )}
 
@@ -266,10 +310,18 @@ export function RideNowCard() {
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-xs font-semibold text-muted-foreground">{direction === "to_campus" ? "Pick me up at" : "Drop me at"}</span>
+            <span className="text-xs font-semibold text-muted-foreground">
+              {direction === "to_campus" ? "Pick me up at" : "Drop me at"}
+            </span>
             <div className="flex flex-wrap gap-2">
               {direction === "to_campus" && (
-                <Button type="button" size="sm" variant="outline" className="rounded-xl" onClick={pickMyLocation}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="rounded-xl"
+                  onClick={pickMyLocation}
+                >
                   <Crosshair className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> Use my location
                 </Button>
               )}
@@ -295,7 +347,9 @@ export function RideNowCard() {
           </div>
 
           <div className="space-y-1.5">
-            <span className="text-xs font-semibold text-muted-foreground">{direction === "to_campus" ? "Campus gate" : "Leaving from"}</span>
+            <span className="text-xs font-semibold text-muted-foreground">
+              {direction === "to_campus" ? "Campus gate" : "Leaving from"}
+            </span>
             <div role="radiogroup" aria-label="Campus gate" className="flex flex-wrap gap-2">
               {gates.map((g) => (
                 <button
@@ -313,20 +367,46 @@ export function RideNowCard() {
           </div>
 
           <div className="flex items-center gap-3">
-            <span className="text-sm" id="ride-now-seats">Seats</span>
-            <Button type="button" size="icon" variant="outline" className="h-8 w-8 rounded-xl" aria-label="One seat fewer" disabled={seats <= 1} onClick={() => setSeats((n) => Math.max(1, n - 1))}>
+            <span className="text-sm" id="ride-now-seats">
+              Seats
+            </span>
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              className="h-8 w-8 rounded-xl"
+              aria-label="One seat fewer"
+              disabled={seats <= 1}
+              onClick={() => setSeats((n) => Math.max(1, n - 1))}
+            >
               <Minus className="h-3.5 w-3.5" />
             </Button>
-            <span aria-labelledby="ride-now-seats" aria-live="polite" className="w-6 text-center font-bold">
+            <span
+              aria-labelledby="ride-now-seats"
+              aria-live="polite"
+              className="w-6 text-center font-bold"
+            >
               {seats}
             </span>
-            <Button type="button" size="icon" variant="outline" className="h-8 w-8 rounded-xl" aria-label="One seat more" disabled={seats >= 4} onClick={() => setSeats((n) => Math.min(4, n + 1))}>
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              className="h-8 w-8 rounded-xl"
+              aria-label="One seat more"
+              disabled={seats >= 4}
+              onClick={() => setSeats((n) => Math.min(4, n + 1))}
+            >
               <Plus className="h-3.5 w-3.5" />
             </Button>
           </div>
 
           {preview && (
-            <p className="text-xs text-muted-foreground" aria-live="polite" data-testid="live-preview">
+            <p
+              className="text-xs text-muted-foreground"
+              aria-live="polite"
+              data-testid="live-preview"
+            >
               {previewLine(preview)}
             </p>
           )}
@@ -337,7 +417,8 @@ export function RideNowCard() {
             disabled={!trip || busy}
             onClick={() => void submit()}
           >
-            <Zap className="mr-2 h-4 w-4" aria-hidden="true" /> {request ? "Request again" : "Request ride now"}
+            <Zap className="mr-2 h-4 w-4" aria-hidden="true" />{" "}
+            {request ? "Request again" : "Request ride now"}
           </Button>
         </div>
       )}

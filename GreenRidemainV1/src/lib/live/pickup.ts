@@ -18,9 +18,11 @@ export type GpsPickup =
   | { ok: false; reason: "inaccurate"; accuracyM: number };
 
 export function gpsPickup(fix: Fix | null, nowMs: number): GpsPickup {
-  if (!fix || !Number.isFinite(fix.lat) || !Number.isFinite(fix.lng)) return { ok: false, reason: "unavailable" };
+  if (!fix || !Number.isFinite(fix.lat) || !Number.isFinite(fix.lng))
+    return { ok: false, reason: "unavailable" };
   if (nowMs - fix.timestamp > MAX_FIX_AGE_MS) return { ok: false, reason: "stale" };
-  if (!(fix.accuracy <= MAX_ACCURACY_M)) return { ok: false, reason: "inaccurate", accuracyM: Math.round(fix.accuracy) };
+  if (!(fix.accuracy <= MAX_ACCURACY_M))
+    return { ok: false, reason: "inaccurate", accuracyM: Math.round(fix.accuracy) };
   return { ok: true, point: { lat: fix.lat, lng: fix.lng }, accuracyM: Math.round(fix.accuracy) };
 }
 

@@ -52,7 +52,13 @@ export interface DriverLiveState {
   session: SessionView | null;
   lastSession: SessionView | null;
   openOffers: OfferView[];
-  ride: { id: string; departureTime: string; rideStatus: string; bookedSeats: number; availableSeats: number } | null;
+  ride: {
+    id: string;
+    departureTime: string;
+    rideStatus: string;
+    bookedSeats: number;
+    availableSeats: number;
+  } | null;
   prepared: {
     gate: { id: string; label: string };
     homeArea: { label: string };
@@ -80,8 +86,22 @@ export interface RequestView {
   currentRound: number;
   totalRounds: number;
   rounds: { round: number; eligible: number; contacted: number; startedAt: string }[];
-  booking: { id: string; rideId: string; status: string; seats: number; driverFirstName: string; vehicleLabel: string; pickupEtaMin?: number } | null;
-  fallbackSearch: { sourceLat: number; sourceLng: number; destinationLat: number; destinationLng: number; departureDate: string } | null;
+  booking: {
+    id: string;
+    rideId: string;
+    status: string;
+    seats: number;
+    driverFirstName: string;
+    vehicleLabel: string;
+    pickupEtaMin?: number;
+  } | null;
+  fallbackSearch: {
+    sourceLat: number;
+    sourceLng: number;
+    destinationLat: number;
+    destinationLng: number;
+    departureDate: string;
+  } | null;
   serverNow: string;
 }
 
@@ -101,33 +121,56 @@ export interface TripInput {
 
 export const liveApi = {
   driverState: () => apiRequest<DriverLiveState>("/commute/live"),
-  goOnline: (body: { direction: LiveDirection; seats?: number; departInMin?: number; rideId?: string; confirmReuse?: string }) =>
-    apiRequest<{ session: SessionView; ride: { id: string; departureTime: string; remainingSeats: number }; rideOrigin: string }>(
-      "/commute/live/online",
-      "POST",
-      body,
-    ),
+  goOnline: (body: {
+    direction: LiveDirection;
+    seats?: number;
+    departInMin?: number;
+    rideId?: string;
+    confirmReuse?: string;
+  }) =>
+    apiRequest<{
+      session: SessionView;
+      ride: { id: string; departureTime: string; remainingSeats: number };
+      rideOrigin: string;
+    }>("/commute/live/online", "POST", body),
   heartbeat: (fix?: { lat: number; lng: number; accuracyM?: number; capturedAt?: string }) =>
-    apiRequest<{ phase: string; eligible: boolean; ineligibleReason: string | null; gpsState: string; expiresAt: string; session: SessionView }>(
-      "/commute/live/heartbeat",
-      "POST",
-      fix ?? {},
-    ),
-  extend: (minutes = 30) => apiRequest<{ session: SessionView }>("/commute/live/extend", "POST", { minutes }),
-  goOffline: () => apiRequest<{ session: SessionView; ride: { id: string | null; kept: boolean; cancelled: boolean } }>("/commute/live/offline", "POST", {}),
+    apiRequest<{
+      phase: string;
+      eligible: boolean;
+      ineligibleReason: string | null;
+      gpsState: string;
+      expiresAt: string;
+      session: SessionView;
+    }>("/commute/live/heartbeat", "POST", fix ?? {}),
+  extend: (minutes = 30) =>
+    apiRequest<{ session: SessionView }>("/commute/live/extend", "POST", { minutes }),
+  goOffline: () =>
+    apiRequest<{
+      session: SessionView;
+      ride: { id: string | null; kept: boolean; cancelled: boolean };
+    }>("/commute/live/offline", "POST", {}),
   offers: () => apiRequest<{ offers: OfferView[] }>("/ride-requests/live/offers"),
   accept: (requestId: string, offerId: string) =>
-    apiRequest<{ request: { id: string; status: string }; booking: { id: string; rideId: string; status: string; seats: number } | null }>(
-      `/ride-requests/${requestId}/offers/${offerId}/accept`,
+    apiRequest<{
+      request: { id: string; status: string };
+      booking: { id: string; rideId: string; status: string; seats: number } | null;
+    }>(`/ride-requests/${requestId}/offers/${offerId}/accept`, "PATCH"),
+  decline: (requestId: string, offerId: string) =>
+    apiRequest<{ request: { id: string; status: string } }>(
+      `/ride-requests/${requestId}/offers/${offerId}/decline`,
       "PATCH",
     ),
-  decline: (requestId: string, offerId: string) =>
-    apiRequest<{ request: { id: string; status: string } }>(`/ride-requests/${requestId}/offers/${offerId}/decline`, "PATCH"),
 
-  preview: (trip: TripInput) => apiRequest<PreviewCounts>("/ride-requests/live/preview", "POST", trip),
-  request: (trip: TripInput & { clientRequestId: string }) => apiRequest<{ request: RequestView }>("/ride-requests/live", "POST", trip),
-  current: () => apiRequest<{ enabled: boolean; serverNow: string; request: RequestView | null }>("/ride-requests/live/current"),
-  cancel: (requestId: string) => apiRequest<{ request: RequestView }>(`/ride-requests/${requestId}/cancel`, "PATCH"),
+  preview: (trip: TripInput) =>
+    apiRequest<PreviewCounts>("/ride-requests/live/preview", "POST", trip),
+  request: (trip: TripInput & { clientRequestId: string }) =>
+    apiRequest<{ request: RequestView }>("/ride-requests/live", "POST", trip),
+  current: () =>
+    apiRequest<{ enabled: boolean; serverNow: string; request: RequestView | null }>(
+      "/ride-requests/live/current",
+    ),
+  cancel: (requestId: string) =>
+    apiRequest<{ request: RequestView }>(`/ride-requests/${requestId}/cancel`, "PATCH"),
 };
 
 /** A fresh id per tap, so a retried request is never created twice. */

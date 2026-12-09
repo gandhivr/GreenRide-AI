@@ -50,16 +50,24 @@ export function LiveOfferSheet() {
   }, [offerId]);
 
   const left = offer
-    ? secondsLeft({ expiresAt: offer.expiresAt, serverNow: offer.serverNow, receivedAtMs: offer.receivedAtMs, nowMs: now })
+    ? secondsLeft({
+        expiresAt: offer.expiresAt,
+        serverNow: offer.serverNow,
+        receivedAtMs: offer.receivedAtMs,
+        nowMs: now,
+      })
     : 0;
 
   useEffect(() => {
     if (!offer) return;
-    if (announced.current.id !== offer.offerId) announced.current = { id: offer.offerId, last: null };
+    if (announced.current.id !== offer.offerId)
+      announced.current = { id: offer.offerId, last: null };
     const next = shouldAnnounce(left, announced.current.last);
     if (next) {
       announced.current.last = next;
-      setSpoken(next === "start" ? `New ride offer. ${left} seconds to answer.` : "10 seconds left.");
+      setSpoken(
+        next === "start" ? `New ride offer. ${left} seconds to answer.` : "10 seconds left.",
+      );
     }
   }, [offer, left]);
 
@@ -98,7 +106,10 @@ export function LiveOfferSheet() {
             <span>
               <span className="font-semibold">Pickup:</span> {offer.pickupArea.label}
               {typeof offer.pickupArea.offRouteKm === "number" && (
-                <span className="text-muted-foreground"> · {offer.pickupArea.offRouteKm} km off your route</span>
+                <span className="text-muted-foreground">
+                  {" "}
+                  · {offer.pickupArea.offRouteKm} km off your route
+                </span>
               )}
             </span>
           </li>
@@ -111,8 +122,11 @@ export function LiveOfferSheet() {
           <li className="flex items-start gap-2">
             <Users className="mt-0.5 h-4 w-4 text-primary" aria-hidden="true" />
             <span>
-              {offer.seats} seat{offer.seats === 1 ? "" : "s"} · +{offer.extraKm} km · +{offer.extraMin} min
-              {typeof offer.pickupEtaMin === "number" ? ` · pickup in ~${offer.pickupEtaMin} min` : ""}
+              {offer.seats} seat{offer.seats === 1 ? "" : "s"} · +{offer.extraKm} km · +
+              {offer.extraMin} min
+              {typeof offer.pickupEtaMin === "number"
+                ? ` · pickup in ~${offer.pickupEtaMin} min`
+                : ""}
             </span>
           </li>
         </ul>

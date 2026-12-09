@@ -10,7 +10,11 @@ import { acquireLiveSocket, releaseLiveSocket } from "@/lib/live/live-socket";
 import { upsertOffer, closeOffer, type QueuedOffer } from "@/lib/live/offers";
 import { ApiRequestError } from "@/lib/ride-api";
 import { fixTime } from "@/lib/live/pickup";
-import { DriverLiveContext as Ctx, type DriverLive, type GoOnlineOptions } from "./driver-live-context";
+import {
+  DriverLiveContext as Ctx,
+  type DriverLive,
+  type GoOnlineOptions,
+} from "./driver-live-context";
 import { LiveOfferSheet } from "./LiveOfferSheet";
 
 const toQueued = (o: OfferView): QueuedOffer => ({ ...o, receivedAtMs: Date.now() }) as QueuedOffer;
@@ -61,7 +65,9 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
       const s = await liveApi.driverState();
       setState(s);
       setOffers((q) => {
-        let next = q.filter((o) => closingRef.current[o.offerId] || s.openOffers.some((x) => x.offerId === o.offerId));
+        let next = q.filter(
+          (o) => closingRef.current[o.offerId] || s.openOffers.some((x) => x.offerId === o.offerId),
+        );
         for (const o of s.openOffers) {
           if (handled.current.has(o.offerId)) continue;
           next = upsertOffer(next, next.find((x) => x.offerId === o.offerId) ?? toQueued(o));
@@ -161,7 +167,8 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
       if (r.session.status !== "online") await refresh();
       else setState((prev) => (prev ? { ...prev, session: r.session } : prev));
     } catch (e) {
-      if (e instanceof ApiRequestError && (e.code === "NOT_ONLINE" || e.status === 404)) await refresh();
+      if (e instanceof ApiRequestError && (e.code === "NOT_ONLINE" || e.status === 404))
+        await refresh();
     }
   }, [refresh]);
 
@@ -184,7 +191,11 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
         }
       },
       (err) =>
-        setGeoError(err.code === err.PERMISSION_DENIED ? "Location is blocked for GreenRide." : "Your location is not available right now."),
+        setGeoError(
+          err.code === err.PERMISSION_DENIED
+            ? "Location is blocked for GreenRide."
+            : "Your location is not available right now.",
+        ),
       { enableHighAccuracy: true, maximumAge: 10_000, timeout: 20_000 },
     );
     return () => navigator.geolocation.clearWatch(id);
@@ -205,7 +216,9 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
         .offers()
         .then(({ offers: open }) =>
           setOffers((q) => {
-            let next = q.filter((x) => closingRef.current[x.offerId] || open.some((o) => o.offerId === x.offerId));
+            let next = q.filter(
+              (x) => closingRef.current[x.offerId] || open.some((o) => o.offerId === x.offerId),
+            );
             for (const o of open) {
               if (handled.current.has(o.offerId)) continue;
               next = upsertOffer(next, next.find((x) => x.offerId === o.offerId) ?? toQueued(o));
@@ -266,7 +279,8 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
         showClosing(offer.offerId, text);
         // Refused for a reason on the driver's side (location, seats, campus): pass the request on at once
         // instead of letting it wait out the 40 s. A closed offer simply answers with an error here.
-        if (e instanceof ApiRequestError) void liveApi.decline(offer.requestId, offer.offerId).catch(() => undefined);
+        if (e instanceof ApiRequestError)
+          void liveApi.decline(offer.requestId, offer.offerId).catch(() => undefined);
         return null;
       }
     },
@@ -284,7 +298,18 @@ export function DriverLiveProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<DriverLive>(
-    () => ({ state, offers, closing, geoError, busy, refresh, goOnline, goOffline, accept, decline }),
+    () => ({
+      state,
+      offers,
+      closing,
+      geoError,
+      busy,
+      refresh,
+      goOnline,
+      goOffline,
+      accept,
+      decline,
+    }),
     [state, offers, closing, geoError, busy, refresh, goOnline, goOffline, accept, decline],
   );
 

@@ -25,7 +25,11 @@ import { endReasonText, ineligibleText } from "@/lib/live/format";
 import { useDriverLive } from "./driver-live-context";
 
 const istTime = (iso: string) =>
-  new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
+  new Date(iso).toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Kolkata",
+  });
 
 /** Before 1 pm IST the usual trip is to campus, after it from campus (only when the server has no suggestion). */
 function defaultDirection(suggested: LiveDirection | null | undefined): LiveDirection {
@@ -36,7 +40,10 @@ function defaultDirection(suggested: LiveDirection | null | undefined): LiveDire
 
 type Pending =
   | { kind: "confirm"; rideId: string; departureTime: string; booked: number; message: string }
-  | { kind: "choose"; candidates: { rideId: string; departureTime: string; bookedPassengers: number }[] }
+  | {
+      kind: "choose";
+      candidates: { rideId: string; departureTime: string; bookedPassengers: number }[];
+    }
   | { kind: "offline"; booked: number };
 
 export function GoOnlineCard() {
@@ -84,8 +91,19 @@ export function GoOnlineCard() {
         });
         return;
       }
-      if (e instanceof ApiRequestError && e.code === "CANDIDATE_CHOICE_REQUIRED" && Array.isArray(e.details?.candidates)) {
-        setPending({ kind: "choose", candidates: e.details.candidates as { rideId: string; departureTime: string; bookedPassengers: number }[] });
+      if (
+        e instanceof ApiRequestError &&
+        e.code === "CANDIDATE_CHOICE_REQUIRED" &&
+        Array.isArray(e.details?.candidates)
+      ) {
+        setPending({
+          kind: "choose",
+          candidates: e.details.candidates as {
+            rideId: string;
+            departureTime: string;
+            bookedPassengers: number;
+          }[],
+        });
         return;
       }
       setError(e instanceof Error ? e.message : "Could not go online");
@@ -97,7 +115,11 @@ export function GoOnlineCard() {
     setError(null);
     try {
       const r = await live.goOffline();
-      setNotice(r?.cancelled ? "You are offline. Your unbooked live ride was removed." : "You are offline. Booked passengers keep their ride.");
+      setNotice(
+        r?.cancelled
+          ? "You are offline. Your unbooked live ride was removed."
+          : "You are offline. Booked passengers keep their ride.",
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not go offline");
     }
@@ -126,11 +148,21 @@ export function GoOnlineCard() {
       {session ? (
         <div className="mt-3 space-y-3">
           <p className="text-sm font-semibold">
-            {session.direction === "to_campus" ? `To ${session.destination.label}` : `From ${session.origin.label}`}
+            {session.direction === "to_campus"
+              ? `To ${session.destination.label}`
+              : `From ${session.origin.label}`}
             {" · "}
             {session.seatsFree} of {session.seatsOffered} seats free
           </p>
-          <p role="status" aria-live="polite" className={session.eligible ? "text-sm text-emerald-700 dark:text-emerald-400" : "text-sm text-amber-700 dark:text-amber-400"}>
+          <p
+            role="status"
+            aria-live="polite"
+            className={
+              session.eligible
+                ? "text-sm text-emerald-700 dark:text-emerald-400"
+                : "text-sm text-amber-700 dark:text-amber-400"
+            }
+          >
             {session.eligible ? "Receiving ride offers" : ineligibleText(session.ineligibleReason)}
           </p>
           {live.geoError && (
@@ -142,7 +174,9 @@ export function GoOnlineCard() {
           <p className="text-xs text-muted-foreground">
             <Clock className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
             Online until {istTime(session.expiresAt)}
-            {session.direction === "from_campus" && session.phase === "waiting_at_origin" ? ` · leaving ${istTime(session.departAt)}` : ""}
+            {session.direction === "from_campus" && session.phase === "waiting_at_origin"
+              ? ` · leaving ${istTime(session.departAt)}`
+              : ""}
           </p>
           <div className="flex flex-wrap gap-2">
             {booked > 0 && (
@@ -150,7 +184,13 @@ export function GoOnlineCard() {
                 <Link to="/driver/today">Open today's ride ({booked} booked)</Link>
               </Button>
             )}
-            <Button size="sm" variant="outline" className="rounded-xl" disabled={live.busy} onClick={() => void live.refresh().then(() => undefined)}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-xl"
+              disabled={live.busy}
+              onClick={() => void live.refresh().then(() => undefined)}
+            >
               Refresh
             </Button>
             <Button
@@ -158,7 +198,9 @@ export function GoOnlineCard() {
               variant="outline"
               className="rounded-xl"
               disabled={live.busy}
-              onClick={() => (booked > 0 ? setPending({ kind: "offline", booked }) : void offline())}
+              onClick={() =>
+                booked > 0 ? setPending({ kind: "offline", booked }) : void offline()
+              }
             >
               <Power className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" /> Go offline
             </Button>
@@ -167,7 +209,9 @@ export function GoOnlineCard() {
       ) : (
         <div className="mt-3 space-y-3">
           {state.lastSession?.endReason && (
-            <p className="text-xs text-muted-foreground">{endReasonText(state.lastSession.endReason)}.</p>
+            <p className="text-xs text-muted-foreground">
+              {endReasonText(state.lastSession.endReason)}.
+            </p>
           )}
           {state.blockers.length > 0 && (
             <ul className="space-y-1 text-sm text-amber-700 dark:text-amber-400">
@@ -187,11 +231,15 @@ export function GoOnlineCard() {
                     aria-checked={direction === d}
                     onClick={() => setDirection(d)}
                     className={`rounded-2xl border px-3 py-2 text-left text-sm transition ${
-                      direction === d ? "border-primary bg-primary/10 font-semibold" : "border-border/60"
+                      direction === d
+                        ? "border-primary bg-primary/10 font-semibold"
+                        : "border-border/60"
                     }`}
                   >
                     <MapPin className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-                    {d === "to_campus" ? `${prepared.homeArea.label} → ${gateLabel}` : `${gateLabel} → ${prepared.homeArea.label}`}
+                    {d === "to_campus"
+                      ? `${prepared.homeArea.label} → ${gateLabel}`
+                      : `${gateLabel} → ${prepared.homeArea.label}`}
                   </button>
                 ))}
               </div>
@@ -212,7 +260,9 @@ export function GoOnlineCard() {
                 </div>
               )}
               <div className="flex items-center gap-3">
-                <span className="text-sm" id="live-seats-label">Seats</span>
+                <span className="text-sm" id="live-seats-label">
+                  Seats
+                </span>
                 <Button
                   type="button"
                   size="icon"
@@ -224,7 +274,11 @@ export function GoOnlineCard() {
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </Button>
-                <span aria-labelledby="live-seats-label" aria-live="polite" className="w-6 text-center font-bold">
+                <span
+                  aria-labelledby="live-seats-label"
+                  aria-live="polite"
+                  className="w-6 text-center font-bold"
+                >
                   {seats}
                 </span>
                 <Button
@@ -246,14 +300,19 @@ export function GoOnlineCard() {
                 onClick={() => void run()}
               >
                 <Radio className="mr-2 h-4 w-4" aria-hidden="true" />
-                {direction === "to_campus" ? `Go online · to ${gateLabel}` : `Go online · from ${gateLabel}`}
+                {direction === "to_campus"
+                  ? `Go online · to ${gateLabel}`
+                  : `Go online · from ${gateLabel}`}
               </Button>
               <p className="text-xs text-muted-foreground">
-                Offers arrive only while GreenRide is open on this device. Your exact home is never shown to riders.
+                Offers arrive only while GreenRide is open on this device. Your exact home is never
+                shown to riders.
               </p>
             </>
           ) : (
-            state.blockers.length === 0 && <p className="text-sm text-muted-foreground">Loading your saved commute…</p>
+            state.blockers.length === 0 && (
+              <p className="text-sm text-muted-foreground">Loading your saved commute…</p>
+            )
           )}
         </div>
       )}
@@ -276,13 +335,16 @@ export function GoOnlineCard() {
               <AlertDialogHeader>
                 <AlertDialogTitle>Go online for your booked ride?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  {pending.booked} passenger(s) are booked for your ride at {istTime(pending.departureTime)}. Going online
-                  now keeps their booking and its time; new riders can join it.
+                  {pending.booked} passenger(s) are booked for your ride at{" "}
+                  {istTime(pending.departureTime)}. Going online now keeps their booking and its
+                  time; new riders can join it.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>Not now</AlertDialogCancel>
-                <AlertDialogAction onClick={() => void run({ rideId: pending.rideId, confirmReuse: pending.rideId })}>
+                <AlertDialogAction
+                  onClick={() => void run({ rideId: pending.rideId, confirmReuse: pending.rideId })}
+                >
                   Go online for it
                 </AlertDialogAction>
               </AlertDialogFooter>
@@ -292,11 +354,18 @@ export function GoOnlineCard() {
             <>
               <AlertDialogHeader>
                 <AlertDialogTitle>Which ride are you driving?</AlertDialogTitle>
-                <AlertDialogDescription>You have more than one ride on this route. Choose one.</AlertDialogDescription>
+                <AlertDialogDescription>
+                  You have more than one ride on this route. Choose one.
+                </AlertDialogDescription>
               </AlertDialogHeader>
               <div className="grid gap-2">
                 {pending.candidates.map((c) => (
-                  <Button key={c.rideId} variant="outline" className="justify-start rounded-xl" onClick={() => void run({ rideId: c.rideId, confirmReuse: c.rideId })}>
+                  <Button
+                    key={c.rideId}
+                    variant="outline"
+                    className="justify-start rounded-xl"
+                    onClick={() => void run({ rideId: c.rideId, confirmReuse: c.rideId })}
+                  >
                     {istTime(c.departureTime)} · {c.bookedPassengers} booked
                   </Button>
                 ))}
@@ -311,8 +380,8 @@ export function GoOnlineCard() {
               <AlertDialogHeader>
                 <AlertDialogTitle>Go offline?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  You stop getting new offers. Your {pending.booked} booked passenger(s) keep their ride: open today's ride to
-                  pick them up.
+                  You stop getting new offers. Your {pending.booked} booked passenger(s) keep their
+                  ride: open today's ride to pick them up.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>

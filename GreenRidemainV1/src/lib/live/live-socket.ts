@@ -12,7 +12,8 @@ let holders = 0;
 export function acquireLiveSocket(): Socket {
   if (!socket) {
     socket = io(API_BASE_URL.replace(/\/api\/?$/, ""), {
-      auth: (cb: (data: object) => void) => cb({ token: localStorage.getItem("accessToken") ?? "" }),
+      auth: (cb: (data: object) => void) =>
+        cb({ token: localStorage.getItem("accessToken") ?? "" }),
       transports: ["websocket", "polling"],
     });
   }

@@ -28,7 +28,8 @@ export interface RequestLike {
 }
 
 export function searchingLine(r: RequestLike): string {
-  const round = r.rounds?.find((x) => x.round === r.currentRound) ?? r.rounds?.[r.rounds.length - 1];
+  const round =
+    r.rounds?.find((x) => x.round === r.currentRound) ?? r.rounds?.[r.rounds.length - 1];
   const eligible = r.eligibleCount ?? 0;
   const asking = round?.contacted ?? 0;
   return `${plural(eligible, "driver", "drivers")} can take this route · asking ${asking} now · round ${r.currentRound ?? 1} of ${r.totalRounds ?? 2}`;
@@ -36,10 +37,15 @@ export function searchingLine(r: RequestLike): string {
 
 /** The booking made from an accepted request has ended (completed, cancelled or not boarded). */
 export function bookingFinished(r: Pick<RequestLike, "status" | "booking">): boolean {
-  return r.status === "accepted" && ["completed", "cancelled", "no_show"].includes(r.booking?.status ?? "");
+  return (
+    r.status === "accepted" &&
+    ["completed", "cancelled", "no_show"].includes(r.booking?.status ?? "")
+  );
 }
 
-export function requestHeadline(r: Pick<RequestLike, "status" | "closeReason" | "booking">): string {
+export function requestHeadline(
+  r: Pick<RequestLike, "status" | "closeReason" | "booking">,
+): string {
   switch (r.status) {
     case "searching":
       return "Looking for a driver…";
@@ -78,7 +84,10 @@ export interface OfferLike {
 
 export function offerSummary<T extends OfferLike>(o: T): string {
   const pickup = o.pickupArea.label.replace(/^Near /, "near ");
-  const off = typeof o.pickupArea.offRouteKm === "number" ? ` (${o.pickupArea.offRouteKm} km off your route)` : "";
+  const off =
+    typeof o.pickupArea.offRouteKm === "number"
+      ? ` (${o.pickupArea.offRouteKm} km off your route)`
+      : "";
   const eta = typeof o.pickupEtaMin === "number" ? ` · pickup in ~${o.pickupEtaMin} min` : "";
   return `Pickup ${pickup}${off} → ${o.dropArea.label} · ${plural(o.seats, "seat", "seats")} · +${o.extraKm} km · +${o.extraMin} min${eta}`;
 }
