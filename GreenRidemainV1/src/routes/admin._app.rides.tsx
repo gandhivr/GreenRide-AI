@@ -18,6 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { apiRequest } from "@/lib/ride-api";
+import { SOS_ENABLED } from "@/lib/features";
 import { can } from "@/lib/admin-permissions";
 
 export const Route = createFileRoute("/admin/_app/rides")({
@@ -67,7 +68,8 @@ function GpsBadge({ ageSec }: { ageSec: number | null }) {
 }
 
 function SosBadge({ sos }: { sos: LiveRideRow["sos"] }) {
-  if (!sos.active) return null;
+  // SOS is switched off by college decision (9 Dec 2026, lib/features.ts): no badge from old records.
+  if (!SOS_ENABLED || !sos.active) return null;
   return (
     <Badge variant="destructive" className="gap-1">
       <Siren className="h-3 w-3" /> SOS{sos.count > 1 ? ` ×${sos.count}` : ""}

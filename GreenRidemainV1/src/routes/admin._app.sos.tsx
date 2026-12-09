@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { SOS_ENABLED } from "@/lib/features";
 import { useEffect, useRef, useState } from "react";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,10 @@ import { useMember } from "@/components/role/RoleLayout";
 import { isOwnSentMessage } from "@/lib/admin-sos-chat";
 
 export const Route = createFileRoute("/admin/_app/sos")({
+  // SOS is switched off by college decision (9 Dec 2026, lib/features.ts): an old link lands on the dashboard.
+  beforeLoad: () => {
+    if (!SOS_ENABLED) throw redirect({ to: "/admin/dashboard" });
+  },
   component: AdminSOSPage,
 });
 
@@ -68,7 +73,11 @@ function AdminSOSPage() {
     const senderId = member?._id || member?.id;
     if (!rideId || !text || !token || !senderId) return;
     setSending(true);
-    const socket = io(API_BASE_URL.replace(/\/api\/?$/, ""), { auth: { token }, transports: ["websocket", "polling"], reconnection: false });
+    const socket = io(API_BASE_URL.replace(/\/api\/?$/, ""), {
+      auth: { token },
+      transports: ["websocket", "polling"],
+      reconnection: false,
+    });
     const done = () => {
       setSending(false);
       socket.disconnect();
@@ -109,7 +118,9 @@ function AdminSOSPage() {
     resetChat(rideId);
     setChatLoading(true);
     try {
-      const data = await apiRequest<{ messages: any[]; isReadOnly?: boolean }>(`/rides/${rideId}/messages`);
+      const data = await apiRequest<{ messages: any[]; isReadOnly?: boolean }>(
+        `/rides/${rideId}/messages`,
+      );
       if (chatRideRef.current !== rideId) return;
       setChatMessages(data?.messages || []);
       setChatWritable(data?.isReadOnly === false);
@@ -249,8 +260,8 @@ function AdminSOSPage() {
             Coverage
           </div>
           <div className="mt-1 text-sm font-semibold text-foreground">
-            Not a 24/7 service. Alerts reach Safety Operators and System Admins in this app; there is
-            no link to campus security or emergency services. Call 112 for emergencies.
+            Not a 24/7 service. Alerts reach Safety Operators and System Admins in this app; there
+            is no link to campus security or emergency services. Call 112 for emergencies.
           </div>
         </div>
       </div>
@@ -593,7 +604,11 @@ function AdminSOSPage() {
                     value={reply}
                     onChange={(e) => setReply(e.target.value)}
                   />
-                  <Button size="sm" disabled={sending || !reply.trim()} onClick={() => void sendReply()}>
+                  <Button
+                    size="sm"
+                    disabled={sending || !reply.trim()}
+                    onClick={() => void sendReply()}
+                  >
                     {sending ? "Sending..." : "Send"}
                   </Button>
                 </div>

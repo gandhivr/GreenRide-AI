@@ -5,6 +5,8 @@ import { getDriverRides, apiRequest, API_BASE_URL, type DriverRide } from "@/lib
 import { pickCurrentRide, rideOptionLabel, sortDriverRides } from "@/lib/driver-ride-pick";
 import { updateDriverLocation, getRideTracking } from "@/lib/api/tracking";
 import { triggerRideSOS, triggerStandaloneSOS, getGPSLocationSnapshot } from "@/lib/api/sos";
+import { SOS_ENABLED } from "@/lib/features";
+import { EmergencyCallButton } from "@/components/safety/EmergencyCallButton";
 import { raiseFirstAccepted, sosLocationLine, sosStaffLine } from "@/lib/sos-status";
 import { startRide, completeRide } from "@/lib/api/boarding";
 import { GeoMap, type GeoPoint } from "@/components/map/GeoMap";
@@ -723,16 +725,20 @@ export function LiveDriverToday() {
                           </Button>
                         </Link>
 
-                        <Button
-                          variant="destructive"
-                          size="sm"
-                          onClick={handleSOS}
-                          disabled={busy}
-                          className="h-9 px-3 rounded-xl text-xs font-bold gap-1"
-                        >
-                          <ShieldAlert className="h-3.5 w-3.5" />
-                          SOS
-                        </Button>
+                        {SOS_ENABLED ? (
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={handleSOS}
+                            disabled={busy}
+                            className="h-9 px-3 rounded-xl text-xs font-bold gap-1"
+                          >
+                            <ShieldAlert className="h-3.5 w-3.5" />
+                            SOS
+                          </Button>
+                        ) : (
+                          <EmergencyCallButton className="h-9 px-3" />
+                        )}
                       </div>
 
                       {/* Inline Boarding Manifest Drawer */}
@@ -832,14 +838,18 @@ export function LiveDriverToday() {
                               <MessageSquare className="h-4 w-4 text-primary" /> Chat
                             </Button>
                           </Link>
-                          <Button
-                            variant="destructive"
-                            onClick={handleSOS}
-                            disabled={busy}
-                            className="flex-1 h-11 rounded-2xl text-xs font-bold gap-1.5"
-                          >
-                            <ShieldAlert className="h-4 w-4" /> Driver SOS
-                          </Button>
+                          {SOS_ENABLED ? (
+                            <Button
+                              variant="destructive"
+                              onClick={handleSOS}
+                              disabled={busy}
+                              className="flex-1 h-11 rounded-2xl text-xs font-bold gap-1.5"
+                            >
+                              <ShieldAlert className="h-4 w-4" /> Driver SOS
+                            </Button>
+                          ) : (
+                            <EmergencyCallButton className="flex-1 h-11 rounded-2xl" />
+                          )}
                         </div>
                       </div>
                     </div>

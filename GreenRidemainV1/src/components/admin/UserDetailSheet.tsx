@@ -23,6 +23,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/ride-api";
+import { SOS_ENABLED } from "@/lib/features";
 import { adminRoleLabel, can, canCorrectUserName } from "@/lib/admin-permissions";
 import { nameEditFor, sosSectionState, type NameEdit } from "@/lib/admin-user-detail";
 import { useMember } from "@/components/role/RoleLayout";
@@ -96,7 +97,11 @@ const COPY = {
     verb: "two-factor reset",
   },
 } as const;
-const ACTION_PATH = { suspend: "suspend", reactivate: "reactivate", mfaReset: "mfa/reset" } as const;
+const ACTION_PATH = {
+  suspend: "suspend",
+  reactivate: "reactivate",
+  mfaReset: "mfa/reset",
+} as const;
 
 const dash = (v: unknown) => (v === undefined || v === null || v === "" ? "—" : String(v));
 const fmtDate = (v?: string) => (v ? new Date(v).toLocaleDateString() : "—");
@@ -176,7 +181,8 @@ export function UserDetailSheet({
   const canSuspend = can(adminRole, "users.suspend") && mayActOnTarget && active;
   const canReactivate = can(adminRole, "users.reactivate") && mayActOnTarget && !!user && !active;
   const canViewDocs = can(adminRole, "documents.view");
-  const canResetMfa = can(adminRole, "users.mfaReset") && !isSelf && targetIsAdmin && !!user?.mfaEnabled;
+  const canResetMfa =
+    can(adminRole, "users.mfaReset") && !isSelf && targetIsAdmin && !!user?.mfaEnabled;
   const canCorrectName = !!user && canCorrectUserName(adminRole, { isSelf, targetRole: user.role });
   // The editor only ever belongs to the user it was opened for (review #19).
   const activeNameEdit = nameEditFor(nameEdit, userId);
@@ -264,12 +270,15 @@ export function UserDetailSheet({
               <Field label="Two-factor" value={user.mfaEnabled ? "Enabled" : "Off"} />
             </section>
 
-            <section className="grid grid-cols-3 gap-3 text-center">
+            <section
+              className={`grid ${SOS_ENABLED ? "grid-cols-3" : "grid-cols-2"} gap-3 text-center`}
+            >
               {(
                 [
                   ["Bookings", detail.stats.bookings],
                   ["Rides offered", detail.stats.ridesOffered],
-                  ["SOS alerts", detail.stats.sos],
+                  // SOS is switched off by college decision (9 Dec 2026, lib/features.ts).
+                  ...(SOS_ENABLED ? ([["SOS alerts", detail.stats.sos]] as const) : []),
                 ] as const
               ).map(([label, n]) => (
                 <div key={label} className="rounded-xl border border-border/60 p-3">
@@ -321,30 +330,32 @@ export function UserDetailSheet({
               )}
             </section>
 
-            <section className="space-y-2">
-              <h3 className="text-sm font-bold">Recent SOS alerts</h3>
-              {sosState === "hidden" ? (
-                <Empty>
-                  SOS alerts are hidden for your role. Only Safety Operators and System Admins can
-                  see them.
-                </Empty>
-              ) : sosState === "none" ? (
-                <Empty>No SOS alerts.</Empty>
-              ) : (
-                <ul className="space-y-1.5">
-                  {detail.recentSos.map((s) => (
-                    <li key={s._id} className="rounded-lg border border-border/60 p-2.5 text-xs">
-                      <div className="flex justify-between gap-2">
-                        <span className="font-semibold">{dash(s.emergencyType)}</span>
-                        <span>{words(s.emergencyStatus)}</span>
-                      </div>
-                      <div>{s.emergencyMessage}</div>
-                      <div className="text-muted-foreground">{fmtDateTime(s.createdAt)}</div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+            {SOS_ENABLED && (
+              <section className="space-y-2">
+                <h3 className="text-sm font-bold">Recent SOS alerts</h3>
+                {sosState === "hidden" ? (
+                  <Empty>
+                    SOS alerts are hidden for your role. Only Safety Operators and System Admins can
+                    see them.
+                  </Empty>
+                ) : sosState === "none" ? (
+                  <Empty>No SOS alerts.</Empty>
+                ) : (
+                  <ul className="space-y-1.5">
+                    {detail.recentSos.map((s) => (
+                      <li key={s._id} className="rounded-lg border border-border/60 p-2.5 text-xs">
+                        <div className="flex justify-between gap-2">
+                          <span className="font-semibold">{dash(s.emergencyType)}</span>
+                          <span>{words(s.emergencyStatus)}</span>
+                        </div>
+                        <div>{s.emergencyMessage}</div>
+                        <div className="text-muted-foreground">{fmtDateTime(s.createdAt)}</div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            )}
 
             {detail.documents.length > 0 ? (
               <section className="space-y-2">
@@ -395,7 +406,12 @@ export function UserDetailSheet({
                       onChange={(e) => setNameEdit({ ...activeNameEdit, reason: e.target.value })}
                     />
                     <div className="flex justify-end gap-2">
-                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => setNameEdit(null)}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => setNameEdit(null)}
+                      >
                         Cancel
                       </Button>
                       <Button

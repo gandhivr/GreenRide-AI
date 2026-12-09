@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { GeoMap, type AvailableDriverMarker } from "@/components/map/GeoMap";
+import { SOS_ENABLED } from "@/lib/features";
 
 export type LiveRideRow = {
   id: string;
@@ -38,7 +39,7 @@ export function LiveRidesMap({
         .map((r) => ({
           rideId: r.id,
           driverId: r.driver.id,
-          driverName: `${r.driver.name}${r.sos.active ? " (SOS)" : ""}`,
+          driverName: `${r.driver.name}${SOS_ENABLED && r.sos.active ? " (SOS)" : ""}`,
           vehicleType:
             r.vehicle.type === "two_wheeler" || r.vehicle.type === "ev_scooter" ? "bike" : "car",
           vehicleModel: `${r.vehicle.model ?? "Vehicle"} · ${

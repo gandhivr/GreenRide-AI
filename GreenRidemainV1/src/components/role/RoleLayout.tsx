@@ -19,6 +19,7 @@ import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/s
 import type { NavItem } from "@/lib/greenride-data";
 import { ROLES, type Role } from "@/lib/greenride-roles";
 import { CAPABILITY_ROLES } from "@/lib/admin-permissions";
+import { SOS_ENABLED, EMERGENCY_NUMBER } from "@/lib/features";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "@/lib/useNotifications";
 
@@ -277,12 +278,17 @@ const BOTTOM_NAV_DESTINATIONS: Record<Role, BottomItem[]> = {
       icon: "ShieldCheck",
       roles: CAPABILITY_ROLES["students.verify"],
     },
-    {
-      title: "SOS",
-      url: "/admin/sos",
-      icon: "AlertTriangle",
-      roles: CAPABILITY_ROLES["sos.manage"],
-    },
+    // SOS is switched off by college decision (9 Dec 2026, lib/features.ts).
+    ...(SOS_ENABLED
+      ? [
+          {
+            title: "SOS",
+            url: "/admin/sos",
+            icon: "AlertTriangle",
+            roles: CAPABILITY_ROLES["sos.manage"],
+          },
+        ]
+      : []),
     { title: "Analytics", url: "/admin/analytics", icon: "BarChart3" },
   ],
 };
@@ -339,26 +345,38 @@ function AuthenticatedLayout({ role }: { role: Role }) {
               workspace
             </Badge>
             <div className="ml-auto flex items-center gap-1 sm:gap-2">
-              <Link
-                to={
-                  role === "admin"
-                    ? "/admin/sos"
-                    : role === "student"
-                      ? "/student/sos"
-                      : "/driver/today"
-                }
-                aria-label="Emergency SOS Safety Shield"
-                className="inline-flex"
-              >
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 touch-manipulation active:scale-95 transition-transform"
-                  aria-label="Emergency SOS Shield"
+              {SOS_ENABLED ? (
+                <Link
+                  to={
+                    role === "admin"
+                      ? "/admin/sos"
+                      : role === "student"
+                        ? "/student/sos"
+                        : "/driver/today"
+                  }
+                  aria-label="Emergency SOS Safety Shield"
+                  className="inline-flex"
                 >
-                  <ShieldAlert className="h-4 w-4" />
-                </Button>
-              </Link>
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 touch-manipulation active:scale-95 transition-transform"
+                    aria-label="Emergency SOS Shield"
+                  >
+                    <ShieldAlert className="h-4 w-4" />
+                  </Button>
+                </Link>
+              ) : role !== "admin" ? (
+                // SOS is off (college decision, 9 Dec 2026): the phone's own call to 112, nothing sent to GreenRide.
+                <a
+                  href={`tel:${EMERGENCY_NUMBER}`}
+                  aria-label={`Emergency: call ${EMERGENCY_NUMBER}. Opens your phone's dialer; GreenRide is not told.`}
+                  className="inline-flex h-11 min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl px-2 text-xs font-bold text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 touch-manipulation active:scale-95 transition-transform"
+                >
+                  <Icons.Phone className="h-4 w-4" aria-hidden="true" />
+                  {EMERGENCY_NUMBER}
+                </a>
+              ) : null}
               <Button
                 size="icon"
                 variant="ghost"

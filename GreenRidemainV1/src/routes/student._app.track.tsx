@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate, Outlet, useParams } from "@tanstack/react-router";
 import { useEffect, useState, useCallback } from "react";
 import { SectionPage } from "@/components/role/SectionPage";
+import { SOS_ENABLED } from "@/lib/features";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { apiRequest, campusDateTime, type PassengerRide } from "@/lib/ride-api";
@@ -338,15 +339,17 @@ function StudentTrackLandingPage() {
                       View My Bookings
                     </Button>
                   </Link>
-                  <Link to="/student/sos">
-                    <Button
-                      variant="ghost"
-                      className="rounded-2xl flex items-center gap-2 text-muted-foreground"
-                    >
-                      <ShieldCheck className="h-4 w-4" />
-                      Safety & SOS
-                    </Button>
-                  </Link>
+                  {SOS_ENABLED && (
+                    <Link to="/student/sos">
+                      <Button
+                        variant="ghost"
+                        className="rounded-2xl flex items-center gap-2 text-muted-foreground"
+                      >
+                        <ShieldCheck className="h-4 w-4" />
+                        Safety & SOS
+                      </Button>
+                    </Link>
+                  )}
                 </div>
               </div>
             </motion.div>

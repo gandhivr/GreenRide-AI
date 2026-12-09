@@ -25,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { can } from "@/lib/admin-permissions";
 import { apiRequest } from "@/lib/ride-api";
+import { SOS_ENABLED } from "@/lib/features";
 
 type RangeValue = "7d" | "30d" | "90d";
 type Summary = {
@@ -179,13 +180,16 @@ function AdminDashboardPage() {
               tone="info"
               delay={0.09}
             />
-            <AdminStatTile
-              label="Active SOS (now)"
-              value={data.kpis.activeSOS}
-              icon={<AlertTriangle className="h-4 w-4" />}
-              tone={data.kpis.activeSOS > 0 ? "danger" : "default"}
-              delay={0.12}
-            />
+            {/* SOS is switched off by college decision (9 Dec 2026, lib/features.ts). */}
+            {SOS_ENABLED && (
+              <AdminStatTile
+                label="Active SOS (now)"
+                value={data.kpis.activeSOS}
+                icon={<AlertTriangle className="h-4 w-4" />}
+                tone={data.kpis.activeSOS > 0 ? "danger" : "default"}
+                delay={0.12}
+              />
+            )}
             <AdminStatTile
               label="Pending verifications (now)"
               value={data.kpis.pendingVerifications}

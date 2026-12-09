@@ -1,4 +1,4 @@
-import {LiveDriverToday} from '@/components/driver/LiveDriverToday';
+import { LiveDriverToday } from "@/components/driver/LiveDriverToday";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
@@ -9,17 +9,68 @@ import { RouteTimeline, SeatOccupancy } from "@/components/driver/RouteTimeline"
 import { LiveMap } from "@/components/driver/LiveMap";
 import { fadeUp, stagger } from "@/components/student/motion";
 import { WeeklySchedule } from "@/components/ride/WeeklySchedule";
-import { Play, Square, Navigation2, MapPin, Users, Clock, Star, Phone, MessageSquare, Wallet, ShieldAlert, Radio } from "lucide-react";
+import {
+  Play,
+  Square,
+  Navigation2,
+  MapPin,
+  Users,
+  Clock,
+  Star,
+  Phone,
+  MessageSquare,
+  Wallet,
+  ShieldAlert,
+  Radio,
+} from "lucide-react";
 import { toast } from "sonner";
 import { triggerRideSOS } from "@/lib/api/sos";
+import { SOS_ENABLED } from "@/lib/features";
+import { EmergencyCallButton } from "@/components/safety/EmergencyCallButton";
 import { updateDriverLocation } from "@/lib/api/tracking";
 import { getDriverRides, type DriverRide } from "@/lib/ride-api";
 
 const TODAY = [
-  { id: "t1", time: "08:15 AM", from: "North Gate", to: "Block A", pax: 3, seats: 4, price: 22, status: "current" as const },
-  { id: "t2", time: "10:30 AM", from: "Library Lane", to: "Innovation Hub", pax: 2, seats: 3, price: 25, status: "upcoming" as const },
-  { id: "t3", time: "01:20 PM", from: "Sports Complex", to: "South Gate", pax: 4, seats: 4, price: 18, status: "upcoming" as const },
-  { id: "t4", time: "05:45 PM", from: "Block A", to: "North Gate", pax: 2, seats: 4, price: 22, status: "upcoming" as const },
+  {
+    id: "t1",
+    time: "08:15 AM",
+    from: "North Gate",
+    to: "Block A",
+    pax: 3,
+    seats: 4,
+    price: 22,
+    status: "current" as const,
+  },
+  {
+    id: "t2",
+    time: "10:30 AM",
+    from: "Library Lane",
+    to: "Innovation Hub",
+    pax: 2,
+    seats: 3,
+    price: 25,
+    status: "upcoming" as const,
+  },
+  {
+    id: "t3",
+    time: "01:20 PM",
+    from: "Sports Complex",
+    to: "South Gate",
+    pax: 4,
+    seats: 4,
+    price: 18,
+    status: "upcoming" as const,
+  },
+  {
+    id: "t4",
+    time: "05:45 PM",
+    from: "Block A",
+    to: "North Gate",
+    pax: 2,
+    seats: 4,
+    price: 22,
+    status: "upcoming" as const,
+  },
 ];
 
 const PASSENGERS = [
@@ -58,7 +109,7 @@ function TodayPage() {
         const rides = await getDriverRides();
         if (!isMounted) return;
         const found = rides.find((r) =>
-          ["ongoing", "active", "scheduled", "upcoming"].includes(r.rideStatus)
+          ["ongoing", "active", "scheduled", "upcoming"].includes(r.rideStatus),
         );
         if (found) {
           setRealActiveRide(found);
@@ -97,9 +148,8 @@ function TodayPage() {
     try {
       const rides = await getDriverRides().catch(() => []);
       const activeRide =
-        rides.find((r) =>
-          ["ongoing", "active", "scheduled", "upcoming"].includes(r.rideStatus)
-        ) || realActiveRide;
+        rides.find((r) => ["ongoing", "active", "scheduled", "upcoming"].includes(r.rideStatus)) ||
+        realActiveRide;
 
       if (!activeRide?._id) {
         toast.error("No active hosted ride found", {
@@ -148,7 +198,7 @@ function TodayPage() {
           enableHighAccuracy: true,
           timeout: 10000,
           maximumAge: 2000,
-        }
+        },
       );
 
       watchIdRef.current = watchId;
@@ -167,7 +217,11 @@ function TodayPage() {
   // Guaranteed cleanup on unmount
   useEffect(() => {
     return () => {
-      if (watchIdRef.current !== null && typeof navigator !== "undefined" && navigator.geolocation) {
+      if (
+        watchIdRef.current !== null &&
+        typeof navigator !== "undefined" &&
+        navigator.geolocation
+      ) {
         navigator.geolocation.clearWatch(watchIdRef.current);
         watchIdRef.current = null;
       }
@@ -192,7 +246,7 @@ function TodayPage() {
               clearTimeout(t);
               resolve({});
             },
-            { timeout: 2500 }
+            { timeout: 2500 },
           );
         });
       } catch {
@@ -203,13 +257,13 @@ function TodayPage() {
     try {
       const rides = await getDriverRides().catch(() => []);
       const activeRide =
-        rides.find((r) =>
-          ["ongoing", "active", "scheduled", "upcoming"].includes(r.rideStatus)
-        ) || realActiveRide;
+        rides.find((r) => ["ongoing", "active", "scheduled", "upcoming"].includes(r.rideStatus)) ||
+        realActiveRide;
 
       if (!activeRide?._id) {
         toast.error("No active hosted ride found", {
-          description: "Driver SOS must be attached to an ongoing or scheduled ride you are driving.",
+          description:
+            "Driver SOS must be attached to an ongoing or scheduled ride you are driving.",
         });
         return;
       }
@@ -227,7 +281,8 @@ function TodayPage() {
         toast.info("Active SOS incident already logged for this ride.");
       } else {
         toast.error("SOS alert recorded", {
-          description: "GreenRide safety staff are alerted in the app. This is not an emergency service: call 112.",
+          description:
+            "GreenRide safety staff are alerted in the app. This is not an emergency service: call 112.",
         });
       }
     } catch (err: any) {
@@ -243,19 +298,36 @@ function TodayPage() {
     <SectionPage
       title="Today's route"
       subtitle="Live navigation, passengers, and schedule at a glance."
-      action={<Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary">Shared Campus Commute · Zero Cost</Badge>}
+      action={
+        <Badge variant="outline" className="border-primary/30 bg-emerald-soft text-primary">
+          Shared Campus Commute · Zero Cost
+        </Badge>
+      }
     >
-      <motion.div variants={stagger()} initial="hidden" animate="show" className="grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+      <motion.div
+        variants={stagger()}
+        initial="hidden"
+        animate="show"
+        className="grid gap-6 lg:grid-cols-[1.5fr_1fr]"
+      >
         <motion.div variants={fadeUp} className="space-y-6">
-          <LiveMap pickup={realActiveRide?.source.address || active.from} drop={realActiveRide?.destination.address || active.to} progress={started ? 0.42 : 0.02} />
+          <LiveMap
+            pickup={realActiveRide?.source.address || active.from}
+            drop={realActiveRide?.destination.address || active.to}
+            progress={started ? 0.42 : 0.02}
+          />
 
           <div className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <div className="text-xs uppercase tracking-widest text-muted-foreground">Active ride</div>
+                <div className="text-xs uppercase tracking-widest text-muted-foreground">
+                  Active ride
+                </div>
                 <div className="mt-1 text-lg font-bold flex items-center gap-2">
                   <MapPin className="h-4 w-4 text-primary" />
-                  {realActiveRide ? `${realActiveRide.source.address} → ${realActiveRide.destination.address}` : `${active.from} → ${active.to}`}
+                  {realActiveRide
+                    ? `${realActiveRide.source.address} → ${realActiveRide.destination.address}`
+                    : `${active.from} → ${active.to}`}
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -273,7 +345,11 @@ function TodayPage() {
                     <Square className="mr-1 h-3 w-3" /> End ride
                   </Button>
                 ) : (
-                  <Button size="sm" className="bg-brand-gradient text-brand-foreground shadow-glow rounded-xl" onClick={() => setStarted(true)}>
+                  <Button
+                    size="sm"
+                    className="bg-brand-gradient text-brand-foreground shadow-glow rounded-xl"
+                    onClick={() => setStarted(true)}
+                  >
                     <Play className="mr-1 h-3 w-3" /> Start ride
                   </Button>
                 )}
@@ -286,7 +362,8 @@ function TodayPage() {
                     className="border-emerald-500/50 bg-emerald-50/50 text-emerald-700 hover:bg-emerald-100/60 dark:bg-emerald-950/30 dark:text-emerald-400 rounded-xl"
                     onClick={stopLocationSharing}
                   >
-                    <Radio className="mr-1 h-3.5 w-3.5 text-emerald-500 animate-pulse" /> Stop Sharing
+                    <Radio className="mr-1 h-3.5 w-3.5 text-emerald-500 animate-pulse" /> Stop
+                    Sharing
                   </Button>
                 ) : (
                   <Button
@@ -299,15 +376,19 @@ function TodayPage() {
                   </Button>
                 )}
 
-                <Button
-                  size="sm"
-                  disabled={sosSubmitting}
-                  onClick={handleDriverSOS}
-                  className="bg-destructive text-white hover:bg-destructive/90 rounded-xl shadow-glow gap-1"
-                >
-                  <ShieldAlert className="h-3.5 w-3.5" />
-                  {sosActive ? "SOS Active" : "Emergency SOS"}
-                </Button>
+                {SOS_ENABLED ? (
+                  <Button
+                    size="sm"
+                    disabled={sosSubmitting}
+                    onClick={handleDriverSOS}
+                    className="bg-destructive text-white hover:bg-destructive/90 rounded-xl shadow-glow gap-1"
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5" />
+                    {sosActive ? "SOS Active" : "Emergency SOS"}
+                  </Button>
+                ) : (
+                  <EmergencyCallButton className="h-8" />
+                )}
               </div>
             </div>
 
@@ -328,7 +409,12 @@ function TodayPage() {
                 </div>
                 {lastLocationSentAt && (
                   <span className="text-[11px] opacity-75">
-                    Sent {new Date(lastLocationSentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                    Sent{" "}
+                    {new Date(lastLocationSentAt).toLocaleTimeString([], {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      second: "2-digit",
+                    })}
                   </span>
                 )}
               </div>
@@ -336,37 +422,87 @@ function TodayPage() {
             <div className="mt-5 grid gap-6 md:grid-cols-[1fr_auto]">
               <RouteTimeline
                 stops={[
-                  { label: "North Gate Hostel", sub: "Ananya + Rohan boarded", time: "08:15", pax: 2, kind: "pickup", status: started ? "done" : "current" },
-                  { label: "Library Lane", sub: "Priya waiting", time: "08:20", pax: 1, kind: "stop", status: started ? "current" : "pending" },
-                  { label: "Main Campus — Block A", sub: "Final drop", time: "08:27", kind: "drop", status: "pending" },
+                  {
+                    label: "North Gate Hostel",
+                    sub: "Ananya + Rohan boarded",
+                    time: "08:15",
+                    pax: 2,
+                    kind: "pickup",
+                    status: started ? "done" : "current",
+                  },
+                  {
+                    label: "Library Lane",
+                    sub: "Priya waiting",
+                    time: "08:20",
+                    pax: 1,
+                    kind: "stop",
+                    status: started ? "current" : "pending",
+                  },
+                  {
+                    label: "Main Campus — Block A",
+                    sub: "Final drop",
+                    time: "08:27",
+                    kind: "drop",
+                    status: "pending",
+                  },
                 ]}
               />
               <div className="flex flex-col gap-3">
                 <div className="rounded-2xl bg-secondary/40 p-4">
                   <div className="text-xs text-muted-foreground">Seat occupancy</div>
-                  <div className="mt-2"><SeatOccupancy total={active.seats} filled={active.pax} /></div>
+                  <div className="mt-2">
+                    <SeatOccupancy total={active.seats} filled={active.pax} />
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 gap-2 rounded-2xl bg-secondary/40 p-3 text-center text-xs">
-                  <div><Clock className="mx-auto h-4 w-4 text-primary" /><div className="mt-1 font-bold">12 min</div><div className="text-muted-foreground">ETA</div></div>
-                  <div><Users className="mx-auto h-4 w-4 text-primary" /><div className="mt-1 font-bold">{active.pax} pax</div><div className="text-muted-foreground">Carpool</div></div>
+                  <div>
+                    <Clock className="mx-auto h-4 w-4 text-primary" />
+                    <div className="mt-1 font-bold">12 min</div>
+                    <div className="text-muted-foreground">ETA</div>
+                  </div>
+                  <div>
+                    <Users className="mx-auto h-4 w-4 text-primary" />
+                    <div className="mt-1 font-bold">{active.pax} pax</div>
+                    <div className="text-muted-foreground">Carpool</div>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
 
           <div className="rounded-3xl border border-border/60 bg-card p-6 shadow-elegant">
-            <div className="text-sm font-semibold flex items-center gap-2"><Users className="h-4 w-4 text-primary" /> Passengers on board</div>
+            <div className="text-sm font-semibold flex items-center gap-2">
+              <Users className="h-4 w-4 text-primary" /> Passengers on board
+            </div>
             <div className="mt-4 space-y-3">
               {PASSENGERS.map((p) => (
-                <div key={p.name} className="flex items-center gap-3 rounded-2xl border border-border/60 bg-secondary/30 p-3">
-                  <div className="grid h-11 w-11 place-items-center rounded-full text-xs font-bold text-white shadow-glow" style={{ background: `conic-gradient(from 210deg, oklch(0.7 0.17 ${p.hue}), oklch(0.55 0.17 ${(p.hue + 40) % 360}))` }}>{p.avatar}</div>
+                <div
+                  key={p.name}
+                  className="flex items-center gap-3 rounded-2xl border border-border/60 bg-secondary/30 p-3"
+                >
+                  <div
+                    className="grid h-11 w-11 place-items-center rounded-full text-xs font-bold text-white shadow-glow"
+                    style={{
+                      background: `conic-gradient(from 210deg, oklch(0.7 0.17 ${p.hue}), oklch(0.55 0.17 ${(p.hue + 40) % 360}))`,
+                    }}
+                  >
+                    {p.avatar}
+                  </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm font-semibold">{p.name}</div>
-                    <div className="text-xs text-muted-foreground">Seat {p.seat} · {p.pickup}</div>
+                    <div className="text-xs text-muted-foreground">
+                      Seat {p.seat} · {p.pickup}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1 text-xs"><Star className="h-3 w-3 fill-yellow-400 text-yellow-400" /> {p.rating}</div>
-                  <Button size="icon" variant="outline" className="h-8 w-8"><Phone className="h-3.5 w-3.5" /></Button>
-                  <Button size="icon" variant="outline" className="h-8 w-8"><MessageSquare className="h-3.5 w-3.5" /></Button>
+                  <div className="flex items-center gap-1 text-xs">
+                    <Star className="h-3 w-3 fill-yellow-400 text-yellow-400" /> {p.rating}
+                  </div>
+                  <Button size="icon" variant="outline" className="h-8 w-8">
+                    <Phone className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button size="icon" variant="outline" className="h-8 w-8">
+                    <MessageSquare className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
               ))}
             </div>
@@ -389,13 +525,19 @@ function TodayPage() {
                     <div className="flex items-center justify-between">
                       <div className="text-sm font-bold">{t.time}</div>
                       {t.status === "current" ? (
-                        <Badge className="bg-primary text-primary-foreground animate-pulse">Live</Badge>
+                        <Badge className="bg-primary text-primary-foreground animate-pulse">
+                          Live
+                        </Badge>
                       ) : (
                         <Badge variant="outline">Upcoming</Badge>
                       )}
                     </div>
-                    <div className="mt-1 text-xs text-muted-foreground">{t.from} → {t.to}</div>
-                    <div className="mt-2 text-[11px] text-muted-foreground">{t.pax}/{t.seats} seats · Free Campus Carpool</div>
+                    <div className="mt-1 text-xs text-muted-foreground">
+                      {t.from} → {t.to}
+                    </div>
+                    <div className="mt-2 text-[11px] text-muted-foreground">
+                      {t.pax}/{t.seats} seats · Free Campus Carpool
+                    </div>
                   </button>
                 );
               })}

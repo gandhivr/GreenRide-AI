@@ -10,6 +10,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { apiRequest } from "@/lib/ride-api";
+import { SOS_ENABLED } from "@/lib/features";
 import { useMember } from "@/components/role/RoleLayout";
 import { ForbiddenState } from "@/components/admin/ForbiddenState";
 
@@ -147,28 +148,31 @@ export function RideDetailSheet({
                 </div>
               </div>
 
-              <section aria-label="Safety alerts" className="space-y-2">
-                <h3 className="text-sm font-bold">SOS alerts</h3>
-                {detail.sos.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No SOS raised on this ride.</p>
-                ) : (
-                  detail.sos.map((s) => (
-                    <div
-                      key={s.id}
-                      className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-sm"
-                    >
-                      <Siren className="mt-0.5 h-4 w-4 text-rose-500" />
-                      <div>
-                        <div className="font-semibold capitalize">
-                          {s.by} · {pretty(s.status)}
+              {/* SOS is switched off by college decision (9 Dec 2026, lib/features.ts). */}
+              {SOS_ENABLED && (
+                <section aria-label="Safety alerts" className="space-y-2">
+                  <h3 className="text-sm font-bold">SOS alerts</h3>
+                  {detail.sos.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No SOS raised on this ride.</p>
+                  ) : (
+                    detail.sos.map((s) => (
+                      <div
+                        key={s.id}
+                        className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 text-sm"
+                      >
+                        <Siren className="mt-0.5 h-4 w-4 text-rose-500" />
+                        <div>
+                          <div className="font-semibold capitalize">
+                            {s.by} · {pretty(s.status)}
+                          </div>
+                          <div className="text-xs text-muted-foreground">{fmt(s.createdAt)}</div>
+                          {s.message && <div className="mt-1">{s.message}</div>}
                         </div>
-                        <div className="text-xs text-muted-foreground">{fmt(s.createdAt)}</div>
-                        {s.message && <div className="mt-1">{s.message}</div>}
                       </div>
-                    </div>
-                  ))
-                )}
-              </section>
+                    ))
+                  )}
+                </section>
+              )}
 
               <section aria-label="Passengers" className="space-y-2">
                 <h3 className="text-sm font-bold">Passengers ({detail.passengers.length})</h3>

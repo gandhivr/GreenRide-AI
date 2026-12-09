@@ -1,4 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { SOS_ENABLED } from "@/lib/features";
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -37,6 +38,10 @@ import { applyIncidentUpdate, sosLocationFromFix, sosStaffLine } from "@/lib/sos
 import { apiRequest, ApiRequestError, API_BASE_URL } from "@/lib/ride-api";
 
 export const Route = createFileRoute("/student/_app/sos")({
+  // SOS is switched off by college decision (9 Dec 2026, lib/features.ts): an old link lands on the dashboard.
+  beforeLoad: () => {
+    if (!SOS_ENABLED) throw redirect({ to: "/student/dashboard" });
+  },
   component: SOSPage,
 });
 

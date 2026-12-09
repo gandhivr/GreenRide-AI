@@ -19,6 +19,7 @@ import {
   Clock,
 } from "lucide-react";
 import { useNotifications, AppNotification } from "@/lib/useNotifications";
+import { SOS_ENABLED } from "@/lib/features";
 
 export const Route = createFileRoute("/admin/_app/notifications")({
   component: AdminNotificationsPage,
@@ -26,7 +27,7 @@ export const Route = createFileRoute("/admin/_app/notifications")({
 
 const CATEGORIES = [
   { id: "all", label: "All Alerts" },
-  { id: "safety", label: "SOS & Safety" },
+  { id: "safety", label: SOS_ENABLED ? "SOS & Safety" : "Safety" },
   { id: "driver", label: "Driver Verifications" },
   { id: "system", label: "System Audit" },
 ];
@@ -67,7 +68,11 @@ function AdminNotificationsPage() {
   return (
     <SectionPage
       title="Admin Alerts & Notifications"
-      subtitle="SOS alerts and other notifications sent to your admin account."
+      subtitle={
+        SOS_ENABLED
+          ? "SOS alerts and other notifications sent to your admin account."
+          : "Notifications sent to your admin account."
+      }
       action={
         <div className="flex items-center gap-2">
           {unreadCount > 0 && (
@@ -121,8 +126,9 @@ function AdminNotificationsPage() {
           </div>
           <h3 className="text-base font-bold text-foreground">All Clear & Caught Up</h3>
           <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
-            No notifications in this category. New SOS alerts and other notifications for your
-            account appear here.
+            {SOS_ENABLED
+              ? "No notifications in this category. New SOS alerts and other notifications for your account appear here."
+              : "No notifications in this category. New notifications for your account appear here."}
           </p>
         </div>
       ) : (

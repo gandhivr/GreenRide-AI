@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { apiRequest } from "@/lib/ride-api";
+import { SOS_ENABLED } from "@/lib/features";
 import {
   formFromSettings,
   settingsPatch,
@@ -245,7 +246,10 @@ export function AccountSettings({ role }: { role: "student" | "driver" }) {
               role === "driver" ? "Ride requests and trip updates" : "Booking and trip updates",
               "Requests, acceptances, boarding and trip changes.",
             )}
-            {locked("Safety alerts", "SOS and safety messages.")}
+            {locked(
+              "Safety alerts",
+              SOS_ENABLED ? "SOS and safety messages." : "Safety messages from GreenRide.",
+            )}
             {toggle(
               "commuteAlerts",
               "Saved-ride alerts",
