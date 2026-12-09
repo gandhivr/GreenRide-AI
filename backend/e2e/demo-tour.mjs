@@ -1,13 +1,13 @@
 /**
  * Guided demo tour for presenting GreenRide AI: plays the main flow in two VISIBLE Chrome windows
- * (rider on the left, driver / Safety Operator on the right) with a visible cursor that moves to every
+ * (rider on the left, driver on the right) with a visible cursor that moves to every
  * button before it is clicked, readable typing, and a caption for every step. Both windows are
  * recorded and combined side by side into one MP4 you can show if live demoing is not possible.
  *
  * Flow: driver publishes a ride → rider finds and requests it → driver accepts → rider gets a boarding
  * code → driver verifies it → starts the ride → live tracking (SIMULATED GPS, labelled) → completes →
- * rider sees points → rider settings → SOS with honest staged status, acknowledged and resolved by a
- * Safety Operator.
+ * rider sees points → rider settings → the "Call 112" link (SOS was removed by college decision,
+ * 9 Dec 2026).
  *
  * Prereqs: demo stack (fresh: restart `npm --prefix backend run demo:stack`) + web on :8085.
  * Run (from backend/): node e2e/demo-tour.mjs [--speed 1] [--out <folder>]
@@ -30,7 +30,6 @@ const WEB = process.env.DEMO_WEB || 'http://localhost:8085';
 const PASSWORD = process.env.DEMO_PASSWORD || 'GreenRideDemo#2026';
 const DRIVER = 'demo.driver.b@greenride.test';
 const RIDER = 'demo.rider1@greenride.test';
-const SAFETY = 'demo.safety@greenride.test';
 const SPEED = Number(arg('--speed', '1')) || 1; // 2 = twice as slow
 const HEADLESS = process.argv.includes('--headless');
 const OUT = path.resolve(arg('--out', path.join(here, '..', '..', 'demo-video')));
@@ -268,40 +267,13 @@ try {
   await R.getByText('All changes saved').waitFor({ timeout: 20_000 });
   await wait(2000);
 
-  await say(both, 'Step 11 — Safety: a Safety Operator (admin role) opens the SOS page.');
-  await who(D, 'SAFETY OPERATOR (admin)');
-  await D.evaluate(() => localStorage.clear());
-  await signIn(D, '/admin/login', SAFETY, 'Continue', /\/admin\/dashboard/);
-  await who(D, 'SAFETY OPERATOR (admin)');
-  await click(D, sidebar(D, 'SOS'));
-  await wait(1500);
+  // SOS was removed by college decision (9 Dec 2026): nobody can watch alerts around the clock.
+  // The tour only points at the Call 112 link; clicking it would open the computer's dialer app.
+  await say(both, 'Step 11 — Emergency: there is no SOS. The red 112 link opens the phone\'s dialer; GreenRide is not told.');
+  await point(R, R.getByRole('link', { name: /Emergency: call 112/ }).first());
+  await wait(4000);
 
-  await say(both, 'Step 12 — The rider presses SOS. 112 comes first; the page shows only what really happened.');
-  await click(R, R.getByRole('link', { name: /Emergency SOS/ }).first());
-  await R.getByText(/GPS active/).first().waitFor({ timeout: 30_000 });
-  await click(R, R.getByRole('button', { name: 'Trigger Emergency SOS' }));
-  await R.getByText('SOS alert recorded').waitFor({ timeout: 30_000 });
-  await R.locator('[data-stage="email"]', { hasText: /simulated/ }).waitFor({ timeout: 30_000 }).catch(() => undefined);
-  await point(R, R.locator('[data-stage="received"]'));
-  await wait(3500);
-
-  await say(both, 'Step 13 — The Safety Operator sees the alert with its delivery evidence and acknowledges it.');
-  await click(D, D.getByRole('button', { name: /Refresh/ }));
-  await click(D, D.getByRole('button', { name: /Acknowledge/ }).first());
-  await R.locator('[data-stage="ack"][data-state="done"]').waitFor({ timeout: 30_000 });
-  await say(both, 'Step 13 — The rider\'s page updates live: "acknowledged".');
-  await point(R, R.locator('[data-stage="ack"]'));
-  await wait(3000);
-
-  await say(both, 'Step 14 — The operator resolves the alert with a note; the rider sees it straight away.');
-  await click(D, D.getByRole('button', { name: /^Resolve$/ }).first());
-  await type(D, D.getByPlaceholder(/What did you do\?/), 'Phoned the student (demo); they are safe.');
-  await click(D, D.getByRole('button', { name: 'Confirm Resolution' }));
-  await R.locator('[data-stage="closed"]').waitFor({ timeout: 30_000 });
-  await point(R, R.locator('[data-stage="closed"]'));
-  await wait(3000);
-
-  await say(both, 'Done — free LJ carpool: publish → request → accept → boarding code → live tracking → complete → points once, with honest SOS.');
+  await say(both, 'Done — free LJ carpool: publish → request → accept → boarding code → live tracking → complete → points once. In an emergency, call 112.');
   await wait(5000);
   ok = true;
 } catch (err) {
