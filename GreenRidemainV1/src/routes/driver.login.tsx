@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { StepShell } from "@/components/auth/StepShell";
+import { FormAlert } from "@/components/a11y/LiveRegion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,10 +92,10 @@ function DriverLoginPage() {
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
-          <div className="flex items-center gap-2 rounded-xl bg-destructive/10 p-3 text-xs text-destructive">
+          <FormAlert className="flex items-center gap-2 rounded-xl bg-destructive/10 p-3 text-xs text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{error}</span>
-          </div>
+          </FormAlert>
         )}
         <div>
           <Label className="text-xs uppercase tracking-wider text-muted-foreground">

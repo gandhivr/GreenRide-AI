@@ -22,11 +22,16 @@ export function StatusFeedback({
   message?: string;
   className?: string;
 }) {
+  // C10: errors interrupt the screen reader (assertive); success/progress wait for a pause (polite).
+  const assertive = kind === "error" || kind === "warning";
   return (
     <AnimatePresence mode="wait">
       {kind && (
         <motion.div
           key={kind + (title ?? "")}
+          role={assertive ? "alert" : "status"}
+          aria-live={assertive ? "assertive" : "polite"}
+          aria-atomic="true"
           initial={{ opacity: 0, y: 8, scale: 0.98 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: -6, scale: 0.98 }}

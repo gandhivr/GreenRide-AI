@@ -120,6 +120,11 @@ export function RegularCommuteSection() {
   const [maxDeviation, setMaxDeviation] = useState(3);
   const [preferredAreas, setPreferredAreas] = useState("Bapunagar, Shivranjani, Iscon");
 
+  // N61: seats must follow the chosen vehicle. A one-seat scooter can only ever offer one seat, so the
+  // form caps and clamps to the selected vehicle's capacity instead of a fixed "3 seats max 6".
+  const selectedVehicle = vehicles.find((v) => v._id === vehicleId) || null;
+  const maxSeats = selectedVehicle?.seatCapacity ?? 6;
+
   const fetchProfileAndVehicles = async () => {
     setLoading(true);
     try {
@@ -182,6 +187,14 @@ export function RegularCommuteSection() {
   useEffect(() => {
     void fetchProfileAndVehicles();
   }, []);
+
+  // N61: when the selected vehicle can't seat the current value (e.g. switching to a 1-seat scooter),
+  // clamp down so the routine isn't silently rejected for asking more seats than the vehicle has.
+  useEffect(() => {
+    const v = vehicles.find((x) => x._id === vehicleId);
+    if (v && seats > v.seatCapacity) setSeats(v.seatCapacity);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vehicleId, vehicles]);
 
   /**
    * Refresh only the saved routine's summary (hold flag, upcoming rides). Never shows the spinner and
@@ -646,7 +659,7 @@ export function RegularCommuteSection() {
                 setHomeLat("");
                 setHomeLng("");
               }}
-              presetIds={["prahlad-nagar", "bapunagar", "satellite", "iscon"]}
+              presetIds={["prahlad-nagar", "shivranjani", "iscon", "pakwan"]}
               enableGpsButton={true}
               required
               accentColor="primary"
@@ -766,7 +779,8 @@ export function RegularCommuteSection() {
                 ) : (
                   vehicles.map((v) => (
                     <option key={v._id} value={v._id}>
-                      {v.company} {v.model} ({v.registrationNumber})
+                      {[v.company, v.model].filter(Boolean).join(" ")}
+                      {v.registrationNumber ? ` (${v.registrationNumber})` : ""}
                     </option>
                   ))
                 )}
@@ -780,11 +794,18 @@ export function RegularCommuteSection() {
               <Input
                 type="number"
                 min={1}
-                max={6}
+                max={maxSeats}
                 value={seats}
-                onChange={(e) => setSeats(Number(e.target.value))}
+                onChange={(e) =>
+                  setSeats(Math.max(1, Math.min(maxSeats, Number(e.target.value))))
+                }
                 className="rounded-2xl h-11 text-xs"
               />
+              {selectedVehicle ? (
+                <p className="mt-1 text-[10px] text-muted-foreground">
+                  Up to {maxSeats} seat{maxSeats === 1 ? "" : "s"} on this vehicle
+                </p>
+              ) : null}
             </div>
 
             <div>
