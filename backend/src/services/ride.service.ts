@@ -15,7 +15,7 @@ import { Booking, BookingStatus } from '../models/booking.model.js';
 import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
 import { AffiliationService, checkGates } from './affiliation.service.js';
 import { getCampusConfig, type EndpointClass } from '../config/campus.js';
-const vehicleFields = 'company model color vehicleType fuelType seatCapacity vehiclePhoto';
+const vehicleFields = 'company model color vehicleType fuelType seatCapacity vehiclePhoto registrationNumber';
 const publicFields = 'source destination intermediateStops departureTime arrivalTime availableSeats bookedSeats pricePerSeat rideStatus rideType rideVisibility allowWomenOnly allowLuggage helmetAvailable musicPreference driverId vehicleId';
 /**
  * M5 (N19): named places come from config/campus.ts - the same gates and meeting points the web app
