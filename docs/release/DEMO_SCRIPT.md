@@ -1,4 +1,7 @@
-# GreenRide AI — Demo script for 4 December 2026 (scheduled trip, synthetic accounts)
+# GreenRide AI — Demo script, click by click (synthetic accounts)
+
+Written for the 4 Dec review and kept up to date since. For the Director's presentation on 14 Dec,
+the running order, what to say and the fallbacks are in [`DIRECTOR_PRESENTATION.md`](DIRECTOR_PRESENTATION.md).
 
 Everything below runs **locally** against a throwaway database with **clearly synthetic accounts**
 (`@greenride.test`, a reserved test domain). No real student data, no real email (alert and code
@@ -142,7 +145,7 @@ privately in the database (re-encoded, location data removed) and deleted 30 day
 decision. Automated (it also checks that a limited admin role is refused, so start the stack with
 `-- --all-admin-roles`): `node backend/e2e/m3-documents-rbac.mjs`.
 
-**5d. One-tap live commute (M6, ≈3 minutes; branch `claude/affectionate-boyd-41a49a`).** Needs three windows (Driver C,
+**5d. One-tap live commute (M6, ≈3 minutes; merged into `main` as PR #11, on in the demo stack, off on the live site).** Needs three windows (Driver C,
 Driver D, Rider One), each with its own simulated location (§3, Sensors → Location → Other…): **Driver C** `23.013, 72.5061`
 (Prahlad Nagar Garden area), **Driver D** `23.0273, 72.5075` (Iscon Cross Roads area), **Rider One** `23.0079, 72.4953`
 (on the road to the main gate). The demo stack turns live commute on; C and D already have a saved commute to LJ Campus Main
@@ -185,8 +188,8 @@ To show the app without live commute, start the stack with `LIVE_COMMUTE_ENABLED
 
 - Local development build, synthetic data, throwaway database; not the deployed site; **not** a
   signed Android release.
-- **One-tap live commute (M6) is the core slice only** (segment 5d, branch `claude/affectionate-boyd-41a49a`, not yet
-  merged): offers reach a driver only while the app is open on their device; the radar map, the admin live-requests view
+- **One-tap live commute (M6) is the core slice only** (segment 5d; merged into `main`, switched off on the live site by
+  `LIVE_COMMUTE_ENABLED` until the pilot): offers reach a driver only while the app is open on their device; the radar map, the admin live-requests view
   and pickups at a second gate are not part of it (HANDOVER §6d "Not done").
 - **Android: pending.** A debug APK of this branch was built on 3 Dec (`evidence/m9-android/`), but it
   has not been installed or tested on a phone yet.
@@ -194,6 +197,7 @@ To show the app without live commute, start the stack with `LIVE_COMMUTE_ENABLED
 - Alerts appear while the app is open; there are no push notifications when backgrounded or locked.
 - **There is no SOS** (college decision, 9 Dec 2026). The app offers only the phone's own call to 112;
   GreenRide does not monitor emergencies.
-- Institute/gate affiliation (M5) and background jobs (M8) are not part of this demo. The evening departure from the gate
+- Background jobs (M8) are not part of this demo. Institute/gate affiliation (M5) is built and live; in the demo, Drivers
+  A–D are already campus-confirmed (the gate list is provisional until LJ confirms it). The evening departure from the gate
   is built (Go online · from LJ Campus Main Gate, leaving now / in 10–30 min) but not in the automated walkthrough. M7 (real settings, no fabricated groups/claims) is
   done (`2cf3ea4`); saved-ride alerts for manually published rides (F7) are still pending.
