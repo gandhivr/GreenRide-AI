@@ -1,0 +1,23 @@
+✔ N64: scheduled rides from a saved commute show a home area, never the exact home; a public meeting point stays exact (4952.2745ms)
+✖ N64: a routine created through the API leaves out route points and stops near the home, whichever end the home is (357.1962ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 6610.7962
+
+✖ failing tests:
+
+test at tests\live-session.test.ts:1:14708
+✖ N64: a routine created through the API leaves out route points and stops near the home, whichever end the home is (357.1962ms)
+  AssertionError [ERR_ASSERTION]: home at start, morning: no typed home address or private stop
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: '{"_id":"6b1ab4a45182f2492b03e540","driverProfileId":"6b1ab4a45182f2492b03e52f","driverId":"6b1ab4a45182f2492b03e52d","vehicleId":"6b1ab4a45182f2492b03e531","source":{"address":"Home area near Iscon Cross Roads","location":{"type":"Point","coordinates":[72.51009,23.028207]}},"destination":{"address":"LJ Campus Main Gate","location":{"type":"Point","coordinates":[72.4888,22.9975]},"gateId":"lj-main-gate"},"intermediateStops":[{"name":"Private Lane corner (synthetic)","location":{"type":"Point","coordinates":[72.5087,23.028000000000002]},"stopOrder":1},{"name":"Midway stop (synthetic)","location":{"type":"Point","coordinates":[72.49586666666667,23.008333333333333]},"stopOrder":2}],"coordinates":[[72.51,23.03],[72.5087,23.028000000000002],[72.50293333333335,23.019166666666667],[72.49586666666667,23.008333333333333],[72.4888,22.9975]],"locationSequence":0,"routePolyline":"","departureTime":"2026-12-10T19:18:00.000Z","availableSeats":2,"bookedSeats":0,"pricePerSeat":0,"recurringRide":true,"recurringDays":[],"recurringTemplateId":"6b1ab4a45182f2492b03e53a","occurrenceDate":"2026-12-11","commuteType":"morning","isArrived":false,"rideStatus":"scheduled","rideType":"scheduled","rideVisibility":"public","maxDetourDistance":2000,"allowWomenOnly":false,"allowLuggage":true,"helmetAvailable":false,"musicPreference":"any","estimatedDistance":0,"estimatedDuration":0,"isDeleted":false,"createdAt":"2026-12-10T14:18:12.235Z","updatedAt":"2026-12-10T14:18:12.235Z","__v":0}',
+    expected: /Private Lane/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }

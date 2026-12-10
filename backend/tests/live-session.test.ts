@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { setupTestDb, startTestServer, disconnectDb, type TestServer } from './helpers.js';
 import { makeActiveDriver } from './affiliation-fixtures.js';
-import { makeLiveDriver, goOnline, heartbeat, onlineAt, GATE, H, P, VERIFIED_AFFILIATION, objectIdsIn } from './live-fixtures.js';
+import { makeLiveDriver, goOnline, heartbeat, onlineAt, istClock, GATE, H, P, P2, VERIFIED_AFFILIATION, objectIdsIn } from './live-fixtures.js';
 
 process.env.LIVE_COMMUTE_ENABLED = 'true';
 
@@ -273,6 +273,120 @@ test('a passenger account cannot go online or heartbeat', async () => {
   assert.equal(r.status, 403, JSON.stringify(r.json));
   const hb = await heartbeat(server, p.token, H);
   assert.ok([403, 409].includes(hb.status), JSON.stringify(hb.json));
+});
+
+test('N64: scheduled rides from a saved commute show a home area, never the exact home; a public meeting point stays exact', async () => {
+  const save = async (token: string, vehicleId: string, homeAddress: string, home: { lat: number; lng: number }) =>
+    server.api('/commute/profile', {
+      method: 'POST',
+      token,
+      body: {
+        homeAddress,
+        homeLat: home.lat,
+        homeLng: home.lng,
+        collegeAddress: 'LJ Campus Main Gate',
+        collegeLat: GATE.lat,
+        collegeLng: GATE.lng,
+        collegeGateId: GATE.id,
+        morningDepartureTime: istClock(5),
+        eveningReturnTime: istClock(6),
+        activeDays: [0, 1, 2, 3, 4, 5, 6],
+        availableSeats: 2,
+        vehicleId,
+      },
+    });
+  const homeEnd = (r: any) => (r.commuteType === 'evening' ? r.destination : r.source);
+
+  // A private home with a typed street address (synthetic).
+  const d = await makeActiveDriver(server, { affiliation: VERIFIED_AFFILIATION });
+  const typed = '12 Private Lane, Test Society (synthetic)';
+  const saved = await save(d.token, String(d.vehicle._id), typed, H);
+  assert.equal(saved.status, 200, JSON.stringify(saved.json));
+  const rides = await M.Ride.find({ driverId: d.user._id, recurringRide: true }).lean();
+  assert.ok(rides.some((r: any) => r.commuteType === 'morning') && rides.some((r: any) => r.commuteType === 'evening'), 'both directions generated');
+  for (const r of rides) {
+    const end = homeEnd(r);
+    const [lng, lat] = end.location.coordinates;
+    assert.ok(lng !== H.lng || lat !== H.lat, `${r.commuteType}: never the exact home point`);
+    assert.ok(Math.hypot((lat - H.lat) * 111_000, (lng - H.lng) * 102_000) <= 500, `${r.commuteType}: within the ~500 m home area`);
+    assert.match(end.address, /^Home area/);
+    assert.doesNotMatch(end.address, /Private Lane/);
+  }
+  assert.doesNotMatch(JSON.stringify(saved.json.data.upcomingRides), /Private Lane/, 'the rides in the save response carry no typed address');
+  const own = await server.api('/commute/profile', { token: d.token });
+  assert.equal(own.json.data.profile.homeLocation.address, typed, "the driver's own form still shows what they saved");
+
+  // Going online uses the same home area as the scheduled rides (so reuse keeps matching).
+  const on = await goOnline(server, d.token);
+  assert.equal(on.status, 201, JSON.stringify(on.json));
+  // The routine's rides are 5-6 h away, outside the reuse window, so this is a new ride snapped on its own.
+  assert.equal(on.json.data.rideOrigin, 'created');
+  assert.ok(!rides.some((r: any) => String(r._id) === String(on.json.data.ride.id)), 'a separate live ride');
+  const live = await M.Ride.findById(on.json.data.ride.id).lean();
+  assert.deepEqual(live.source.location.coordinates, homeEnd(rides[0]).location.coordinates);
+
+  // A home saved at a public meeting point (Iscon Cross Roads) is public already: kept exactly, by its public name.
+  const m = await makeActiveDriver(server, { affiliation: VERIFIED_AFFILIATION });
+  const atIscon = await save(m.token, String(m.vehicle._id), 'Iscon Cross Roads', { lat: 23.0273, lng: 72.5075 });
+  assert.equal(atIscon.status, 200, JSON.stringify(atIscon.json));
+  const iscon = await M.Ride.find({ driverId: m.user._id, recurringRide: true }).lean();
+  assert.ok(iscon.length > 0);
+  for (const r of iscon) {
+    assert.equal(homeEnd(r).address, 'Iscon Cross Roads');
+    assert.deepEqual(homeEnd(r).location.coordinates, [72.5075, 23.0273]);
+  }
+});
+
+test('N64: a routine created through the API leaves out route points and stops near the home, whichever end the home is', async () => {
+  const point = (p: { lat: number; lng: number }) => ({ type: 'Point', coordinates: [p.lng, p.lat] });
+  const metresFromHome = (c: number[]) => Math.hypot((c[1] - H.lat) * 111_000, (c[0] - H.lng) * 102_000);
+  const nearHome = { lat: H.lat - 0.002, lng: H.lng - 0.0013 }; // ~260 m from H, on the way to the gate
+  const homeLoc = { address: '12 Private Lane (synthetic)', location: point(H) };
+  const gateLoc = { address: 'LJ Campus Main Gate', location: point(GATE), gateId: GATE.id };
+  const route = [H, nearHome, P, P2, GATE].map((p) => [p.lng, p.lat]);
+  const stops = [
+    { name: 'Private Lane corner (synthetic)', location: point(nearHome), stopOrder: 1 },
+    { name: 'Midway stop (synthetic)', location: point(P2), stopOrder: 2 },
+  ];
+
+  for (const homeAtStart of [true, false]) {
+    const d = await makeActiveDriver(server, { affiliation: VERIFIED_AFFILIATION });
+    const r = await server.api('/commute/recurring-templates', {
+      method: 'POST',
+      token: d.token,
+      body: {
+        name: 'API routine (synthetic)',
+        vehicleId: String(d.vehicle._id),
+        source: homeAtStart ? homeLoc : gateLoc,
+        destination: homeAtStart ? gateLoc : homeLoc,
+        intermediateStops: homeAtStart ? stops : [...stops].reverse().map((s, i) => ({ ...s, stopOrder: i + 1 })),
+        coordinates: homeAtStart ? route : [...route].reverse(),
+        daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+        departureTime: istClock(5),
+        returnDepartureTime: istClock(6),
+        commuteType: 'both',
+        availableSeats: 2,
+        startDate: new Date().toISOString(),
+        endDate: new Date(Date.now() + 7 * 86_400_000).toISOString(),
+      },
+    });
+    assert.equal(r.status, 201, JSON.stringify(r.json));
+    const rides = await M.Ride.find({ driverId: d.user._id, recurringRide: true }).lean();
+    assert.ok(rides.length > 0, 'rides generated');
+    for (const ride of rides) {
+      const label = `home at ${homeAtStart ? 'start' : 'end'}, ${ride.commuteType}`;
+      assert.doesNotMatch(JSON.stringify(ride), /Private Lane/, `${label}: no typed home address or private stop`);
+      const ends = [ride.source, ride.destination];
+      const home = ends.find((e: any) => !e.gateId);
+      assert.ok(home && ends.some((e: any) => e.gateId === GATE.id), `${label}: one end is the gate`);
+      assert.ok(metresFromHome(home.location.coordinates) > 0 && metresFromHome(home.location.coordinates) <= 500, `${label}: home end is the area`);
+      assert.match(home.address, /^Home area/);
+      for (const c of ride.coordinates ?? []) assert.ok(metresFromHome(c) > 500, `${label}: no route point inside the home area`);
+      for (const s of ride.intermediateStops ?? []) assert.ok(metresFromHome(s.location.coordinates) > 500, `${label}: no stop inside the home area`);
+      assert.ok((ride.intermediateStops ?? []).some((s: any) => s.name === 'Midway stop (synthetic)'), `${label}: stops away from home are kept`);
+      assert.ok((ride.coordinates ?? []).length >= 2, `${label}: the rest of the route is kept`);
+    }
+  }
 });
 
 test('session views carry no passenger or other-driver identifiers', async () => {
