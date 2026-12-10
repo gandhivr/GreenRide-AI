@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { StatCard } from "@/components/app/parts";
 import { QuickActions } from "@/components/role/QuickActions";
+import { RideNowCard } from "@/components/live/RideNowCard";
 import { fadeUp, stagger } from "@/components/student/motion";
 import { apiRequest } from "@/lib/ride-api";
 
@@ -108,6 +109,11 @@ function StudentDashboard() {
             </Link>
           </div>
         </div>
+      </motion.div>
+
+      {/* M6: Ride now (hidden while LIVE_COMMUTE_ENABLED is off) */}
+      <motion.div variants={fadeUp}>
+        <RideNowCard />
       </motion.div>
 
       {/* Quick Commute Shortcuts (M7: the weather placeholder was removed) */}

@@ -23,6 +23,7 @@ import adminRidesRoutes from './routes/adminRides.routes.js';
 import documentRoutes from './routes/document.routes.js';
 import readinessRoutes from './routes/readiness.routes.js';
 import commuteRoutes from './routes/commute.routes.js';
+import liveCommuteRoutes from './routes/liveCommute.routes.js';
 import geoRoutes from './routes/geo.routes.js';
 import { authenticate } from './middleware/auth.middleware.js';
 import { geoRateLimiter } from './middleware/rateLimiter.js';
@@ -73,6 +74,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/student-master', studentMasterRoutes);
 app.use('/api/verification', verificationRoutes);
 app.use('/api/driver/verification', driverVerificationRoutes);
+// M6 live commute (go online, Ride now, offers): before the booking routes, behind LIVE_COMMUTE_ENABLED.
+app.use('/api', liveCommuteRoutes);
 app.use('/api', rideBookingRoutes);
 app.use('/api', rideExecutionRoutes);
 app.use('/api/rides', rideRoutes);

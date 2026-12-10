@@ -1,6 +1,6 @@
 # GreenRide AI — Release handover (checkpoint after M2, M3, M4, M5 and two review rounds)
 
-_Updated 9 Dec 2026 (SOS switched off by college decision, §6b; M5 merged, §6a). Durable checkpoint: what changed, evidence, open blockers, next step, rollback._
+_Updated 9 Dec 2026 (SOS switched off by college decision, §6b; M5 merged, §6a; one admin, §6c; M6 live commute core slice, §6d). Durable checkpoint: what changed, evidence, open blockers, next step, rollback._
 
 ## 1. Where things stand
 
@@ -12,8 +12,9 @@ _Updated 9 Dec 2026 (SOS switched off by college decision, §6b; M5 merged, §6a
 | M5 (8 Dec) | **Done and merged into `main`** (PR gandhivr/GreenRide-AI#8, merge `6ea3bff`) — §6a |
 | SOS (9 Dec) | **Switched off by college decision and merged into `main`** (PR gandhivr/GreenRide-AI#9, merge `63e64e2`); only a "Call 112" button remains — §6b. The recorded demo tour's fix (`5532a6a`) came after that merge and arrives with the one-admin PR |
 | One admin (9 Dec) | **The demo has one admin who can do everything** (college decision), on branch `feat/one-admin` (cut from `feat/sos-switch-off`) — §6c |
-| Not started | M6 (one-tap live dispatch), M8 (jobs/operations), rest of M9 (device checks, release docs); M7 partly done (§11) |
-| **Pending — not claimed** | **One-tap live dispatch (M6): no evidence yet. Android testing of this branch on a phone: not done** (a debug APK pointing at the local demo was built on 3 Dec — `evidence/m9-android/build.json` — but never installed on a device) |
+| M6 (9 Dec) | **Core slice done on branch `claude/affectionate-boyd-41a49a`** (cut from `main` @ `63e64e2`, `main` @ `e4e2678` merged in; in its own PR into `main`): driver goes online once, passenger asks once, ranked offers, first accept books; lifecycle 6g; reuse table 6e. Behind `LIVE_COMMUTE_ENABLED` (off by default). Browser walkthrough 2/2 PASS on `acb8f0e` — §6d. The rest of M6 is listed in §6d |
+| Not started | M8 (jobs/operations), rest of M9 (device checks, release docs); M7 partly done (§11) |
+| **Pending — not claimed** | **M6 beyond the core slice (§6d "Not done"). Android testing of this branch on a phone: not done** (a debug APK pointing at the local demo was built on 3 Dec — `evidence/m9-android/build.json` — but never installed on a device) |
 | Untouched (not ours) | `GreenRidemainV1/src/routeTree.gen.ts` (line-ending drift only), `graphify-out/*` (graphify hook), untracked `PROJECT_OVERVIEW_AND_STATUS.md` |
 | PRs | gandhivr/GreenRide-AI#5 (standalone SOS) was **merged** into `main` (`82fddd5`). No PR is open for this branch yet |
 
@@ -275,6 +276,91 @@ outside the throwaway demo database.
 the passenger policy are owner decisions (plan §2) — the seeded values are synthetic/provisional. The PDF roster path passes
 the institute option through but has no test of its own (the CSV path is tested). A roster-verified person's campus follows
 their roster record; a reviewer decision (source admin) always wins over a later import.
+
+## 6d. M6 — one-tap live commute, core slice (branch `claude/affectionate-boyd-41a49a`, cut from `main` @ `63e64e2`)
+
+**Switch.** `LIVE_COMMUTE_ENABLED` on the API (documented in `backend/.env.example`), **off by default**. Off: every live
+action answers 404 `LIVE_COMMUTE_DISABLED`, the two state reads answer `enabled: false`, the web cards stay hidden and the
+sweeper does not start. The demo stack turns it on (`LIVE_COMMUTE_ENABLED=false` before `demo:stack` turns it off). Live
+actions need the replica set; without it they answer 503 `TRANSACTIONS_REQUIRED` (fail closed). **Rollback:** unset the flag.
+The new collection (`commutesessions`) and the new optional `RideRequest` fields are additive; nothing else changes shape.
+
+**What changed (server)**
+
+- **Driver goes online once** — `POST /api/commute/live/online {direction, seats?, departInMin?, rideId?, confirmReuse?}`
+  from the saved commute (home snapped to a 500 m grid and shown as "Home area (approx.)", gate, vehicle). The M5 gate rule is
+  re-checked (`assertEndpointsPermitted(…, 'go_online')`). From campus: leaving now / in 10 / 20 / 30 min; waiting at the gate
+  needs no GPS. One online session per driver (unique index). 90 min, extend to 120; heartbeat every 20 s; not offered after
+  60 s without heartbeat or fresh GPS, ended after 300 s (`heartbeat_lost`); arriving at the destination ends it.
+  `GET /api/commute/live` returns what the card needs (prepared choices, blockers, open offers, last end reason).
+- **Passenger asks once** — `POST /api/ride-requests/live {pickup, destination, seats, clientRequestId}` (a retried tap
+  never makes a second request), `POST /ride-requests/live/preview` (counts, 12 a minute), `GET /ride-requests/live/current`;
+  cancel through the existing `PATCH /ride-requests/:id/cancel`.
+- **Who gets the offer** — one pure function (`liveEligibility.ts`) for preview, every round and the accept re-check. Hard
+  gates: fresh position, free seats, direction, pickup ≤ 1 km and drop ≤ 1.5 km off the route, pickup before drop and not
+  behind the driver, detour ≤ 2 km and ≤ 8 min, pickup ETA ≤ 15 min, verified campus (M5), passenger institute policy.
+  Ranked by pickup ETA, then detour, then start time. **At most 3 drivers per round, 2 rounds, 40 s per offer, 150 s per
+  request, never the same driver twice, one open offer per driver.**
+- **First accept books** in one transaction (compare-and-swap on the request; the M5 `checkGates` re-check inside it, the
+  `offer_accept` request recorded after the abort; seats reserved; Booking created); socket events only after commit.
+  Decline, timeout, passenger cancel and expiry close the offer or move the request on. 20 rounds of simultaneous accepts:
+  always exactly one booking.
+- **Counts:** eligible and contacted are separate numbers (`eligibleCount`, `rounds[{eligible, contacted}]`) and never
+  summed. No driver id or position in any count or in the passenger's view; the driver's offer shows areas, the extra km/min
+  and the pickup ETA, not the passenger's id or exact point.
+- **The booked trip is the M1 trip:** boarding code → start → complete. Completing or cancelling the ride ends the session.
+  A live booking can be cancelled before boarding without the scheduled 15-minute cutoff.
+- **6g lifecycle:** suspension and blocking (`suspended`), driver revocation and a reviewer's reject (`driver_revoked`) end
+  the session at once; the open offer is withdrawn so the request moves on; an unbooked live ride is removed. **Booked
+  passengers keep their booking and the ride** (tracking unchanged). Seat-full sessions get no offers.
+- **6e reuse (table rows 1–9):** a same-route ride in [−120, +180] min is reused; a booked one is never moved (confirm first
+  when it leaves > 15 min later, then its passengers get "Your driver is on the way"); an en-route ride is the same trip; an
+  unbooked occurrence is moved to now; women-only / non-public / other vehicle → 409 `RIDE_NOT_REUSABLE`; a booked ride on
+  another route within 3 h → 409 `SCHEDULED_RIDE_CONFLICT`; two candidates → the driver picks; going offline keeps a reused
+  ride; a ride created live carries the template and occurrence fields so the generator never duplicates it.
+- Sweeper every 10 s (`liveSweeper.service.ts`). The two M5 `test.todo` cases are real tests now.
+
+**What changed (web, no new route files)**
+
+- `DriverLiveProvider` in the driver layout: state, heartbeat, GPS (asks for a fresh fix when the last is > 30 s old), the
+  offer queue and the **offer sheet on every driver page** (countdown on the server's clock; screen readers hear it at the
+  start and at 10 s; "Taken by another driver" and similar notices for 2 s).
+- **Go online** card on the driver dashboard (direction, seats, leaving-in chips for the evening, blockers, confirm dialogs
+  for a booked ride or two candidates, "Offers arrive only while GreenRide is open on this device").
+- **Ride now** card on the student dashboard (my location — only a fix ≤ 60 s old and ≤ 100 m — or a meeting point; gate;
+  seats; live counts; cancel; accepted → driver first name, vehicle, Track your ride and **Call 112**; no match → scheduled
+  search). One socket per tab that reads the current token at every (re)connect (N51, for this socket only).
+
+**Evidence**
+
+| Check | Result |
+|---|---|
+| Failing first | `evidence/m6-live-core/failing-first.txt` (tests at `63e64e2`, before any code) and `web-failing-first.txt`; `m6-lifecycle/failing-first.txt` (4/4 fail → pass); `m6-reuse/failing-first.txt` (row 2 failed; rows 1, 3–8 passed on their first run because the core slice had built them, so they are not failing-first); `m6-live-core/web-booking-finished-failing-first.txt`, `web-fix-time-failing-first.txt` |
+| Backend tests | `live-session` 11/11, `live-dispatch` 13/13, `affiliation-enforcement` 17/17 (no todo), `live-lifecycle` 4/4, `live-reuse` 8/8 |
+| Full backend suite | **397/397 pass, 0 todo** at `51ea73b` (31 min). At `c96a638` (45 min, run while two browser walkthroughs ran on the same machine): **407/409** — the 20-round simultaneous-accept test ran past the suite-wide 120 s limit (it takes ~80–96 s alone) and its loop then cancelled the next test's offer (`OFFER_NOT_FOUND`). The test now has its own 360 s limit (assertions unchanged); `live-dispatch` 13/13 alone. **Final run at `ea632e0`: 409/409 pass, 0 fail, 0 todo** (24 min, quiet machine) |
+| Web | `tsc` 0 · unit tests **95/95** · lint ratchet pass · `build:dev` exit 0 (at `acb8f0e`) |
+| Browser walkthrough `backend/e2e/m6-live-commute.mjs` (demo stack) | **2/2 PASS on `acb8f0e`** (first 2/2 on `fdec43f`; `evidence/m6-live-commute/summary.json`, key screenshots from run 1), plus **1/1 PASS on `acb8f0e`** with `--fixed-gps` (each location set once, as with DevTools Sensors in a manual demo; `fixed-gps-summary.json`): Drivers C and D go online to campus → Rider One: "2 drivers online within 5 km · 2 can take this route now" → request: "2 drivers can take this route · asking 2 now · round 1 of 2" → both drivers get the offer (no rider id in it; no driver id in the rider's view) → C declines, the request keeps searching → D accepts → "Your driver is coming" → boarding code → verified → start → complete ("1 boarded passenger(s) credited"); D's session ends `ride_completed`; C goes offline. Simulated GPS, labelled on every screenshot |
+| Found by the walkthrough, fixed in `3315207` and `acb8f0e` | A phone standing still stops sending location after 60 s (the watch does not fire again), so the driver went "location out of date" and could not accept: the heartbeat now asks for a fresh fix. A refused accept left the offer to come back on the next poll: it is now declined at once and never re-shown. The rider card said "Your driver is coming" after the ride had ended. A browser location override (DevTools Sensors, the harness) keeps the time it was set, so a manual demo went stale after a minute: a fix asked for with `maximumAge` now counts as at most that old (Geolocation API rule) |
+| After merging `main` @ `e4e2678` (one admin, PR #10) | Merge `9fa2856` (doc conflicts only; M6 renumbered §6d): `demo-one-admin`, `live-session`, `live-lifecycle`, `live-reuse`, `affiliation-enforcement` **44/44**; web `tsc` 0, unit 95/95, lint ratchet pass; walkthrough **1/1 PASS on `9fa2856`** with the one-admin demo seed. The full backend suite was not re-run after the merge (409/409 at `ea632e0`; `main` added only the seed change and its own test) |
+
+**Not done (M6 beyond the core slice), safest first**
+
+1. **6e route/stop compatibility (`ROUTE_INCOMPATIBLE`).** Reuse checks only that both ends are within 500 m; a reused
+   ride's intermediate stops and its existing bookings' pickups are not yet projected onto the session route.
+2. **Radar rewrite (S5):** read only from sessions (moving, GPS ≤ 60 s, free seats), hide markers within 1 km of a home
+   area, `departing` entries for waiting evening drivers, no `rideId`. The current radar is unchanged.
+3. **Legacy broadcast fixes (N8)** on the same `offers[]` (direction + time pairing, cap 6, eligible only, expiry, cancel)
+   and the rewrite of the two `rides-broadcast.test.ts` cases that encode the old bug.
+4. **Admin live-requests view** (counts, rounds, close reasons).
+5. Second-gate pickup (`gateLegs`) and meeting points as ride stops.
+6. N51 for the other sockets (chat, notifications, tracking) — only the live socket reads the fresh token.
+7. F8: offers arrive only while the app is open (stated on the card); no push notifications.
+8. Migration 6i: not needed for a flag-off rollout (nothing existing changes shape); write it before turning the flag on
+   over old data if the plan's data checks require it.
+9. Android device test of the live flow.
+
+Known console noise in the walkthrough: one 409 when the driver's last heartbeat lands just after completing the ride ended
+the session (the page re-reads the state), and the existing tracking page's 403 polls after a ride is completed.
 
 ## 7. Suites and builds
 

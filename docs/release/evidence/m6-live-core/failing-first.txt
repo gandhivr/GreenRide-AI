@@ -1,0 +1,478 @@
+✅ Created Demo Passenger: student@campus.edu
+✅ Created Demo Driver User: driver@campus.edu
+✅ Created Demo Driver Profile for driver@campus.edu
+✅ Created Demo Driver Vehicle for driver@campus.edu
+✅ Created Demo Driver User: driver@camous.edu
+✅ Created Demo Driver Profile for driver@camous.edu
+✅ Created Demo Driver Vehicle for driver@camous.edu
+✅ Created Demo Admin: admin@campus.edu
+🎉 Demo users seeding complete!
+[2026-12-09 21:36:51:3651] [31merror[39m: [31m[409] - A reviewer needs to confirm your campus before you can use LJ Campus Main Gate. Your request is in their queue. - Error: A reviewer needs to confirm your campus before you can use LJ Campus Main Gate. Your request is in their queue.[39m
+[31m    at ApiError.withCode (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\ApiError.util.ts:10:19)[39m
+[31m    at AffiliationService.assertEndpointsPermitted (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\affiliation.service.ts:193:20)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+[31m    at async RecurringTemplateService.saveRegularCommuteProfile (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\recurringTemplate.service.ts:630:21)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\controllers\commute.controller.ts:64:18)[39m
+✔ an unassigned driver cannot save a commute to a campus gate: 409 AFFILIATION_PENDING, queued, nothing written (45324.2157ms)
+✔ the same pending driver cannot publish a one-off ride from the gate either (466.4141ms)
+✔ leaving out the gateId does not bypass the check: a point 30 m from the gate is the gate (247.3239ms)
+✔ a point inside the campus that is not a gate is refused with the list of gates (400 GATE_REQUIRED) (262.0005ms)
+[2026-12-09 21:36:53:3653] [31merror[39m: [31m[400] - That campus gate does not exist - Error: That campus gate does not exist[39m
+[31m    at ApiError.withCode (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\ApiError.util.ts:10:19)[39m
+[31m    at classifyEndpoint (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\config\campus.ts:222:30)[39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\affiliation.service.ts:89:31)[39m
+[31m    at Array.map (<anonymous>)[39m
+[31m    at AffiliationService.classifyEndpoints (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\affiliation.service.ts:89:20)[39m
+[31m    at RecurringTemplateService.saveRegularCommuteProfile (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\recurringTemplate.service.ts:625:40)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\controllers\commute.controller.ts:64:18)[39m
+✔ a forged gateId sent to the API is rejected: unknown id → UNKNOWN_GATE, real id with other coordinates → GATE_LOCATION_MISMATCH (1367.7666ms)
+[2026-12-09 21:36:54:3654] [31merror[39m: [31m[403] - Forbidden. Insufficient permissions for role 'support_operator'. Requires one of: [system_admin, verification_reviewer] - Error: Forbidden. Insufficient permissions for role 'support_operator'. Requires one of: [system_admin, verification_reviewer][39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\middleware\rbac.middleware.ts:36:9)[39m
+[31m    at Layer.handle [as handle_request] (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\layer.js:95:5)[39m
+[31m    at next (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\route.js:149:13)[39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\middleware\auth.middleware.ts:76:7)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+[2026-12-09 21:36:55:3655] [31merror[39m: [31m[403] - Forbidden. Insufficient permissions for role 'safety_operator'. Requires one of: [system_admin, verification_reviewer] - Error: Forbidden. Insufficient permissions for role 'safety_operator'. Requires one of: [system_admin, verification_reviewer][39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\middleware\rbac.middleware.ts:36:9)[39m
+[31m    at Layer.handle [as handle_request] (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\layer.js:95:5)[39m
+[31m    at next (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\route.js:149:13)[39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\middleware\auth.middleware.ts:76:7)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+✔ Support and Safety operators cannot assign a campus (403) (1752.7444ms)
+[2026-12-09 21:36:56:3656] [31merror[39m: [31m[400] - Give a reason of 10–500 characters (it is kept in the audit log). - Error: Give a reason of 10–500 characters (it is kept in the audit log).[39m
+[31m    at ApiError.withCode (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\ApiError.util.ts:10:19)[39m
+[31m    at AffiliationService.validateReason (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\affiliation.service.ts:267:22)[39m
+[31m    at AffiliationService.assign (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\affiliation.service.ts:293:25)[39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\controllers\adminExceptions.controller.ts:17:45)[39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\catchAsync.util.ts:5:21)[39m
+[31m    at Layer.handle [as handle_request] (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\layer.js:95:5)[39m
+[31m    at next (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\route.js:149:13)[39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\middleware\rbac.middleware.ts:43:5)[39m
+[31m    at Layer.handle [as handle_request] (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\layer.js:95:5)[39m
+[31m    at next (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\route.js:149:13)[39m
+[2026-12-09 21:36:57:3657] [31merror[39m: [31m[400] - Unknown campus "nowhere". - Error: Unknown campus "nowhere".[39m
+[31m    at ApiError.withCode (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\ApiError.util.ts:10:19)[39m
+[31m    at AffiliationService.assign (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\affiliation.service.ts:299:43)[39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\controllers\adminExceptions.controller.ts:17:45)[39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\catchAsync.util.ts:5:21)[39m
+[31m    at Layer.handle [as handle_request] (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\layer.js:95:5)[39m
+[31m    at next (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\route.js:149:13)[39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\middleware\rbac.middleware.ts:43:5)[39m
+[31m    at Layer.handle [as handle_request] (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\layer.js:95:5)[39m
+[31m    at next (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\route.js:149:13)[39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\middleware\auth.middleware.ts:76:7)[39m
+✔ a reviewer assignment with a reason unlocks the driver: audited, pushed live, then both gates of the campus are accepted (7897.4986ms)
+✔ verified for one campus, asking for another campus gate: 409 CAMPUS_NOT_PERMITTED, still verified, request queued (298.498ms)
+[2026-12-09 21:37:05:375] [31merror[39m: [31m[409] - A reviewer needs to confirm your campus before you can use LJ Campus Main Gate. Your request is in their queue. - Error: A reviewer needs to confirm your campus before you can use LJ Campus Main Gate. Your request is in their queue.[39m
+[31m    at ApiError.withCode (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\ApiError.util.ts:10:19)[39m
+[31m    at AffiliationService.assertEndpointsPermitted (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\affiliation.service.ts:193:20)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+[31m    at async RecurringTemplateService.resumeTemplate (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\recurringTemplate.service.ts:455:5)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\controllers\commute.controller.ts:110:20)[39m
+✔ revoking the assignment flags the saved routine: no new rides, old rides untouched, resume refused (1927.1623ms)
+[2026-12-09 21:37:06:376] [31merror[39m: [31m[409] - A reviewer needs to confirm your campus before you can use LJ Campus Main Gate. Your request is in their queue. - Error: A reviewer needs to confirm your campus before you can use LJ Campus Main Gate. Your request is in their queue.[39m
+[31m    at ApiError.withCode (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\ApiError.util.ts:10:19)[39m
+[31m    at AffiliationService.assertEndpointsPermitted (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\affiliation.service.ts:193:20)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+[31m    at async RecurringTemplateService.saveRegularCommuteProfile (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\recurringTemplate.service.ts:630:21)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\controllers\commute.controller.ts:64:18)[39m
+✔ an LJ e-mail address, university name and driver "college" never verify affiliation (824.3922ms)
+[2026-12-09 21:37:07:377] [31merror[39m: [31m[403] - Direct modification of protected field 'affiliation' is strictly forbidden - Error: Direct modification of protected field 'affiliation' is strictly forbidden[39m
+[31m    at AuthService.updateUserSettings (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\auth.service.ts:713:15)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\controllers\auth.controller.ts:212:22)[39m
+✔ a user cannot set their own affiliation through account settings (403) (890.6701ms)
+[2026-12-09 21:37:09:379] [31merror[39m: [31m[409] - A reviewer needs to confirm your campus before you can use LJ Campus Main Gate. Your request is in their queue. - Error: A reviewer needs to confirm your campus before you can use LJ Campus Main Gate. Your request is in their queue.[39m
+[31m    at ApiError.withCode (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\ApiError.util.ts:10:19)[39m
+[31m    at AffiliationService.assertEndpointsPermitted (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\affiliation.service.ts:193:20)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+[31m    at async RecurringTemplateService.saveRegularCommuteProfile (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\recurringTemplate.service.ts:630:21)[39m
+[31m    at async <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\controllers\commute.controller.ts:64:18)[39m
+✔ a roster record with an institute verifies a roster-linked account; one without an institute does not (6328.8964ms)
+[2026-12-09 21:37:14:3714] [31merror[39m: [31m[400] - Choose your home area or a public meeting point on the map before saving. - Error: Choose your home area or a public meeting point on the map before saving.[39m
+[31m    at ApiError.withCode (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\ApiError.util.ts:10:19)[39m
+[31m    at RecurringTemplateService.saveRegularCommuteProfile (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\services\recurringTemplate.service.ts:590:22)[39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\controllers\commute.controller.ts:64:49)[39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\utils\catchAsync.util.ts:5:21)[39m
+[31m    at Layer.handle [as handle_request] (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\layer.js:95:5)[39m
+[31m    at next (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\node_modules\express\lib\router\route.js:149:13)[39m
+[31m    at <anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\src\middleware\driverAccess.middleware.ts:18:5)[39m
+[31m    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+✔ a missing home location is refused instead of silently defaulting (400 HOME_LOCATION_REQUIRED) (859.1585ms)
+✔ control: an unassigned driver can still offer a ride between two non-campus meeting points (931.259ms)
+✔ control: a verified driver can publish from the gate to home (726.5903ms)
+✖ M6: go-online re-checks the gate with assertEndpointsPermitted(..., "go_online") (3689.7312ms)
+✖ M6: live offer accept re-checks checkGates inside the accept transaction (2104.2549ms)
+✅ Created Demo Passenger: student@campus.edu
+✅ Created Demo Driver User: driver@campus.edu
+✅ Created Demo Driver Profile for driver@campus.edu
+✅ Created Demo Driver Vehicle for driver@campus.edu
+✅ Created Demo Driver User: driver@camous.edu
+✅ Created Demo Driver Profile for driver@camous.edu
+✅ Created Demo Driver Vehicle for driver@camous.edu
+✅ Created Demo Admin: admin@campus.edu
+🎉 Demo users seeding complete!
+✖ preview: nearby online ≥ eligible for this route; no ids or positions; a wrong-direction driver is nearby but not eligible (18070.682ms)
+✖ Ride now: eligibleCount equals preview eligibleForRoute; round 1 contacts ≤ 3, ranked, contacted ⊆ eligible (1772.6027ms)
+✖ the same clientRequestId is idempotent (a retried tap does not create a second request) (1587.7492ms)
+✖ decline is per driver; the first accept books in one transaction; others are withdrawn; replay returns the same booking (1258.7576ms)
+✖ round 2 rechecks eligibility and never contacts the same driver twice; then no_match (1114.2032ms)
+✖ nobody eligible: the request is created already closed (no_eligible_drivers) with a scheduled fallback hint (614.5301ms)
+✖ offers expire after 40 s and the next round starts; the request expires after 150 s (1679.2403ms)
+✖ passenger cancel withdraws every open offer (5227.3333ms)
+✖ each hard gate refuses on its own (stale GPS, seats, off route, pickup behind, direction, affiliation) (4569.4873ms)
+✖ simultaneous accepts: exactly one booking every time (20 rounds) (2588.1074ms)
+✖ booked live trip: boarding code → start → complete gives points once; offline keeps the booked ride (1528.1104ms)
+✖ a live booking can be cancelled before boarding (no 15-minute cutoff) and the seat is offered again (2235.5765ms)
+✖ socket: only contacted drivers get live_offer, its payload has no ids or exact pickup; the passenger hears live_request_updated (1424.5882ms)
+✅ Created Demo Passenger: student@campus.edu
+✅ Created Demo Driver User: driver@campus.edu
+✅ Created Demo Driver Profile for driver@campus.edu
+✅ Created Demo Driver Vehicle for driver@campus.edu
+✅ Created Demo Driver User: driver@camous.edu
+✅ Created Demo Driver Profile for driver@camous.edu
+✅ Created Demo Driver Vehicle for driver@camous.edu
+✅ Created Demo Admin: admin@campus.edu
+🎉 Demo users seeding complete!
+✖ flag off: every live action is 404 LIVE_COMMUTE_DISABLED and the state reads say enabled:false (26127.6922ms)
+✖ to_campus: one tap creates an online session and an instant ride from the home area (snapped) to the gate (4653.826ms)
+✖ go online refuses: no saved commute, more seats than the vehicle has, the legacy default home (669.0679ms)
+✖ from_campus (evening): waits at the gate without GPS, departAt within 30 min, arrival never at the origin gate (2040.5109ms)
+✖ from_campus switches to moving at departAt + 10 min even without GPS (1887.3411ms)
+✖ to_campus arrival at the destination gate ends the session (an unbooked created ride goes with it) (1766.9823ms)
+✖ app closed: excluded after 60 s, ended after 300 s; an unbooked created ride is then cancelled (2395.9343ms)
+✖ session expires after 90 min; extend is capped at 120 min (2435.6151ms)
+✖ go offline: ends the session and cancels only the unbooked ride it created (2789.3974ms)
+✖ a passenger account cannot go online or heartbeat (590.2271ms)
+✖ session views carry no passenger or other-driver identifiers (1655.2894ms)
+ℹ tests 41
+ℹ suites 0
+ℹ pass 15
+ℹ fail 26
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 212276.2981
+
+✖ failing tests:
+
+test at tests\affiliation-enforcement.test.ts:1:17259
+✖ M6: go-online re-checks the gate with assertEndpointsPermitted(..., "go_online") (3689.7312ms)
+  AssertionError [ERR_ASSERTION]: null
+  
+  404 !== 409
+  
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\affiliation-enforcement.test.ts:438:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 409,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\affiliation-enforcement.test.ts:1:18325
+✖ M6: live offer accept re-checks checkGates inside the accept transaction (2104.2549ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\affiliation-enforcement.test.ts:453:3)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-dispatch.test.ts:1:3161
+✖ preview: nearby online ≥ eligible for this route; no ids or positions; a wrong-direction driver is nearby but not eligible (18070.682ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async driversOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:59:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:94:3)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3)
+
+test at tests\live-dispatch.test.ts:1:4282
+✖ Ride now: eligibleCount equals preview eligibleForRoute; round 1 contacts ≤ 3, ranked, contacted ⊆ eligible (1772.6027ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async driversOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:59:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:119:19)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-dispatch.test.ts:1:5756
+✖ the same clientRequestId is idempotent (a retried tap does not create a second request) (1587.7492ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async driversOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:59:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:151:3)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-dispatch.test.ts:1:6285
+✖ decline is per driver; the first accept books in one transaction; others are withdrawn; replay returns the same booking (1258.7576ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async driversOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:59:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:162:19)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-dispatch.test.ts:1:8543
+✖ round 2 rechecks eligibility and never contacts the same driver twice; then no_match (1114.2032ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async driversOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:59:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:207:19)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-dispatch.test.ts:1:9886
+✖ nobody eligible: the request is created already closed (no_eligible_drivers) with a scheduled fallback hint (614.5301ms)
+  AssertionError [ERR_ASSERTION]: null
+  
+  404 !== 201
+  
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:237:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 201,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\live-dispatch.test.ts:1:10465
+✖ offers expire after 40 s and the next round starts; the request expires after 150 s (1679.2403ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async driversOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:59:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:248:19)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-dispatch.test.ts:1:11482
+✖ passenger cancel withdraws every open offer (5227.3333ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async driversOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:59:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:272:19)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-dispatch.test.ts:1:12171
+✖ each hard gate refuses on its own (stale GPS, seats, off route, pickup behind, direction, affiliation) (4569.4873ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async driversOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:59:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:289:15)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-dispatch.test.ts:1:13489
+✖ simultaneous accepts: exactly one booking every time (20 rounds) (2588.1074ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async driversOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:59:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:315:21)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-dispatch.test.ts:1:14249
+✖ booked live trip: boarding code → start → complete gives points once; offline keeps the booked ride (1528.1104ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async driversOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:59:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:328:15)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-dispatch.test.ts:1:16064
+✖ a live booking can be cancelled before boarding (no 15-minute cutoff) and the seat is offered again (2235.5765ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async driversOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:59:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:358:15)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-dispatch.test.ts:1:16902
+✖ socket: only contacted drivers get live_offer, its payload has no ids or exact pickup; the passenger hears live_request_updated (1424.5882ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async driversOnline (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:59:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-dispatch.test.ts:373:19)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-session.test.ts:1:2553
+✖ flag off: every live action is 404 LIVE_COMMUTE_DISABLED and the state reads say enabled:false (26127.6922ms)
+  AssertionError [ERR_ASSERTION]: POST /commute/live/online
+  + actual - expected
+  
+  + undefined
+  - 'LIVE_COMMUTE_DISABLED'
+  
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-session.test.ts:75:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'LIVE_COMMUTE_DISABLED',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\live-session.test.ts:1:3569
+✖ to_campus: one tap creates an online session and an instant ride from the home area (snapped) to the gate (4653.826ms)
+  AssertionError [ERR_ASSERTION]: null
+  
+  404 !== 201
+  
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-session.test.ts:92:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 201,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\live-session.test.ts:1:5824
+✖ go online refuses: no saved commute, more seats than the vehicle has, the legacy default home (669.0679ms)
+  AssertionError [ERR_ASSERTION]: null
+  
+  404 !== 409
+  
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-session.test.ts:143:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 409,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\live-session.test.ts:1:6767
+✖ from_campus (evening): waits at the gate without GPS, departAt within 30 min, arrival never at the origin gate (2040.5109ms)
+  AssertionError [ERR_ASSERTION]: null
+  
+  404 !== 400
+  
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-session.test.ts:161:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 400,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\live-session.test.ts:1:8225
+✖ from_campus switches to moving at departAt + 10 min even without GPS (1887.3411ms)
+  AssertionError [ERR_ASSERTION]: null
+  
+  404 !== 201
+  
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-session.test.ts:196:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 201,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\live-session.test.ts:1:8789
+✖ to_campus arrival at the destination gate ends the session (an unbooked created ride goes with it) (1766.9823ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-session.test.ts:208:20)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-session.test.ts:1:9507
+✖ app closed: excluded after 60 s, ended after 300 s; an unbooked created ride is then cancelled (2395.9343ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-session.test.ts:221:20)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-session.test.ts:1:10263
+✖ session expires after 90 min; extend is capped at 120 min (2435.6151ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-session.test.ts:238:23)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-session.test.ts:1:11005
+✖ go offline: ends the session and cancels only the unbooked ride it created (2789.3974ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-session.test.ts:255:20)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)
+
+test at tests\live-session.test.ts:1:11556
+✖ a passenger account cannot go online or heartbeat (590.2271ms)
+  AssertionError [ERR_ASSERTION]: null
+  
+  404 !== 403
+  
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-session.test.ts:268:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 404,
+    expected: 403,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\live-session.test.ts:1:12006
+✖ session views carry no passenger or other-driver identifiers (1655.2894ms)
+  Error: go online failed 404: null
+      at onlineAt (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-fixtures.ts:108:31)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-session.test.ts:275:3)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7)

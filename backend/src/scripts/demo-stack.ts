@@ -153,6 +153,8 @@ async function main() {
     SMTP_PORT: '',
     SMTP_USER: '',
     SMTP_PASS: '',
+    // M6: one-tap live booking is on in the demo (LIVE_COMMUTE_ENABLED=false before starting turns it off).
+    LIVE_COMMUTE_ENABLED: process.env.LIVE_COMMUTE_ENABLED === 'false' ? 'false' : 'true',
   });
 
   const mongoose = (await import('mongoose')).default;

@@ -68,6 +68,16 @@ const startServer = async () => {
       logger.info('[SOS] Switched off (college decision); SOS_ENABLED=true turns it back on.');
     }
 
+    // M6 live commute: offer/request expiry, stale sessions, phase changes (every 10 s, only while on).
+    const { liveCommuteEnabled } = await import('./config/liveCommute.js');
+    if (liveCommuteEnabled()) {
+      const { LiveSweeper } = await import('./services/liveSweeper.service.js');
+      LiveSweeper.start();
+      logger.info('[Live commute] On (LIVE_COMMUTE_ENABLED=true): sweeper every 10 s.');
+    } else {
+      logger.info('[Live commute] Off; LIVE_COMMUTE_ENABLED=true turns it on.');
+    }
+
     // Private documents: delete photos 30 days after their review decision; clear failed temp uploads.
     const { DocumentStore } = await import('./services/documentStore.service.js');
     const documentHousekeeping = () =>

@@ -1,0 +1,95 @@
+✅ Created Demo Passenger: student@campus.edu
+✅ Created Demo Driver User: driver@campus.edu
+✅ Created Demo Driver Profile for driver@campus.edu
+✅ Created Demo Driver Vehicle for driver@campus.edu
+✅ Created Demo Driver User: driver@camous.edu
+✅ Created Demo Driver Profile for driver@camous.edu
+✅ Created Demo Driver Vehicle for driver@camous.edu
+✅ Created Demo Admin: admin@campus.edu
+🎉 Demo users seeding complete!
+✖ 6g: suspending a driver ends their live session; the booked passenger keeps the booking and the ride (15321.1544ms)
+✖ 6g: blocking a driver with an open offer ends the session and withdraws the offer, so the request moves on (2043.4743ms)
+✖ 6g: revoking driver eligibility ends the live session (driver_revoked); booked passengers keep the ride (1784.6026ms)
+✖ 6g: a reviewer's reject (driver and vehicle) ends the live session (driver_revoked) (1301.0541ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 25518.6964
+
+✖ failing tests:
+
+test at tests\live-lifecycle.test.ts:1:2793
+✖ 6g: suspending a driver ends their live session; the booked passenger keeps the booking and the ride (15321.1544ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  'online' !== 'ended'
+  
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-lifecycle.test.ts:64:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'online',
+    expected: 'ended',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\live-lifecycle.test.ts:1:3440
+✖ 6g: blocking a driver with an open offer ends the session and withdraws the offer, so the request moves on (2043.4743ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  'online' !== 'ended'
+  
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-lifecycle.test.ts:83:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'online',
+    expected: 'ended',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\live-lifecycle.test.ts:1:4368
+✖ 6g: revoking driver eligibility ends the live session (driver_revoked); booked passengers keep the ride (1784.6026ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  'online' !== 'ended'
+  
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-lifecycle.test.ts:99:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'online',
+    expected: 'ended',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\live-lifecycle.test.ts:1:4896
+✖ 6g: a reviewer's reject (driver and vehicle) ends the live session (driver_revoked) (1301.0541ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  'online' !== 'ended'
+  
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\.claude\worktrees\affectionate-boyd-41a49a\backend\tests\live-lifecycle.test.ts:110:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'online',
+    expected: 'ended',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

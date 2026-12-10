@@ -449,6 +449,11 @@ export class DriverVerificationService {
 
     await dp.save();
     await user.save();
+    if (action !== 'approve') {
+      // M6 6g: no longer a verified driver, so no more live offers. Booked passengers keep their ride.
+      const { CommuteSessionService } = await import('./commuteSession.service.js');
+      await CommuteSessionService.endForUser(user._id.toString(), 'driver_revoked');
+    }
     {
       const { DocumentStore, driverDocumentRefs } = await import('./documentStore.service.js');
       const refs = await driverDocumentRefs(user._id);

@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import { useNotifications } from "@/lib/useNotifications";
 
 import { apiRequest, serverLogout } from "@/lib/ride-api";
+import { DriverLiveProvider } from "@/components/live/DriverLiveProvider";
 export type Member = {
   _id?: string;
   id?: string;
@@ -181,7 +182,14 @@ export function RoleLayout({ role }: { role: Role }) {
     );
   return (
     <MemberContext.Provider value={member}>
-      <AuthenticatedLayout role={role} />
+      {/* M6: the driver's live session (heartbeat, GPS, offers) follows them to every driver page. */}
+      {role === "driver" ? (
+        <DriverLiveProvider>
+          <AuthenticatedLayout role={role} />
+        </DriverLiveProvider>
+      ) : (
+        <AuthenticatedLayout role={role} />
+      )}
     </MemberContext.Provider>
   );
 }

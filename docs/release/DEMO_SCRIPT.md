@@ -142,6 +142,30 @@ privately in the database (re-encoded, location data removed) and deleted 30 day
 decision. Automated (it also checks that a limited admin role is refused, so start the stack with
 `-- --all-admin-roles`): `node backend/e2e/m3-documents-rbac.mjs`.
 
+**5d. One-tap live commute (M6, ≈3 minutes; branch `claude/affectionate-boyd-41a49a`).** Needs three windows (Driver C,
+Driver D, Rider One), each with its own simulated location (§3, Sensors → Location → Other…): **Driver C** `23.013, 72.5061`
+(Prahlad Nagar Garden area), **Driver D** `23.0273, 72.5075` (Iscon Cross Roads area), **Rider One** `23.0079, 72.4953`
+(on the road to the main gate). The demo stack turns live commute on; C and D already have a saved commute to LJ Campus Main
+Gate. Say: *"Live offers reach a driver only while GreenRide is open on their device; positions here are simulated."*
+
+| # | Who | Action | What the audience should see |
+|---|---|---|---|
+| 1 | Driver C, then D | Home → **Live commute** card → choose *Home area (approx.) → LJ Campus Main Gate* → **Go online · to LJ Campus Main Gate** | "Online", "Receiving ride offers", "Online until …". Only an approximate home area is ever shown |
+| 2 | Rider One | Home → **Ride now** → *To campus* → **Use my location** → gate *LJ Campus Main Gate* | "2 drivers online within 5 km · 2 can take this route now" (counts only — no names, no positions) |
+| 3 | Rider One | **Request ride now** | "Looking for a driver…", "2 drivers can take this route · asking 2 now · round 1 of 2", seconds left |
+| 4 | Drivers C and D | (any page) | An offer sheet: pickup *area*, drop, seats, +km / +min, pickup ETA, a 40-second countdown. No passenger name until accepted |
+| 5 | Driver C | **Decline** | The rider's request keeps searching; C is never asked again for it |
+| 6 | Driver D | **Accept** | D lands on **Today**; the rider sees "Your driver is coming", D's first name and vehicle, **Track your ride** and **Call 112** |
+| 7 | Rider One → Driver D | **Track your ride** shows the boarding code → D: **Manifest & Details** → **Verify boarding for Demo Rider One** → code | "Boarded" (same boarding check as the scheduled trip) |
+| 8 | Driver D | **Start Ride Now** → **Complete Ride** → **Yes, Complete Ride** | "1 boarded passenger(s) credited"; D is offline (the session ended with the ride) |
+| 9 | Driver C | Home → **Go offline** | "You are offline" |
+
+Say: *"Whoever accepts first gets the booking — in one database transaction, so two drivers can never both get it. The
+rider sees how many drivers can take the route and how many are being asked, never who or where they are."* If no driver can
+take the route, the card says so and offers the scheduled search. Automated (same steps, simulated GPS):
+`node backend/e2e/m6-live-commute.mjs` — it must end with `passed 1/1`; then restart `demo:stack` for a clean database.
+To show the app without live commute, start the stack with `LIVE_COMMUTE_ENABLED=false`: the two cards disappear.
+
 ## 6. Evidence on file (`docs/release/evidence/`)
 
 | Folder | What | Result |
@@ -154,19 +178,22 @@ decision. Automated (it also checks that a limited admin role is refused, so sta
 | `m4-sos-status/` | SOS student + Safety Operator, live stages, re-run on `abb90a1` (SOS switched off on 9 Dec; kept as history) | 13/13 PASS |
 | `sos-switch-off/` | SOS switched off: API answers 410, no SOS anywhere in the app, "Call 112" instead | see HANDOVER §6b |
 | `one-admin/` | one admin who can do everything: the demo seeds only the System Admin | see HANDOVER §6c |
+| `m6-live-commute/` | live commute: C and D online → Ride now → offers → C declines → D accepts → board → complete (`acb8f0e`; also once with each location set only once, `fixed-gps-summary.json`) | 2/2 + 1/1 PASS |
+| `m6-live-core/`, `m6-lifecycle/`, `m6-reuse/` | M6 failing-first test output | see HANDOVER §6d |
 
 ## 7. Known limitations to state during the demo
 
 - Local development build, synthetic data, throwaway database; not the deployed site; **not** a
   signed Android release.
-- **One-tap "go online / request now" (live dispatch, M6) is not demonstrated** — pending until it
-  has its own passing evidence. Only the scheduled trip is shown.
+- **One-tap live commute (M6) is the core slice only** (segment 5d, branch `claude/affectionate-boyd-41a49a`, not yet
+  merged): offers reach a driver only while the app is open on their device; the radar map, the admin live-requests view
+  and pickups at a second gate are not part of it (HANDOVER §6d "Not done").
 - **Android: pending.** A debug APK of this branch was built on 3 Dec (`evidence/m9-android/`), but it
   has not been installed or tested on a phone yet.
 - Location in the demo is **simulated** (§3). Real phones use their own GPS.
 - Alerts appear while the app is open; there are no push notifications when backgrounded or locked.
 - **There is no SOS** (college decision, 9 Dec 2026). The app offers only the phone's own call to 112;
   GreenRide does not monitor emergencies.
-- Institute/gate affiliation (M5), evening departure from the gate and same-gate pickups (M6) and
-  background jobs (M8) are not part of this demo. M7 (real settings, no fabricated groups/claims) is
+- Institute/gate affiliation (M5) and background jobs (M8) are not part of this demo. The evening departure from the gate
+  is built (Go online · from LJ Campus Main Gate, leaving now / in 10–30 min) but not in the automated walkthrough. M7 (real settings, no fabricated groups/claims) is
   done (`2cf3ea4`); saved-ride alerts for manually published rides (F7) are still pending.

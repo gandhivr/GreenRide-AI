@@ -1,0 +1,112 @@
+{
+  "scenario": "Live commute via real web UI: drivers C and D go online to campus → rider Ride now → offers to both → C declines → D accepts → boarding code → start → complete",
+  "commit": "acb8f0e",
+  "uncommittedCodeChanges": false,
+  "started": "2026-12-09T18:02:14.537Z",
+  "finished": "2026-12-09T18:05:04.004Z",
+  "web": "http://localhost:8085",
+  "api": "http://localhost:5055/api",
+  "browser": "chrome.exe",
+  "drivers": [
+    "demo.driver.c@greenride.test",
+    "demo.driver.d@greenride.test"
+  ],
+  "riders": [
+    "demo.rider1@greenride.test"
+  ],
+  "geolocation": "SIMULATED by the test harness at fixed synthetic points (set once, like DevTools Sensors); labelled on every screenshot",
+  "flag": "LIVE_COMMUTE_ENABLED=true (demo stack default)",
+  "passed": 1,
+  "runs": 1,
+  "requestedRuns": 1,
+  "allPassed": true,
+  "results": [
+    {
+      "run": 1,
+      "result": "PASS",
+      "requestId": "6b1997…",
+      "rideId": "6b1997…",
+      "checks": {
+        "previewText": "2 drivers online within 5 km · 2 can take this route now",
+        "searchingText": "2 drivers can take this route · asking 2 now · round 1 of 2",
+        "eligibleCount": 2,
+        "round1Contacted": 2,
+        "riderViewHasDriverIds": false,
+        "roundKeys": [
+          "round",
+          "eligible",
+          "contacted",
+          "startedAt"
+        ],
+        "offerHasRiderId": false,
+        "offerSummaryC": {
+          "pickup": "Near Prahlad Nagar Garden",
+          "drop": "LJ Campus Main Gate",
+          "extraKm": 0.7,
+          "extraMin": 2
+        },
+        "statusAfterDecline": "searching",
+        "acceptedStatus": "accepted",
+        "bookingDriverFirstName": "Demo",
+        "driverDOnlineAfterComplete": false,
+        "driverDLastEndReason": "ride_completed"
+      },
+      "totalMs": 150501,
+      "steps": [
+        {
+          "step": "sign-in",
+          "ms": 43247
+        },
+        {
+          "step": "go-online",
+          "ms": 24089
+        },
+        {
+          "step": "ride-now-filled",
+          "ms": 11841
+        },
+        {
+          "step": "requested",
+          "ms": 2423
+        },
+        {
+          "step": "offers-shown",
+          "ms": 2726
+        },
+        {
+          "step": "declined-by-c",
+          "ms": 1722
+        },
+        {
+          "step": "accepted-by-d",
+          "ms": 3304
+        },
+        {
+          "step": "boarding-code-shown",
+          "ms": 17193
+        },
+        {
+          "step": "verify-code",
+          "ms": 9446
+        },
+        {
+          "step": "start",
+          "ms": 5047
+        },
+        {
+          "step": "complete",
+          "ms": 10592
+        },
+        {
+          "step": "c-offline",
+          "ms": 17100
+        }
+      ],
+      "consoleErrors": [
+        "rider1: Failed to load resource: the server responded with a status of 403 (Forbidden)",
+        "driverD: Failed to load resource: the server responded with a status of 409 (Conflict)",
+        "rider1: Failed to load resource: the server responded with a status of 403 (Forbidden)"
+      ]
+    }
+  ]
+}

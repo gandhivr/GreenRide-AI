@@ -536,6 +536,16 @@ export class RideBookingService {
     optionalRideId?: string,
   ) {
     this.id(id);
+    // M6: a live request is answered through the caller's own offer (never an arbitrary ride).
+    const live = await RideRequest.findById(id).select("mode offers").lean();
+    if (live?.mode === "live") {
+      const { LiveDispatchService } = await import("./liveDispatch.service.js");
+      const mine = (live.offers ?? []).find((o: any) => String(o.driverId) === driverId);
+      if (!mine) throw ApiError.withCode(404, "Offer not found", "OFFER_NOT_FOUND");
+      return action === "accept"
+        ? LiveDispatchService.accept(driverId, id, String(mine._id))
+        : LiveDispatchService.decline(driverId, id, String(mine._id));
+    }
     const bookingId = await this.transaction(async (session, after) => {
       await this.driver(driverId, session);
       const request = await RideRequest.findById(id).session(session || null);
@@ -765,6 +775,12 @@ export class RideBookingService {
   }
   static async cancel(id: string, passengerId: string) {
     this.id(id);
+    // M6: a live request withdraws every open offer and frees the contacted drivers.
+    const live = await RideRequest.findOne({ _id: id, passengerId }).select("mode").lean();
+    if (live?.mode === "live") {
+      const { LiveDispatchService } = await import("./liveDispatch.service.js");
+      return LiveDispatchService.cancel(passengerId, id);
+    }
     await this.transaction(async (session, after) => {
       await this.account(passengerId, session);
       const request = await RideRequest.findOne({
@@ -829,6 +845,9 @@ export class RideBookingService {
     const orphaned = await RideRequest.find({
       requestStatus: RequestStatus.ACCEPTED,
       updatedAt: { $lt: cutoff },
+      // M6: a live accept creates its booking in the same transaction, so it is never orphaned,
+      // and it must never be reopened into the legacy broadcast flow.
+      mode: { $ne: "live" },
     });
 
     let recovered = 0;
