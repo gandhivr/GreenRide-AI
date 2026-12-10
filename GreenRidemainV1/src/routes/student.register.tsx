@@ -2,6 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import { StepShell } from "@/components/auth/StepShell";
+import { FormAlert } from "@/components/a11y/LiveRegion";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -106,9 +107,9 @@ function RegisterStudent() {
     >
       <form className="space-y-4" onSubmit={handleSubmit}>
         {errorMsg && (
-          <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          <FormAlert className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
             {errorMsg}
-          </div>
+          </FormAlert>
         )}
         <div className="grid grid-cols-2 gap-3">
           <div>
