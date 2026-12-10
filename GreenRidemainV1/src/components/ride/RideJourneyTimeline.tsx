@@ -24,7 +24,7 @@ const STAGES: { key: JourneyStage; label: string; desc: string; icon: LucideIcon
   { key: "started",   label: "Ride Started",       desc: "Live tracking + trusted contacts.",       icon: PlayCircle },
   { key: "completed", label: "Ride Completed",     desc: "You reached Block A safely.",             icon: Flag },
   { key: "rating",    label: "Rate Ride",          desc: "How was Aditi's driving?",                icon: Star },
-  { key: "coins",     label: "Green Coins Awarded",desc: "+24 GC · saved 1.2 kg CO₂.",              icon: Coins },
+  { key: "coins",     label: "Green Coins Awarded",desc: "Green Coins and CO₂ saved are added to your trip.", icon: Coins },
   { key: "history",   label: "Ride History Updated",desc: "Added to your history & carbon log.",    icon: History },
 ];
 

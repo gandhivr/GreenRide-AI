@@ -65,7 +65,7 @@ function History() {
                           <span className="flex items-center gap-1"><MapPin className="h-3 w-3 text-primary" /> {r.from}</span>
                           <span className="flex items-center gap-1"><Navigation className="h-3 w-3 text-info" /> {r.to}</span>
                           <span className="flex items-center gap-1"><Clock className="h-3 w-3" /> {r.date} · {r.time}</span>
-                          <span className="flex items-center gap-1 text-primary"><Leaf className="h-3 w-3" /> 1.2 kg saved</span>
+                          <span className="flex items-center gap-1 text-primary"><Leaf className="h-3 w-3" /> CO₂ saved logged</span>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 md:justify-end">
