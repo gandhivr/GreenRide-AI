@@ -52,13 +52,17 @@ database: no real student data, no real email. Run every command below from the 
 | 0–1 | **The problem** | — | Many LJ students travel the same roads every day, alone. GreenRide connects them with **verified LJ student drivers** going the same way. It's free, and nobody pays anybody. |
 | 1–2 | **Honesty first** | DEMO_SCRIPT §0 | This is a demo on my laptop: synthetic accounts, a throwaway database, **simulated locations**. On a phone the real GPS is used. |
 | 2–6 | **Live booking (the main feature)** | DEMO_SCRIPT §5d, steps 1–6 | Drivers C and D tap **Go online** once. The student taps **Ride now** once. The student sees "2 drivers can take this route · asking 2 now": numbers only, never who or where. Both drivers get an offer. C declines, D accepts, and **the first accept gets the booking**. Two drivers can never both get it. |
-| 6–8 | **Boarding code and completion** | §5d steps 7–8 | The student shows a 6-digit code and the driver checks it. **Only students checked on board earn Green Points**, exactly once. A no-show gets nothing. |
+| 6–8 | **Boarding code and completion** | §5d steps 7–8 | The student shows a 6-digit code and the driver checks it. **Only passengers checked on board earn Green Points**, once per ride, and the driver earns points only if someone was checked on board. A no-show gets nothing. |
 | 8–9 | **Who can use it** | Admin window: **Dashboard** (the ride you just did is in the numbers: rides, bookings, CO₂ estimate, Green Points leaders) → **Drivers** → **Verified** tab (each driver's student ID, licence and vehicle) → **Student Verification** → **Master Database** (the LJ roster) | Sign-up needs an LJ email. Student IDs are checked against the LJ roster, or by the admin. Drivers' licence and RC are reviewed by the admin. Drivers are tied to the LJ campus and gate. |
 | 9–10 | **The college's role** | Rider window: the red **112** link | **There is no SOS** (college decision): nobody can watch alerts around the clock, and an accidental press could lead to wrong action. In an emergency the student calls 112 from the app. **One admin** does everything (college decision). |
-| 10–11 | **Privacy** | — | A driver's home is shown only as an approximate area. Offers show areas, not exact points. ID photos are private, location data is removed from them, they are deleted 30 days after the decision, and every view is logged. |
+| 10–11 | **Privacy** | — | In live booking, a driver's home is used only as an approximate area, and offers show areas, not exact points. ID photos are private, location data is removed from them, they are deleted 30 days after the decision, and every admin who opens one is recorded in the audit log. |
 | 11–12 | **Quality and next steps** | §5 below | Numbers from §5. What the college needs to decide for a pilot: §6. |
 
 If time is short, skip the boarding part (6–8) and the privacy minute. **Never skip the honesty minute.**
+
+**Known issue to avoid pointing at:** after the driver accepts a live booking, the driver's map on **Today** shows a
+"Demo Rider One (Pickup)" marker at the ride's own start point, not where the student is waiting. The offer sheet also says
+the exact pickup is shared on accepting, which is not done yet. Show the rider's screen and the boarding code instead.
 
 **If the Director asks to see a scheduled ride** (planned the day before):
 - The driver uses **Offer Ride** and the student uses **Find a Ride** (DEMO_SCRIPT §4).
@@ -66,13 +70,14 @@ If time is short, skip the boarding part (6–8) and the privacy minute. **Never
 
 ## 4. Questions the Director may ask — short answers
 
-- **"Is it safe? Who can drive?"** Only LJ students with a verified LJ email. A driver also needs their licence and RC reviewed by the admin, and their campus confirmed. Every ride records who travelled with whom and when, and the admin can look it up.
+- **"Is it safe? Who can drive?"** Only LJ students with a verified LJ email. A driver also needs their licence and RC reviewed by the admin, and their campus confirmed. Every booking records the driver, the passenger, and when they booked, boarded and finished. The admin's **Live Rides** screen shows the driver and passengers of any ride running or leaving today. Older rides are kept but have no screen yet; they can be looked up on request.
 - **"Why is there no SOS button?"** The college decided to remove it. Nobody can monitor alerts 24/7, and a missed or accidental alert is worse than none. The app shows a **Call 112** button that opens the phone's dialer. The SOS code is kept switched off and could return only if the college names someone to answer it.
-- **"Why only one admin? What if that person is away?"** The college asked for one admin, and that account can do everything. If the college later wants a backup admin, it is one setting on the server (`ADMIN_EMAILS`). The admin signs in with a password and a code from an authenticator app. If the phone is lost, the recovery codes shown at set-up get them back in.
+- **"Why only one admin? What if that person is away?"** The college asked for one admin, and that account can do everything. If the college later wants a backup admin, that person registers with their LJ email and is added with one server setting (`ADMIN_EMAILS`). On the live site the admin signs in with a password and a code from an authenticator app, and the recovery codes shown at set-up get them back in if the phone is lost. (In the demo, the code step is off unless the stack was started with `-- --admin-mfa`, DEMO_SCRIPT §5b. Say so if the Director watches the admin sign in.)
 - **"What data do you keep?"**
   - Name, LJ email, enrollment number, and the ride history.
   - ID and licence photos, deleted 30 days after the review decision.
-  - The pickup a student chooses for a ride, and a driver's position only while online or on a ride. A driver's home is kept as an approximate area.
+  - The pickup a student chooses for a ride, and a driver's position only while online or on a ride.
+  - A driver's saved commute: live booking uses its home point only as an approximate area. **For scheduled rides, students see the start point the driver saved**, so drivers should save a nearby public meeting point, not their door.
   - How long the details read from IDs are kept is **a decision for LJ**.
 - **"Does it cost anything?"** Nothing for students: rides are free, there is no money in the app, and completed shared rides earn Green Points. The hosting is on free plans today, and the live server sleeps when nobody uses it, so the first request after a quiet period is slow. A pilot would need always-on hosting.
 - **"Is it online? Does it work on phones?"**
@@ -80,8 +85,8 @@ If time is short, skip the boarding part (6–8) and the privacy minute. **Never
   - Live booking is built and tested but **switched off on the live site until the pilot**.
   - Android: say what Saturday's phone test showed, honestly.
 - **"What about women-only rides?"** Not in this version. It needs a verified attribute first, so it's in the backlog.
-- **"What happens if no driver accepts?"** After two rounds (at most 2½ minutes) the student is told no driver is available and offered the scheduled rides instead.
-- **"Can a driver see where the student lives?"** No. An offer shows only the pickup and drop *areas*, the extra kilometres and minutes, and the pickup time; never the student's name or exact point. The driver sees the pickup only after accepting.
+- **"What happens if no driver accepts?"** After two rounds (about 2½ minutes) the student is told no driver accepted in time and offered the scheduled rides instead.
+- **"Can a driver see where the student lives?"** No. Before accepting, an offer shows only the pickup and drop *areas*, the extra kilometres and minutes, and how many minutes away the pickup is; never the student's name or exact point. After accepting, the driver sees the student's name. Showing the exact pickup on the driver's map is still to be done.
 
 ## 5. Numbers you can quote (main, 10 December 2026)
 
@@ -100,7 +105,7 @@ If time is short, skip the boarding part (6–8) and the privacy minute. **Never
 | Decision | Why it matters |
 |---|---|
 | The real gate list and institute codes | Drivers are tied to a campus and gate; today's list is provisional |
-| Which students may ride with which drivers (any LJ, same campus, same institute) | It is a setting; the default is any LJ student |
+| Which students may ride with which drivers (any LJ, same campus, same institute) | It is a setting for live booking; the default is any LJ student. Scheduled rides are open to any LJ student |
 | How long details read from IDs are kept | Photos are already deleted after 30 days; the extracted numbers are kept until LJ decides |
 | Who the one admin is, and their phone for two-factor sign-in | Every verification and confirmation goes through them |
 | Always-on hosting and a verified email sender | The free server sleeps; sign-up codes need a proper sender |
