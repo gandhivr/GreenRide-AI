@@ -10,6 +10,8 @@ interface Passenger {
   seatsBooked: number;
   bookingStatus: string;
   OTPVerified: boolean;
+  /** The passenger's own pickup; sent only while they are booked and not yet on board (N63). */
+  pickupLocation?: { address?: string } | null;
 }
 export function PassengerManifest({ rideId }: { rideId: string }) {
   const [rows, setRows] = useState<Passenger[]>([]),
@@ -60,9 +62,12 @@ export function PassengerManifest({ rideId }: { rideId: string }) {
         <div key={p._id} className="rounded-xl border p-3">
           <p>
             {p.passengerId?.fullName || "Passenger"}
-            <PassengerIdBadge status={p.passengerId?.studentVerification?.status} /> · {p.seatsBooked} seats ·{" "}
-            {p.OTPVerified ? "Boarded" : p.bookingStatus}
+            <PassengerIdBadge status={p.passengerId?.studentVerification?.status} /> ·{" "}
+            {p.seatsBooked} seats · {p.OTPVerified ? "Boarded" : p.bookingStatus}
           </p>
+          {p.pickupLocation?.address && (
+            <p className="text-xs text-muted-foreground">Pickup: {p.pickupLocation.address}</p>
+          )}
           {p.bookingStatus === "confirmed" && !p.OTPVerified && (
             <Button
               variant="outline"
@@ -97,7 +102,9 @@ export function PassengerManifest({ rideId }: { rideId: string }) {
               }}
             />
           </label>
-          <p className="text-[10px] text-muted-foreground">Auto-verifies once 6 digits are entered</p>
+          <p className="text-[10px] text-muted-foreground">
+            Auto-verifies once 6 digits are entered
+          </p>
           <div className="flex gap-2">
             <Button disabled={busy || !/^\d{6}$/.test(code)} onClick={() => void verify()}>
               {busy ? "Verifying…" : "Confirm boarding"}
