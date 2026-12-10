@@ -55,14 +55,13 @@ database: no real student data, no real email. Run every command below from the 
 | 6–8 | **Boarding code and completion** | §5d steps 7–8 | The student shows a 6-digit code and the driver checks it. **Only passengers checked on board earn Green Points**, once per ride, and the driver earns points only if someone was checked on board. A no-show gets nothing. |
 | 8–9 | **Who can use it** | Admin window: **Dashboard** (the ride you just did is in the numbers: rides, bookings, CO₂ estimate, Green Points leaders) → **Drivers** → **Verified** tab (each driver's student ID, licence and vehicle) → **Student Verification** → **Master Database** (the LJ roster) | Sign-up needs an LJ email. Student IDs are checked against the LJ roster, or by the admin. Drivers' licence and RC are reviewed by the admin. Drivers are tied to the LJ campus and gate. |
 | 9–10 | **The college's role** | Rider window: the red **112** link | **There is no SOS** (college decision): nobody can watch alerts around the clock, and an accidental press could lead to wrong action. In an emergency the student calls 112 from the app. **One admin** does everything (college decision). |
-| 10–11 | **Privacy** | — | In live booking, a driver's home is used only as an approximate area, and offers show areas, not exact points. ID photos are private, location data is removed from them, they are deleted 30 days after the decision, and every admin who opens one is recorded in the audit log. |
+| 10–11 | **Privacy** | — | Students never see a driver's home: live and scheduled rides show an approximate home area (about 500 m) or the public meeting point the driver chose. Offers show areas, not exact points; a driver gets the student's pickup only after accepting, and only until the student is on board. ID photos are private, location data is removed from them, they are deleted 30 days after the decision, and every admin who opens one is recorded in the audit log. |
 | 11–12 | **Quality and next steps** | §5 below | Numbers from §5. What the college needs to decide for a pilot: §6. |
 
 If time is short, skip the boarding part (6–8) and the privacy minute. **Never skip the honesty minute.**
 
-**Known issue to avoid pointing at:** after the driver accepts a live booking, the driver's map on **Today** shows a
-"Demo Rider One (Pickup)" marker at the ride's own start point, not where the student is waiting. The offer sheet also says
-the exact pickup is shared on accepting, which is not done yet. Show the rider's screen and the boarding code instead.
+**Worth showing after D accepts:** D's **Today** map has a marker on the route where Rider One is waiting
+("Demo Rider One (Pickup: …)"), and **Manifest & Details** lists the same pickup. Both go away once Rider One is checked on board.
 
 **If the Director asks to see a scheduled ride** (planned the day before):
 - The driver uses **Offer Ride** and the student uses **Find a Ride** (DEMO_SCRIPT §4).
@@ -77,7 +76,7 @@ the exact pickup is shared on accepting, which is not done yet. Show the rider's
   - Name, LJ email, enrollment number, and the ride history.
   - ID and licence photos, deleted 30 days after the review decision.
   - The pickup a student chooses for a ride, and a driver's position only while online or on a ride.
-  - A driver's saved commute: live booking uses its home point only as an approximate area. **For scheduled rides, students see the start point the driver saved**, so drivers should save a nearby public meeting point, not their door.
+  - A driver's saved commute: only the driver sees the exact point they saved. Students see an approximate home area (about 500 m), or the public meeting point if the driver chose one, in live and scheduled rides alike. (Scheduled rides created before this change keep their old start point until they leave, at most two weeks.)
   - How long the details read from IDs are kept is **a decision for LJ**.
 - **"Does it cost anything?"** Nothing for students: rides are free, there is no money in the app, and completed shared rides earn Green Points. The hosting is on free plans today, and the live server sleeps when nobody uses it, so the first request after a quiet period is slow. A pilot would need always-on hosting.
 - **"Is it online? Does it work on phones?"**
@@ -86,15 +85,16 @@ the exact pickup is shared on accepting, which is not done yet. Show the rider's
   - Android: say what Saturday's phone test showed, honestly.
 - **"What about women-only rides?"** Not in this version. It needs a verified attribute first, so it's in the backlog.
 - **"What happens if no driver accepts?"** After two rounds (about 2½ minutes) the student is told no driver accepted in time and offered the scheduled rides instead.
-- **"Can a driver see where the student lives?"** No. Before accepting, an offer shows only the pickup and drop *areas*, the extra kilometres and minutes, and how many minutes away the pickup is; never the student's name or exact point. After accepting, the driver sees the student's name. Showing the exact pickup on the driver's map is still to be done.
+- **"Can a driver see where the student lives?"** No. Before accepting, an offer shows only the pickup and drop *areas*, the extra kilometres and minutes, and how many minutes away the pickup is; never the student's name or exact point. After accepting, the driver sees the student's name and the pickup the student chose (on the map and in the passenger list) until the student is on board. Students who don't want to be picked up at their door can choose a meeting point instead.
 
 ## 5. Numbers you can quote (main, 10 December 2026)
 
-- **413 automated backend tests pass** on GitHub CI, plus **95 web tests**. Type checks, lint and the Android build all pass.
+- **416 automated backend tests pass** (with the pickup and home-area fixes, 10 Dec; main had 413 on GitHub CI), plus **95 web tests**. Type checks, lint and the Android build all pass.
 - **Browser walkthroughs** through the real screens with separate sessions:
   - live booking: two drivers, one declines, one accepts, then boarding and completion. It passed every recorded run, including a rehearsal on main's latest code with the demo build on 10 Dec (22 s).
   - scheduled trip with a no-show: passes (same rehearsal, 39 s). Both rehearsal results are in
     `docs/release/evidence/director-rehearsal/`.
+  - both re-run after the pickup and home-area fixes (N63, N64) on 10 Dec: 27 s and 37 s, in `docs/release/evidence/driver-pickup/`.
   - private documents: 9/9.
   - campus confirmation: 9/9.
 - **Every fix was tested first**: each bug got a test that failed before the fix and passes after. The code was also read by independent reviewers.

@@ -158,7 +158,7 @@ Gate. Say: *"Live offers reach a driver only while GreenRide is open on their de
 | 3 | Rider One | **Request ride now** | "Looking for a driver…", "2 drivers can take this route · asking 2 now · round 1 of 2", seconds left |
 | 4 | Drivers C and D | (any page) | An offer sheet: pickup *area*, drop, seats, +km / +min, pickup ETA, a 40-second countdown. No passenger name until accepted |
 | 5 | Driver C | **Decline** | The rider's request keeps searching; C is never asked again for it |
-| 6 | Driver D | **Accept** | D lands on **Today**; the rider sees "Your driver is coming", D's first name and vehicle, **Track your ride** and **Call 112** |
+| 6 | Driver D | **Accept** | D lands on **Today**: the map marks Rider One's pickup on the route ("Demo Rider One (Pickup: …)") and **Manifest & Details** lists it; the rider sees "Your driver is coming", D's first name and vehicle, **Track your ride** and **Call 112** |
 | 7 | Rider One → Driver D | **Track your ride** shows the boarding code → D: **Manifest & Details** → **Verify boarding for Demo Rider One** → code | "Boarded" (same boarding check as the scheduled trip) |
 | 8 | Driver D | **Start Ride Now** → **Complete Ride** → **Yes, Complete Ride** | "1 boarded passenger(s) credited"; D is offline (the session ended with the ride) |
 | 9 | Driver C | Home → **Go offline** | "You are offline" |

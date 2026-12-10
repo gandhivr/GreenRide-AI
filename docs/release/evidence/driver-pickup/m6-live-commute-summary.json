@@ -1,0 +1,108 @@
+{
+  "scenario": "Live commute via real web UI: drivers C and D go online to campus → rider Ride now → offers to both → C declines → D accepts → boarding code → start → complete",
+  "commit": "6faf8ec",
+  "uncommittedCodeChanges": true,
+  "started": "2026-12-10T14:13:24.807Z",
+  "finished": "2026-12-10T14:13:52.201Z",
+  "web": "http://localhost:8085",
+  "api": "http://localhost:5055/api",
+  "browser": "chrome.exe",
+  "drivers": [
+    "demo.driver.c@greenride.test",
+    "demo.driver.d@greenride.test"
+  ],
+  "riders": [
+    "demo.rider1@greenride.test"
+  ],
+  "geolocation": "SIMULATED by the test harness at fixed synthetic points (re-sent every 10 s like a live feed); labelled on every screenshot",
+  "flag": "LIVE_COMMUTE_ENABLED=true (demo stack default)",
+  "passed": 1,
+  "runs": 1,
+  "requestedRuns": 1,
+  "allPassed": true,
+  "results": [
+    {
+      "run": 1,
+      "result": "PASS",
+      "requestId": "6b1ab3…",
+      "rideId": "6b1ab3…",
+      "checks": {
+        "previewText": "2 drivers online within 5 km · 2 can take this route now",
+        "searchingText": "2 drivers can take this route · asking 2 now · round 1 of 2",
+        "eligibleCount": 2,
+        "round1Contacted": 2,
+        "riderViewHasDriverIds": false,
+        "roundKeys": [
+          "round",
+          "eligible",
+          "contacted",
+          "startedAt"
+        ],
+        "offerHasRiderId": false,
+        "offerSummaryC": {
+          "pickup": "Near Prahlad Nagar Garden",
+          "drop": "LJ Campus Main Gate",
+          "extraKm": 0.7,
+          "extraMin": 2
+        },
+        "statusAfterDecline": "searching",
+        "acceptedStatus": "accepted",
+        "bookingDriverFirstName": "Demo",
+        "driverDOnlineAfterComplete": false,
+        "driverDLastEndReason": "ride_completed"
+      },
+      "totalMs": 26818,
+      "steps": [
+        {
+          "step": "sign-in",
+          "ms": 8088
+        },
+        {
+          "step": "go-online",
+          "ms": 3953
+        },
+        {
+          "step": "ride-now-filled",
+          "ms": 4068
+        },
+        {
+          "step": "requested",
+          "ms": 732
+        },
+        {
+          "step": "offers-shown",
+          "ms": 608
+        },
+        {
+          "step": "declined-by-c",
+          "ms": 471
+        },
+        {
+          "step": "accepted-by-d",
+          "ms": 662
+        },
+        {
+          "step": "boarding-code-shown",
+          "ms": 1617
+        },
+        {
+          "step": "verify-code",
+          "ms": 1439
+        },
+        {
+          "step": "start",
+          "ms": 964
+        },
+        {
+          "step": "complete",
+          "ms": 1490
+        },
+        {
+          "step": "c-offline",
+          "ms": 2152
+        }
+      ],
+      "consoleErrors": []
+    }
+  ]
+}
