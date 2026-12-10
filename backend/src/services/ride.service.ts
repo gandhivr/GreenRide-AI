@@ -15,7 +15,7 @@ import { Booking, BookingStatus } from '../models/booking.model.js';
 import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
 import { AffiliationService, checkGates } from './affiliation.service.js';
 import { getCampusConfig, type EndpointClass } from '../config/campus.js';
-const vehicleFields = 'company model color vehicleType fuelType seatCapacity vehiclePhoto registrationNumber';
+const vehicleFields = 'company model color vehicleType fuelType seatCapacity vehiclePhoto';
 const publicFields = 'source destination intermediateStops departureTime arrivalTime availableSeats bookedSeats pricePerSeat rideStatus rideType rideVisibility allowWomenOnly allowLuggage helmetAvailable musicPreference driverId vehicleId';
 /**
  * M5 (N19): named places come from config/campus.ts - the same gates and meeting points the web app
@@ -89,9 +89,11 @@ export class RideService {
   }
   static async getEligibleVehicles(driverId: string) {
     const profile = await this.requireDriver(driverId);
+    // N62: the plate is included for the driver's OWN vehicle list only. It is deliberately NOT in the
+    // shared `vehicleFields`, so public ride search/details never expose a driver's number plate.
     return Vehicle.find({ userId: driverId, driverProfileId: profile._id,
       verificationStatus: VehicleVerificationStatus.APPROVED,
-      rcVerificationStatus: VehicleVerificationStatus.APPROVED }).select(vehicleFields);
+      rcVerificationStatus: VehicleVerificationStatus.APPROVED }).select(`${vehicleFields} registrationNumber`);
   }
   static async getMyRide(rideId: string, driverId: string) {
     return (await this.ownedRide(rideId, driverId)).populate('vehicleId', vehicleFields);

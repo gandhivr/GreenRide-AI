@@ -66,13 +66,13 @@ async function attachDriverDocuments(
 
 /**
  * N51: an approved vehicle is locked. A new RC upload or confirm cannot silently change its registration
- * number or seat capacity; the driver must have it re-opened for review first. Refuse the edit up front.
+ * number or seat capacity; the driver must be put back through review first. Refuse the edit up front.
  */
 function assertVehicleEditable(vehicle: { verificationStatus?: VehicleVerificationStatus } | null): void {
   if (vehicle && vehicle.verificationStatus === VehicleVerificationStatus.APPROVED) {
     throw ApiError.withCode(
       409,
-      'This vehicle is already approved. Ask an admin to re-open it for review before changing its registration number or seats.',
+      'This vehicle is already approved, so its registration number and seats are locked. An admin must put the driver back through review before these can change.',
       'VEHICLE_APPROVED_LOCKED'
     );
   }
@@ -296,6 +296,12 @@ export class DriverVerificationController {
     }
 
     let vehicle = await Vehicle.findOne({ driverProfileId: driverProfile._id });
+    // A reviewer Reject or a Revoke that landed while OCR read the file wins over the N51 lock: the
+    // driver gets the same 403 as before OCR, not a 409 telling a revoked driver to re-review the vehicle.
+    await assertMayUpload(req.user._id).catch(async (err: unknown) => {
+      if (err instanceof ApiError && err.statusCode === 403) await keepRejectionClock(req.user!._id);
+      throw err;
+    });
     assertVehicleEditable(vehicle); // N51: an approved vehicle cannot be re-uploaded without a new review
     // OCR could not read the plate: store an explicit marker (never an invented registration number).
     const regNo = ocrResult.registrationNumber || `UNREAD-${Date.now()}`;
