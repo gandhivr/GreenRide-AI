@@ -64,6 +64,20 @@ async function attachDriverDocuments(
   await keepRejectionClock(userId);
 }
 
+/**
+ * N51: an approved vehicle is locked. A new RC upload or confirm cannot silently change its registration
+ * number or seat capacity; the driver must have it re-opened for review first. Refuse the edit up front.
+ */
+function assertVehicleEditable(vehicle: { verificationStatus?: VehicleVerificationStatus } | null): void {
+  if (vehicle && vehicle.verificationStatus === VehicleVerificationStatus.APPROVED) {
+    throw ApiError.withCode(
+      409,
+      'This vehicle is already approved. Ask an admin to re-open it for review before changing its registration number or seats.',
+      'VEHICLE_APPROVED_LOCKED'
+    );
+  }
+}
+
 export class DriverVerificationController {
   /**
    * POST /api/driver/verification/student-id
@@ -282,6 +296,7 @@ export class DriverVerificationController {
     }
 
     let vehicle = await Vehicle.findOne({ driverProfileId: driverProfile._id });
+    assertVehicleEditable(vehicle); // N51: an approved vehicle cannot be re-uploaded without a new review
     // OCR could not read the plate: store an explicit marker (never an invented registration number).
     const regNo = ocrResult.registrationNumber || `UNREAD-${Date.now()}`;
 
@@ -290,8 +305,9 @@ export class DriverVerificationController {
         driverProfileId: driverProfile._id,
         userId: req.user._id,
         vehicleType: (ocrResult.vehicleType as VehicleType) || VehicleType.EV_CAR,
-        company: 'Tata Motors',
-        model: ocrResult.vehicleModel || 'Nexon EV',
+        // N44: never invent a make/model. Placeholders until the driver confirms real values at /rc/confirm.
+        company: 'Not read from RC',
+        model: ocrResult.vehicleModel.trim() || 'Not read from RC',
         registrationNumber: regNo,
         seatCapacity: 4,
         fuelType: (ocrResult.fuelType as FuelType) || FuelType.ELECTRIC,
@@ -338,6 +354,7 @@ export class DriverVerificationController {
 
     let vehicle = await Vehicle.findOne({ driverProfileId: driverProfile._id });
     if (!vehicle) throw new ApiError(404, 'Vehicle profile not found');
+    assertVehicleEditable(vehicle); // N51: an approved vehicle's details are locked pending re-review
 
     if (ownerName) vehicle.ownerName = ownerName.trim();
     if (registrationNumber) vehicle.registrationNumber = registrationNumber.trim().toUpperCase();
