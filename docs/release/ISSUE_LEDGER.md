@@ -5,6 +5,10 @@ _Branch `release/lj-demo-readiness` (local only; nothing pushed or deployed). Ch
 > **9 Dec 2026:** the college decided to remove SOS. It is switched off (`HANDOVER.md` §6b), so the SOS rows (F1, F2, N14 as far
 > as SOS email goes, N46) are closed as "feature removed"; the app offers only the phone's own call to 112.
 
+> **14 Dec 2026:** re-checked on `main` @ `c187f37` and branch `fix/pre-handover-batch`. Fixed on that branch: F7, N52, U6,
+> U11. Found already fixed in the code: D7, C9, N13, N55, U12. The summary below is recounted from the rows. What is left, in
+> order, is in [`START_HERE.md`](../../START_HERE.md) §6.
+
 ## What this is
 
 This is the release's issue ledger. It lists every known issue in one place:
@@ -47,21 +51,20 @@ backlog (reason given) · **not set** = no priority was recorded for the finding
 
 | Group | Rows | Fixed | Open | In progress | Owner decision | Backlog |
 |---|---|---|---|---|---|---|
-| Deploy D1–D7 | 7 | 1 | 3 | 2 | 1 | 0 |
-| Feature F1–F12 | 12 | 2 | 7 | 0 | 1 | 2 |
+| Deploy D1–D7 | 7 | 2 | 3 | 1 | 1 | 0 |
+| Feature F1–F12 | 12 | 6 | 3 | 0 | 1 | 2 |
 | Security S1–S7 | 7 | 6 | 0 | 0 | 0 | 1 |
-| Cleanup C1–C10 | 10 | 2 | 4 | 1 | 0 | 3 |
-| New N1–N26 (plan) | 26 | 16 | 9 | 0 | 1 | 0 |
-| New N27–N50 (HANDOVER) | 24 | 18 | 6 | 0 | 0 | 0 |
-| New N51–N58 (blueprints) | 8 | 0 | 6 | 2 | 0 | 0 |
-| Unnumbered U1–U13 (blueprints) | 13 | 0 | 13 | 0 | 0 | 0 |
+| Cleanup C1–C10 | 10 | 4 | 2 | 1 | 0 | 3 |
+| New N1–N26 (plan) | 26 | 19 | 6 | 0 | 1 | 0 |
+| New N27–N50 (HANDOVER) | 24 | 20 | 4 | 0 | 0 | 0 |
+| New N51–N58, N63–N64 (blueprints, later) | 10 | 6 | 3 | 1 | 0 | 0 |
+| Unnumbered U1–U13 (blueprints) | 13 | 3 | 10 | 0 | 0 | 0 |
 | First review (#1–#44) | 44 | 44 | 0 | 0 | 0 | 0 |
 | Re-review of those fixes | 26 confirmed, 1 refuted | 0 | 0 | 26 | 0 | 0 |
 
-"Open" includes rows where one part is fixed: F2, F9, C4, N7, N14, N18.
+"Open" includes rows where one part is fixed: F2, F9, C4, N7, N14.
 
-**P0 rows still open (fully or partly):** D3 (if Android is demoed), F4, F5, F9 (backend), F11, N7 (full rewrite), N8,
-N9 (live), N13 (live), N18.
+**P0 rows still open (fully or partly):** D3, F2, F9, N7, N8, N9, N14 (F2 and N14 only matter if SOS is switched back on).
 
 ## Deploy (D)
 
@@ -73,7 +76,7 @@ N9 (live), N13 (live), N18.
 | D4 | OTP and alert mail delivery cannot be checked without host access | P1 | Owner decision | M8 | M8 blueprint §1: Brevo mailer exists; only SOS records the provider message id | Needs a verified sender and an authorized test mailbox (owner decision 5). |
 | D5 | In-memory socket maps; a second instance would duplicate jobs and split rooms | P1 | Open | M8 | M8 blueprint §1 | Also: no Socket.IO adapter, in-memory rate limits, per-process SOS retry flag, expiry and email outbox not claimed. Pilot limit: one instance. |
 | D6 | Map and routing depend on public OSM tiles and OSRM | P2 | Open | M6 | M6-frontend blueprint §1 (F `GeoMap.tsx:575-577`, F `lib/api/geo.ts:151-160`) | Plan: disclose, and offer a list view without the map. |
-| D7 | Frontend falls back to `localhost:5000` when `VITE_API_URL` is unset | P1 | In progress | M0, M9 | `.env.example` added in `68b8e50`; build guard moved to M9 (HANDOVER `249a0f0` §5); fallbacks still at F `lib/ride-api.ts:56,60,67` at HEAD | Uncommitted `build-env.ts` and its test are in the tree: not verified. |
+| D7 | Frontend falls back to `localhost:5000` when `VITE_API_URL` is unset | P1 | **Fixed** | M0, M9 | `8133da7` (3 Dec): `build-env.ts` stops a production build unless `VITE_API_URL` is a public https address (test `build-env.test.ts`); CI runs that build. Re-checked 14 Dec | `lib/api-base.ts` still falls back to `localhost:5000`, in development only, on purpose. |
 
 ## Feature (F)
 
@@ -85,7 +88,7 @@ N9 (live), N13 (live), N18.
 | F4 | Settings pages are fake; the backend `/auth/settings` exists but nothing calls it | P0 | **Fixed** | M7 | `2cf3ea4` (3 Dec): settings pages read and save `/auth/settings`; re-checked in the code 13 Dec. M7 blueprint §1 | Backend defects found too: client can set `emergencyContact.verified`; partial `uiPreferences` resets the theme; phones not validated; `sms` can be enabled though no SMS exists; name-lock 409 has no code; SAFETY in-app notifications dropped when in-app is off. |
 | F5 | Fabricated community groups, events and weather | P0 | **Fixed** | M7 | `2cf3ea4`: fabricated groups, events and weather removed; re-checked 13 Dec. M7 blueprint §1 (F `student._app.community.tsx:35-68`) | The events page already shows "Coming soon". The dashboard `WeatherCard` already says "Coming soon. Live weather and traffic data are not connected." (F `components/ai/WeatherCard.tsx:6-7`); the made-up weather values remain only in the unused `LegacyWeatherCard` in the same file. The community groups are still made up. |
 | F6 | Achievements are never awarded | BL | Backlog | — | Plan §1 | Kept hidden; nothing promises them. |
-| F7 | Saved-ride alerts fire only from recurring generation, not from manual rides | P1 | Open | M7 | M7 blueprint §1 (B `recurringTemplate.service.ts:241-243,304-306`) | Also: alert notifications bypass preferences and the socket; the claim is not atomic; no visibility or women-only checks; no frontend can create an alert. |
+| F7 | Saved-ride alerts fire only from recurring generation, not from manual rides | P1 | **Fixed** (manual rides; see notes) | M7 | `fix/pre-handover-batch` `a6c9928`: publishing a ride by hand runs the alert matcher; the alert now links to `/student/ride/<id>` (it set a `data` field the schema does not have, so the link was lost for generated rides too). Test `ride-alerts-manual.test.ts`; failing-first in `evidence/pre-handover/` | Still open: alert notifications bypass preferences and the socket; the claim is not atomic; no visibility or women-only checks; no frontend can create an alert yet. |
 | F8 | No push notifications | P1 if offered | Owner decision | — | Plan §2 decision 6 | Foreground-only, disclosed. |
 | F9 | Made-up values: `85/70` score (backend); `98%` and `₹30` (frontend) | P0 | Open (frontend fixed) | M1, M6 | Frontend: `5647b56`. Backend `85 : 70` still at B `rideBooking.service.ts:460` at HEAD | Backend part is planned in M6 (S5). |
 | F10 | Failed emails are retried only by hand | P1 | Open | M8 | M8 blueprint §1 | Also: no production code queues an email row; ID approve/reject emails are sent inline and reported "sent" even when nothing was sent; the immediate send races the retry; email can leave before commit; retry limit hard-coded at 3. |
@@ -116,7 +119,7 @@ N9 (live), N13 (live), N18.
 | C6 | Repository clutter | BL | Backlog | — | Plan §1 | |
 | C7 | Heatmap unlinked; exact pickups shown to every admin | P0 | Fixed | M3 | `fd175d1`, `9ea51b6` (#16); `admin-rbac-matrix`; `m3-documents-rbac` | Safety and System Admin only; ~1 km cells; a cell needs 3 distinct drivers. |
 | C8 | Stale claims in project documents | P1 | Open | M9 | M9 blueprint §5c (more files than the plan listed) | |
-| C9 | No CI | P1 | In progress | M9 | No `.github/` at HEAD (M9 blueprint §1). A CI workflow now exists uncommitted in the working tree (`.github/workflows/ci.yml`) | The workflow has not been committed or run on GitHub: not verified. Pushing is owner decision 9. |
+| C9 | No CI | P1 | **Fixed** | M9 | `8133da7` (3 Dec): `.github/workflows/ci.yml` runs the Backend, Web, Android and demo-stack checks on every pull request (seen on PRs 12–15) |  |
 | C10 | Weak accessibility: few labels, no live regions | P1 | In progress | M7, M9 | PR #12 `6120eb3`: login and sign-up errors on all auth pages are announced (`FormAlert`/`LiveStatus`); other screens not yet. M7 blueprint §1: `aria-live` in 2 files only; auth error areas have no live region | Partly better: `role="alert"` now in about 27 files. |
 
 ## New findings (N)
@@ -137,7 +140,7 @@ N9 (live), N13 (live), N18.
 | N10 | Booking events emitted before commit and repeated on retry | P0 (trip) | Fixed | M1 | `5647b56`; `rides-emit-after-commit` (`ride_accepted` sent twice on `94aa1b4`) | Deviation: local development without a replica set still falls back to non-atomic writes; production and tests fail closed (HANDOVER `249a0f0` §5). Duplicate request → 409: not verified. |
 | N11 | Suspension did not disconnect live sockets | P1 | Fixed | M2 | `f98b029`; `admin-suspend-sockets` | |
 | N12 | Admin RBAC gaps: heatmap, analytics, roster, exact location and phone, SOS detail and chat open to any admin | P0 | Fixed | M3 | `fd175d1`, `9ea51b6`; `admin-rbac-matrix`; `m3-documents-rbac` 9/9 | Full endpoint matrix is partial (HANDOVER §10, A1). |
-| N13 | Roster CSV rejected; header alias bug; no institute field | P0 for live | Open | M5 | M5 blueprint §1a; B `middleware/upload.middleware.ts:46-53`; B `services/csvImport.service.ts:58,105-113` | CSV upload is rejected by the upload middleware's file filter (only JPG, PNG, WEBP and PDF pass) with a plain error, so it returns 500 and the importer's CSV branch (B `controllers/studentMaster.controller.ts:26`) is never reached, although the admin importer offers `.csv` (F `admin._app.students.tsx:265`). Alias bug: `getField` strips non-alphanumerics from each header before comparing, so the alias `enrollment_no` can never match (a header such as `Enrollment No` becomes `enrollmentno`, which is in no alias list); the other aliases match. Import not audited. |
+| N13 | Roster CSV rejected; header alias bug; no institute field | P0 for live | **Fixed** | M5 | M5, PR 8 (`d8ce2e1`): CSV accepted on the roster route, header aliases fixed, institute field added; test `roster-import.test.ts`. Re-checked 14 Dec |  |
 | N14 | OTP logged in plain text; email functions returned `true` when nothing was sent | P0 (SOS) | Open (SOS part fixed) | M4, M8 | SOS: `c0a1fe8` (simulated is never "sent") | M8 blueprint §1: OTP still in the non-production simulation log (B `email.service.ts:96`); notification email recorded `SENT` while simulated. |
 | N15 | Admin ID decision never updated the User | P0 | Fixed | M2 | `4564969`, `8b0b5ae` (#33); `verification-roster` | |
 | N16 | Register page showed the wrong domain hint | P1 | Fixed | M2 | `b19ad35` (UI; commit only) | |
@@ -186,10 +189,10 @@ N9 (live), N13 (live), N18.
 | ID | Issue | Pri | Status | Milestone | Fixing commit(s) or evidence | Notes |
 |---|---|---|---|---|---|---|
 | N51 | An approved vehicle's plate and seat capacity can be edited without re-review | P1 | **Fixed** | M7 | PR #12 `fbb7b0a` + `b54c4de`: an approved vehicle answers 409 `VEHICLE_APPROVED_LOCKED` (a reject/revoke during OCR still answers 403); `driver-vehicle-lock.test.ts`. M7 blueprint §1 (its N51): B `driverVerification.controller.ts:271-273,294-316` | Plan: 409 `VEHICLE_APPROVED_LOCKED`. |
-| N52 | Paused-commute badge reads the wrong field, so a paused routine can never be resumed from the UI | not set | Open | M8 | M8 blueprint §1 (its N51); F `RegularCommuteSection.tsx:232,269` read `templateStatus === "paused"`, the API returns `status: "PAUSED"` | UI half of N19 "never resume". |
+| N52 | Paused-commute badge reads the wrong field, so a paused routine can never be resumed from the UI | not set | **Fixed** | M8 | `fix/pre-handover-batch` `aea8880`: `isRoutinePaused()` reads `status`. Tests: web `commute-routine.test.ts`; backend `commute-routes.test.ts` (N52 case pins the profile's `status` through pause and resume) | The server half of N19 (paused routines never resume on their own) is still open (M8). |
 | N53 | Phone or native app cannot reach the API (hard-coded `:5000`, or `localhost` on the phone) | P1 | In progress | M9 | M9 blueprint §1 (its N51) | `DEMO_SCRIPT.md` says a phone browser on the same Wi-Fi works; that is false today. Uncommitted `api-base.ts` and its test are in the tree: not verified. |
 | N54 | Geolocation is blocked on a plain-http LAN origin (not a secure context) | P1 | Open | M9 | M9 blueprint §1 (its N52) | Planned device path: USB with `adb reverse` to `http://localhost`. Wi-Fi mode has no GPS, and its evidence must say so. |
-| N55 | The test runner loaded the private roster file into throwaway test databases when `backend/private_data/ljStudents.json` exists | not set | In progress (fix in progress) | M9 | M9 blueprint §1 (test-parity note); `with-test-replica.mjs` does not pin `STUDENT_MASTER_SEED_FILE` at HEAD | When the file was present on the machine, each test database loaded it. Nothing left the machine: the databases are local and deleted after each run. Fix in progress (uncommitted): the runner pins `STUDENT_MASTER_SEED_FILE` to an empty synthetic roster file (working-tree `with-test-replica.mjs:113`), with a new uncommitted test `runner-roster-isolation.test.ts`. CI would not have the file. |
+| N55 | The test runner loaded the private roster file into throwaway test databases when `backend/private_data/ljStudents.json` exists | not set | **Fixed** | M9 | `233544c` (3 Dec): the runner pins `STUDENT_MASTER_SEED_FILE` to an empty synthetic roster; test `runner-roster-isolation.test.ts`. Re-checked 14 Dec | When the file was present on the machine, each test database loaded it. Nothing left the machine: the databases are local and deleted after each run. |
 | N56 | Every socket client keeps the token it started with, so reconnects after 15 min fail | P1 (live) | Open | M6 | M6-frontend blueprint §1 (its N51): 7 separate `io()` calls | |
 | N57 | Route-local error handlers drop `ApiError.code`, so the UI cannot branch on error codes | not set | Open | M5, M6 | M6-frontend blueprint §1 (its N52); M5 blueprint §1c (B `ride.routes.ts:76-81`, `rideBooking.routes.ts:147-157`) | F `ApiRequestError` has no `code` field either. |
 | N63 | Live booking: after accepting, the driver never receives the passenger's pickup. The manifest returns no pickup (B `services/rideBooking.service.ts:62-64`), so the driver's map labels the ride's own start point "<name> (Pickup)" (F `components/driver/LiveDriverToday.tsx:216-219`). The offer sheet promises "exact pickup are shared once you accept" (F `components/live/LiveOfferSheet.tsx:134`) | P0 (demo wording) / P1 (live) | **Fixed** | M6 | `93378a2`: the manifest returns `pickupLocation` while the booking is confirmed and not boarded (null after); the Today map marks it, with no fallback to the ride's start; the passenger list shows "Pickup: …". Failing first 3/3 → pass (`live-dispatch` N63, `rides-boarding-gate`), `evidence/driver-pickup/` | Found by the fact-check of `DIRECTOR_PRESENTATION.md` (10 Dec). Checked in the browser on the demo build (marker and list), and `m6-live-commute.mjs` 1/1 |
@@ -207,13 +210,13 @@ U labels are temporary references, not ledger IDs. Give each an N number when it
 | U3 | An SOS alert email left in `sending` (process died mid-send) is never retried | not set | Open | M8 | M8 blueprint §1 (no timestamp on `sending`; retry selects only `failed`) | SOS files are being changed by the re-review fixes; not re-checked. |
 | U4 | Ride expiry swallows its errors and returns 0 | not set | Open | M8 | M8 blueprint §1 | |
 | U5 | Readiness reports only the database and transactions, not jobs | not set | Open | M8 | M8 blueprint §1 | |
-| U6 | ID approve/reject emails insert the name and reason into HTML unescaped | not set | Open | M8 | M8 blueprint §2.5 | |
+| U6 | ID approve/reject emails insert the name and reason into HTML unescaped | not set | **Fixed** | M8 | `fix/pre-handover-batch` `67ea072`: one `escapeHtml()` for names, reasons and the notification title, message and link. Test in `email-brevo.test.ts`; failing-first in `evidence/pre-handover/` |  |
 | U7 | Recurring generator does not check that the driver owns the vehicle | not set | Open | M8 | M8 blueprint §2.8 | |
 | U8 | An unmoved map pin starts at LJ and can be confirmed as the pickup | not set | Open | M6 | M6-frontend blueprint §1 (F `LocationMapPicker.tsx:30-31` and `:65-66` default the pin to LJ; `:99-106` confirms it unchecked) | Related to N20 and P6. |
 | U9 | Invented map markers when the route or passenger location is unknown | not set | Open | M5 | M5 blueprint §1b, step 20 (F `track.$id.tsx:538,546`; `LiveDriverToday.tsx:192-194`) | Related to N17. |
 | U10 | Leaderboard shows a missing user as a placeholder "Campus Rider" | not set | Open | M7 | M7 blueprint §2.3 | |
-| U11 | Backend `.env.example` lacks several variable names in use | not set | Open | M9 | M9 blueprint §1 (OTP_HASH_SECRET, SOS_EMAIL_SINK, DOCUMENT_STORE_CAP_MB, UPLOAD_ROOT, DISABLE_AUTO_SEED and others) | Names only. |
-| U12 | HANDOVER says PR #5 is still open | not set | Open | M9 | Local `origin/main` ref is `82fddd5` "Merge pull request #5" (1 Dec); its tree is identical to `94aa1b4` (checked with `git diff`) | Document fix only. |
+| U11 | Backend `.env.example` lacks several variable names in use | not set | **Fixed** | M9 | `fix/pre-handover-batch` `ce09bd4`: `PASSENGER_INSTITUTE_POLICY` added. Every other name the server and the web app read is listed (checked 14 Dec against `process.env.*` and `import.meta.env.*`) | Names only. |
+| U12 | HANDOVER says PR #5 is still open | not set | **Fixed** | M9 | `HANDOVER.md` §1 now says PR 5 was merged into `main` (`82fddd5`). Re-checked 14 Dec | Document fix only. |
 | U13 | `lastDbSyncMap` in the socket server is never pruned | not set | Open | M8 | M8 blueprint §1 (part of D5) | |
 
 ## Review findings
