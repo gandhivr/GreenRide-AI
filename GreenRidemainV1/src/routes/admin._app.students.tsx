@@ -307,8 +307,8 @@ function AdminStudentsPage() {
             </div>
             <h3 className="mt-3 text-sm font-bold">Import Attendance Sheet (PDF or CSV)</h3>
             <p className="text-xs text-muted-foreground mt-1">
-              Supports `SEM-4-FINAL ATTENDNACE SUMMERY-TILL-22.04.2026.pdf` or any CSV/PDF
-              containing student enrollment records.
+              Supports the LJ semester attendance summary (PDF) or any CSV/PDF containing student
+              enrollment records.
             </p>
             {can(member?.effectiveAdminRole, "roster.import") && (
               <div className="mx-auto mt-4 max-w-xs text-left">
