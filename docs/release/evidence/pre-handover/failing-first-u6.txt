@@ -1,0 +1,35 @@
+[2026-12-14 00:28:31:2831] [31merror[39m: [31m❌ Failed to deliver verification code email to student@mail.ljku.edu.in: Brevo rejected the email (HTTP 401): {"messageId":"<id@relay>"}[39m
+[2026-12-14 00:28:31:2831] [31merror[39m: [31m❌ SMTP transport unavailable in production environment.[39m
+✔ parseSender splits "Name <email>" and accepts a bare address (2.4276ms)
+✔ Brevo mailer posts the documented payload with the api-key header (3.7791ms)
+✔ Brevo mailer throws with the status when Brevo rejects the request (1.1655ms)
+✔ in production, sendOtpEmail uses Brevo when BREVO_API_KEY is set (no SMTP needed) (4.1157ms)
+✔ in production, sendOtpEmail reports failure when Brevo rejects (so registration shows an error) (2.3551ms)
+✔ in production with no Brevo key and no SMTP login, sendOtpEmail fails instead of pretending (1.1519ms)
+✔ email links use CLIENT_URL, or the live app in production when it is unset (0.4231ms)
+✔ approval email links to the live app, not localhost (1.2209ms)
+✖ ID decision and notification emails escape names, reasons and messages (4.2788ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 8
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 824.5794
+
+✖ failing tests:
+
+test at tests\email-brevo.test.ts:1:4551
+✖ ID decision and notification emails escape names, reasons and messages (4.2788ms)
+  AssertionError [ERR_ASSERTION]: user text is not markup
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\backend\tests\email-brevo.test.ts:176:12)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:897:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: `\n      <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 550px; margin: 0 auto; border: 1px solid #e0e0e0; border-radius: 16px; overflow: hidden; background-color: #ffffff;">\n        <div style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); padding: 28px; text-align: center; color: white;">\n          <h1 style="margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.5px;">GreenRide AI</h1>\n          <p style="margin: 6px 0 0 0; font-size: 15px; opacity: 0.95;">Campus Student Verification Successful 🎉</p>\n        </div>\n        <div style="padding: 32px 24px; text-align: center;">\n          <div style="width: 56px; height: 56px; background-color: #dcfce7; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; margin: 0 auto 20px auto; color: #16a34a; font-size: 28px; font-weight: bold;">\n            ✓\n          </div>\n          <h2 style="margin-top: 0; color: #111827; font-size: 22px; font-weight: 700;">Account Approved!</h2>\n          <p style="color: #374151; font-size: 15px; line-height: 1.6; margin-bottom: 24px;">\n            Hello <strong>Eve <img src=x onerror=alert(1)></strong>,<br/>\n            Great news! Your student ID card and registration details have been <strong>verified and approved</strong> by the <strong>LJ <b>University</b></strong> campus administrator.\n          </p>\n\n          <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 20px; text-align: left; margin-bottom: 28px;">\n            <h4 style="margin: 0 0 8px 0; color: #166534; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700;">Unlocked Campus Access:</h4>\n            <ul style="margin: 0; padding-left: 20px; color: #15803d; font-size: 14px; line-height: 1.8;">\n              <li>Book Eco-Friendly EV Campus Rides</li>\n              <li>Earn Green Badges & Carbon Score Points</li>\n              <li>Real-time Shuttle Tracking & Community Rides</li>\n            </ul>\n          </div>\n\n          <a href="http://localhost:8080/student/dashboard" style="display: inline-block; background-color: #10b981; color: white; padding: 14px 32px; border-radius: 10px; font-weight: 700; text-decoration: none; font-size: 15px;">\n            Access Student Dashboard →\n          </a>\n        </div>\n        <div style="background-color: #f9fafb; padding: 16px; text-align: center; border-top: 1px solid #f3f4f6; color: #9ca3af; font-size: 12px;">\n          &copy; 2026 GreenRide AI • LJ <b>University</b> Campus Mobility\n        </div>\n      </div>\n    `,
+    expected: /<img|<script|<b>|<i>/,
+    operator: 'doesNotMatch',
+    diff: 'simple'
+  }

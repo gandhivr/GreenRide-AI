@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { LocationSearchInput } from "@/components/location/LocationSearchInput";
 import { apiRequest, ApiRequestError, type RideVehicle } from "@/lib/ride-api";
+import { isRoutinePaused } from "@/lib/commute-routine";
 import {
   useCampusConfig,
   gateOptions,
@@ -357,7 +358,7 @@ export function RegularCommuteSection() {
 
   const handleTogglePause = async () => {
     if (!template?._id) return;
-    const isPaused = template.templateStatus === "paused";
+    const isPaused = isRoutinePaused(template);
     const endpoint = `/commute/recurring-templates/${template._id}/${isPaused ? "resume" : "pause"}`;
     try {
       await apiRequest(endpoint, "PATCH");
@@ -394,7 +395,7 @@ export function RegularCommuteSection() {
   };
 
   const isConfigured = Boolean(profile?.homeLocation?.address);
-  const isPaused = template?.templateStatus === "paused";
+  const isPaused = isRoutinePaused(template);
 
   if (loading) {
     return (

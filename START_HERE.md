@@ -4,11 +4,11 @@ GreenRide AI is a free carpool app for LJ University students. Drivers offer sea
 verification are built in. `backend/` is the API (Node.js, Express, TypeScript, MongoDB, Socket.IO). `GreenRidemainV1/` is the
 web and Android app (React 19, TanStack Start, Vite, Capacitor; synced with Lovable).
 
-## 1. Where things stand (9 Dec 2026, once pull request 8 is merged)
+## 1. Where things stand (14 Dec 2026)
 
-| Done and live | Not built yet |
+| Done and in `main` | Not built yet |
 |---|---|
-| M0 demo stack · M1 honest scheduled trip (boarding code, no-show, points once) · M2 account and identity security (hashed codes, real password reset, admin two-factor, roster-backed ID checks) · M3 private documents and admin permissions (the college keeps **one admin who can do everything** since 9 Dec, `HANDOVER.md` §6c) · M4 SOS (built, then **switched off by college decision on 9 Dec**; only a "Call 112" button remains, `HANDOVER.md` §6b) · M5 campus, gates and campus confirmation for drivers (the gate list is provisional until LJ confirms it) · M7 real settings and honest pages · part of M9 (CI, Android debug target, release docs) | M6 one-tap live rides (including the passenger institute rule) · M8 background jobs · rest of M9 (phone testing, release checks) · M7 leftovers F7, N51, N44, C10, and the commute-form issues N60–N62 |
+| M0 demo stack · M1 honest scheduled trip (boarding code, no-show, points once) · M2 account and identity security (hashed codes, real password reset, admin two-factor, roster-backed ID checks) · M3 private documents and admin permissions (the college keeps **one admin who can do everything** since 9 Dec, `HANDOVER.md` §6c) · M4 SOS (built, then **switched off by college decision on 9 Dec**; only a "Call 112" button remains, `HANDOVER.md` §6b) · M5 campus, gates and campus confirmation for drivers (the gate list is provisional until LJ confirms it) · **M6 one-tap live commute, core slice** (PR 11: go online, Ride now, ranked offers, first accept books; on in the demo stack, **off on the live site** through `LIVE_COMMUTE_ENABLED`). The driver gets the student's pickup after accepting, and students never see a driver's home (PR 14) · M7 real settings and honest pages, and its leftovers: N44, N51, N58 and sign-in messages for screen readers (PR 12); saved-ride alerts for manual rides (F7) and resuming a paused routine (N52) on branch `fix/pre-handover-batch` · part of M9 (CI on every pull request, Android debug target, release docs) | **M8 background jobs** · **M6 beyond the core slice** (`HANDOVER.md` §6d "Not done") · rest of M9 (phone testing, release checks) · screen-reader messages beyond the sign-in pages (C10) |
 
 Live site: `greenride-ai.vercel.app` (Vercel project `greenride-ai`). API: `greenride-ai.onrender.com` (Render). Database:
 MongoDB Atlas.
@@ -101,17 +101,34 @@ Open http://localhost:8085. The test accounts are in [`DEMO_SCRIPT.md` §2](docs
   evidence, and how to undo it.
 - Live settings and live-database changes: make a backup first, do a trial run first, and the owner decides.
 
-## 6. Who does what next (updated 9 Dec, change it as you agree)
+## 6. Who does what next (14 to about 27 Dec: gandhivr leads)
 
-| Who | Next |
-|---|---|
-| veer-shah-dev | M5 is done (pull request 8). Next: M6, one-tap live rides (`blueprints/M6-*.md`). It reuses M5's gate check, `AffiliationService.assertEndpointsPermitted` |
-| gandhivr | The live-site steps in §7, then the M7 leftovers: saved-ride alerts for manual rides (F7), approved-vehicle lock (N51), no invented RC values (N44), screen-reader status messages (C10), and the commute-form issues N60–N62 (`HANDOVER.md` §8); see `blueprints/M7.md` |
+veer-shah-dev is away without a laptop until about 27 Dec. gandhivr owns `main` in that time: review, merge and decide.
+Work in this order, one branch and one pull request per item (§5), with a failing test first, and update the item's row in
+`ISSUE_LEDGER.md` when it is done:
 
-M6 and the M7 leftovers mostly touch different files, so both can run at the same time on separate branches. Tell each other
-before editing a shared file (for example the ride or commute services, or the commute form).
+1. **Merge `fix/pre-handover-batch`** once its CI is green: saved-ride alerts for manual rides (F7), resuming a paused
+   routine (N52), escaped names in emails (U6), `.env.example` (U11), and this guide and the ledger brought up to date.
+2. **The live-site steps in §7.** Only the owner can do them.
+3. **M8 background jobs** (`docs/release/blueprints/M8.md`; re-check its line numbers first). The free Render server sleeps,
+   and its `setInterval` timers stop with it. Smallest useful slice first: run each job once at start-up (catch-up) and
+   record its last run, so readiness can show it (D2, U4, U5); a MongoDB lease so a second server can never run the same
+   job (D5); a scheduled retry of failed emails (F10); paused routines that resume when they are eligible again (N19).
+4. **M6 beyond the core slice**, safest first (`HANDOVER.md` §6d "Not done"): route and stop checks before reusing a ride,
+   the radar rewrite (N7), the old broadcast path (N8), and the admin live-requests view.
+5. **Smaller open rows** in `ISSUE_LEDGER.md`, for example: a student who cancelled can't book the same ride again (U1), an
+   unmoved map pin can be confirmed as the pickup (U8), the "Campus Rider" placeholder on the leaderboard (U10), the
+   "100% match" search score (N38), and the bare `/api` commute mount (C4).
+6. **Before live commute is switched on for real students:** an end-to-end run on two real phones, the college confirms
+   each driver's campus (§7), and the college decides `PASSENGER_INSTITUTE_POLICY` (`backend/.env.example`).
 
 ## 7. Live-site steps still open after pull requests 6 and 8 (owner)
+
+Status on 14 Dec: these were not checked from here, because only the owner can see the Render and Vercel settings. The
+duplicate Vercel project `green-ride-ai` still fails on every pull request (seen on PR 15), so that item is still open.
+Tick each item when it is done.
+
+- [ ] **Render:** keep `LIVE_COMMUTE_ENABLED` off (empty) until the checks in §6 item 6 are done.
 
 - [ ] **Render:** set `MFA_ENCRYPTION_KEY` to a long random value and `ADMIN_MFA_REQUIRED=true`, **before any admin sets up
       two-factor**. Setting the key later breaks the two-factor setups made before it. To make a key:
