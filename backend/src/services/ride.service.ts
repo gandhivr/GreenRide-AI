@@ -14,6 +14,7 @@ import { createRideSchema, updateRideSchema, searchRideSchema } from '../validat
 import { Booking, BookingStatus } from '../models/booking.model.js';
 import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
 import { AffiliationService, checkGates } from './affiliation.service.js';
+import { RideAlertService } from './rideAlert.service.js';
 import { getCampusConfig, type EndpointClass } from '../config/campus.js';
 const vehicleFields = 'company model color vehicleType fuelType seatCapacity vehiclePhoto';
 const publicFields = 'source destination intermediateStops departureTime arrivalTime availableSeats bookedSeats pricePerSeat rideStatus rideType rideVisibility allowWomenOnly allowLuggage helmetAvailable musicPreference driverId vehicleId';
@@ -210,6 +211,11 @@ export class RideService {
     const ride = await Ride.create(rideData);
 
     logger.info(`[Ride Created] ID: ${ride._id} by Driver User ID: ${driverId} (Vehicle: ${vehicle.registrationNumber})`);
+
+    // F7: saved-ride alerts fire for manually published rides too, not only generated ones.
+    RideAlertService.matchAndNotifyAlerts(ride).catch((err) => {
+      logger.warn(`[Ride Created] Error dispatching ride alerts for ride ${ride._id}: ${err.message}`);
+    });
 
     return ride;
   }
