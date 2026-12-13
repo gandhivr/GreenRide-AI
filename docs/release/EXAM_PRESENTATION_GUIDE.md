@@ -1,5 +1,8 @@
 # GreenRide AI — University review presentation guide (4 December 2026)
 
+> **For the Director's presentation on 14 Dec, use [`DIRECTOR_PRESENTATION.md`](DIRECTOR_PRESENTATION.md).**
+> This guide is the record of the 4 Dec university review.
+>
 > **9 Dec 2026: SOS was removed by college decision** (`HANDOVER.md` §6b). The app now offers only a
 > "Call 112" button that opens the phone's dialer. **The college also keeps one admin who can do
 > everything** (`HANDOVER.md` §6c). The SOS and admin parts of this guide were updated; the rest still

@@ -103,6 +103,8 @@ test('a passenger who boards with the code completes and earns points exactly on
   assert.deepEqual(Object.keys(row.passengerId).sort(), ['_id', 'fullName', 'studentVerification']);
   assert.deepEqual(Object.keys(row.passengerId.studentVerification), ['status']);
   assert.equal(row?.otpVerified, true);
+  // N63: a boarded passenger's pickup is no longer needed, so it is no longer sent.
+  assert.equal(row?.pickupLocation, null, 'no pickup once the passenger is on board');
 
   assert.equal((await server.api(`/rides/${ride._id}/start`, { method: 'PATCH', token: driverToken, body: {} })).status, 200);
   assert.equal((await server.api(`/rides/${ride._id}/complete`, { method: 'PATCH', token: driverToken, body: {} })).status, 200);
@@ -176,4 +178,14 @@ test("a direct request records the passenger's own pickup and drop, and rejects 
   });
   assert.equal(legacy.status, 201, JSON.stringify(legacy.json));
   assert.equal(legacy.json.data.request.pickupPoint.address, MAIN_GATE.address);
+
+  // N63: once the driver accepts, the manifest carries this passenger's own pickup, not the ride's start.
+  const acc = await server.api(`/ride-requests/${ok.json.data.request._id}/accept`, { method: 'PATCH', token: driverToken, body: {} });
+  assert.equal(acc.status, 200, JSON.stringify(acc.json));
+  const manifest = await server.api(`/rides/${ride._id}/bookings`, { token: driverToken });
+  assert.equal(manifest.status, 200, JSON.stringify(manifest.json));
+  const row = manifest.json.data.bookings.find((b: any) => String(b._id) === String(acc.json.data.booking._id));
+  assert.equal(row?.pickupLocation?.address, MIDWAY.address, 'the driver gets the pickup the passenger chose');
+  assert.deepEqual(row?.pickupLocation?.coordinates, [MIDWAY.longitude, MIDWAY.latitude]);
+  assert.equal(row?.rideRequestId, undefined, 'the request id is not part of the manifest');
 });

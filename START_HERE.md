@@ -21,6 +21,8 @@ MongoDB Atlas.
 3. [`docs/release/blueprints/`](docs/release/blueprints/): detailed designs for M6, M7, M8 and M9 (M5's is kept for
    reference). Line numbers were checked on 3 Dec, so re-check them before editing.
 4. [`docs/release/ISSUE_LEDGER.md`](docs/release/ISSUE_LEDGER.md) and [`docs/release/DEMO_SCRIPT.md`](docs/release/DEMO_SCRIPT.md).
+5. **Presenting to the Director (14 Dec):** [`docs/release/DIRECTOR_PRESENTATION.md`](docs/release/DIRECTOR_PRESENTATION.md):
+   preparation, running order, what to say, likely questions, fallbacks.
 
 The many older documents in the top folder (reports, viva guides, `PROJECT_STATUS.md`, the project documentation) are
 history and are partly out of date. Trust `docs/release/` first.

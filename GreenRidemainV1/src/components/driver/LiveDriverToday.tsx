@@ -50,8 +50,13 @@ type ManifestBooking = {
   OTPVerified?: boolean;
   otpVerified?: boolean;
   passengerId?: { fullName?: string } | null;
-  pickupLocation?: { coordinates?: number[] } | null;
+  /** The passenger's own pickup; sent only while they are booked and not yet on board. */
+  pickupLocation?: { address?: string; coordinates?: number[] } | null;
 };
+
+/** Booked passengers (confirmed or on board), for the tab badge. */
+const isBooked = (b: ManifestBooking) =>
+  b.bookingStatus === "confirmed" || b.bookingStatus === "ongoing";
 
 export function LiveDriverToday() {
   const [rides, setRides] = useState<DriverRide[]>([]);
@@ -209,16 +214,15 @@ export function LiveDriverToday() {
         );
         const bookings = res.bookings || [];
         setPassengersList(bookings);
-        const pts: GeoPoint[] = bookings
-          .filter((b) => b.bookingStatus === "confirmed" || b.bookingStatus === "ongoing")
-          .map((b, idx) => {
-            const name = b.passengerId?.fullName || `Passenger ${idx + 1}`;
-            const lat =
-              b.pickupLocation?.coordinates?.[1] ?? ride?.source.location.coordinates[1] ?? 23.0373;
-            const lng =
-              b.pickupLocation?.coordinates?.[0] ?? ride?.source.location.coordinates[0] ?? 72.5074;
-            return { lat, lng, label: `${name} (${b.OTPVerified ? "Boarded" : "Pickup"})` };
-          });
+        // N63: one marker per passenger still to collect, at the pickup they chose. A passenger
+        // without a known pickup gets no marker (never the ride's own start labelled "Pickup").
+        const pts: GeoPoint[] = bookings.flatMap((b, idx) => {
+          const c = b.pickupLocation?.coordinates;
+          if (!c || c.length !== 2 || !c.every(Number.isFinite)) return [];
+          const name = b.passengerId?.fullName || `Passenger ${idx + 1}`;
+          const where = b.pickupLocation?.address ? `: ${b.pickupLocation.address}` : "";
+          return [{ lat: c[1], lng: c[0], label: `${name} (Pickup${where})` }];
+        });
         setPassengerPoints(pts);
       } catch {
         // Safe
@@ -561,9 +565,9 @@ export function LiveDriverToday() {
                   >
                     <Users className="h-3.5 w-3.5" />
                     <span>Manifest & Details</span>
-                    {passengerPoints.length > 0 && (
+                    {passengersList.some(isBooked) && (
                       <span className="text-[10px] py-0 px-1.5 rounded-full bg-secondary text-secondary-foreground font-bold">
-                        {passengerPoints.length}
+                        {passengersList.filter(isBooked).length}
                       </span>
                     )}
                   </button>

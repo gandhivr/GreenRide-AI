@@ -60,11 +60,27 @@ export class RideBookingService {
     // Select the stored flag: OTPVerified is only a virtual alias and virtuals are not serialised,
     // so the manifest used to report nobody as boarded. Both spellings are returned for older clients.
     const bookings = await Booking.find({rideId,driverId:userId})
-      .select('passengerId seatsBooked bookingStatus otpVerified boardedAt')
+      .select('passengerId seatsBooked bookingStatus otpVerified boardedAt rideRequestId')
       .populate('passengerId',PASSENGER_PUBLIC)
+      .populate('rideRequestId','pickupPoint')
       .sort({_id:1})
       .lean();
-    return bookings.map((b:any)=>({...b,otpVerified:b.otpVerified===true,OTPVerified:b.otpVerified===true}));
+    return bookings.map(({rideRequestId,...b}:any)=>{
+      const boarded=b.otpVerified===true;
+      return {...b,otpVerified:boarded,OTPVerified:boarded,pickupLocation:RideBookingService.pickupForDriver(b.bookingStatus,boarded,rideRequestId?.pickupPoint)};
+    });
+  }
+
+  /**
+   * N63: the driver needs the passenger's own pickup to collect them, and only until then. It is sent
+   * while the booking is confirmed and not yet boarded; afterwards (boarded, cancelled, completed,
+   * no-show) it is null. Older bookings without a request also get null, never the ride's start.
+   */
+  private static pickupForDriver(status:string,boarded:boolean,point:any):{address:string;coordinates:[number,number]}|null {
+    if(status!==BookingStatus.CONFIRMED||boarded)return null;
+    const c=point?.location?.coordinates;
+    if(!Array.isArray(c)||c.length!==2||!c.every((n:unknown)=>typeof n==='number'&&Number.isFinite(n)))return null;
+    return {address:String(point.address??'Pickup'),coordinates:[c[0],c[1]]};
   }
 
   private static id(value: string) {

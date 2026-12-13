@@ -1,0 +1,74 @@
+✅ Created Demo Passenger: student@campus.edu
+✅ Created Demo Driver User: driver@campus.edu
+✅ Created Demo Driver Profile for driver@campus.edu
+✅ Created Demo Driver Vehicle for driver@campus.edu
+✅ Created Demo Driver User: driver@camous.edu
+✅ Created Demo Driver Profile for driver@camous.edu
+✅ Created Demo Driver Vehicle for driver@camous.edu
+✅ Created Demo Admin: admin@campus.edu
+🎉 Demo users seeding complete!
+✖ N63: after accepting, the driver manifest carries the passenger pickup until boarding (4158.2087ms)
+✅ Created Demo Passenger: student@campus.edu
+✅ Created Demo Driver User: driver@campus.edu
+✅ Created Demo Driver Profile for driver@campus.edu
+✅ Created Demo Driver Vehicle for driver@campus.edu
+✅ Created Demo Driver User: driver@camous.edu
+✅ Created Demo Driver Profile for driver@camous.edu
+✅ Created Demo Driver Vehicle for driver@camous.edu
+✅ Created Demo Admin: admin@campus.edu
+🎉 Demo users seeding complete!
+✖ a passenger who boards with the code completes and earns points exactly once (3104.5819ms)
+✖ a direct request records the passenger's own pickup and drop, and rejects off-route or reversed points (276.3947ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9790.6808
+
+✖ failing tests:
+
+test at tests\live-dispatch.test.ts:1:16079
+✖ N63: after accepting, the driver manifest carries the passenger pickup until boarding (4158.2087ms)
+  AssertionError [ERR_ASSERTION]: the accepted passenger pickup is in the manifest
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests\rides-boarding-gate.test.ts:1:4197
+✖ a passenger who boards with the code completes and earns points exactly once (3104.5819ms)
+  AssertionError [ERR_ASSERTION]: no pickup once the passenger is on board
+  + actual - expected
+  
+  + undefined
+  - null
+  
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: null,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\rides-boarding-gate.test.ts:1:7130
+✖ a direct request records the passenger's own pickup and drop, and rejects off-route or reversed points (276.3947ms)
+  AssertionError [ERR_ASSERTION]: the driver gets the pickup the passenger chose
+  + actual - expected
+  
+  + undefined
+  - 'Midway on Main Gate - Iscon'
+  
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: 'Midway on Main Gate - Iscon',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

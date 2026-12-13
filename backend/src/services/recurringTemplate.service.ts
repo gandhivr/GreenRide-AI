@@ -10,7 +10,72 @@ import { logger } from '../config/logger.js';
 import { RideAlertService } from './rideAlert.service.js';
 import { AffiliationService } from './affiliation.service.js';
 import { User } from '../models/user.model.js';
-import { findGate, type EndpointClass } from '../config/campus.js';
+import { findGate, getCampusConfig, distanceM, type EndpointClass } from '../config/campus.js';
+import { LIVE_COMMUTE } from '../config/liveCommute.js';
+import { snapToGrid } from './liveEligibility.js';
+import type { IRideLocation } from '../models/ride.model.js';
+
+/** A saved home this close to a public meeting point is that meeting point (the form's chips send its coordinates). */
+const MEETING_POINT_MATCH_M = 50;
+/** "Home area near <place>" only when a public place is this close; otherwise just "Home area (approx.)". */
+const AREA_LABEL_MAX_M = 1500;
+
+/**
+ * N64: what students may see of a saved commute's home end. The template keeps what the driver saved
+ * (only the driver reads it back); every scheduled ride generated from it gets either the public
+ * meeting point the driver chose, by its public name, or a ~500 m home area - the same grid point going
+ * online uses, so live reuse keeps matching. The typed address is never copied: it may be a street address.
+ */
+export function publicHomeEnd(loc: IRideLocation): IRideLocation {
+  const c = loc?.location?.coordinates;
+  if (!loc || loc.gateId || !Array.isArray(c) || c.length !== 2) return loc;
+  const point = { lng: Number(c[0]), lat: Number(c[1]) };
+  if (!Number.isFinite(point.lng) || !Number.isFinite(point.lat)) return loc;
+  let nearest: { name: string; lat: number; lng: number; d: number } | null = null;
+  for (const m of getCampusConfig().meetingPoints) {
+    const d = distanceM(point, m);
+    if (!nearest || d < nearest.d) nearest = { name: m.name, lat: m.lat, lng: m.lng, d };
+  }
+  if (nearest && nearest.d <= MEETING_POINT_MATCH_M) {
+    return { address: nearest.name, location: { type: 'Point', coordinates: [nearest.lng, nearest.lat] } };
+  }
+  return {
+    address: nearest && nearest.d <= AREA_LABEL_MAX_M ? `Home area near ${nearest.name}` : 'Home area (approx.)',
+    location: { type: 'Point', coordinates: snapToGrid([point.lng, point.lat], LIVE_COMMUTE.homeSnapM) },
+  };
+}
+
+/**
+ * N64: the public shape of a routine, in its morning direction. The home end is the source, or the
+ * destination when the source is a campus gate; it becomes `publicHomeEnd`. Route points and stops
+ * inside the home area are left out (they would give the exact home away); the rest is kept.
+ */
+export function publicRoutine(t: Pick<IRecurringTemplate, 'source' | 'destination' | 'intermediateStops' | 'coordinates'>) {
+  const homeAtStart = !t.source?.gateId;
+  const homeLoc = homeAtStart ? t.source : t.destination;
+  const c = homeLoc?.location?.coordinates;
+  const home =
+    !homeLoc?.gateId && Array.isArray(c) && c.length === 2 && c.every((n) => Number.isFinite(Number(n)))
+      ? { lng: Number(c[0]), lat: Number(c[1]) }
+      : null;
+  const outsideHomeArea = (p: unknown) => {
+    if (!home) return true;
+    if (!Array.isArray(p) || p.length !== 2) return false;
+    return distanceM(home, { lng: Number(p[0]), lat: Number(p[1]) }) > LIVE_COMMUTE.homeSnapM;
+  };
+  const homeEnd = home ? publicHomeEnd(homeLoc) : homeLoc;
+  const intermediateStops = [...(t.intermediateStops || [])]
+    .filter((s) => outsideHomeArea(s?.location?.coordinates))
+    .sort((a, b) => a.stopOrder - b.stopOrder)
+    .map((s, i) => ({ name: s.name, location: s.location, stopOrder: i + 1 }));
+  const coordinates = (t.coordinates || []).filter(outsideHomeArea);
+  return {
+    source: homeAtStart ? homeEnd : t.source,
+    destination: homeAtStart ? t.destination : homeEnd,
+    intermediateStops,
+    coordinates,
+  };
+}
 
 /** A campus endpoint is stored with the gate's own coordinates and id (never the client's copy). */
 function canonicalise(loc: any, cls: EndpointClass | undefined) {
@@ -219,6 +284,8 @@ export class RecurringTemplateService {
 
     const windowEnd = new Date(now.getTime() + ROLLING_WINDOW_DAYS * 24 * 60 * 60 * 1000);
     const effectiveEnd = template.endDate < windowEnd ? template.endDate : windowEnd;
+    // N64: students see a home area (or the public meeting point), never the saved home itself.
+    const pub = publicRoutine(template);
 
     const generatedRides: any[] = [];
 
@@ -263,10 +330,10 @@ export class RecurringTemplateService {
                   driverId: template.driverId,
                   driverProfileId: template.driverProfileId,
                   vehicleId: template.vehicleId,
-                  source: template.source,
-                  destination: template.destination,
-                  intermediateStops: template.intermediateStops,
-                  coordinates: template.coordinates,
+                  source: pub.source,
+                  destination: pub.destination,
+                  intermediateStops: pub.intermediateStops,
+                  coordinates: pub.coordinates,
                   departureTime,
                   availableSeats: template.availableSeats,
                   bookedSeats: 0,
@@ -315,19 +382,19 @@ export class RecurringTemplateService {
 
             if (!existingReturn) {
               try {
-                const returnStops = (template.intermediateStops || []).slice().reverse().map((stop, idx) => ({
+                const returnStops = pub.intermediateStops.slice().reverse().map((stop, idx) => ({
                   name: stop.name,
                   location: stop.location,
                   stopOrder: idx + 1,
                 }));
-                const returnCoordinates = (template.coordinates || []).slice().reverse();
+                const returnCoordinates = pub.coordinates.slice().reverse();
 
                 const ride = await Ride.create({
                   driverId: template.driverId,
                   driverProfileId: template.driverProfileId,
                   vehicleId: template.vehicleId,
-                  source: template.destination, // Flipped: College -> Home
-                  destination: template.source,
+                  source: pub.destination, // Flipped: College -> Home
+                  destination: pub.source,
                   intermediateStops: returnStops,
                   coordinates: returnCoordinates,
                   departureTime: returnDepartureTime,

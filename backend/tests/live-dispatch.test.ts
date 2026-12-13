@@ -356,6 +356,35 @@ test('booked live trip: boarding code → start → complete gives points once; 
   assert.ok(points <= 1, 'points at most once');
 });
 
+test('N63: after accepting, the driver manifest carries the passenger pickup until boarding', async () => {
+  const [d] = await driversOnline(1);
+  const rider = await makePassenger(server);
+  const req = (await rideNow(server, rider.token)).json.data.request;
+  const [o] = await offersFor(server, d.token);
+  const acc = await accept(server, d.token, req.id, o.offerId);
+  assert.equal(acc.status, 200, JSON.stringify(acc.json));
+  const bookingId = acc.json.data.booking.id;
+  const rideId = acc.json.data.booking.rideId;
+
+  const listed = await server.api(`/rides/${rideId}/bookings`, { token: d.token });
+  assert.equal(listed.status, 200, JSON.stringify(listed.json));
+  const row = listed.json.data.bookings.find((b: any) => String(b._id) === String(bookingId));
+  assert.ok(row?.pickupLocation, 'the accepted passenger pickup is in the manifest');
+  assert.equal(row.pickupLocation.address, 'My pickup (test)');
+  const [lng, lat] = row.pickupLocation.coordinates;
+  assert.ok(Math.abs(lat - P.lat) < 1e-6 && Math.abs(lng - P.lng) < 1e-6, 'the exact pickup the passenger chose, not the ride start');
+  assert.equal(row.rideRequestId, undefined, 'the request id is not part of the manifest');
+  assert.doesNotMatch(JSON.stringify(listed.json.data), /email|phone|password/i);
+
+  const code = await server.api(`/bookings/${bookingId}/boarding-credential`, { method: 'POST', token: rider.token });
+  const otp = code.json.data.otp ?? code.json.data.code;
+  const board = await server.api(`/bookings/${bookingId}/verify-boarding`, { method: 'POST', token: d.token, body: { otp } });
+  assert.equal(board.status, 200, JSON.stringify(board.json));
+  const relisted = await server.api(`/rides/${rideId}/bookings`, { token: d.token });
+  const boarded = relisted.json.data.bookings.find((b: any) => String(b._id) === String(bookingId));
+  assert.equal(boarded?.pickupLocation, null, 'no pickup once the passenger is on board');
+});
+
 test('a live booking can be cancelled before boarding (no 15-minute cutoff) and the seat is offered again', async () => {
   const [d] = await driversOnline(1, { seats: 1 });
   const rider = await makePassenger(server);
