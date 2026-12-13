@@ -25,6 +25,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { API_BASE_URL } from "@/lib/ride-api";
 import { cn } from "@/lib/utils";
+import { FormAlert, LiveStatus } from "@/components/a11y/LiveRegion";
 
 export const Route = createFileRoute("/register")({
   component: RegisterPage,
@@ -242,25 +243,17 @@ function RegisterPage() {
 
           {/* Alerts */}
           {errorMessage && (
-            <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mt-6 flex items-start gap-2.5 rounded-2xl border border-destructive/30 bg-destructive/10 p-3.5 text-xs text-destructive"
-            >
+            <FormAlert className="mt-6 flex items-start gap-2.5 rounded-2xl border border-destructive/30 bg-destructive/10 p-3.5 text-xs text-destructive">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <div className="flex-1 font-medium leading-relaxed">{errorMessage}</div>
-            </motion.div>
+            </FormAlert>
           )}
 
           {successMessage && (
-            <motion.div
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mt-6 flex items-center gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium"
-            >
+            <LiveStatus className="mt-6 flex items-center gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               <span>{successMessage}</span>
-            </motion.div>
+            </LiveStatus>
           )}
 
           {/* Registration Form */}

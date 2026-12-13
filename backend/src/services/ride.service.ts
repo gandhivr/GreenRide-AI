@@ -89,9 +89,11 @@ export class RideService {
   }
   static async getEligibleVehicles(driverId: string) {
     const profile = await this.requireDriver(driverId);
+    // N62: the plate is included for the driver's OWN vehicle list only. It is deliberately NOT in the
+    // shared `vehicleFields`, so public ride search/details never expose a driver's number plate.
     return Vehicle.find({ userId: driverId, driverProfileId: profile._id,
       verificationStatus: VehicleVerificationStatus.APPROVED,
-      rcVerificationStatus: VehicleVerificationStatus.APPROVED }).select(vehicleFields);
+      rcVerificationStatus: VehicleVerificationStatus.APPROVED }).select(`${vehicleFields} registrationNumber`);
   }
   static async getMyRide(rideId: string, driverId: string) {
     return (await this.ownedRide(rideId, driverId)).populate('vehicleId', vehicleFields);

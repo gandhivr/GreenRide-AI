@@ -64,6 +64,20 @@ async function attachDriverDocuments(
   await keepRejectionClock(userId);
 }
 
+/**
+ * N51: an approved vehicle is locked. A new RC upload or confirm cannot silently change its registration
+ * number or seat capacity; the driver must be put back through review first. Refuse the edit up front.
+ */
+function assertVehicleEditable(vehicle: { verificationStatus?: VehicleVerificationStatus } | null): void {
+  if (vehicle && vehicle.verificationStatus === VehicleVerificationStatus.APPROVED) {
+    throw ApiError.withCode(
+      409,
+      'This vehicle is already approved, so its registration number and seats are locked. An admin must put the driver back through review before these can change.',
+      'VEHICLE_APPROVED_LOCKED'
+    );
+  }
+}
+
 export class DriverVerificationController {
   /**
    * POST /api/driver/verification/student-id
@@ -282,6 +296,13 @@ export class DriverVerificationController {
     }
 
     let vehicle = await Vehicle.findOne({ driverProfileId: driverProfile._id });
+    // A reviewer Reject or a Revoke that landed while OCR read the file wins over the N51 lock: the
+    // driver gets the same 403 as before OCR, not a 409 telling a revoked driver to re-review the vehicle.
+    await assertMayUpload(req.user._id).catch(async (err: unknown) => {
+      if (err instanceof ApiError && err.statusCode === 403) await keepRejectionClock(req.user!._id);
+      throw err;
+    });
+    assertVehicleEditable(vehicle); // N51: an approved vehicle cannot be re-uploaded without a new review
     // OCR could not read the plate: store an explicit marker (never an invented registration number).
     const regNo = ocrResult.registrationNumber || `UNREAD-${Date.now()}`;
 
@@ -290,8 +311,9 @@ export class DriverVerificationController {
         driverProfileId: driverProfile._id,
         userId: req.user._id,
         vehicleType: (ocrResult.vehicleType as VehicleType) || VehicleType.EV_CAR,
-        company: 'Tata Motors',
-        model: ocrResult.vehicleModel || 'Nexon EV',
+        // N44: never invent a make/model. Placeholders until the driver confirms real values at /rc/confirm.
+        company: 'Not read from RC',
+        model: ocrResult.vehicleModel.trim() || 'Not read from RC',
         registrationNumber: regNo,
         seatCapacity: 4,
         fuelType: (ocrResult.fuelType as FuelType) || FuelType.ELECTRIC,
@@ -338,6 +360,7 @@ export class DriverVerificationController {
 
     let vehicle = await Vehicle.findOne({ driverProfileId: driverProfile._id });
     if (!vehicle) throw new ApiError(404, 'Vehicle profile not found');
+    assertVehicleEditable(vehicle); // N51: an approved vehicle's details are locked pending re-review
 
     if (ownerName) vehicle.ownerName = ownerName.trim();
     if (registrationNumber) vehicle.registrationNumber = registrationNumber.trim().toUpperCase();
