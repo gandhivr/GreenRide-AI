@@ -62,3 +62,24 @@ test('driver can save the regular commute routine exactly as the form sends it, 
   const tpl = await server.api('/commute/recurring-templates', { token });
   assert.equal(tpl.status, 200, JSON.stringify(tpl.json));
 });
+
+// N52: the driver page decides "Paused / Resume" from the profile's template. Pin the field it must
+// read: `status` with the values "PAUSED" and "ACTIVE" (there is no `templateStatus`).
+test('N52: pausing and resuming the routine is reported as template.status in the commute profile', async () => {
+  const before = await server.api('/commute/profile', { token });
+  const id = before.json.data.template?._id;
+  assert.ok(id, JSON.stringify(before.json));
+  assert.equal(before.json.data.template.status, 'ACTIVE');
+  assert.equal(before.json.data.template.templateStatus, undefined);
+
+  const pause = await server.api(`/commute/recurring-templates/${id}/pause`, { method: 'PATCH', token });
+  assert.equal(pause.status, 200, JSON.stringify(pause.json));
+  const paused = await server.api('/commute/profile', { token });
+  assert.equal(paused.json.data.template._id, id, 'a paused routine is still returned, so it can be resumed');
+  assert.equal(paused.json.data.template.status, 'PAUSED');
+
+  const resume = await server.api(`/commute/recurring-templates/${id}/resume`, { method: 'PATCH', token });
+  assert.equal(resume.status, 200, JSON.stringify(resume.json));
+  const active = await server.api('/commute/profile', { token });
+  assert.equal(active.json.data.template.status, 'ACTIVE');
+});
