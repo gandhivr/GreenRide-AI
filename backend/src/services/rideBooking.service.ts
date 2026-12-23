@@ -621,6 +621,22 @@ export class RideBookingService {
         if (request.requestStatus !== RequestStatus.PENDING && request.requestStatus !== RequestStatus.BROADCASTING)
           throw new ApiError(409, "This request has already been resolved");
 
+        if (request.requestStatus === RequestStatus.BROADCASTING) {
+          const isEligible = (request.eligibleDrivers || []).some(
+            (d: mongoose.Types.ObjectId) => d.toString() === driverId,
+          );
+          if (!isEligible) {
+            throw new ApiError(403, "You are not eligible to reject this broadcast request");
+          }
+          // Pull this driver from eligibleDrivers rather than globally cancelling the broadcast for all drivers.
+          await RideRequest.updateOne(
+            { _id: request._id, requestStatus: RequestStatus.BROADCASTING },
+            { $pull: { eligibleDrivers: new mongoose.Types.ObjectId(driverId) } },
+            session ? { session } : {},
+          );
+          return null;
+        }
+
         await Ride.updateOne(
           { _id: ride._id },
           { $inc: { __v: 1 } },
@@ -641,14 +657,19 @@ export class RideBookingService {
       }
 
       // CRITICAL CONCURRENCY: First valid driver acceptance wins atomically!
-      // We atomically transition status from PENDING or BROADCASTING to ACCEPTED.
-      // If multiple drivers accept at the same millisecond, MongoDB guarantees exactly ONE
-      // winner; all subsequent attempts return null and safely throw 409 Conflict.
+      // For BROADCASTING requests, enforce that the accepting driver is in eligibleDrivers (H1).
+      const claimFilter: Record<string, unknown> = {
+        _id: id,
+        $or: [
+          { requestStatus: RequestStatus.PENDING, rideId: ride._id },
+          {
+            requestStatus: RequestStatus.BROADCASTING,
+            eligibleDrivers: new mongoose.Types.ObjectId(driverId),
+          },
+        ],
+      };
       const claimed = await RideRequest.findOneAndUpdate(
-        {
-          _id: id,
-          requestStatus: { $in: [RequestStatus.PENDING, RequestStatus.BROADCASTING] },
-        },
+        claimFilter,
         {
           $set: {
             requestStatus: RequestStatus.ACCEPTED,

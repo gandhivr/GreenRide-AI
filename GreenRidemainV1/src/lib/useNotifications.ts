@@ -84,16 +84,18 @@ export function useNotifications() {
   const deleteNotification = useCallback(async (id: string) => {
     try {
       await apiRequest(`/notifications/${id}`, "DELETE");
-      setNotifications((prev) => prev.filter((n) => n._id !== id));
-      setUnreadCount((prev) => {
-        const item = notifications.find((n) => n._id === id);
-        return item && !item.isRead ? Math.max(0, prev - 1) : prev;
+      let removedUnread = false;
+      setNotifications((prev) => {
+        const target = prev.find((n) => n._id === id);
+        removedUnread = Boolean(target && !target.isRead);
+        return prev.filter((n) => n._id !== id);
       });
+      if (removedUnread) setUnreadCount((prev) => Math.max(0, prev - 1));
       toast.success("Notification removed");
     } catch (err: any) {
       toast.error(err.message || "Failed to delete notification");
     }
-  }, [notifications]);
+  }, []);
 
   // Initial fetch and WebSocket listener
   useEffect(() => {
@@ -123,6 +125,7 @@ export function useNotifications() {
 
       // SOS: staff with the app open are told on screen at once (the reporter is told they were).
       socket.on("sos_alert", (alert: { incidentId?: string; emergencyType?: string }) => {
+        if (!SOS_ENABLED) return;
         toast.error("Open SOS alert", {
           description: `A student or driver raised an SOS (${alert?.emergencyType || "other"}). Open the SOS page to acknowledge it.`,
           duration: 20000,

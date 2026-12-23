@@ -131,7 +131,8 @@ export function RoadRoutePreview({
   const openInGoogleMaps = () => {
     window.open(
       `https://www.google.com/maps/dir/?api=1&origin=${sLat},${sLng}&destination=${dLat},${dLng}&travelmode=driving`,
-      "_blank"
+      "_blank",
+      "noopener,noreferrer",
     );
   };
 

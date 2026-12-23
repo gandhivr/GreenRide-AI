@@ -1,5 +1,4 @@
 import { Link, Outlet, useRouterState, useNavigate } from "@tanstack/react-router";
-import * as Icons from "lucide-react";
 import {
   Leaf,
   Search,
@@ -9,8 +8,10 @@ import {
   ChevronDown,
   LogOut,
   Menu,
+  Phone,
   ShieldAlert,
 } from "lucide-react";
+import { NamedIcon } from "@/components/ui/named-icon";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,7 +24,7 @@ import { SOS_ENABLED, EMERGENCY_NUMBER } from "@/lib/features";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "@/lib/useNotifications";
 
-import { apiRequest, serverLogout } from "@/lib/ride-api";
+import { apiRequest, clearSessionAndNotify, serverLogout } from "@/lib/ride-api";
 export type Member = {
   _id?: string;
   id?: string;
@@ -67,15 +68,12 @@ async function signOut() {
   } catch {
     // Local credentials are cleared even when the server cannot be reached.
   } finally {
-    ["accessToken", "refreshToken", "token", "authToken", "user", "userRole"].forEach((k) =>
-      localStorage.removeItem(k),
-    );
+    clearSessionAndNotify();
     window.location.assign("/login");
   }
 }
 function Icon({ name, className }: { name: string; className?: string }) {
-  const C = (Icons as unknown as Record<string, React.ComponentType<{ className?: string }>>)[name];
-  return C ? <C className={className} /> : null;
+  return <NamedIcon name={name} className={className} />;
 }
 
 function SidebarContent({
@@ -144,6 +142,7 @@ function SidebarContent({
 export function RoleLayout({ role }: { role: Role }) {
   const [member, setMember] = useState<Member | null>(null);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     const expired = () => window.location.assign("/login");
@@ -152,6 +151,7 @@ export function RoleLayout({ role }: { role: Role }) {
       expired();
       return;
     }
+    setError("");
     apiRequest<{ user: Member; effectiveAdminRole?: string }>("/auth/me")
       .then(({ user, effectiveAdminRole }) => {
         if (!live) return;
@@ -166,17 +166,50 @@ export function RoleLayout({ role }: { role: Role }) {
         setMember({ ...user, effectiveAdminRole });
       })
       .catch((e) => {
-        if (live) setError(e.message);
+        if (live) setError(e?.message || "Could not reach the server. Please try again.");
       });
     return () => {
       live = false;
       window.removeEventListener("greenride-session-expired", expired);
     };
-  }, [role]);
+  }, [role, attempt]);
   if (!member)
     return (
-      <main className="p-8" role="status">
-        {error || "Checking your session…"}
+      <main
+        className="flex min-h-dvh flex-col items-center justify-center bg-background px-6 pt-[calc(var(--sat)+1.5rem)] pb-[calc(var(--sab)+1.5rem)] text-center text-foreground"
+        role="status"
+      >
+        <div className="max-w-sm space-y-4 rounded-3xl border border-border/70 bg-card p-6 shadow-sm">
+          <div className="text-base font-bold">
+            {error ? "Couldn't connect to GreenRide" : "Checking your session…"}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {error ||
+              "Connecting to the server. On free hosting this can take a few seconds to wake up."}
+          </p>
+          {error && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <Button
+                size="sm"
+                className="min-h-[44px] rounded-xl bg-brand-gradient px-5 text-brand-foreground"
+                onClick={() => setAttempt((a) => a + 1)}
+              >
+                Retry
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="min-h-[44px] rounded-xl px-5"
+                onClick={() => {
+                  clearSessionAndNotify();
+                  window.location.assign("/login");
+                }}
+              >
+                Sign in again
+              </Button>
+            </div>
+          )}
+        </div>
       </main>
     );
   return (
@@ -330,6 +363,27 @@ function AuthenticatedLayout({ role }: { role: Role }) {
           <div className="h-[var(--sat)] w-full md:hidden pointer-events-none" aria-hidden="true" />
 
           <div className="flex h-14 items-center gap-2.5 px-3 md:px-8 md:h-16">
+            {/* Mobile drawer menu (gives every role, including admins, access to all nav + sign out) */}
+            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+              <SheetTrigger asChild>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-xl md:hidden touch-manipulation"
+                  aria-label="Open navigation menu"
+                >
+                  <Menu className="h-5 w-5" />
+                </Button>
+              </SheetTrigger>
+              <SheetContent side="left" className="w-72 p-0 bg-sidebar">
+                <SheetTitle className="sr-only">Navigation menu</SheetTitle>
+                <SidebarContent
+                  role={role}
+                  pathname={pathname}
+                  onNavigate={() => setMobileOpen(false)}
+                />
+              </SheetContent>
+            </Sheet>
             {/* Uber & Rapido clean mobile brand mark */}
             <div className="flex items-center gap-2 md:hidden">
               <div className="grid h-8 w-8 place-items-center rounded-lg bg-brand-gradient text-white shadow-xs">
@@ -373,7 +427,7 @@ function AuthenticatedLayout({ role }: { role: Role }) {
                   aria-label={`Emergency: call ${EMERGENCY_NUMBER}. Opens your phone's dialer; GreenRide is not told.`}
                   className="inline-flex h-11 min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-xl px-2 text-xs font-bold text-rose-500 hover:text-rose-600 hover:bg-rose-500/10 touch-manipulation active:scale-95 transition-transform"
                 >
-                  <Icons.Phone className="h-4 w-4" aria-hidden="true" />
+                  <Phone className="h-4 w-4" aria-hidden="true" />
                   {EMERGENCY_NUMBER}
                 </a>
               ) : null}
@@ -422,7 +476,7 @@ function AuthenticatedLayout({ role }: { role: Role }) {
           className={cn(
             "flex-1 min-w-0 max-w-full overflow-x-hidden",
             isFullBleedMapPage
-              ? "p-0 h-dvh md:p-0"
+              ? "p-0 h-dvh md:h-[calc(100dvh-4rem)] md:p-0"
               : "px-4 py-4 pb-[calc(var(--sab)+5.5rem)] md:px-8 md:py-8",
           )}
         >

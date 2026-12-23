@@ -16,7 +16,12 @@ export const getMyNotifications = catchAsync(async (req: AuthenticatedRequest, r
 
   const page = Math.max(1, parseInt(req.query.page as string) || 1);
   const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 20));
-  const category = (req.query.category as NotificationCategory) || undefined;
+  const rawCategory = typeof req.query.category === 'string' ? req.query.category : undefined;
+  const allowedCategories = Object.values(NotificationCategory) as string[];
+  const category =
+    rawCategory && allowedCategories.includes(rawCategory)
+      ? (rawCategory as NotificationCategory)
+      : undefined;
   const isRead = req.query.isRead !== undefined ? req.query.isRead === 'true' : undefined;
 
   const result = await NotificationService.getNotifications(user._id.toString(), {

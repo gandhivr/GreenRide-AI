@@ -138,10 +138,12 @@ export async function seedTestAccounts(options: { skipDisconnect?: boolean; skip
         seatCapacity: 4,
         fuelType: FuelType.ELECTRIC,
         verificationStatus: VehicleVerificationStatus.APPROVED,
+        rcVerificationStatus: VehicleVerificationStatus.APPROVED,
       });
       logger.info('Created Verified EV Vehicle for primary driver');
     } else {
       vehicle.verificationStatus = VehicleVerificationStatus.APPROVED;
+      vehicle.rcVerificationStatus = VehicleVerificationStatus.APPROVED;
       await vehicle.save();
     }
 
@@ -234,9 +236,11 @@ export async function seedTestAccounts(options: { skipDisconnect?: boolean; skip
           seatCapacity: 4,
           fuelType: FuelType.ELECTRIC,
           verificationStatus: VehicleVerificationStatus.APPROVED,
+          rcVerificationStatus: VehicleVerificationStatus.APPROVED,
         });
       } else {
         veh.verificationStatus = VehicleVerificationStatus.APPROVED;
+        veh.rcVerificationStatus = VehicleVerificationStatus.APPROVED;
         await veh.save();
       }
     }

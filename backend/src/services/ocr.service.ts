@@ -96,7 +96,13 @@ export class OcrService {
    * Scan image across 0°, 90°, 270°, 180° and mirrored variations to find highest quality OCR text
    */
   private static async scanMultiOrientation(worker: any, input: string | Buffer): Promise<CandidateResult> {
-    const baseSharp = typeof input === 'string' ? sharp(input).rotate() : sharp(input).rotate();
+    const baseSharp = (
+      typeof input === 'string'
+        ? sharp(input, { limitInputPixels: 40_000_000, sequentialRead: true })
+        : sharp(input, { limitInputPixels: 40_000_000, sequentialRead: true })
+    )
+      .rotate()
+      .resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true });
 
     const transformConfigs = [
       { name: '0° Normal', fn: (s: any) => s.png() },
@@ -128,7 +134,7 @@ export class OcrService {
 
         if (qualityScore > bestCandidate.score) {
           bestCandidate = { text, enrollment, name, score: qualityScore };
-          logger.info(`[OCR Transform Winner] Found better candidate at ${cfg.name}: Enrollment="${enrollment}", Name="${name}", Score=${qualityScore}`);
+          logger.info(`[OCR Transform Winner] Better candidate at ${cfg.name}: hasEnrollment=${Boolean(enrollment)}, len=${enrollment.length}, hasName=${Boolean(name)}, Score=${qualityScore}`);
         }
 
         // If we found a 14-digit enrollment and a valid name (not header words), we have the ideal transform!

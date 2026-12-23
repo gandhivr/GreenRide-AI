@@ -113,7 +113,7 @@ async function compress(tempPath: string, mimetype: string): Promise<{ buffer: B
       [800, 55],
     ] as const) {
       // rotate() applies EXIF orientation; without withMetadata() sharp writes no EXIF/GPS/ICC data.
-      last = await sharp(tempPath, { failOn: 'error' })
+      last = await sharp(tempPath, { failOn: 'error', limitInputPixels: 40_000_000, sequentialRead: true })
         .rotate()
         .resize({ width: side, height: side, fit: 'inside', withoutEnlargement: true })
         .jpeg({ quality, mozjpeg: true })

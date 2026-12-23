@@ -884,7 +884,7 @@ export function LiveRideMap({
     <div className={`${className} relative overflow-hidden bg-slate-950 select-none`}>
       {/* Flagship Uber-Grade Floating Live ETA Pill & Telemetry HUD */}
       <div className="absolute top-[calc(var(--sat,0px)+0.75rem)] left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-md z-[400] pointer-events-auto transition-all duration-300">
-        <div className="rounded-2xl border border-white/20 bg-slate-950/92 backdrop-blur-xl shadow-2xl p-3 text-white ring-1 ring-black/50">
+        <div className="rounded-2xl border border-white/20 bg-slate-950/95 shadow-2xl p-3 text-white ring-1 ring-black/50">
           <div className="flex items-center justify-between gap-2">
             {/* Left: Back button (if onBack) + Animated Status Pulse & ETA Headline */}
             <div className="flex items-center gap-2 min-w-0">
@@ -893,7 +893,7 @@ export function LiveRideMap({
                   size="icon"
                   variant="ghost"
                   onClick={onBack}
-                  className="h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 text-white shrink-0 -ml-1 active:scale-95"
+                  className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-full bg-white/10 hover:bg-white/20 text-white shrink-0 -ml-1 active:scale-95 touch-manipulation"
                   aria-label="Back"
                 >
                   <ArrowLeft className="h-4 w-4" />

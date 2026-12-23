@@ -476,18 +476,22 @@ export class AuthService {
 
     // Only a code issued by "forgot password" can reset a password (never a sign-up code).
     if (!otpMatches(user, 'reset', otp)) {
-      // Brute-force protection: 5 wrong guesses burns the code and locks resets for 15 min,
-      // so an attacker gets at most 5 guesses per emailed code (1-in-200,000 odds).
-      user.otpAttempts = (user.otpAttempts || 0) + 1;
-      if (user.otpAttempts >= 5) {
-        user.otp = undefined;
-        user.otpPurpose = undefined;
-        user.otpExpiresAt = undefined;
-        user.otpLockoutUntil = new Date(now.getTime() + 15 * 60 * 1000);
-        await user.save();
+      // Atomic increment prevents parallel brute-force bypass past the 5-attempt cap (H3).
+      const bumped = await User.findOneAndUpdate(
+        { _id: user._id, otpLockoutUntil: { $not: { $gt: now } } },
+        { $inc: { otpAttempts: 1 } },
+        { new: true },
+      ).select('+otpAttempts');
+      if (!bumped || (bumped.otpAttempts || 0) >= 5) {
+        await User.updateOne(
+          { _id: user._id },
+          {
+            $unset: { otp: 1, otpPurpose: 1, otpExpiresAt: 1 },
+            $set: { otpLockoutUntil: new Date(now.getTime() + 15 * 60 * 1000) },
+          },
+        );
         throw new ApiError(429, 'Too many incorrect attempts. Request a new code in 15 minutes.');
       }
-      await user.save();
       throw new ApiError(400, 'Invalid OTP or email');
     }
 
@@ -539,13 +543,22 @@ export class AuthService {
 
     // Check OTP Match (constant-time, sign-up codes only)
     if (!otpMatches(user, 'signup', otp)) {
-      user.otpAttempts = (user.otpAttempts || 0) + 1;
-      if (user.otpAttempts >= 5) {
-        user.otpLockoutUntil = new Date(now.getTime() + 15 * 60 * 1000); // 15 min cooldown lockout
-        await user.save();
+      // Atomic increment prevents parallel brute-force bypass past the 5-attempt cap (H3).
+      const bumped = await User.findOneAndUpdate(
+        { _id: user._id, otpLockoutUntil: { $not: { $gt: now } } },
+        { $inc: { otpAttempts: 1 } },
+        { new: true },
+      ).select('+otpAttempts');
+      if (!bumped || (bumped.otpAttempts || 0) >= 5) {
+        await User.updateOne(
+          { _id: user._id },
+          {
+            $unset: { otp: 1, otpPurpose: 1, otpExpiresAt: 1 },
+            $set: { otpLockoutUntil: new Date(now.getTime() + 15 * 60 * 1000) },
+          },
+        );
         throw new ApiError(429, 'Too many incorrect OTP attempts. Please wait before trying again or request a new code.');
       }
-      await user.save();
       throw new ApiError(400, 'The OTP you entered is incorrect. Please try again.');
     }
 

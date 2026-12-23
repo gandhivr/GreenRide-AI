@@ -51,6 +51,7 @@ function LoginPage() {
     try {
       const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: cleanEmail, password }),
       });
@@ -67,6 +68,11 @@ function LoginPage() {
         } else {
           throw new Error(data.message || "Sign in failed. Please try again.");
         }
+      }
+
+      if (data.data?.mfaRequired || data.data?.mfaEnrollmentRequired) {
+        navigate({ to: "/admin/login" });
+        return;
       }
 
       const user = data.data?.user;

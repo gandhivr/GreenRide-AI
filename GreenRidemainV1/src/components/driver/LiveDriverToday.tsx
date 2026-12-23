@@ -85,6 +85,7 @@ export function LiveDriverToday() {
   const generation = useRef(0);
   const socketRef = useRef<Socket | null>(null);
   const lastRestSync = useRef(0);
+  const lastRouteCalcRef = useRef<{ time: number; lat: number; lng: number } | null>(null);
 
   const ride = rides.find((r) => r._id === selected);
 
@@ -211,13 +212,13 @@ export function LiveDriverToday() {
         setPassengersList(bookings);
         const pts: GeoPoint[] = bookings
           .filter((b) => b.bookingStatus === "confirmed" || b.bookingStatus === "ongoing")
-          .map((b, idx) => {
+          .flatMap((b, idx) => {
             const name = b.passengerId?.fullName || `Passenger ${idx + 1}`;
-            const lat =
-              b.pickupLocation?.coordinates?.[1] ?? ride?.source.location.coordinates[1] ?? 23.0373;
-            const lng =
-              b.pickupLocation?.coordinates?.[0] ?? ride?.source.location.coordinates[0] ?? 72.5074;
-            return { lat, lng, label: `${name} (${b.OTPVerified ? "Boarded" : "Pickup"})` };
+            const lat = b.pickupLocation?.coordinates?.[1] ?? ride?.source.location.coordinates[1];
+            const lng = b.pickupLocation?.coordinates?.[0] ?? ride?.source.location.coordinates[0];
+            if (typeof lat !== "number" || typeof lng !== "number") return [];
+            const boarded = Boolean(b.OTPVerified || b.otpVerified);
+            return [{ lat, lng, label: `${name} (${boarded ? "Boarded" : "Pickup"})` }];
           });
         setPassengerPoints(pts);
       } catch {
@@ -249,6 +250,18 @@ export function LiveDriverToday() {
 
     const startLat = point?.lat ?? sLat;
     const startLng = point?.lng ?? sLng;
+
+    // Throttle road route recalculations (≥ 200m moved OR ≥ 30s elapsed) so GPS updates don't hammer OSRM.
+    const now = Date.now();
+    const prev = lastRouteCalcRef.current;
+    if (prev) {
+      const movedDeg = Math.hypot(startLat - prev.lat, startLng - prev.lng);
+      const movedMeters = movedDeg * 111_000;
+      if (movedMeters < 200 && now - prev.time < 30_000) {
+        return;
+      }
+    }
+    lastRouteCalcRef.current = { time: now, lat: startLat, lng: startLng };
 
     let active = true;
     setRouteLoading(true);
@@ -576,7 +589,7 @@ export function LiveDriverToday() {
                     <div className="absolute top-3 left-3 right-3 z-[400] flex flex-col gap-2 pointer-events-none">
                       <div className="flex items-center justify-between gap-2">
                         {/* Destination Pill */}
-                        <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-slate-950/90 text-white px-3.5 py-1.5 shadow-xl border border-slate-800/90 backdrop-blur-md max-w-[calc(100%-120px)] truncate">
+                        <div className="pointer-events-auto flex min-w-0 flex-1 items-center gap-2 rounded-full bg-slate-950/95 text-white px-3.5 py-1.5 shadow-xl border border-slate-800/90">
                           <span className="relative flex h-2 w-2 shrink-0">
                             <span
                               className={`animate-ping absolute inline-flex h-full w-full rounded-full ${sharing ? "bg-emerald-400" : "bg-slate-400"} opacity-75`}
@@ -601,9 +614,10 @@ export function LiveDriverToday() {
                             window.open(
                               `https://www.google.com/maps/dir/?api=1&origin=${sLat},${sLng}&destination=${dLat},${dLng}&travelmode=driving`,
                               "_blank",
+                              "noopener,noreferrer",
                             );
                           }}
-                          className="pointer-events-auto h-8 px-3 rounded-full text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xl border border-emerald-400/30 active:scale-95 transition-all"
+                          className="pointer-events-auto shrink-0 min-h-[36px] h-9 px-3 rounded-full text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xl border border-emerald-400/30 active:scale-95 transition-all"
                         >
                           <Navigation className="h-3 w-3 fill-white" />
                           <span>Google Maps</span>
@@ -702,14 +716,14 @@ export function LiveDriverToday() {
                         <Button
                           variant="outline"
                           onClick={() => setShowManifestDrawer(!showManifestDrawer)}
-                          className={`flex-1 h-9 rounded-xl text-xs font-bold gap-1.5 border-border/80 transition-colors ${
+                          className={`flex-1 min-h-[44px] h-11 rounded-xl text-xs font-bold gap-1.5 border-border/80 transition-colors ${
                             showManifestDrawer ? "bg-primary/10 border-primary text-primary" : ""
                           }`}
                         >
                           <Users className="h-3.5 w-3.5 text-primary" />
                           <span>
                             {passengersList.length > 0
-                              ? `${passengersList.length} Riders (${passengersList.filter((p) => p.OTPVerified).length} Boarded)`
+                              ? `${passengersList.length} Riders (${passengersList.filter((p) => Boolean(p.OTPVerified || p.otpVerified)).length} Boarded)`
                               : "Verify Boarding OTP"}
                           </span>
                         </Button>
@@ -718,7 +732,7 @@ export function LiveDriverToday() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-9 px-3 rounded-xl text-xs font-semibold gap-1"
+                            className="min-h-[44px] h-11 px-3 rounded-xl text-xs font-semibold gap-1"
                           >
                             <MessageSquare className="h-3.5 w-3.5 text-primary" />
                             Chat
@@ -731,13 +745,13 @@ export function LiveDriverToday() {
                             size="sm"
                             onClick={handleSOS}
                             disabled={busy}
-                            className="h-9 px-3 rounded-xl text-xs font-bold gap-1"
+                            className="min-h-[44px] h-11 px-3 rounded-xl text-xs font-bold gap-1"
                           >
                             <ShieldAlert className="h-3.5 w-3.5" />
                             SOS
                           </Button>
                         ) : (
-                          <EmergencyCallButton className="h-9 px-3" />
+                          <EmergencyCallButton className="min-h-[44px] h-11 px-3" />
                         )}
                       </div>
 

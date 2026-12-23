@@ -1,6 +1,5 @@
 import { motion } from "framer-motion";
 import { MapPin, Navigation, Car, User } from "lucide-react";
-import { useEffect, useState } from "react";
 
 type Props = {
   progress?: number;
@@ -11,12 +10,6 @@ type Props = {
 };
 
 export function LiveMap({ progress = 0.35, from = "Pickup", to = "Destination", showTraffic = true, className }: Props) {
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setTick((v) => v + 1), 3000);
-    return () => clearInterval(t);
-  }, []);
-
   const carX = 40 + (460 - 40) * progress;
   const carY = 260 - Math.sin(progress * Math.PI) * 170 - progress * 20;
 
