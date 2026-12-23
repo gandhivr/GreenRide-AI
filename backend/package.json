@@ -55,6 +55,7 @@
     "@types/nodemailer": "^8.0.1",
     "bcrypt": "^6.0.0",
     "cloudinary": "^2.10.0",
+    "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "csv-parser": "^3.2.1",
@@ -76,6 +77,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@types/compression": "^1.8.1",
     "nodemon": "^3.1.9",
     "socket.io-client": "^4.8.3",
     "ts-node": "^10.9.2",

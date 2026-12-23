@@ -64,7 +64,8 @@ export const getRideMessages = catchAsync(async (req: AuthenticatedRequest, res:
 
   const messages = await Chat.find({ rideId })
     .sort({ createdAt: 1 })
-    .populate('sender', 'fullName role email');
+    .populate('sender', 'fullName role')
+    .lean();
 
   sendResponse(res, 200, 'Ride messages retrieved successfully', {
     rideId,

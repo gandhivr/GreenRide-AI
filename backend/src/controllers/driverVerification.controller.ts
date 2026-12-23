@@ -149,16 +149,25 @@ export class DriverVerificationController {
    */
   static confirmStudentId = catchAsync(async (req: Request, res: Response): Promise<void> => {
     if (!req.user) throw new ApiError(401, 'Unauthorized');
+    await assertMayUpload(req.user._id);
     const { studentId, studentName, college, course, academicYear } = req.body;
 
     let driverProfile = await DriverProfile.findOne({ userId: req.user._id });
     if (!driverProfile) throw new ApiError(404, 'Driver profile not found');
+    const editableStates = [
+      VerificationLifecycleStatus.PENDING_DOCUMENTS,
+      VerificationLifecycleStatus.OCR_PROCESSING,
+      VerificationLifecycleStatus.DETAILS_CONFIRMATION,
+    ];
+    if (!editableStates.includes(driverProfile.verificationStatus)) {
+      throw new ApiError(409, 'Driver details cannot be modified in the current verification state.');
+    }
 
-    if (studentId) driverProfile.studentId = studentId.trim();
-    if (studentName) driverProfile.studentName = studentName.trim();
-    if (college) driverProfile.college = college.trim();
-    if (course) driverProfile.course = course.trim();
-    if (academicYear) driverProfile.academicYear = academicYear.trim();
+    if (typeof studentId === 'string' && studentId.trim()) driverProfile.studentId = studentId.trim().slice(0, 64);
+    if (typeof studentName === 'string' && studentName.trim()) driverProfile.studentName = studentName.trim().slice(0, 120);
+    if (typeof college === 'string' && college.trim()) driverProfile.college = college.trim().slice(0, 160);
+    if (typeof course === 'string' && course.trim()) driverProfile.course = course.trim().slice(0, 120);
+    if (typeof academicYear === 'string' && academicYear.trim()) driverProfile.academicYear = academicYear.trim().slice(0, 40);
 
     driverProfile.verificationStatus = VerificationLifecycleStatus.DETAILS_CONFIRMATION;
     await driverProfile.save();
@@ -240,19 +249,38 @@ export class DriverVerificationController {
    */
   static confirmLicense = catchAsync(async (req: Request, res: Response): Promise<void> => {
     if (!req.user) throw new ApiError(401, 'Unauthorized');
+    await assertMayUpload(req.user._id);
     const { licenseName, drivingLicenseNumber, validFrom, validUntil, vehicleClass } = req.body;
 
     let driverProfile = await DriverProfile.findOne({ userId: req.user._id });
     if (!driverProfile) throw new ApiError(404, 'Driver profile not found');
-
-    if (licenseName) driverProfile.licenseName = licenseName.trim();
-    if (drivingLicenseNumber) driverProfile.drivingLicenseNumber = drivingLicenseNumber.trim().toUpperCase();
-    if (validFrom) driverProfile.validFrom = new Date(validFrom);
-    if (validUntil) {
-      driverProfile.validUntil = new Date(validUntil);
-      driverProfile.licenseExpiry = new Date(validUntil);
+    const editableStates = [
+      VerificationLifecycleStatus.PENDING_DOCUMENTS,
+      VerificationLifecycleStatus.OCR_PROCESSING,
+      VerificationLifecycleStatus.DETAILS_CONFIRMATION,
+    ];
+    if (!editableStates.includes(driverProfile.verificationStatus)) {
+      throw new ApiError(409, 'License details cannot be modified in the current verification state.');
     }
-    if (vehicleClass) driverProfile.vehicleClass = vehicleClass.trim().toUpperCase();
+
+    if (typeof licenseName === 'string' && licenseName.trim()) driverProfile.licenseName = licenseName.trim().slice(0, 120);
+    if (typeof drivingLicenseNumber === 'string' && drivingLicenseNumber.trim()) {
+      driverProfile.drivingLicenseNumber = drivingLicenseNumber.trim().toUpperCase().slice(0, 40);
+    }
+    if (validFrom) {
+      const parsedFrom = new Date(validFrom);
+      if (Number.isNaN(parsedFrom.getTime())) throw new ApiError(400, 'Invalid validFrom date');
+      driverProfile.validFrom = parsedFrom;
+    }
+    if (validUntil) {
+      const parsedUntil = new Date(validUntil);
+      if (Number.isNaN(parsedUntil.getTime())) throw new ApiError(400, 'Invalid validUntil date');
+      driverProfile.validUntil = parsedUntil;
+      driverProfile.licenseExpiry = parsedUntil;
+    }
+    if (typeof vehicleClass === 'string' && vehicleClass.trim()) {
+      driverProfile.vehicleClass = vehicleClass.trim().toUpperCase().slice(0, 40);
+    }
 
     driverProfile.verificationStatus = VerificationLifecycleStatus.DETAILS_CONFIRMATION;
     await driverProfile.save();
@@ -353,23 +381,40 @@ export class DriverVerificationController {
    */
   static confirmRc = catchAsync(async (req: Request, res: Response): Promise<void> => {
     if (!req.user) throw new ApiError(401, 'Unauthorized');
+    await assertMayUpload(req.user._id);
     const { ownerName, registrationNumber, company, model, vehicleType, fuelType, color, seatCapacity } = req.body;
 
     const driverProfile = await DriverProfile.findOne({ userId: req.user._id });
     if (!driverProfile) throw new ApiError(404, 'Driver profile not found');
+    const editableStates = [
+      VerificationLifecycleStatus.PENDING_DOCUMENTS,
+      VerificationLifecycleStatus.OCR_PROCESSING,
+      VerificationLifecycleStatus.DETAILS_CONFIRMATION,
+    ];
+    if (!editableStates.includes(driverProfile.verificationStatus)) {
+      throw new ApiError(409, 'Vehicle details cannot be modified in the current verification state.');
+    }
 
     let vehicle = await Vehicle.findOne({ driverProfileId: driverProfile._id });
     if (!vehicle) throw new ApiError(404, 'Vehicle profile not found');
     assertVehicleEditable(vehicle); // N51: an approved vehicle's details are locked pending re-review
 
-    if (ownerName) vehicle.ownerName = ownerName.trim();
-    if (registrationNumber) vehicle.registrationNumber = registrationNumber.trim().toUpperCase();
-    if (company) vehicle.company = company.trim();
-    if (model) (vehicle as any).model = model.trim();
+    if (typeof ownerName === 'string' && ownerName.trim()) vehicle.ownerName = ownerName.trim().slice(0, 120);
+    if (typeof registrationNumber === 'string' && registrationNumber.trim()) {
+      vehicle.registrationNumber = registrationNumber.trim().toUpperCase().slice(0, 32);
+    }
+    if (typeof company === 'string' && company.trim()) vehicle.company = company.trim().slice(0, 80);
+    if (typeof model === 'string' && model.trim()) (vehicle as any).model = model.trim().slice(0, 80);
     if (vehicleType) vehicle.vehicleType = vehicleType;
     if (fuelType) vehicle.fuelType = fuelType;
-    if (color) vehicle.color = color.trim();
-    if (seatCapacity) vehicle.seatCapacity = Number(seatCapacity);
+    if (typeof color === 'string' && color.trim()) vehicle.color = color.trim().slice(0, 40);
+    if (seatCapacity !== undefined && seatCapacity !== null && seatCapacity !== '') {
+      const cap = Number(seatCapacity);
+      if (!Number.isInteger(cap) || cap < 1 || cap > 8) {
+        throw new ApiError(400, 'seatCapacity must be an integer between 1 and 8.');
+      }
+      vehicle.seatCapacity = cap;
+    }
 
     await vehicle.save();
 

@@ -199,7 +199,7 @@ function DriverNotificationsPage() {
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {n.actionUrl && (
+                    {n.actionUrl && n.actionUrl.startsWith("/") && !n.actionUrl.startsWith("//") && (
                       <Button
                         size="sm"
                         variant="ghost"

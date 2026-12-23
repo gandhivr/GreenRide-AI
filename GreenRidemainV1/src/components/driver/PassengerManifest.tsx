@@ -9,7 +9,8 @@ interface Passenger {
   passengerId: { fullName: string; studentVerification?: { status?: string } } | null;
   seatsBooked: number;
   bookingStatus: string;
-  OTPVerified: boolean;
+  OTPVerified?: boolean;
+  otpVerified?: boolean;
   /** The passenger's own pickup; sent only while they are booked and not yet on board (N63). */
   pickupLocation?: { address?: string } | null;
 }
@@ -58,17 +59,19 @@ export function PassengerManifest({ rideId }: { rideId: string }) {
         </p>
       )}
       {!rows.length && <p>No confirmed passengers.</p>}
-      {rows.map((p) => (
+      {rows.map((p) => {
+        const isBoarded = Boolean(p.OTPVerified || p.otpVerified);
+        return (
         <div key={p._id} className="rounded-xl border p-3">
           <p>
             {p.passengerId?.fullName || "Passenger"}
             <PassengerIdBadge status={p.passengerId?.studentVerification?.status} /> ·{" "}
-            {p.seatsBooked} seats · {p.OTPVerified ? "Boarded" : p.bookingStatus}
+            {p.seatsBooked} seats · {isBoarded ? "Boarded" : p.bookingStatus}
           </p>
           {p.pickupLocation?.address && (
             <p className="text-xs text-muted-foreground">Pickup: {p.pickupLocation.address}</p>
           )}
-          {p.bookingStatus === "confirmed" && !p.OTPVerified && (
+          {p.bookingStatus === "confirmed" && !isBoarded && (
             <Button
               variant="outline"
               onClick={() => {
@@ -80,7 +83,8 @@ export function PassengerManifest({ rideId }: { rideId: string }) {
             </Button>
           )}
         </div>
-      ))}
+        );
+      })}
       {selected && (
         <div className="space-y-2 rounded-2xl border border-primary/20 bg-secondary/30 p-3">
           <label className="text-xs font-semibold text-foreground block">

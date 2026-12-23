@@ -1,4 +1,5 @@
-import * as Icons from "lucide-react";
+import { Zap } from "lucide-react";
+import { NamedIcon } from "@/components/ui/named-icon";
 import { Link } from "@tanstack/react-router";
 import type { Role } from "@/lib/greenride-roles";
 import { ROLES } from "@/lib/greenride-roles";
@@ -16,7 +17,6 @@ export function QuickActions({ role, columns = 4 }: { role: Role; columns?: numb
       </div>
       <div className={cn("mt-4 grid gap-2", columns === 3 ? "grid-cols-3" : columns === 5 ? "grid-cols-2 md:grid-cols-5" : "grid-cols-2 md:grid-cols-4")}>
         {cfg.quickActions.map((q) => {
-          const IconC = (Icons as unknown as Record<string, React.ComponentType<{ className?: string }>>)[q.icon] ?? Icons.Zap;
           const isSOS = q.label === "SOS";
           const Content = (
             <div
@@ -27,7 +27,7 @@ export function QuickActions({ role, columns = 4 }: { role: Role; columns?: numb
                   : "border-border/60 bg-secondary/40 hover:border-primary/40 hover:bg-emerald-soft",
               )}
             >
-              <IconC className={cn("h-5 w-5", isSOS ? "text-destructive" : "text-primary")} />
+              <NamedIcon name={q.icon} fallback={Zap} className={cn("h-5 w-5", isSOS ? "text-destructive" : "text-primary")} />
               <div className={cn("mt-3 text-sm font-semibold", isSOS && "text-destructive")}>{q.label}</div>
             </div>
           );

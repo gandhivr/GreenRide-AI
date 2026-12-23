@@ -272,11 +272,19 @@ export class RideExecutionService {
     const secret = BOARDING_CONFIG.BOARDING_OTP_SECRET;
     const computedHash = crypto.createHmac('sha256', secret).update(`${booking._id}:${inputOtp.trim()}`).digest('hex');
 
-    const match = crypto.timingSafeEqual(Buffer.from(computedHash, 'hex'), Buffer.from(booking.rideOTPHash, 'hex'));
+    const computedBuf = Buffer.from(computedHash, 'hex');
+    const storedBuf = Buffer.from(booking.rideOTPHash, 'hex');
+    const match = computedBuf.length === storedBuf.length && crypto.timingSafeEqual(computedBuf, storedBuf);
 
     if (!match) {
-      booking.otpFailedAttempts = (booking.otpFailedAttempts || 0) + 1;
-      await booking.save();
+      const updated = await Booking.findByIdAndUpdate(
+        booking._id,
+        { $inc: { otpFailedAttempts: 1 } },
+        { new: true },
+      );
+      if ((updated?.otpFailedAttempts || 0) >= BOARDING_CONFIG.MAX_FAILED_OTP_ATTEMPTS) {
+        throw new ApiError(429, 'Maximum failed boarding attempts reached. Ask passenger to generate a new code.');
+      }
       throw new ApiError(400, 'Invalid boarding code. Please check and try again.');
     }
 

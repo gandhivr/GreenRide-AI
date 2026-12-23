@@ -8,6 +8,8 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { Capacitor } from "@capacitor/core";
+import { App as CapApp } from "@capacitor/app";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
@@ -51,7 +53,7 @@ function ErrorComponent({ error, reset }: { error: any; reset: () => void }) {
         <p className="mt-2 text-sm text-muted-foreground">
           Something went wrong on our end. You can try refreshing or head back home.
         </p>
-        {error && (
+        {import.meta.env.DEV && error && (
           <div className="mt-4 max-h-60 overflow-auto rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-left font-mono text-xs text-destructive">
             <div className="font-bold">
               {error.name}: {error.message}
@@ -89,21 +91,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       {
         name: "viewport",
-        content:
-          "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover",
+        content: "width=device-width, initial-scale=1.0, viewport-fit=cover",
       },
-      { title: "GreenRide AI — Smart Campus Ride Sharing" },
+      { title: "GreenRide AI — LJ Campus Carpooling" },
       {
         name: "description",
         content:
-          "AI-powered ride sharing exclusively for verified university students. Cut traffic, save fuel, earn Green Points.",
+          "Free daily carpooling exclusively for LJ University students. Share campus commutes, cut traffic, and track estimated CO2 savings.",
       },
       { name: "author", content: "GreenRide AI" },
-      { property: "og:title", content: "GreenRide AI — Smart Campus Ride Sharing" },
+      { property: "og:title", content: "GreenRide AI — LJ Campus Carpooling" },
       {
         property: "og:description",
         content:
-          "The AI ride-sharing platform built for campuses. Verified students, safer rides, greener commutes.",
+          "Free campus ride sharing built for LJ University students. Roster-backed checks, boarding codes, and shared daily commutes.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -142,6 +143,38 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return;
+    let handle: { remove: () => Promise<void> } | null = null;
+    void CapApp.addListener("backButton", ({ canGoBack }) => {
+      const openDialog = document.querySelector<HTMLElement>(
+        '[role="dialog"][data-state="open"], [data-radix-popper-content-wrapper]',
+      );
+      if (openDialog) {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        return;
+      }
+      const path = window.location.pathname;
+      const isRootTab =
+        path === "/" ||
+        path === "/login" ||
+        path === "/student/dashboard" ||
+        path === "/driver/dashboard" ||
+        path === "/admin/dashboard";
+      if (canGoBack && !isRootTab) {
+        router.history.back();
+      } else {
+        void CapApp.exitApp();
+      }
+    }).then((h) => {
+      handle = h;
+    });
+    return () => {
+      if (handle) void handle.remove();
+    };
+  }, [router]);
 
   return (
     <QueryClientProvider client={queryClient}>

@@ -78,7 +78,27 @@ export function clearSessionAndNotify() {
   localStorage.removeItem("authToken");
   localStorage.removeItem("user");
   localStorage.removeItem("userRole");
+  localStorage.removeItem("userEmail");
+  localStorage.removeItem("student_email");
+  localStorage.removeItem("driver_email");
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const k = localStorage.key(i);
+    if (
+      k &&
+      (k.startsWith("boarding_otp_") ||
+        k.startsWith("pending_student_") ||
+        k === "driver_student_id" ||
+        k === "driver_license" ||
+        k === "driver_vehicle")
+    ) {
+      localStorage.removeItem(k);
+    }
+  }
   window.dispatchEvent(new Event("greenride-session-expired"));
+}
+
+export function isSafeInternalPath(url: unknown): url is string {
+  return typeof url === "string" && url.startsWith("/") && !url.startsWith("//") && !url.includes("\\");
 }
 
 /**

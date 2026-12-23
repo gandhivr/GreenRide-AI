@@ -25,11 +25,17 @@ export const errorHandler = (
     message = (err as ZodError).issues
       ? (err as ZodError).issues.map((issue) => issue.message).join(', ')
       : err.message;
-  } else if (err instanceof Error) {
+  } else if (err && (err as { name?: string }).name === 'CastError') {
+    statusCode = 400;
+    message = 'Invalid identifier format.';
+  } else if (err && (err as { code?: number }).code === 11000) {
+    statusCode = 409;
+    message = 'A record with that value already exists.';
+  } else if (env.NODE_ENV !== 'production' && err instanceof Error) {
     message = err.message;
   }
 
-  logger.error(`[${statusCode}] - ${message} - ${err.stack}`);
+  logger.error(`[${statusCode}] - ${err?.message || message} - ${err.stack}`);
 
   res.status(statusCode).json({
     success: false,

@@ -210,8 +210,9 @@ function Hero() {
             Campus rides, <span className="text-gradient">simplified</span> together.
           </h1>
           <p className="mt-4 sm:mt-6 max-w-lg text-sm sm:text-lg text-muted-foreground leading-relaxed">
-            GreenRide connects verified LJ students and faculty for safer, low-cost daily carpooling
-            across campus corridors. Share empty seats, save fuel expenses, and cut traffic.
+            GreenRide connects verified LJ students and faculty for safer, free daily carpooling
+            across campus corridors. Share empty seats, cut campus traffic, and track estimated CO2
+            savings.
           </p>
           <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row gap-3">
             <Link to="/register" className="w-full sm:w-auto">

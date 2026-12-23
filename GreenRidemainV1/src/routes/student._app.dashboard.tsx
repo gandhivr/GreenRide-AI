@@ -26,7 +26,7 @@ export interface StudentDashboardData {
 
 function StudentDashboard() {
   const [data, setData] = useState<StudentDashboardData>({
-    user: { fullName: "Student", email: "", isVerified: true },
+    user: { fullName: "Student", email: "", isVerified: false },
     greenPoints: 0,
     carbonSaved: 0,
     upcomingBookings: [],
@@ -52,7 +52,7 @@ function StudentDashboard() {
         ]);
         setError([meRes,gpRes,csRes,bookingsRes].some(r=>r.status==='rejected') ? "Some dashboard data is unavailable. Refresh to retry." : "");
 
-        const user = meRes.status === "fulfilled" && meRes.value?.user ? meRes.value.user : { fullName: "Student", email: "", isVerified: true };
+        const user = meRes.status === "fulfilled" && meRes.value?.user ? meRes.value.user : { fullName: "Student", email: "", isVerified: false };
         const greenPoints = gpRes.status === "fulfilled" ? (gpRes.value?.currentBalance ?? gpRes.value?.totalPoints ?? 0) : 0;
         const carbonSaved = csRes.status === "fulfilled" ? (csRes.value?.totalCarbonSavedKg ?? 0) : 0;
         
@@ -146,7 +146,7 @@ function StudentDashboard() {
                     </div>
                     <div className="mt-1.5 text-xs font-bold text-foreground group-hover:text-primary transition-colors flex items-center justify-between">
                       <span>{route.display}</span>
-                      <span className="text-[10px] font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded-full">1-Click</span>
+                      <span className="text-[10px] font-semibold text-primary bg-primary/10 px-1.5 py-0.5 rounded-full">Search</span>
                     </div>
                   </div>
                 </Link>
@@ -171,7 +171,7 @@ function StudentDashboard() {
       <motion.div variants={fadeUp} className="grid gap-4 md:grid-cols-4">
         <StatCard label="Green points" value={loading ? "…" : data.greenPoints.toString()} delta="From completed rides" icon={<Leaf className="h-4 w-4" />} />
         <StatCard label="Carbon saved" value={loading ? "…" : `${data.carbonSaved.toFixed(1)} kg`} delta="Estimate" icon={<Wind className="h-4 w-4" />} />
-        <StatCard label="Account status" value={data.user.isVerified ? "LJ email verified" : "Pending"} delta="ID check is shown on your profile" icon={<ShieldCheck className="h-4 w-4" />} />
+        <StatCard label="Account status" value={loading ? "…" : data.user.isVerified ? "LJ email verified" : "Pending"} delta="ID check is shown on your profile" icon={<ShieldCheck className="h-4 w-4" />} />
         <StatCard label="Total rides booked" value={loading ? "…" : data.totalBookingsCount.toString()} delta="Completed & active" icon={<Car className="h-4 w-4" />} />
       </motion.div>
 
