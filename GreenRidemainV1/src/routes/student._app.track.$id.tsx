@@ -106,6 +106,12 @@ function TrackPage() {
   const [etaMinutes, setEtaMinutes] = useState<number | null>(null);
   const [routeCalculating, setRouteCalculating] = useState(false);
   const lastRouteCalcRef = useRef<{ time: number; lat: number; lng: number } | null>(null);
+  const liveDriverLocationRef = useRef<{
+    latitude: number;
+    longitude: number;
+    heading?: number;
+    speed?: number;
+  } | null>(null);
 
   // Passenger's own location (permission-gated)
   const [passengerGps, setPassengerGps] = useState<{
@@ -195,12 +201,14 @@ function TrackPage() {
 
     socket.on("driver_location_broadcast", (data: any) => {
       if (data && typeof data.latitude === "number" && typeof data.longitude === "number") {
-        setLiveDriverLocation({
+        const nextLoc = {
           latitude: data.latitude,
           longitude: data.longitude,
           heading: data.heading ?? 0,
           speed: data.speed ?? 0,
-        });
+        };
+        liveDriverLocationRef.current = nextLoc;
+        setLiveDriverLocation(nextLoc);
         setSecondsSinceUpdate(0);
       }
     });
@@ -256,14 +264,16 @@ function TrackPage() {
       const data = raw as RideTrackingStatus;
       setTracking(data);
 
-      // If live socket hasn't sent data yet, seed from REST
-      if (!liveDriverLocation && data.location) {
-        setLiveDriverLocation({
+      // If live socket hasn't sent data yet, seed from REST (read via ref so GPS ticks don't re-trigger fetchTracking)
+      if (!liveDriverLocationRef.current && data.location) {
+        const seeded = {
           latitude: data.location.latitude,
           longitude: data.location.longitude,
           heading: data.location.heading,
           speed: data.location.speed,
-        });
+        };
+        liveDriverLocationRef.current = seeded;
+        setLiveDriverLocation(seeded);
         setSecondsSinceUpdate(data.secondsSinceUpdate ?? 0);
       }
 
@@ -285,7 +295,7 @@ function TrackPage() {
     } finally {
       setLoaded(true);
     }
-  }, [id, liveDriverLocation]);
+  }, [id]);
 
   useEffect(() => {
     fetchTracking();
@@ -528,14 +538,14 @@ function TrackPage() {
     }
   };
 
-  // Coordinates formatting
+  // Coordinates formatting — never invent fallback coordinates when the route isn't loaded (U9).
   const sourceCoords = tracking?.route?.source?.location?.coordinates
     ? {
         lat: tracking.route.source.location.coordinates[1],
         lng: tracking.route.source.location.coordinates[0],
         label: tracking.route.source.address,
       }
-    : { lat: 23.0373, lng: 72.5074, label: "Pickup Point" };
+    : undefined;
 
   const destCoords = tracking?.route?.destination?.location?.coordinates
     ? {
@@ -543,7 +553,7 @@ function TrackPage() {
         lng: tracking.route.destination.location.coordinates[0],
         label: tracking.route.destination.address,
       }
-    : { lat: 22.9961, lng: 72.4862, label: "Destination" };
+    : undefined;
 
   const driverCoords =
     currentDriverLat && currentDriverLng
@@ -898,7 +908,7 @@ function TrackPage() {
                       <CheckCircle2 className="h-5 w-5" /> Ride Completed Successfully!
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Green Points and carbon offsets have been credited to your campus account.
+                      Green Points and estimated CO2 savings have been updated on your campus account.
                     </p>
 
                     {!ratingDone ? (
@@ -991,7 +1001,7 @@ function TrackPage() {
                     <div>
                       <div className="font-bold text-foreground text-xs">Pickup Location</div>
                       <div className="text-[11px] text-muted-foreground">
-                        {sourceCoords.label || "Pickup Point"}
+                        {sourceCoords?.label || "Pickup Point"}
                       </div>
                       {walkingMeters !== null && walkingMeters > 15 && (
                         <div className="text-[10px] text-blue-500 font-semibold flex items-center gap-1 mt-0.5">
@@ -1013,7 +1023,7 @@ function TrackPage() {
                     <div>
                       <div className="font-bold text-foreground text-xs">Destination</div>
                       <div className="text-[11px] text-muted-foreground">
-                        {destCoords.label || "Campus Dropoff"}
+                        {destCoords?.label || "Campus Dropoff"}
                       </div>
                     </div>
                   </div>

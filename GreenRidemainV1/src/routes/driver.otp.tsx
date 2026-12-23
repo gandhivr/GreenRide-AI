@@ -20,9 +20,8 @@ function DriverOtpPage() {
   const [seconds, setSeconds] = useState(30);
   const [feedback, setFeedback] = useState<FeedbackKind>(null);
   const [msg, setMsg] = useState("");
-  const [email, setEmail] = useState(() => {
-    return localStorage.getItem("driver_email") || localStorage.getItem("student_email") || localStorage.getItem("userEmail") || "";
-  });
+  const [resendStatus, setResendStatus] = useState("");
+  const [email, setEmail] = useState("");
   const submitted = useRef(false);
 
   useEffect(() => {
@@ -38,48 +37,49 @@ function DriverOtpPage() {
     return () => clearTimeout(t);
   }, [seconds]);
 
+  async function verifyCode(codeToVerify: string) {
+    if (!codeToVerify || codeToVerify.length !== 6) return;
+    submitted.current = true;
+    setFeedback("loading");
+    setMsg("Verifying driver contact code…");
+
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, otp: codeToVerify }),
+      });
+
+      const data = await res.json();
+
+      if (res.ok) {
+        setFeedback("success");
+        setMsg("Driver email verified successfully.");
+        const userObj = data.data?.user || {};
+        const accessToken = data.data?.accessToken;
+        if (accessToken) {
+          localStorage.setItem("accessToken", accessToken);
+          if (data.data?.refreshToken) localStorage.setItem("refreshToken", data.data.refreshToken);
+        }
+        localStorage.setItem("userRole", userObj.role || "Driver");
+        localStorage.setItem("userEmail", userObj.email || email);
+        localStorage.setItem("user", JSON.stringify(userObj));
+        setTimeout(() => navigate({ to: "/driver/student-id" }), 700);
+      } else {
+        setFeedback("error");
+        setMsg(data.message || "That code is invalid. Please try again.");
+        submitted.current = false;
+      }
+    } catch (_err) {
+      setFeedback("error");
+      setMsg("Could not verify the code. Please try again.");
+      submitted.current = false;
+    }
+  }
+
   useEffect(() => {
     if (otp.length === 6 && !submitted.current) {
-      submitted.current = true;
-      setFeedback("loading");
-      setMsg("Verifying driver contact code…");
-
-      const verifyCode = async () => {
-        try {
-          const res = await fetch(`${API_BASE_URL}/auth/verify-otp`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, otp }),
-          });
-
-          const data = await res.json();
-
-          if (res.ok) {
-            setFeedback("success");
-            setMsg("Driver email verified successfully.");
-            const userObj = data.data?.user || {};
-            const accessToken = data.data?.accessToken;
-            if (accessToken) {
-              localStorage.setItem("accessToken", accessToken);
-              if (data.data?.refreshToken) localStorage.setItem("refreshToken", data.data.refreshToken);
-            }
-            localStorage.setItem("userRole", userObj.role || "Driver");
-            localStorage.setItem("userEmail", userObj.email || email);
-            localStorage.setItem("user", JSON.stringify(userObj));
-            setTimeout(() => navigate({ to: "/driver/student-id" }), 700);
-          } else {
-            setFeedback("error");
-            setMsg(data.message || "That code is invalid. Please try again.");
-            submitted.current = false;
-          }
-        } catch (_err) {
-          setFeedback("error");
-          setMsg("Could not verify the code. Please try again.");
-          submitted.current = false;
-        }
-      };
-
-      verifyCode();
+      void verifyCode(otp);
     }
   }, [otp, email, navigate]);
 
@@ -89,60 +89,76 @@ function DriverOtpPage() {
       steps={STEPS}
       currentStep={1}
       title="Verify your contact details"
-      subtitle={`We sent a 6-digit code to ${email}. It expires in 10 minutes.`}
+      subtitle={`We sent a 6-digit code to ${email || "your email"}. It expires in 10 minutes.`}
       footer={
-        <>
-          Didn't get the code?{" "}
-          <button
-            disabled={seconds > 0}
-            onClick={async () => {
-              setSeconds(30);
-              await fetch(`${API_BASE_URL}/auth/resend-otp`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email }),
-              });
-            }}
-            className="font-semibold text-primary disabled:text-muted-foreground disabled:no-underline hover:underline"
-          >
-            {seconds > 0 ? `Resend in ${seconds}s` : "Resend code"}
-          </button>
-        </>
+        <div className="space-y-2">
+          {resendStatus && <div className="text-xs font-medium text-primary">{resendStatus}</div>}
+          <div>
+            Didn't get the code?{" "}
+            <button
+              type="button"
+              disabled={seconds > 0}
+              onClick={async () => {
+                if (seconds > 0) return;
+                setSeconds(30);
+                setResendStatus("Sending a fresh verification code…");
+                try {
+                  const res = await fetch(`${API_BASE_URL}/auth/resend-otp`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ email }),
+                  });
+                  const data = await res.json();
+                  setResendStatus(
+                    res.ok
+                      ? "A new 6-digit verification code has been sent to your email."
+                      : data.message || "Failed to resend code. Please try again.",
+                  );
+                } catch {
+                  setResendStatus("Could not connect to server. Please try again.");
+                }
+              }}
+              className="font-semibold text-primary disabled:text-muted-foreground disabled:no-underline hover:underline"
+            >
+              {seconds > 0 ? `Resend in ${seconds}s` : "Resend code"}
+            </button>
+          </div>
+        </div>
       }
     >
       <div className="rounded-2xl border border-border/60 bg-secondary/40 p-3 text-xs text-muted-foreground">
         <div className="flex items-center gap-2 font-medium text-foreground">
-          <Mail className="h-4 w-4 text-primary" /> Code sent to {email}
+          <Mail className="h-4 w-4 text-primary" /> Code sent to {email || "your email"}
         </div>
         <div className="mt-1">Email verification activates passenger access; driver checks follow separately.</div>
-        <div className="mt-2">If you started signing up before, use the password from your first attempt — or use Forgot password after verifying.</div>
+        <div className="mt-1.5">If you started signing up before, use the password from your first attempt — or use Forgot password after verifying.</div>
       </div>
 
       <motion.div
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
-        className="mt-6 flex justify-center"
+        className="mt-4 flex justify-center"
       >
         <InputOTP maxLength={6} value={otp} onChange={setOtp}>
           <InputOTPGroup>
             {[0, 1, 2, 3, 4].map((i) => (
-              <InputOTPSlot key={i} index={i} className="h-14 w-12 text-2xl font-bold" />
+              <InputOTPSlot key={i} index={i} className="h-12 w-11 text-xl font-bold" />
             ))}
-            <InputOTPSlot index={5} className="h-14 w-12 text-2xl font-bold" />
+            <InputOTPSlot index={5} className="h-12 w-11 text-xl font-bold" />
           </InputOTPGroup>
         </InputOTP>
       </motion.div>
 
-      <div className="mt-6">
+      <div className="mt-4">
         <StatusFeedback kind={feedback} title={msg} />
       </div>
 
       <Button
         disabled={otp.length !== 6 || feedback === "loading"}
         onClick={() => {
-          setOtp((v) => v);
+          void verifyCode(otp);
         }}
-        className="mt-6 h-11 w-full rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow"
+        className="mt-4 h-11 w-full rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow"
       >
         {feedback === "loading" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
         Verify & continue <ArrowRight className="ml-1 h-4 w-4" />

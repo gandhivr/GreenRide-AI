@@ -196,7 +196,7 @@ export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideCh
     });
 
     socket.on("new_message", (msg: ChatMessage) => {
-      setMessages((prev) => [...prev, msg]);
+      setMessages((prev) => (prev.some((m) => m._id === msg._id) ? prev : [...prev, msg]));
     });
 
     socket.on("user_typing", ({ userName, isTyping }: { userName: string; isTyping: boolean }) => {
@@ -380,16 +380,17 @@ export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideCh
           <div className="flex items-center gap-2">
             <Input
               value={draft}
-              disabled={isReadOnly}
+              disabled={isReadOnly || readOnlyOverride}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-              placeholder={isReadOnly ? "Chat closed for completed/cancelled ride" : "Type a message…"}
+              placeholder={isReadOnly || readOnlyOverride ? "Chat closed for completed/cancelled ride" : "Type a message…"}
               className="rounded-2xl flex-1"
             />
             <Button
-              disabled={isReadOnly || !draft.trim()}
+              disabled={isReadOnly || readOnlyOverride || !draft.trim()}
               onClick={sendMessage}
               size="icon"
+              aria-label="Send message"
               className="rounded-2xl bg-brand-gradient text-brand-foreground"
             >
               <Send className="h-4 w-4" />

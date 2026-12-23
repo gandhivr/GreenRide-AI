@@ -31,6 +31,7 @@ function DriverLoginPage() {
     try {
       const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
@@ -38,6 +39,11 @@ function DriverLoginPage() {
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.message || "Invalid email or password");
+      }
+
+      if (data.data?.mfaRequired || data.data?.mfaEnrollmentRequired) {
+        navigate({ to: "/admin/login" });
+        return;
       }
 
       const user = data.data?.user;
@@ -58,8 +64,13 @@ function DriverLoginPage() {
         navigate({ to: "/driver/otp" });
       } else {
         const statusRes = await fetch(`${API_BASE_URL}/driver/verification/status`, {
+          credentials: "include",
           headers: { Authorization: `Bearer ${accessToken}` },
         });
+        if (!statusRes.ok) {
+          navigate({ to: "/driver/pending" });
+          return;
+        }
         const statusData = await statusRes.json();
         const driverStatus = statusData.data?.verificationStatus;
         if (driverStatus === "VERIFIED") navigate({ to: "/driver/dashboard" });
@@ -80,7 +91,7 @@ function DriverLoginPage() {
       steps={STEPS}
       currentStep={0}
       title="Driver sign in"
-      subtitle="Access your ride offerings, requests, and earnings."
+      subtitle="Access your ride offerings, requests, and active trips."
       footer={
         <>
           New driver?{" "}

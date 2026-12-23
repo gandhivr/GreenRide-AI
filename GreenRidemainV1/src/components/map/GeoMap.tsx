@@ -112,7 +112,17 @@ function createDriverMarkerIcon(L: any) {
   });
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function createPassengerMarkerIcon(L: any, label?: string) {
+  const safeLabel = escapeHtml(label || "Rider");
   return L.divIcon({
     className: "custom-passenger-pin",
     html: `
@@ -123,7 +133,7 @@ function createPassengerMarkerIcon(L: any, label?: string) {
           </svg>
         </div>
         <div style="background:rgba(15,23,42,0.9);color:#fde68a;padding:1px 6px;border-radius:5px;font-size:9px;font-weight:700;margin-top:2px;box-shadow:0 2px 4px rgba(0,0,0,0.25);max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
-          ${label || "Rider"}
+          ${safeLabel}
         </div>
       </div>
     `,
@@ -213,8 +223,8 @@ function createUberStyleVehicleIcon(
         </div>
         <div style="position:absolute; bottom:2px; left:50%; transform:translateX(-50%); background:#0f172a; color:#ffffff; padding:2px 8px; border-radius:9999px; font-size:9.5px; font-weight:800; border:1.5px solid ${isSelected ? "#10b981" : "#334155"}; box-shadow:0 4px 12px rgba(0,0,0,0.6); white-space:nowrap; display:flex; align-items:center; gap:4px; z-index:20; pointer-events:none;">
           <span style="width:6px; height:6px; border-radius:50%; background:#10b981; box-shadow:0 0 6px #10b981; animation:pulse 1.5s infinite;"></span>
-          <span style="color:#ffffff;">${driver.availableSeats} seat${driver.availableSeats > 1 ? "s" : ""}</span>
-          ${driver.etaMinutes !== undefined ? `<span style="color:#38bdf8;">• ~${driver.etaMinutes}m</span>` : ""}
+          <span style="color:#ffffff;">${Number(driver.availableSeats) || 0} seat${(Number(driver.availableSeats) || 0) > 1 ? "s" : ""}</span>
+          ${driver.etaMinutes !== undefined ? `<span style="color:#38bdf8;">• ~${Number(driver.etaMinutes) || 0}m</span>` : ""}
         </div>
       </div>
     `,

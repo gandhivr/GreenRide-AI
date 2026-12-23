@@ -98,17 +98,40 @@ export class RideService {
   static async getMyRide(rideId: string, driverId: string) {
     return (await this.ownedRide(rideId, driverId)).populate('vehicleId', vehicleFields);
   }
+  private static eligiblePairsCache: {
+    pairs: Array<{ vehicleId: any; driverId: any; driverProfileId: any }>;
+    expiresAt: number;
+  } | null = null;
+  private static readonly ELIGIBLE_PAIRS_TTL_MS = 30_000;
+
   private static async publicFilter(): Promise<Record<string, any>> {
-    const users = await User.find({ isVerified: true, accountStatus: AccountStatus.ACTIVE, role: UserRole.DRIVER }).distinct('_id');
-    const profiles = await DriverProfile.find({ userId: { $in: users }, verificationStatus: VerificationLifecycleStatus.VERIFIED }).select('_id userId');
-    const vehicles = await Vehicle.find({ verificationStatus: VehicleVerificationStatus.APPROVED,
-      rcVerificationStatus: VehicleVerificationStatus.APPROVED, driverProfileId: { $in: profiles.map(p => p._id) } }).select('_id userId driverProfileId');
-    const pairs = vehicles.filter(v => profiles.some(p => p._id.equals(v.driverProfileId) && p.userId.equals(v.userId)));
+    const nowMs = Date.now();
+    let pairFilters: Array<{ vehicleId: any; driverId: any; driverProfileId: any }>;
+    if (this.eligiblePairsCache && this.eligiblePairsCache.expiresAt > nowMs) {
+      pairFilters = this.eligiblePairsCache.pairs;
+    } else {
+      const users = await User.find({ isVerified: true, accountStatus: AccountStatus.ACTIVE, role: UserRole.DRIVER }).distinct('_id');
+      const profiles = await DriverProfile.find({ userId: { $in: users }, verificationStatus: VerificationLifecycleStatus.VERIFIED })
+        .select('_id userId')
+        .lean();
+      const profileOwnerById = new Map(profiles.map((p) => [p._id.toString(), p.userId.toString()]));
+      const vehicles = await Vehicle.find({
+        verificationStatus: VehicleVerificationStatus.APPROVED,
+        rcVerificationStatus: VehicleVerificationStatus.APPROVED,
+        driverProfileId: { $in: profiles.map((p) => p._id) },
+      })
+        .select('_id userId driverProfileId')
+        .lean();
+      pairFilters = vehicles
+        .filter((v) => profileOwnerById.get(v.driverProfileId.toString()) === v.userId.toString())
+        .map((v) => ({ vehicleId: v._id, driverId: v.userId, driverProfileId: v.driverProfileId }));
+      this.eligiblePairsCache = { pairs: pairFilters, expiresAt: nowMs + this.ELIGIBLE_PAIRS_TTL_MS };
+    }
     return { isDeleted: false, rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
       departureTime: { $gt: new Date() }, rideVisibility: 'public', allowWomenOnly: { $ne: true },
       $expr: { $gt: [{ $subtract: ['$availableSeats', '$bookedSeats'] }, 0] },
       $and: [
-        pairs.length ? { $or: pairs.map(v => ({ vehicleId: v._id, driverId: v.userId, driverProfileId: v.driverProfileId })) } : { _id: new mongoose.Types.ObjectId() }
+        pairFilters.length ? { $or: pairFilters } : { _id: new mongoose.Types.ObjectId() }
       ] };
   }
 

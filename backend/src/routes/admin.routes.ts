@@ -133,7 +133,12 @@ router.get(
   authenticate,
   requireAdminRole(AdminRole.SYSTEM_ADMIN, AdminRole.VERIFICATION_REVIEWER),
   catchAsync(async (req, res) => {
-    const status = (req.query.status as string) || VerificationLifecycleStatus.MANUAL_REVIEW;
+    const rawStatus = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const allowedStatuses = Object.values(VerificationLifecycleStatus) as string[];
+    const status =
+      rawStatus && allowedStatuses.includes(rawStatus)
+        ? rawStatus
+        : VerificationLifecycleStatus.MANUAL_REVIEW;
     const profiles = await DriverProfile.find({ verificationStatus: status })
       .select('userId drivingLicenseNumber licenseExpiry verificationStatus verificationChecks mismatchReasons createdAt')
       .populate('userId', 'fullName email universityName enrollmentNumber')
@@ -185,6 +190,6 @@ router.get(
   })
 );
 
-router.get('/admin/analytics', authenticate, authorize(UserRole.ADMIN), getAdminAnalytics);
+router.get('/admin/analytics', authenticate, requireAdminRole(...ADMIN_CAPABILITIES.dashboardRead), getAdminAnalytics);
 
 export default router;

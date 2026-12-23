@@ -21,9 +21,7 @@ function OtpPage() {
   const [feedback, setFeedback] = useState<FeedbackKind>(null);
   const [msg, setMsg] = useState("");
   const [resendStatus, setResendStatus] = useState("");
-  const [email, setEmail] = useState(() => {
-    return localStorage.getItem("student_email") || localStorage.getItem("userEmail") || "";
-  });
+  const [email, setEmail] = useState("");
   const submitted = useRef(false);
 
   useEffect(() => {
@@ -147,7 +145,9 @@ function OtpPage() {
           <Mail className="h-4 w-4 text-primary" /> Confirmation Code Sent
         </div>
         <div className="mt-1">
-          Check your inbox at <span className="font-mono font-medium text-foreground">{email}</span> and enter the 6-digit code below.
+          Check your inbox at{" "}
+          <span className="font-mono font-medium text-foreground">{email || "your email"}</span> and
+          enter the 6-digit code below.
         </div>
         <div className="mt-2">
           If you started signing up before, use the password from your first attempt — or use Forgot password after verifying.
