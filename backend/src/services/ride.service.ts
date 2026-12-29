@@ -2,6 +2,7 @@ import { MATCHING, distanceExpression } from './rideMatching.js';
 import mongoose from 'mongoose';
 import { Ride, IRide, RideStatus } from '../models/ride.model.js';
 import { DriverProfile } from '../models/driverProfile.model.js';
+import { RatingReview } from '../models/ratingReview.model.js';
 import { Vehicle, VehicleVerificationStatus } from '../models/vehicle.model.js';
 import { CreateRideInput, UpdateRideInput, SearchRideQuery } from '../validations/ride.validation.js';
 import { ApiError } from '../utils/ApiError.util.js';
@@ -14,6 +15,7 @@ import { createRideSchema, updateRideSchema, searchRideSchema } from '../validat
 import { Booking, BookingStatus } from '../models/booking.model.js';
 import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
 import { AffiliationService, checkGates } from './affiliation.service.js';
+import { closeWaitingRequests } from './rideExecution.service.js';
 import { getCampusConfig, type EndpointClass } from '../config/campus.js';
 const vehicleFields = 'company model color vehicleType fuelType seatCapacity vehiclePhoto';
 const publicFields = 'source destination intermediateStops departureTime arrivalTime availableSeats bookedSeats pricePerSeat rideStatus rideType rideVisibility allowWomenOnly allowLuggage helmetAvailable musicPreference driverId vehicleId';
@@ -343,6 +345,7 @@ export class RideService {
     ride.rideStatus = RideStatus.CANCELLED;
 
     await ride.save();
+    await closeWaitingRequests(ride);
 
     logger.info(`[Ride Cancelled] ID: ${ride._id} by Driver User ID: ${driverId}`);
 
@@ -820,11 +823,15 @@ export class RideService {
 
     const driverIds = rides.map((r) => r.driverId?._id).filter(Boolean);
     const profiles = await DriverProfile.find({ userId: { $in: driverIds } }).select('userId averageRating');
+    // averageRating defaults to 5.0, so only profiles with a real review may show a score.
+    const reviewed = new Set(
+      (await RatingReview.distinct('driverProfileId', { driverProfileId: { $in: profiles.map((p) => p._id) } })).map(String),
+    );
     const profileMap = new Map<string, { rating: number | null }>();
     profiles.forEach((p) => {
       profileMap.set(p.userId.toString(), {
         // No ratings yet → null (the UI shows "New"); never invent a score.
-        rating: p.averageRating ? p.averageRating : null,
+        rating: p.averageRating && reviewed.has(String(p._id)) ? p.averageRating : null,
       });
     });
 

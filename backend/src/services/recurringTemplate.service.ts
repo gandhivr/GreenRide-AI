@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
 import { RecurringTemplate, IRecurringTemplate, TemplateStatus } from '../models/recurringTemplate.model.js';
-import { Ride, RideStatus } from '../models/ride.model.js';
+import { Ride, RideStatus, type IRide } from '../models/ride.model.js';
 import { Booking, BookingStatus } from '../models/booking.model.js';
+import { CommuteSession } from '../models/commuteSession.model.js';
 import { RideRequest } from '../models/rideRequest.model.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
 import { Vehicle } from '../models/vehicle.model.js';
@@ -9,11 +10,15 @@ import { ApiError } from '../utils/ApiError.util.js';
 import { logger } from '../config/logger.js';
 import { RideAlertService } from './rideAlert.service.js';
 import { AffiliationService } from './affiliation.service.js';
+import { closeWaitingRequests } from './rideExecution.service.js';
 import { User } from '../models/user.model.js';
 import { findGate, getCampusConfig, distanceM, type EndpointClass } from '../config/campus.js';
 import { LIVE_COMMUTE } from '../config/liveCommute.js';
 import { snapToGrid } from './liveEligibility.js';
 import type { IRideLocation } from '../models/ride.model.js';
+
+/** For lists of rides still to come: a skipped or cancelled day is not one of them. */
+const NOT_OVER = { $nin: [RideStatus.CANCELLED, RideStatus.EXPIRED, RideStatus.COMPLETED] };
 
 /** A saved home this close to a public meeting point is that meeting point (the form's chips send its coordinates). */
 const MEETING_POINT_MATCH_M = 50;
@@ -544,10 +549,11 @@ export class RecurringTemplateService {
       await template.save();
     }
 
-    // If an unbooked occurrence already exists for this date, cancel it
+    // If an unbooked occurrence already exists for this date, cancel it (never one that has started or finished)
     const existingRide = await Ride.findOne({
       recurringTemplateId: template._id,
       occurrenceDate: dateStr,
+      rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
       isDeleted: false,
     });
 
@@ -559,6 +565,7 @@ export class RecurringTemplateService {
       if (activeBookings === 0) {
         existingRide.rideStatus = RideStatus.CANCELLED;
         await existingRide.save();
+        await closeWaitingRequests(existingRide);
         logger.info(`[RecurringTemplateService] Cancelled unbooked ride ${existingRide._id} for skipped date ${dateStr}`);
       } else {
         logger.warn(`[RecurringTemplateService] Skipped date ${dateStr} has ${activeBookings} active bookings. Ride preserved under standard lifecycle.`);
@@ -604,6 +611,7 @@ export class RecurringTemplateService {
       if (bookingsCount === 0) {
         r.rideStatus = RideStatus.CANCELLED;
         await r.save();
+        await closeWaitingRequests(r);
       }
     }
 
@@ -638,7 +646,7 @@ export class RecurringTemplateService {
       /** M5: the campus gate chosen in the form (required unless the college point is within 50 m of a gate). */
       collegeGateId?: string;
     }
-  ): Promise<{ template: IRecurringTemplate; profile?: any; ridesCreated?: any[]; generatedRidesCount: number; upcomingRides: any[] }> {
+  ): Promise<{ template: IRecurringTemplate; profile?: any; ridesCreated?: any[]; generatedRidesCount: number; upcomingRides: any[]; bookedRidesKept: number }> {
     const daysOfWeek = (data.daysOfWeek && data.daysOfWeek.length > 0)
       ? data.daysOfWeek
       : (data.activeDays && data.activeDays.length > 0)
@@ -701,6 +709,7 @@ export class RecurringTemplateService {
       classes[1],
     );
     const collegeAddress = destination.address;
+    let bookedRidesKept = 0;
 
     if (template) {
       template.name = 'Daily College Commute';
@@ -723,6 +732,7 @@ export class RecurringTemplateService {
       template.needsAffiliationReview = false;
       template.affiliationReviewReason = undefined;
       await template.save();
+      bookedRidesKept = await this.withdrawOutdatedRides(template);
     } else {
       template = await RecurringTemplate.create({
         driverId,
@@ -753,6 +763,7 @@ export class RecurringTemplateService {
     const upcomingRides = await Ride.find({
       recurringTemplateId: template._id,
       departureTime: { $gte: now },
+      rideStatus: NOT_OVER,
       isDeleted: false,
     }).sort({ departureTime: 1 }).limit(10);
 
@@ -780,7 +791,61 @@ export class RecurringTemplateService {
       ridesCreated: generated,
       generatedRidesCount: generated.length,
       upcomingRides,
+      bookedRidesKept,
     };
+  }
+
+  /**
+   * After the driver changed the routine: rides created before still have the old time, route, vehicle or day.
+   * Those nobody booked are taken back, so that the generator creates them again as the routine says now, and
+   * students waiting for an answer are told. A booked ride stays as its passenger booked it.
+   * Returns how many booked rides stay with the old plan.
+   */
+  private static async withdrawOutdatedRides(template: IRecurringTemplate): Promise<number> {
+    const pub = publicRoutine(template);
+    const place = (loc: IRideLocation) => [loc.address, ...loc.location.coordinates].join();
+    const fits = (ride: IRide) => {
+      const date = ride.occurrenceDate;
+      const evening = ride.commuteType === 'evening';
+      const custom = template.scheduleExceptions?.find((e) => e.date === date && e.action === 'custom_time')?.customTime;
+      const time = evening ? template.returnDepartureTime : custom || template.departureTime;
+      const [from, to] = evening ? [pub.destination, pub.source] : [pub.source, pub.destination];
+      return (
+        Boolean(time) &&
+        template.daysOfWeek.includes(new Date(`${date}T00:00:00Z`).getUTCDay()) &&
+        ride.departureTime.getTime() === new Date(`${date}T${time}:00+05:30`).getTime() &&
+        String(ride.vehicleId) === String(template.vehicleId) &&
+        place(ride.source) === place(from) &&
+        place(ride.destination) === place(to)
+      );
+    };
+
+    // A driver who is online right now chose another time for that ride: it is not outdated.
+    const online = await CommuteSession.findOne({ driverId: template.driverId, status: 'online' }).select('rideId').lean();
+    const waiting = {
+      ...(online ? { _id: { $ne: online.rideId } } : {}),
+      recurringTemplateId: template._id,
+      departureTime: { $gt: new Date() },
+      rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
+      isDeleted: false,
+    };
+    let booked = 0;
+    for (const ride of await Ride.find(waiting)) {
+      if (fits(ride)) continue;
+      // One conditional write: a seat booked at this very moment keeps the ride.
+      const { modifiedCount } = await Ride.updateOne(
+        { ...waiting, _id: ride._id, bookedSeats: 0 },
+        { $set: { rideStatus: RideStatus.CANCELLED, isDeleted: true }, $inc: { __v: 1 } }
+      );
+      if (modifiedCount) await closeWaitingRequests(ride);
+      else booked++;
+    }
+    // The number of seats changes in place, down to what is already booked. It is the number for this vehicle.
+    await Ride.updateMany(
+      { ...waiting, vehicleId: template.vehicleId, bookedSeats: { $lte: template.availableSeats } },
+      { $set: { availableSeats: template.availableSeats } }
+    );
+    return booked;
   }
 
   /**
@@ -799,6 +864,7 @@ export class RecurringTemplateService {
     const upcomingRides = await Ride.find({
       recurringTemplateId: template._id,
       departureTime: { $gte: new Date() },
+      rideStatus: NOT_OVER,
       isDeleted: false,
     }).sort({ departureTime: 1 }).limit(20);
 
@@ -852,11 +918,12 @@ export class RecurringTemplateService {
     }
     await template.save();
 
-    // Cancel unbooked rides for skipped date
+    // Cancel unbooked rides for skipped date (never one that has started or finished)
     if (action === 'skip') {
       const existingRides = await Ride.find({
         recurringTemplateId: template._id,
         occurrenceDate: dateStr,
+        rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
         isDeleted: false,
       });
       for (const ride of existingRides) {
@@ -867,6 +934,7 @@ export class RecurringTemplateService {
         if (bookings === 0) {
           ride.rideStatus = RideStatus.CANCELLED;
           await ride.save();
+          await closeWaitingRequests(ride);
         }
       }
     }

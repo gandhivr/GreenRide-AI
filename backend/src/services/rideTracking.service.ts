@@ -50,6 +50,8 @@ export interface TrackingStatusResponse {
   };
   rideId: string;
   rideStatus: RideStatus;
+  /** Only for a passenger: the state of their own booking. */
+  bookingStatus?: BookingStatus;
   trackingActive: boolean;
   location: TrackingLocationDTO | null;
   isStale: boolean;
@@ -65,6 +67,25 @@ export interface AwaitingDriverResponse {
   driver: { firstName: string };
   message: string;
 }
+
+/** Payload for a passenger whose booking has ended: what happened, but no position, phone or image. */
+export interface EndedBookingResponse {
+  rideId: string;
+  rideStatus: RideStatus;
+  bookingStatus: BookingStatus;
+  trackingActive: false;
+  location: null;
+  isStale: true;
+  route: { source: { address: string }; destination: { address: string }; departureTime: Date };
+  driver?: { _id: string; fullName: string };
+  message: string;
+}
+
+const ENDED_BOOKING_MESSAGES: Partial<Record<BookingStatus, string>> = {
+  [BookingStatus.COMPLETED]: 'Your trip is complete. Live tracking is inactive.',
+  [BookingStatus.CANCELLED]: 'Your booking was cancelled. Live tracking is inactive.',
+  [BookingStatus.NO_SHOW]: 'You were not marked on board for this trip. Live tracking is inactive.',
+};
 
 export class RideTrackingService {
   /**
@@ -286,7 +307,10 @@ export class RideTrackingService {
    * GET /api/rides/:rideId/location
    * Authorized participant fetches current tracking status.
    */
-  static async getRideTracking(userId: string, rideId: string): Promise<TrackingStatusResponse | AwaitingDriverResponse> {
+  static async getRideTracking(
+    userId: string,
+    rideId: string
+  ): Promise<TrackingStatusResponse | AwaitingDriverResponse | EndedBookingResponse> {
     if (!mongoose.isValidObjectId(rideId)) {
       throw new ApiError(400, 'Invalid ride ID');
     }
@@ -315,11 +339,11 @@ export class RideTrackingService {
           }
         : undefined;
 
-    // Authorization Check: Must be Ride Driver, Booked Passenger with eligible status, or Admin
+    // Authorization Check: Must be Ride Driver, Booked Passenger, or Admin
     const isDriver = (driverObj?._id || ride.driverId).toString() === userId.toString();
     const isAdmin = user.role === UserRole.ADMIN;
 
-    let isEligiblePassenger = false;
+    let bookingStatus: BookingStatus | undefined;
     if (!isDriver && !isAdmin) {
       const booking = await Booking.findOne({ rideId: ride._id, passengerId: user._id });
       if (!booking) {
@@ -349,9 +373,24 @@ export class RideTrackingService {
         booking.bookingStatus !== BookingStatus.CONFIRMED &&
         booking.bookingStatus !== BookingStatus.ONGOING
       ) {
-        throw new ApiError(403, `Booking status '${booking.bookingStatus}' is ineligible for live tracking`);
+        // The booking has ended: say how, but never show where the driver is (the ride may still be moving).
+        return {
+          rideId: ride._id.toString(),
+          rideStatus: ride.rideStatus,
+          bookingStatus: booking.bookingStatus,
+          trackingActive: false,
+          location: null,
+          isStale: true,
+          route: {
+            source: { address: ride.source.address },
+            destination: { address: ride.destination.address },
+            departureTime: ride.departureTime,
+          },
+          driver: driverData && { _id: driverData._id, fullName: driverData.fullName },
+          message: ENDED_BOOKING_MESSAGES[booking.bookingStatus] ?? 'Live tracking is inactive.',
+        };
       }
-      isEligiblePassenger = true;
+      bookingStatus = booking.bookingStatus;
     }
 
     const routeData = {
@@ -371,6 +410,7 @@ export class RideTrackingService {
         driver: driverData,
         route: routeData,
         rideStatus: ride.rideStatus,
+        bookingStatus,
         trackingActive: false,
         location: null,
         isStale: true,
@@ -391,6 +431,7 @@ export class RideTrackingService {
           driver: driverData,
           route: routeData,
           rideStatus: ride.rideStatus,
+          bookingStatus,
           trackingActive: false,
           location: null,
           isStale: true,
@@ -406,6 +447,7 @@ export class RideTrackingService {
         driver: driverData,
         route: routeData,
         rideStatus: ride.rideStatus,
+        bookingStatus,
         trackingActive: true,
         location: null,
         isStale: true,
@@ -441,6 +483,7 @@ export class RideTrackingService {
       driver: driverData,
       route: routeData,
       rideStatus: ride.rideStatus,
+      bookingStatus,
       trackingActive: true,
       location: {
         latitude: ride.currentLocation.location.coordinates[1],

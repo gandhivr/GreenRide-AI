@@ -164,7 +164,7 @@ async function runAllTests() {
       departureTime,
       availableSeats: 3,
       bookedSeats: 1,
-      pricePerSeat: 40,
+      pricePerSeat: 0,
       rideStatus: status,
       rideType: RideType.SCHEDULED,
       isDeleted: false,
@@ -462,7 +462,7 @@ async function runAllTests() {
     assert.equal(res.status, 403);
   })();
 
-  await test('24. Passenger with cancelled booking read -> 403', async () => {
+  await test('24. Passenger with cancelled booking read -> 200 without any live data', async () => {
     const cancelledBookingPassenger = await createUser();
     await createBooking(
       ongoingRide._id,
@@ -471,7 +471,11 @@ async function runAllTests() {
       BookingStatus.CANCELLED
     );
     const res = await apiRequest(cancelledBookingPassenger, `/rides/${ongoingRide._id}/location`, 'GET');
-    assert.equal(res.status, 403);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.data.bookingStatus, BookingStatus.CANCELLED);
+    assert.equal(res.body.data.trackingActive, false);
+    assert.equal(res.body.data.location, null);
+    assert.doesNotMatch(JSON.stringify(res.body), /coordinates|latitude|longitude|phone|profileImage/i);
   })();
 
   await test('25. Passenger with valid confirmed booking read -> 200 (success)', async () => {
