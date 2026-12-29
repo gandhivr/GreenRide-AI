@@ -57,9 +57,12 @@ function StudentDashboard() {
         const carbonSaved = csRes.status === "fulfilled" ? (csRes.value?.totalCarbonSavedKg ?? 0) : 0;
         
         let bookingsList: any[] = [];
+        let totalBookingsCount = 0;
         if (bookingsRes.status === "fulfilled") {
           const raw = bookingsRes.value;
           bookingsList = Array.isArray(raw) ? raw : Array.isArray(raw?.bookings) ? raw.bookings : [];
+          // The list is one page; the server also sends how many there are in all.
+          totalBookingsCount = raw?.total ?? bookingsList.length;
         }
 
         const upcoming = bookingsList.filter((b: any) => ["confirmed", "ongoing"].includes(b.bookingStatus));
@@ -69,7 +72,7 @@ function StudentDashboard() {
           greenPoints,
           carbonSaved,
           upcomingBookings: upcoming,
-          totalBookingsCount: bookingsList.length,
+          totalBookingsCount,
         });
       } catch (err) {
         setError("Unable to load dashboard. Refresh to retry.");

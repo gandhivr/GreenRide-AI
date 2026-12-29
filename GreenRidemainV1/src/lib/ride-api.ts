@@ -71,6 +71,26 @@ export async function getDriverRides(status?: string): Promise<DriverRide[]> {
   return [];
 }
 
+/** The ride whose live location the driver is sharing, kept while they visit other pages. */
+export const SHARING_RIDE_KEY = "greenride:sharing-ride";
+const SHARING_RESUMES_FOR_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Whether GPS may start again without a tap: only for the ride that was being shared, while it is under
+ * way and recent. A ride that nobody completed stays "ongoing" for days.
+ */
+export function resumesSharing(
+  ride: Pick<DriverRide, "_id" | "rideStatus" | "departureTime">,
+  sharedRideId: string | null,
+  now = Date.now(),
+): boolean {
+  return (
+    ride._id === sharedRideId &&
+    ["ongoing", "active"].includes(ride.rideStatus) &&
+    now - new Date(ride.departureTime).getTime() < SHARING_RESUMES_FOR_MS
+  );
+}
+
 export function clearSessionAndNotify() {
   localStorage.removeItem("accessToken");
   localStorage.removeItem("refreshToken");
@@ -81,6 +101,7 @@ export function clearSessionAndNotify() {
   localStorage.removeItem("userEmail");
   localStorage.removeItem("student_email");
   localStorage.removeItem("driver_email");
+  localStorage.removeItem(SHARING_RIDE_KEY);
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const k = localStorage.key(i);
     if (

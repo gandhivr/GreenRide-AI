@@ -64,7 +64,7 @@ function Profile() {
         if (bookingsRes.status === "fulfilled") {
           const raw = bookingsRes.value;
           const list = Array.isArray(raw) ? raw : Array.isArray(raw?.bookings) ? raw.bookings : [];
-          totalBookings = list.length;
+          totalBookings = raw?.total ?? list.length;
         }
 
         setProfile({

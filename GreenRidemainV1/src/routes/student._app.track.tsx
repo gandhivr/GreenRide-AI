@@ -5,6 +5,7 @@ import { SOS_ENABLED } from "@/lib/features";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { apiRequest, campusDateTime, type PassengerRide } from "@/lib/ride-api";
+import { trackState } from "@/lib/track-state";
 import {
   MapPin,
   Radio,
@@ -70,13 +71,15 @@ function StudentTrackLandingPage() {
         })),
       ]);
 
+      // A booking can still say "confirmed" after its ride has ended; only open rides are listed.
       const active = (bookingsRes.bookings || []).filter(
-        (b) => b.rideId && (b.bookingStatus === "confirmed" || b.bookingStatus === "ongoing"),
+        (b) =>
+          b.rideId && ["confirmed", "ongoing"].includes(trackState({ loaded: true, booking: b })),
       );
       setActiveBookings(active);
 
       const pending = (requestsRes.requests || []).filter(
-        (r) => r.rideId && (r.requestStatus === "pending" || r.effectiveStatus === "pending"),
+        (r) => r.rideId && trackState({ loaded: true, request: r }) === "waiting",
       );
       setPendingRequests(pending);
 

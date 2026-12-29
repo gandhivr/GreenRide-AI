@@ -1,9 +1,18 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { Link } from "@tanstack/react-router";
 import { io, Socket } from "socket.io-client";
-import { getDriverRides, apiRequest, API_BASE_URL, type DriverRide } from "@/lib/ride-api";
+import {
+  getDriverRides,
+  apiRequest,
+  resumesSharing,
+  API_BASE_URL,
+  SHARING_RIDE_KEY,
+  type DriverRide,
+} from "@/lib/ride-api";
 import { pickCurrentRide, rideOptionLabel, sortDriverRides } from "@/lib/driver-ride-pick";
 import { updateDriverLocation, getRideTracking } from "@/lib/api/tracking";
+import { useRidesUpdated } from "@/lib/ride-events";
+import { currentToken, retryWhenRefused } from "@/lib/live/live-socket";
 import { triggerRideSOS, triggerStandaloneSOS, getGPSLocationSnapshot } from "@/lib/api/sos";
 import { SOS_ENABLED } from "@/lib/features";
 import { EmergencyCallButton } from "@/components/safety/EmergencyCallButton";
@@ -79,17 +88,21 @@ export function LiveDriverToday() {
     distanceKm: number;
     durationMinutes: number;
   } | null>(null);
-  const [routeLoading, setRouteLoading] = useState(false);
 
   // Complete Ride confirmation modal
   const [showCompleteModal, setShowCompleteModal] = useState(false);
 
+  const mounted = useRef(false);
   const watcher = useRef<number | null>(null);
   const last = useRef(0);
   const sending = useRef(false);
   const generation = useRef(0);
   const socketRef = useRef<Socket | null>(null);
-  const lastRestSync = useRef(0);
+  const lastSent = useRef(0);
+  const selectedRef = useRef(selected);
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
   const lastRouteCalcRef = useRef<{ time: number; lat: number; lng: number } | null>(null);
 
   const ride = rides.find((r) => r._id === selected);
@@ -114,10 +127,8 @@ export function LiveDriverToday() {
     const token = localStorage.getItem("accessToken") || localStorage.getItem("token");
     if (!token || !selected) return;
 
-    const socket = io(SOCKET_URL, {
-      auth: { token },
-      reconnectionAttempts: 6,
-    });
+    const socket = io(SOCKET_URL, { auth: currentToken });
+    const stopRetry = retryWhenRefused(socket);
     socketRef.current = socket;
 
     socket.on("connect", () => {
@@ -125,6 +136,7 @@ export function LiveDriverToday() {
     });
 
     return () => {
+      stopRetry();
       socket.disconnect();
       socketRef.current = null;
     };
@@ -139,7 +151,29 @@ export function LiveDriverToday() {
     setSharing(false);
   }, []);
 
-  async function load() {
+  const loadPassengers = useCallback(async (rideId: string) => {
+    try {
+      const res = await apiRequest<{ bookings: ManifestBooking[] }>(`/rides/${rideId}/bookings`);
+      if (selectedRef.current !== rideId) return;
+      const bookings = res.bookings || [];
+      setPassengersList(bookings);
+      // N63: one marker per passenger still to collect, at the pickup they chose. A passenger
+      // without a known pickup gets no marker (never the ride's own start labelled "Pickup").
+      const pts: GeoPoint[] = bookings.flatMap((b, idx) => {
+        const c = b.pickupLocation?.coordinates;
+        if (!c || c.length !== 2 || !c.every(Number.isFinite)) return [];
+        const name = b.passengerId?.fullName || `Passenger ${idx + 1}`;
+        const where = b.pickupLocation?.address ? `: ${b.pickupLocation.address}` : "";
+        const boarded = Boolean(b.OTPVerified || b.otpVerified);
+        return [{ lat: c[1], lng: c[0], label: `${name} (${boarded ? "Boarded" : "Pickup"}${where})` }];
+      });
+      setPassengerPoints(pts);
+    } catch {
+      // Safe
+    }
+  }, []);
+
+  const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
@@ -159,19 +193,22 @@ export function LiveDriverToday() {
         if (wanted && active.some((r) => r._id === wanted)) return wanted;
         return pickCurrentRide(active)?._id || "";
       });
+      if (selectedRef.current) void loadPassengers(selectedRef.current);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load rides");
     } finally {
       setLoading(false);
     }
-  }
+  }, [loadPassengers]);
 
   useEffect(() => {
+    mounted.current = true;
     void load();
     return () => {
+      mounted.current = false;
       stopSharing();
     };
-  }, [stopSharing]);
+  }, [load, stopSharing]);
 
   // Poll tracking and load passenger pickup locations
   useEffect(() => {
@@ -179,6 +216,10 @@ export function LiveDriverToday() {
     setPoint(undefined);
     setPassengerPoints([]);
     setLastUpdateSecAgo(null);
+    // The road belongs to one ride. An answer that is still on its way is dropped too.
+    setRoutePolyline(undefined);
+    setRouteStats(null);
+    lastRouteCalcRef.current = null;
 
     if (!selected) return;
 
@@ -190,6 +231,15 @@ export function LiveDriverToday() {
       try {
         const tracking = await getRideTracking(selected);
         if (!live) return;
+        // The list can still say "scheduled": the driver tapped Start Ride, left and came back before
+        // the answer.
+        if (tracking.rideStatus === "ongoing") {
+          setRides((list) =>
+            list.some((r) => r._id === selected && r.rideStatus !== "ongoing")
+              ? list.map((r) => (r._id === selected ? { ...r, rideStatus: "ongoing" } : r))
+              : list,
+          );
+        }
         if (tracking.trackingActive && tracking.location) {
           setPoint({
             lat: tracking.location.latitude,
@@ -207,38 +257,20 @@ export function LiveDriverToday() {
       }
     }
 
-    async function loadPassengers() {
-      if (!selected) return;
-      try {
-        const res = await apiRequest<{ bookings: ManifestBooking[] }>(
-          `/rides/${selected}/bookings`,
-        );
-        const bookings = res.bookings || [];
-        setPassengersList(bookings);
-        // N63: one marker per passenger still to collect, at the pickup they chose. A passenger
-        // without a known pickup gets no marker (never the ride's own start labelled "Pickup").
-        const pts: GeoPoint[] = bookings.flatMap((b, idx) => {
-          const c = b.pickupLocation?.coordinates;
-          if (!c || c.length !== 2 || !c.every(Number.isFinite)) return [];
-          const name = b.passengerId?.fullName || `Passenger ${idx + 1}`;
-          const where = b.pickupLocation?.address ? `: ${b.pickupLocation.address}` : "";
-          const boarded = Boolean(b.OTPVerified || b.otpVerified);
-          return [{ lat: c[1], lng: c[0], label: `${name} (${boarded ? "Boarded" : "Pickup"}${where})` }];
-        });
-        setPassengerPoints(pts);
-      } catch {
-        // Safe
-      }
-    }
-
     void pollTracking();
-    void loadPassengers();
+    void loadPassengers(selected);
 
     return () => {
       live = false;
       if (pollTimer) clearTimeout(pollTimer);
     };
-  }, [selected, ride?.source.location.coordinates, stopSharing]);
+    // Only for another ride. Reloading the list (as Start Ride does) must not switch sharing off.
+  }, [selected, stopSharing, loadPassengers]);
+
+  // Someone booked or cancelled while this page is open.
+  useRidesUpdated(() => {
+    if (selected) void loadPassengers(selected);
+  });
 
   // Calculate road route polyline connecting driver GPS, pickup, and destination
   useEffect(() => {
@@ -266,14 +298,14 @@ export function LiveDriverToday() {
         return;
       }
     }
-    lastRouteCalcRef.current = { time: now, lat: startLat, lng: startLng };
-
-    let active = true;
-    setRouteLoading(true);
+    const calc = { time: now, lat: startLat, lng: startLng };
+    lastRouteCalcRef.current = calc;
 
     getRoadRoute(startLat, startLng, dLat, dLng)
       .then((data) => {
-        if (!active) return;
+        // Dropped only for a newer question. Every new position runs this effect again, so dropping it
+        // in a clean-up left the driver without a road when the answer took longer than 1.5 s.
+        if (lastRouteCalcRef.current !== calc) return;
         if (data && data.geometry?.coordinates?.length) {
           setRoutePolyline(data.geometry.coordinates);
           setRouteStats({
@@ -284,14 +316,7 @@ export function LiveDriverToday() {
       })
       .catch(() => {
         // Safe fallback
-      })
-      .finally(() => {
-        if (active) setRouteLoading(false);
       });
-
-    return () => {
-      active = false;
-    };
   }, [
     ride?._id,
     ride?.source.location.coordinates,
@@ -299,6 +324,21 @@ export function LiveDriverToday() {
     point?.lat,
     point?.lng,
   ]);
+
+  /** The driver (or the end of the ride) switched sharing off; leaving the page only pauses it. */
+  function endSharing() {
+    localStorage.removeItem(SHARING_RIDE_KEY);
+    stopSharing();
+  }
+
+  // Back from another page (the chat, for example) during the ride: go on sharing without a tap.
+  const ongoingRideId =
+    ride?.rideStatus === "ongoing" || ride?.rideStatus === "active" ? ride._id : "";
+  useEffect(() => {
+    if (!ongoingRideId || !ride || watcher.current !== null) return;
+    if (resumesSharing(ride, localStorage.getItem(SHARING_RIDE_KEY))) startSharing();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ongoingRideId]);
 
   function startSharing() {
     if (!ride) return;
@@ -311,6 +351,7 @@ export function LiveDriverToday() {
     last.current = 0;
     const activeGeneration = generation.current;
     setSharing(true);
+    localStorage.setItem(SHARING_RIDE_KEY, ride._id);
 
     watcher.current = navigator.geolocation.watchPosition(
       (p) => {
@@ -329,8 +370,15 @@ export function LiveDriverToday() {
         const speed = p.coords.speed ? +(p.coords.speed * 3.6).toFixed(1) : 0;
         const accuracy = p.coords.accuracy;
 
-        // 1. Instant WebSocket broadcast directly to passengers in ride room (0ms delay)
+        // Local UI feedback update
+        if (activeGeneration === generation.current) {
+          setPoint({ lat, lng, label: "Your live location" });
+          setLastUpdateSecAgo(0);
+          setMessage("Your passengers can see your live location.");
+        }
+
         if (socketRef.current?.connected) {
+          // Live connection: passengers get the position at once and the server saves it every 10s.
           socketRef.current.emit("driver_location_emit", {
             rideId: ride._id,
             latitude: lat,
@@ -339,18 +387,11 @@ export function LiveDriverToday() {
             speed,
             accuracyMeters: accuracy,
           });
-        }
-
-        // Local UI feedback update
-        if (activeGeneration === generation.current) {
-          setPoint({ lat, lng, label: "Live GPS Broadcast" });
-          setLastUpdateSecAgo(0);
-          setMessage("Broadcasting live GPS telemetry directly to passengers via WebSocket.");
-        }
-
-        // 2. Periodic REST fallback / database heartbeat sync (every 10s)
-        if (!socketRef.current?.connected || now - lastRestSync.current >= 10000) {
-          lastRestSync.current = now;
+          lastSent.current = now;
+        } else if (now - lastSent.current >= 3500) {
+          // Ordinary requests only while that connection is down. The server saves one position per 3s,
+          // so sending the same fix both ways made it refuse the second one (429).
+          lastSent.current = now;
           updateDriverLocation(ride._id, {
             latitude: lat,
             longitude: lng,
@@ -373,7 +414,7 @@ export function LiveDriverToday() {
           setError(
             "Location permission denied. Please allow GPS access in browser settings to share location.",
           );
-          stopSharing();
+          endSharing();
           return;
         }
         if (activeGeneration === generation.current) {
@@ -391,10 +432,14 @@ export function LiveDriverToday() {
     setBusy(true);
     setError("");
     try {
+      // Stored before the wait: a driver who leaves the page meanwhile starts sharing on coming back.
+      localStorage.setItem(SHARING_RIDE_KEY, ride._id);
       await startRide(ride._id);
       toast.success("Ride started successfully!", {
         description: "Drive safely and start location sharing.",
       });
+      // Sharing that starts in a closed page could not be stopped by any button.
+      if (!mounted.current) return;
       startSharing();
       await load();
     } catch (e) {
@@ -412,7 +457,7 @@ export function LiveDriverToday() {
     setError("");
     try {
       const result = await completeRide(ride._id);
-      stopSharing();
+      endSharing();
       setShowCompleteModal(false);
       const boarded = Number(result?.completedBookingsCount ?? 0);
       const notBoarded = Number(result?.noShowCount ?? 0);
@@ -693,7 +738,7 @@ export function LiveDriverToday() {
                         ) : isOngoing ? (
                           <>
                             <Button
-                              onClick={sharing ? stopSharing : startSharing}
+                              onClick={sharing ? endSharing : startSharing}
                               className={`h-11 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 ${
                                 sharing
                                   ? "bg-emerald-600 hover:bg-emerald-700 text-white"
@@ -733,7 +778,7 @@ export function LiveDriverToday() {
                           </span>
                         </Button>
 
-                        <Link to="/driver/messages">
+                        <Link to="/driver/messages" search={{ ride: ride._id }}>
                           <Button
                             variant="outline"
                             size="sm"
@@ -826,7 +871,7 @@ export function LiveDriverToday() {
                         {isOngoing && (
                           <>
                             <Button
-                              onClick={sharing ? stopSharing : startSharing}
+                              onClick={sharing ? endSharing : startSharing}
                               className={`h-12 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 ${
                                 sharing
                                   ? "bg-emerald-600 hover:bg-emerald-700 text-white"
@@ -849,7 +894,11 @@ export function LiveDriverToday() {
                         )}
 
                         <div className="flex gap-2 sm:col-span-2">
-                          <Link to="/driver/messages" className="flex-1">
+                          <Link
+                            to="/driver/messages"
+                            search={{ ride: ride._id }}
+                            className="flex-1"
+                          >
                             <Button
                               variant="outline"
                               className="w-full h-11 rounded-2xl text-xs font-semibold gap-1.5"

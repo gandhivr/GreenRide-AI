@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/ride-api";
 import { verifyBoardingCode } from "@/lib/api/boarding";
+import { useRidesUpdated } from "@/lib/ride-events";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PassengerIdBadge } from "@/components/ride/PassengerIdBadge";
@@ -17,6 +18,7 @@ interface Passenger {
 export function PassengerManifest({ rideId }: { rideId: string }) {
   const [rows, setRows] = useState<Passenger[]>([]),
     [error, setError] = useState(""),
+    [loadError, setLoadError] = useState(""),
     [code, setCode] = useState(""),
     [selected, setSelected] = useState(""),
     [busy, setBusy] = useState(false),
@@ -25,15 +27,19 @@ export function PassengerManifest({ rideId }: { rideId: string }) {
     let live = true;
     apiRequest<{ bookings: Passenger[] }>(`/rides/${rideId}/bookings`)
       .then((r) => {
-        if (live) setRows(r.bookings);
+        if (!live) return;
+        setRows(r.bookings);
+        setLoadError("");
       })
       .catch((e) => {
-        if (live) setError(e.message);
+        if (live) setLoadError(e.message);
       });
     return () => {
       live = false;
     };
   }, [rideId, version]);
+  // Someone booked or cancelled while the list is open.
+  useRidesUpdated(() => setVersion((v) => v + 1));
   async function verify(targetCode?: string) {
     const codeToVerify = targetCode || code;
     if (!selected || !/^\d{6}$/.test(codeToVerify)) return;
@@ -53,9 +59,9 @@ export function PassengerManifest({ rideId }: { rideId: string }) {
   return (
     <section className="space-y-3">
       <h3 className="font-semibold">Passengers</h3>
-      {error && (
+      {(error || loadError) && (
         <p role="alert" className="text-destructive">
-          {error}
+          {error || loadError}
         </p>
       )}
       {!rows.length && <p>No confirmed passengers.</p>}

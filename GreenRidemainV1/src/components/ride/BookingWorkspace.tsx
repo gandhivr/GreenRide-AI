@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { apiRequest, campusDateTime, type PassengerRide } from "@/lib/ride-api";
+import { apiRequest, ApiRequestError, campusDateTime, type PassengerRide } from "@/lib/ride-api";
 import { BOOKING_STATE_LABEL, bookingCardState, cancelBlockedReason } from "@/lib/booking-state";
+import { needsRideFirst, requestCard } from "@/lib/request-card";
+import { useRidesUpdated } from "@/lib/ride-events";
 import { getBoardingCredential, cancelBooking, submitRideRating } from "@/lib/api/boarding";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -30,7 +32,12 @@ import { Textarea } from "@/components/ui/textarea";
 
 interface RequestView {
   _id: string;
-  rideId: PassengerRide | null;
+  /** Missing on a broadcast (all nearby drivers were asked) until a driver accepts it. */
+  rideId?: PassengerRide | null;
+  pickupPoint?: { address?: string };
+  dropPoint?: { address?: string };
+  departureTime?: string;
+  expiresAt?: string;
   passengerId: { fullName: string; studentVerification?: { status?: string } };
   seatsRequested: number;
   requestStatus: string;
@@ -45,6 +52,7 @@ interface BookingView {
   seatsBooked: number;
   bookingStatus: string;
   otpVerified?: boolean;
+  rated?: boolean;
 }
 
 interface Page<T> {
@@ -74,6 +82,11 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [refresh, setRefresh] = useState(0);
+  // The broadcast this driver could not accept yet, with the server's reason (shown on its card).
+  const [rideNeeded, setRideNeeded] = useState<{ id: string; message: string } | null>(null);
+  const lastLoad = useRef(0);
+  const listHidden = useRef(false);
+  const loadError = useRef("");
 
   // Boarding OTP Modal
   const [otpBookingId, setOtpBookingId] = useState<string | null>(null);
@@ -93,53 +106,103 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
   const [ratingStars, setRatingStars] = useState(5);
   const [ratingComment, setRatingComment] = useState("");
   const [ratingSubmitted, setRatingSubmitted] = useState(false);
+  // Shown inside the rating dialog, for the same reason as cancelError.
+  const [ratingError, setRatingError] = useState("");
+
+  /** quiet: the list, the page and open dialogs stay as they are until the new answer is there. */
+  async function load(quiet: boolean) {
+    const id = ++lastLoad.current;
+    if (!quiet) {
+      listHidden.current = true;
+      setLoading(true);
+      setError("");
+    }
+    try {
+      const [r, b, n] = await Promise.all([
+        apiRequest<Page<RequestView>>(`/ride-requests/${driver ? "incoming" : "my"}?page=${page}`),
+        driver
+          ? Promise.resolve(null)
+          : apiRequest<Page<BookingView>>(`/bookings/my?page=${bookingPage}`),
+        apiRequest<{ notifications: Notice[] }>("/ride-requests/notifications/my"),
+      ]);
+      // A newer load has started: its answer counts, not this one.
+      if (id !== lastLoad.current) return;
+      setRequests(r.requests || []);
+      setPages(r.pages);
+      // The last request of the last page can leave the list (a rejected broadcast does).
+      if (page > Math.max(1, r.pages)) setPage(Math.max(1, r.pages));
+      setBookings(b?.bookings || []);
+      setBookingPages(b?.pages || 0);
+      setNotices(n.notifications);
+      setError((shown) => (shown === loadError.current ? "" : shown));
+    } catch (e) {
+      // A quiet refresh that fails leaves the list as it was.
+      if (id === lastLoad.current && listHidden.current) {
+        loadError.current = e instanceof Error ? e.message : "Unable to load requests.";
+        setError(loadError.current);
+      }
+    } finally {
+      if (id === lastLoad.current) {
+        listHidden.current = false;
+        setLoading(false);
+      }
+    }
+  }
+
+  // For the effects below, which must load the page that is open at that moment.
+  const latestLoad = useRef(load);
+  useEffect(() => {
+    latestLoad.current = load;
+  });
 
   useEffect(() => {
-    let live = true;
-    setLoading(true);
-    setError("");
-    Promise.all([
-      apiRequest<Page<RequestView>>(`/ride-requests/${driver ? "incoming" : "my"}?page=${page}`),
-      driver
-        ? Promise.resolve(null)
-        : apiRequest<Page<BookingView>>(`/bookings/my?page=${bookingPage}`),
-      apiRequest<{ notifications: Notice[] }>("/ride-requests/notifications/my"),
-    ])
-      .then(([r, b, n]) => {
-        if (live) {
-          setRequests(r.requests || []);
-          setPages(r.pages);
-          setBookings(b?.bookings || []);
-          setBookingPages(b?.pages || 0);
-          setNotices(n.notifications);
-        }
-      })
-      .catch((e) => {
-        if (live) setError(e.message);
-      })
-      .finally(() => {
-        if (live) setLoading(false);
-      });
-    return () => {
-      live = false;
-    };
+    void latestLoad.current(false);
   }, [driver, page, bookingPage, refresh]);
 
-  async function act(id: string, action: string) {
+  useRidesUpdated(() => void load(true));
+
+  // Nobody sends a message when an open broadcast runs out of time, so look again at that moment.
+  useEffect(() => {
+    const waits = requests
+      .filter((r) => r.effectiveStatus === "broadcasting" && r.expiresAt)
+      .map((r) => new Date(r.expiresAt!).getTime() - Date.now())
+      .filter((ms) => ms > 0);
+    if (!waits.length) return;
+    const timer = setTimeout(() => void latestLoad.current(true), Math.min(...waits) + 1000);
+    return () => clearTimeout(timer);
+  }, [requests]);
+
+  async function act(r: RequestView, action: string) {
+    const id = r._id;
     setBusy(id);
     setError("");
+    setMessage("");
+    setRideNeeded(null);
     try {
       await apiRequest(`/ride-requests/${id}/${action}`, "PATCH");
       setMessage(
         action === "accept"
           ? "Booking confirmed. Seats have been allocated."
           : action === "reject"
-            ? "Request rejected. No seats were allocated."
+            ? r.rideId
+              ? "Request rejected. No seats were allocated."
+              : "Request removed from your list."
             : "Pending request cancelled.",
       );
       setRefresh((n) => n + 1);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to update request.");
+      const msg = e instanceof Error ? e.message : "Unable to update request.";
+      const status = e instanceof ApiRequestError ? e.status : undefined;
+      if (action === "accept" && needsRideFirst(status, msg)) {
+        setRideNeeded({ id, message: msg });
+        return;
+      }
+      setError(msg);
+      if (!r.rideId) {
+        // Usually expired or taken by another driver: say so where it is seen, and update the list.
+        toast.error(msg);
+        void load(true);
+      }
     } finally {
       setBusy("");
     }
@@ -189,10 +252,17 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
     }
   }
 
+  function openRating(b: BookingView) {
+    setRatingStars(5);
+    setRatingComment("");
+    setRatingError("");
+    setRateBookingTarget(b);
+  }
+
   async function handleRatingSubmit() {
     if (!rateBookingTarget) return;
     setBusy(rateBookingTarget._id);
-    setError("");
+    setRatingError("");
     try {
       await submitRideRating(rateBookingTarget._id, ratingStars, ratingComment);
       setMessage("Thank you! Your driver rating was submitted.");
@@ -203,7 +273,7 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
       }, 1500);
       setRefresh((n) => n + 1);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Rating submission failed.");
+      setRatingError(e instanceof Error ? e.message : "Your rating was not saved.");
     } finally {
       setBusy("");
     }
@@ -266,6 +336,7 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
             </h2>
             {!requests.length && <p className="text-muted-foreground">No requests yet.</p>}
             {requests.map((r) => {
+              const card = requestCard(r, driver);
               const isRideCompleted =
                 r.effectiveStatus === "completed" || r.rideId?.rideStatus === "completed";
               const isRideCancelled =
@@ -280,19 +351,16 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
               return (
                 <article className="space-y-3 rounded-3xl border bg-card p-5 shadow-sm" key={r._id}>
                   <Badge variant={isRideCompleted ? "secondary" : "default"}>
-                    {isRideCompleted ? "completed" : r.effectiveStatus}
+                    {isRideCompleted ? "completed" : card.label}
                   </Badge>
-                  <h3 className="font-semibold text-base">
-                    {r.rideId
-                      ? `${r.rideId.source.address} → ${r.rideId.destination.address}`
-                      : "Ride unavailable"}
-                  </h3>
+                  <h3 className="font-semibold text-base">{card.title}</h3>
                   <p className="text-sm">
                     {driver ? r.passengerId?.fullName : r.rideId?.driverId?.fullName}
                     {driver && (
                       <PassengerIdBadge status={r.passengerId?.studentVerification?.status} />
                     )}{" "}
-                    · {r.seatsRequested} seat(s)
+                    {(driver || r.rideId) && "· "}
+                    {r.seatsRequested} seat(s)
                   </p>
                   <p className="text-xs text-muted-foreground">
                     Requested {campusDateTime(r.requestTime)} IST
@@ -302,24 +370,25 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                       Departure {campusDateTime(r.rideId.departureTime)} IST
                     </p>
                   )}
-                  {r.effectiveStatus === "pending" && (
+                  {card.wantedTime && (
+                    <p className="text-xs text-muted-foreground">
+                      Wants to travel {campusDateTime(card.wantedTime)} IST
+                    </p>
+                  )}
+                  {card.buttons !== "none" && (
                     <div className="flex gap-3 pt-2">
-                      {driver ? (
+                      {card.buttons === "accept_reject" ? (
                         <>
                           <Button
-                            disabled={
-                              !!busy ||
-                              !r.rideId ||
-                              r.rideId.availableSeats - r.rideId.bookedSeats < r.seatsRequested
-                            }
-                            onClick={() => void act(r._id, "accept")}
+                            disabled={!!busy || card.acceptBlocked}
+                            onClick={() => void act(r, "accept")}
                           >
                             {busy === r._id ? "Processing…" : "Accept"}
                           </Button>
                           <Button
                             variant="outline"
                             disabled={!!busy}
-                            onClick={() => void act(r._id, "reject")}
+                            onClick={() => void act(r, "reject")}
                           >
                             Reject
                           </Button>
@@ -328,11 +397,22 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                         <Button
                           variant="outline"
                           disabled={!!busy}
-                          onClick={() => void act(r._id, "cancel")}
+                          onClick={() => void act(r, "cancel")}
                         >
-                          Cancel pending request
+                          {r.rideId ? "Cancel pending request" : "Cancel request"}
                         </Button>
                       )}
+                    </div>
+                  )}
+                  {rideNeeded?.id === r._id && card.buttons === "accept_reject" && (
+                    <div
+                      role="alert"
+                      className="space-y-3 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-sm"
+                    >
+                      <p>{rideNeeded.message}</p>
+                      <Link to="/driver/offer" className="inline-block">
+                        <Button size="sm">Publish a ride</Button>
+                      </Link>
                     </div>
                   )}
                   {driver &&
@@ -538,13 +618,15 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                             <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" /> Completed
                             Ride · Trip Archived
                           </div>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setRateBookingTarget(b)}
-                          >
-                            Rate Driver ⭐
-                          </Button>
+                          {b.rated ? (
+                            <span className="text-xs text-muted-foreground">
+                              You rated this driver
+                            </span>
+                          ) : (
+                            <Button variant="outline" size="sm" onClick={() => openRating(b)}>
+                              Rate Driver ⭐
+                            </Button>
+                          )}
                         </div>
                       )}
                     </div>
@@ -712,6 +794,8 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                     key={star}
                     type="button"
                     onClick={() => setRatingStars(star)}
+                    aria-label={`${star} star`}
+                    aria-pressed={star === ratingStars}
                     className={`text-3xl transition-transform hover:scale-110 ${star <= ratingStars ? "text-amber-400" : "text-gray-300"}`}
                   >
                     ★
@@ -724,6 +808,14 @@ export function BookingWorkspace({ driver = false }: { driver?: boolean }) {
                 onChange={(e) => setRatingComment(e.target.value)}
                 maxLength={500}
               />
+              {ratingError && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+                >
+                  {ratingError}
+                </p>
+              )}
             </div>
           )}
           <DialogFooter>

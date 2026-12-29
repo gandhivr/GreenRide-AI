@@ -25,7 +25,8 @@ export function AnimatedCounter({
     const start = performance.now();
     let raf = 0;
     const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / (duration * 1000));
+      // The first frame can be stamped just before `start`; a negative step would show "-0".
+      const t = Math.min(1, Math.max(0, (now - start) / (duration * 1000)));
       const eased = 1 - Math.pow(1 - t, 3);
       setDisplay(value * eased);
       if (t < 1) raf = requestAnimationFrame(tick);

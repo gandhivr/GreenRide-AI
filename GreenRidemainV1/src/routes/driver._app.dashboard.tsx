@@ -8,7 +8,8 @@ import { QuickActions } from "@/components/role/QuickActions";
 import { RegularCommuteSection } from "@/components/driver/RegularCommuteSection";
 import { GoOnlineCard } from "@/components/live/GoOnlineCard";
 import { fadeUp, stagger } from "@/components/student/motion";
-import { apiRequest } from "@/lib/ride-api";
+import { ApiRequestError, apiRequest } from "@/lib/ride-api";
+import { verificationStage } from "@/lib/driver-verification";
 import { pickCurrentRide, rideWhen } from "@/lib/driver-ride-pick";
 import {
   Car,
@@ -71,8 +72,19 @@ export function DriverDashboard() {
           apiRequest<any>("/driver/verification/details"),
           apiRequest<{ currentBalance?: number; totalPoints?: number }>("/green-points/my"),
         ]);
+        // Rides are refused (403) until a driver is verified: that is expected, not a loading problem.
+        const notVerifiedYet =
+          statusRes.status === "fulfilled" &&
+          statusRes.value?.driverProfile?.verificationStatus !== "VERIFIED";
         const failed = [meRes, ridesRes, statusRes, gpRes].filter(
-          (result) => result.status === "rejected",
+          (result) =>
+            result.status === "rejected" &&
+            !(
+              result === ridesRes &&
+              notVerifiedYet &&
+              result.reason instanceof ApiRequestError &&
+              result.reason.status === 403
+            ),
         );
         setError(failed.length ? "Some dashboard data could not be loaded. Refresh to retry." : "");
 
@@ -140,6 +152,8 @@ export function DriverDashboard() {
   const driverName = data.user.fullName ? data.user.fullName.split(" ")[0] : "Driver";
   // In progress first, else the soonest ride with booked passengers, else the next one (not list order).
   const activeRide = pickCurrentRide(data.myRides);
+  const known = !loading && !["Not loaded", "Unavailable"].includes(data.verificationStatus);
+  const stage = known ? verificationStage(data.verificationStatus) : "verified";
 
   return (
     <motion.div
@@ -152,6 +166,26 @@ export function DriverDashboard() {
         <p role="alert" className="text-destructive">
           {error}
         </p>
+      )}
+      {stage !== "verified" && (
+        <section className="rounded-3xl border border-amber-500/40 bg-amber-500/10 p-5">
+          <h2 className="text-base font-bold">
+            {stage === "waiting"
+              ? "A reviewer is checking your documents"
+              : "Finish your driver verification"}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {stage === "waiting"
+              ? "You can offer rides as soon as they approve you."
+              : "You can offer rides after your ID, licence and vehicle are approved."}
+          </p>
+          <Button asChild className="mt-3 bg-brand-gradient text-brand-foreground">
+            <Link to="/driver/pending">
+              {stage === "waiting" ? "See status" : "Continue"}{" "}
+              <ArrowRight className="ml-1 h-4 w-4" />
+            </Link>
+          </Button>
+        </section>
       )}
       {/* M6: one-tap live commute (hidden while LIVE_COMMUTE_ENABLED is off) */}
       <motion.div variants={fadeUp}>

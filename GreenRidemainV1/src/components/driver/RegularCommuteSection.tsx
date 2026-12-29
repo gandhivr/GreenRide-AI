@@ -118,7 +118,7 @@ export function RegularCommuteSection() {
   const [vehicleId, setVehicleId] = useState("");
   const [pickupRadius, setPickupRadius] = useState(2000);
   const [maxDeviation, setMaxDeviation] = useState(3);
-  const [preferredAreas, setPreferredAreas] = useState("Bapunagar, Shivranjani, Iscon");
+  const [preferredAreas, setPreferredAreas] = useState("");
 
   // N61: seats must follow the chosen vehicle. A one-seat scooter can only ever offer one seat, so the
   // form caps and clamps to the selected vehicle's capacity instead of a fixed "3 seats max 6".
@@ -321,12 +321,21 @@ export function RegularCommuteSection() {
           .filter(Boolean),
       };
 
-      await apiRequest("/commute/profile", "POST", payload);
+      const saved = await apiRequest<{ bookedRidesKept?: number }>(
+        "/commute/profile",
+        "POST",
+        payload,
+      );
       setPending(null);
       toast.success("Regular Commute Saved!", {
         description:
           "Your daily schedule is active and recurring rides are published automatically.",
       });
+      if (saved?.bookedRidesKept)
+        toast.warning(`Already booked rides with the old plan: ${saved.bookedRidesKept}`, {
+          description: "They stay as the passengers booked them. Drive them, or cancel them on My Rides.",
+          duration: 10000,
+        });
       setEditing(false);
       void fetchProfileAndVehicles();
     } catch (err: any) {
@@ -357,14 +366,20 @@ export function RegularCommuteSection() {
 
   const handleTogglePause = async () => {
     if (!template?._id) return;
-    const isPaused = template.templateStatus === "paused";
     const endpoint = `/commute/recurring-templates/${template._id}/${isPaused ? "resume" : "pause"}`;
     try {
-      await apiRequest(endpoint, "PATCH");
+      const { template: now } = await apiRequest<{ template?: { status?: string } }>(endpoint, "PATCH");
+      // The server pauses it again at once while the driver or the vehicle is not approved.
+      if (isPaused && now?.status === "PAUSED") {
+        toast.error("Routine still paused", {
+          description: "Your vehicle has to be approved before new rides can be created.",
+        });
+        return;
+      }
       toast.success(isPaused ? "Commute Routine Resumed" : "Commute Routine Paused", {
         description: isPaused
           ? "Upcoming rides will now be automatically generated and discoverable."
-          : "Automatic ride availability is temporarily paused.",
+          : "No new rides are created until you resume. Rides already listed stay open.",
       });
       void fetchProfileAndVehicles();
     } catch (err: any) {
@@ -380,9 +395,22 @@ export function RegularCommuteSection() {
         date: skipDate,
         action: "skip",
       });
-      toast.success(`Date Skipped: ${skipDate}`, {
-        description: "No recurring rides will be generated or offered for this day.",
-      });
+      // The server cancels the rides of that day, except one that a passenger has already booked.
+      const left = await apiRequest<{ occurrences: { occurrenceDate?: string; rideStatus?: string }[] }>(
+        `/commute/recurring-templates/${template._id}/occurrences`,
+      ).catch(() => null);
+      const booked = left?.occurrences.some(
+        (r) => r.occurrenceDate === skipDate && r.rideStatus !== "cancelled",
+      );
+      if (booked)
+        toast.warning(`You still have a booked ride on ${skipDate}`, {
+          description: "A passenger is counting on it. Drive it, or cancel it on My Rides.",
+          duration: 10000,
+        });
+      else
+        toast.success(`Date Skipped: ${skipDate}`, {
+          description: "No recurring rides will be generated or offered for this day.",
+        });
       setSkipDialogOpen(false);
       setSkipDate("");
       void fetchProfileAndVehicles();
@@ -394,7 +422,7 @@ export function RegularCommuteSection() {
   };
 
   const isConfigured = Boolean(profile?.homeLocation?.address);
-  const isPaused = template?.templateStatus === "paused";
+  const isPaused = template?.status === "PAUSED";
 
   if (loading) {
     return (
@@ -590,7 +618,7 @@ export function RegularCommuteSection() {
             <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-3 flex items-center justify-between">
               <span>Upcoming Generated Commutes ({upcomingRides.length})</span>
               <span className="text-[10px] lowercase text-primary font-medium">
-                Idempotently maintained
+                updated automatically
               </span>
             </h3>
 

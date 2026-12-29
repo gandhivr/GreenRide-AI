@@ -3,6 +3,7 @@ import { apiRequest, API_BASE_URL } from "./ride-api";
 import { io, Socket } from "socket.io-client";
 import { toast } from "sonner";
 import { AFFILIATION_UPDATED_EVENT } from "./campus-model";
+import { announceRidesUpdated } from "./ride-events";
 import { SOS_ENABLED } from "./features";
 
 export interface AppNotification {
@@ -25,14 +26,23 @@ export function isHiddenSosNotification(n: Pick<AppNotification, "type">): boole
   return !SOS_ENABLED && /SOS/i.test(n.type ?? "");
 }
 
+/** Pop-ups about a ride's progress, in plain words. */
+const RIDE_STATUS_TEXT: Record<string, string> = {
+  driver_en_route: "The driver is on the way",
+  driver_arrived: "The driver has arrived",
+  ongoing: "The ride has started",
+  completed: "The ride is complete",
+  cancelled: "The ride was cancelled",
+};
+
 export function useNotifications() {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
 
-  const fetchNotifications = useCallback(async () => {
+  const loadList = useCallback(async (quiet: boolean) => {
     try {
-      setLoading(true);
+      if (!quiet) setLoading(true);
       const res = await apiRequest<{
         notifications: AppNotification[];
         pagination: { unreadCount: number };
@@ -57,6 +67,7 @@ export function useNotifications() {
       setLoading(false);
     }
   }, []);
+  const fetchNotifications = useCallback(() => loadList(false), [loadList]);
 
   const markAllRead = useCallback(async () => {
     try {
@@ -105,22 +116,69 @@ export function useNotifications() {
       localStorage.getItem("accessToken") || localStorage.getItem("token");
     if (!token) return;
 
+    // Messages sent while the phone was offline or locked are not repeated. Read everything again:
+    // at once, but not more often than every 5 seconds.
+    let lastCatchUp = -Infinity;
+    let catchUpTimer: ReturnType<typeof setTimeout> | undefined;
+    const catchUp = () => {
+      clearTimeout(catchUpTimer);
+      catchUpTimer = setTimeout(
+        () => {
+          lastCatchUp = performance.now();
+          announceRidesUpdated();
+          void loadList(true);
+        },
+        Math.max(0, lastCatchUp + 5000 - performance.now()),
+      );
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") catchUp();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
     let socket: Socket | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     try {
       const socketUrl = API_BASE_URL.replace(/\/api\/?$/, "");
-      socket = io(socketUrl, {
-        auth: { token },
+      const s = io(socketUrl, {
+        // Read on every attempt: the token is replaced every 15 minutes.
+        auth: (cb) => cb({ token: localStorage.getItem("accessToken") ?? "" }),
         transports: ["websocket", "polling"],
-        reconnectionAttempts: 5,
+      });
+      socket = s;
+
+      let missed = false;
+      let retryMs = 5000;
+      s.on("disconnect", () => {
+        missed = true;
+      });
+      s.on("connect", () => {
+        if (missed) catchUp();
+        missed = false;
+        retryMs = 5000;
+      });
+      s.on("connect_error", () => {
+        missed = true;
+        if (s.active) return; // no connection: the client goes on trying by itself
+        // Refused, usually because the token has just expired: the requests of catchUp renew it.
+        catchUp();
+        retry = setTimeout(() => s.connect(), retryMs);
+        retryMs = Math.min(retryMs * 2, 60_000);
       });
 
       socket.on("new_notification", (notif: AppNotification) => {
         if (!notif || isHiddenSosNotification(notif)) return;
-        setNotifications((prev) => [notif, ...prev]);
         setUnreadCount((prev) => prev + 1);
+        // Booking messages arrive without an id. Read the list again, so that the new entry can be
+        // marked as read or removed.
+        if (notif._id) setNotifications((prev) => [notif, ...prev]);
+        else void loadList(true);
+        // The menu and the notifications page both listen: the same id makes one pop-up of the two.
         toast.info(notif.title || "New Notification", {
+          id: notif._id || `${notif.title}|${notif.createdAt}`,
           description: notif.message,
         });
+        if (/RIDE|BOOKING/.test(notif.type ?? "")) announceRidesUpdated();
       });
 
       // SOS: staff with the app open are told on screen at once (the reporter is told they were).
@@ -142,35 +200,40 @@ export function useNotifications() {
         }
       });
 
-      socket.on("new_ride_request", (data: any) => {
-        setUnreadCount((prev) => prev + 1);
-        toast.info("New Ride Request Nearby! 🚗", {
-          description: "A passenger has requested a seat on your corridor.",
-        });
-      });
+      // The server sends new_notification with each of these, and that one shows the pop-up and counts
+      // as unread. Counting these too showed one request as two.
+      for (const event of [
+        "new_ride_request",
+        "ride_accepted",
+        "request_assigned",
+        "request_claimed",
+        "request_cancelled",
+      ]) {
+        socket.on(event, announceRidesUpdated);
+      }
 
-      socket.on("ride_accepted", () => {
-        setUnreadCount((prev) => prev + 1);
-        toast.success("Ride Confirmed! ✅", {
-          description: "Your driver accepted your ride booking.",
-        });
-      });
-
-      socket.on("ride_status_updated", (data: any) => {
+      socket.on("ride_status_updated", (data: { rideId?: string; status?: string } | undefined) => {
         if (data?.status) {
-          toast.info(`Ride Update: ${data.status.replace(/_/g, " ").toUpperCase()}`);
+          const text = RIDE_STATUS_TEXT[data.status];
+          toast.info(text ?? `Ride update: ${data.status.replace(/_/g, " ")}`, {
+            id: `ride-${data.rideId}-${data.status}`,
+          });
         }
+        announceRidesUpdated();
       });
     } catch {
       // Socket fallback
     }
 
     return () => {
+      clearTimeout(catchUpTimer);
+      clearTimeout(retry);
+      document.removeEventListener("visibilitychange", onVisible);
       if (socket) {
         socket.disconnect();
       }
     };
-  }, [fetchNotifications]);
+  }, [fetchNotifications, loadList]);
 
   return {
     notifications,

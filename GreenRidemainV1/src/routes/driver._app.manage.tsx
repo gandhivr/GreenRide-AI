@@ -5,7 +5,7 @@ import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { RideEditor } from "@/components/driver/RideEditor";
-import { rideRequest, rideStatusLabel, type DriverRide } from "@/lib/ride-api";
+import { campusDateTime, rideRequest, rideStatusLabel, type DriverRide } from "@/lib/ride-api";
 import { startRide, completeRide, cancelRide as apiCancelRide, verifyBoardingCode } from "@/lib/api/boarding";
 import {
   AlertDialog,
@@ -206,7 +206,7 @@ function ManageRides() {
                       <h2 className="font-semibold text-lg break-words">
                         {r.source.address} → {r.destination.address}
                       </h2>
-                      <p className="text-sm text-muted-foreground">{new Date(r.departureTime).toLocaleString()}</p>
+                      <p className="text-sm text-muted-foreground">{campusDateTime(r.departureTime)}</p>
                       <p className="text-sm">
                         {Math.max(0, r.availableSeats - r.bookedSeats)} seats remaining ·{" "}
                         <strong>{r.bookedSeats} booked</strong>

@@ -186,7 +186,7 @@ export function RoleLayout({ role }: { role: Role }) {
           </div>
           <p className="text-xs text-muted-foreground">
             {error ||
-              "Connecting to the server. On free hosting this can take a few seconds to wake up."}
+              "Connecting to the server. This can take up to a minute the first time."}
           </p>
           {error && (
             <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -229,11 +229,7 @@ export function RoleLayout({ role }: { role: Role }) {
 function isDestinationActive(tabUrl: string, currentPath: string): boolean {
   if (currentPath === tabUrl) return true;
   if (tabUrl === "/student/dashboard") {
-    return (
-      currentPath === "/student/dashboard" ||
-      currentPath === "/student/find" ||
-      currentPath === "/student/ai"
-    );
+    return currentPath === "/student/dashboard" || currentPath === "/student/ai";
   }
   if (tabUrl === "/student/bookings") {
     return (
@@ -341,7 +337,8 @@ function AuthenticatedLayout({ role }: { role: Role }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [dark, setDark] = useState<boolean | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const isFullBleedMapPage = pathname.includes("/track/") || pathname.endsWith("/track");
+  // Only a ride's own map is full-bleed; the /track list page needs the header, nav and margins.
+  const isFullBleedMapPage = /\/track\/[^/]+/.test(pathname);
   const member = useMember();
   const bottomNavItems = visibleItems(BOTTOM_NAV_DESTINATIONS[role] || [], member);
 

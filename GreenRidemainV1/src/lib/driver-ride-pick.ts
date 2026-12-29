@@ -72,7 +72,8 @@ export function rideWhen(departureTime: string, now = Date.now()): string {
   return `${date} ${clock}`;
 }
 
-const short = (address?: string) => (address || "").split(",")[0].trim() || "—";
+/** The first part of an address: "Iscon Cross Roads" of "Iscon Cross Roads, SG Highway, Ahmedabad". */
+export const shortPlace = (address?: string) => (address || "").split(",")[0].trim() || "—";
 
 /** One line for the ride selector: when, route, passengers, status. */
 export function rideOptionLabel(r: PickableRide, now = Date.now()): string {
@@ -80,5 +81,5 @@ export function rideOptionLabel(r: PickableRide, now = Date.now()): string {
   const pax =
     booked > 0 ? `${booked} passenger${booked === 1 ? "" : "s"} booked` : "no passengers yet";
   const status = IN_PROGRESS.has(r.rideStatus) ? "IN PROGRESS" : r.rideStatus.toUpperCase();
-  return `${rideWhen(r.departureTime, now)} · ${short(r.source?.address)} → ${short(r.destination?.address)} · ${pax} · ${status}`;
+  return `${rideWhen(r.departureTime, now)} · ${shortPlace(r.source?.address)} → ${shortPlace(r.destination?.address)} · ${pax} · ${status}`;
 }
