@@ -159,6 +159,10 @@ const USER_DIRECTORY_ROLES = [AdminRole.SYSTEM_ADMIN, AdminRole.SUPPORT_OPERATOR
 router.get('/admin/users', authenticate, requireAdminRole(...USER_DIRECTORY_ROLES), AdminUsersController.list);
 router.get('/admin/users/:id', authenticate, requireAdminRole(...USER_DIRECTORY_ROLES), AdminUsersController.detail);
 
+// Demo and test accounts left by older builds: list first, then remove exactly what was confirmed.
+router.get('/admin/demo-accounts', authenticate, requireAdminRole(AdminRole.SYSTEM_ADMIN), AdminUsersController.demoAccounts);
+router.post('/admin/demo-accounts/remove', authenticate, requireAdminRole(AdminRole.SYSTEM_ADMIN), AdminUsersController.removeDemoAccounts);
+
 // C7: ride starting points are often homes. Safety/System only, rounded to ~1 km cells, and a cell
 // with fewer than 3 rides is not shown at all.
 router.get(

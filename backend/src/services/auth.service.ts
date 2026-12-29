@@ -16,26 +16,17 @@ import { isAccountActive } from './accessPolicy.service.js';
 import { EmailService } from './email.service.js';
 import { applyConfiguredAdmin } from './demoAccountLockdown.service.js';
 import { mustEnrollMfa } from './mfa.service.js';
+import { collegeEmailDomains, configuredEmailDomains, emailHasDomain } from '../utils/collegeEmail.util.js';
 
 /**
- * Only college email addresses may register.
- * ALLOWED_EMAIL_DOMAINS="ljku.edu.in,other-college.ac.in" (subdomains such as mail.ljku.edu.in match).
+ * Only college email addresses may register (ALLOWED_EMAIL_DOMAINS, see collegeEmail.util.ts).
  * In production it defaults to ljku.edu.in; in development/test it is open unless configured,
  * so local demo/test accounts keep working.
  */
 function assertAllowedEmailDomain(email: string): void {
-  const configured = (process.env.ALLOWED_EMAIL_DOMAINS || '').trim();
-  const list = configured || (process.env.NODE_ENV === 'production' ? 'ljku.edu.in' : '');
-  if (!list) return;
-  const domain = email.split('@')[1] || '';
-  const allowed = list
-    .split(',')
-    .map((d) => d.trim().toLowerCase())
-    .filter(Boolean)
-    .some((d) => domain === d || domain.endsWith(`.${d}`));
-  if (!allowed) {
-    throw new ApiError(400, 'Please register with your official college email address.');
-  }
+  const open = !configuredEmailDomains().length && process.env.NODE_ENV !== 'production';
+  if (open || emailHasDomain(email, collegeEmailDomains())) return;
+  throw new ApiError(400, 'Please register with your official college email address.');
 }
 
 /** Constant-time OTP comparison so response timing can't leak how many digits matched. */

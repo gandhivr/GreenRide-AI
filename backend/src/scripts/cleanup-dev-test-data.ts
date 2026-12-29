@@ -20,24 +20,15 @@ import { assertLocalDevDb } from '../utils/demoSeedGuard.js';
 import { databaseNameFromUri } from './_testDbGuard.js';
 import { User } from '../models/user.model.js';
 import { Ride } from '../models/ride.model.js';
-import { Booking } from '../models/booking.model.js';
-import { RideRequest } from '../models/rideRequest.model.js';
-import { Chat } from '../models/chat.model.js';
-import { SOS } from '../models/sos.model.js';
-import { RatingReview } from '../models/ratingReview.model.js';
-import { CarbonSaving } from '../models/carbonSaving.model.js';
-import { Notification } from '../models/notification.model.js';
-import { GreenPoints, GreenPointsBalance } from '../models/greenPoints.model.js';
-import { DriverProfile } from '../models/driverProfile.model.js';
-import { Vehicle } from '../models/vehicle.model.js';
-import { StudentProfile } from '../models/studentProfile.model.js';
-import { SavedRoute } from '../models/savedRoute.model.js';
-import { RideAlert } from '../models/rideAlert.model.js';
-import { RecurringTemplate } from '../models/recurringTemplate.model.js';
-import { SupportCase } from '../models/supportCase.model.js';
-import { Announcement } from '../models/announcement.model.js';
 import { Community } from '../models/community.model.js';
 import { Achievement } from '../models/achievement.model.js';
+import {
+  ACCOUNT_CASCADE,
+  applyAccountRemoval,
+  collectionOf as nameOf,
+  deleteRecords,
+  planAccountRemoval,
+} from '../services/accountRemoval.service.js';
 
 // ---------------------------------------------------------------- classification
 
@@ -136,36 +127,6 @@ export function parseCliArgs(argv: string[]): Pick<CleanupOptions, 'apply' | 'co
 // ---------------------------------------------------------------- cleanup
 
 type Id = mongoose.Types.ObjectId;
-interface Spec {
-  model: any;
-  /** user-reference fields */
-  userFields?: string[];
-  /** ride-reference fields */
-  rideField?: string;
-}
-
-// Per-user and per-ride cascade definitions (field names verified against src/models).
-const CASCADE: Spec[] = [
-  { model: Booking, rideField: 'rideId', userFields: ['passengerId'] },
-  { model: RideRequest, rideField: 'rideId', userFields: ['passengerId'] },
-  { model: Chat, rideField: 'rideId', userFields: ['sender'] },
-  { model: SOS, rideField: 'rideId', userFields: ['userId'] },
-  { model: RatingReview, rideField: 'rideId', userFields: ['passengerId', 'driverId'] },
-  { model: CarbonSaving, rideField: 'rideId', userFields: ['userId'] },
-  { model: Notification, userFields: ['userId'] },
-  { model: GreenPoints, userFields: ['userId'] },
-  { model: GreenPointsBalance, userFields: ['userId'] },
-  { model: DriverProfile, userFields: ['userId'] },
-  { model: Vehicle, userFields: ['userId'] },
-  { model: StudentProfile, userFields: ['userId'] },
-  { model: SavedRoute, userFields: ['userId'] },
-  { model: RideAlert, userFields: ['passengerId'] },
-  { model: RecurringTemplate, userFields: ['driverId'] },
-  { model: SupportCase, userFields: ['reporterId'] },
-  { model: Announcement, userFields: ['authorId'] },
-];
-
-const nameOf = (model: any): string => model.collection.name;
 
 export interface CleanupReport {
   timestamp: string;
@@ -223,86 +184,18 @@ async function execute(opts: CleanupOptions, dbName: string): Promise<CleanupRep
   const protectedUsers = users.filter((u) => isAdmin(u) || classifyTestEmail(u.email, extraProtected) === 'protected');
   const candidates = users.filter((u) => !isAdmin(u) && classifyTestEmail(u.email, extraProtected) === 'test');
 
-  // Matched set, shrunk to a fixpoint: a test account that real data still depends on is held back.
-  const matched = new Map<string, any>(candidates.map((u) => [String(u._id), u]));
-  const skipped: CleanupReport['skipped'] = [];
-  const hold = (id: string, reason: string) => {
-    const u = matched.get(id);
-    if (!u) return false;
-    matched.delete(id);
-    skipped.push({ id, email: u.email, reason });
-    warnings.push(`Skipped ${u.email}: ${reason}`);
-    return true;
-  };
-  // Rows by OTHER users on a test driver's rides (and a test passenger's bookings on other rides)
-  // would be deleted by the cascade, so the test account is held back instead.
-  const ON_RIDE: Array<{ model: any; label: string; userFields: string[] }> = [
-    { model: Booking, label: 'booking', userFields: ['passengerId'] },
-    { model: RideRequest, label: 'ride request', userFields: ['passengerId'] },
-    { model: Chat, label: 'chat message', userFields: ['sender', 'receiver'] },
-    { model: SOS, label: 'SOS record', userFields: ['userId'] },
-    { model: RatingReview, label: 'rating/review', userFields: ['passengerId'] },
-    { model: CarbonSaving, label: 'carbon saving', userFields: ['userId'] },
-  ];
-  for (let guard = 0; guard < 20; guard++) {
-    let changed = false;
-    const matchedIds = [...matched.keys()].map((id) => new mongoose.Types.ObjectId(id));
-    if (!matchedIds.length) break;
-    // (a) test passenger with ANY booking on a ride whose driver is NOT a matched user
-    const theirs = (await Booking.find({ passengerId: { $in: matchedIds } }, { passengerId: 1, rideId: 1, bookingStatus: 1 }).lean()) as any[];
-    if (theirs.length) {
-      const rides = (await Ride.find({ _id: { $in: theirs.map((b) => b.rideId) } }, { driverId: 1 }).lean()) as any[];
-      const driverOf = new Map(rides.map((r) => [String(r._id), String(r.driverId)]));
-      for (const b of theirs) {
-        const drv = driverOf.get(String(b.rideId));
-        if (drv && !matched.has(drv)) {
-          changed = hold(String(b.passengerId), `has a ${b.bookingStatus ?? 'unknown-status'} booking on a ride that is not being deleted`) || changed;
-        }
-      }
-    }
-    // (b) test driver whose rides carry rows from a user that is NOT matched
-    const testRides = (await Ride.find({ driverId: { $in: matchedIds } }, { driverId: 1 }).lean()) as any[];
-    if (testRides.length) {
-      const driverOf = new Map(testRides.map((r) => [String(r._id), String(r.driverId)]));
-      const rideIdList = testRides.map((r) => r._id);
-      for (const spec of ON_RIDE) {
-        const projection: Record<string, 1> = { rideId: 1 };
-        for (const f of spec.userFields) projection[f] = 1;
-        const rows = (await spec.model.find({ rideId: { $in: rideIdList } }, projection).lean()) as any[];
-        for (const row of rows) {
-          const foreign = spec.userFields.some((f) => row[f] && !matched.has(String(row[f])));
-          if (foreign) {
-            changed = hold(driverOf.get(String(row.rideId))!, `has a ride with a ${spec.label} from a user that is not being deleted`) || changed;
-          }
-        }
-      }
-    }
-    if (!changed) break;
-  }
-
-  const matchedIds: Id[] = [...matched.keys()].map((id) => new mongoose.Types.ObjectId(id));
+  // A test account that real data still depends on is held back (accountRemoval.service.ts).
+  const removal = await planAccountRemoval(candidates);
+  const plan = removal.collections;
+  const skipped: CleanupReport['skipped'] = removal.held.map(({ user, reason }) => ({ id: String(user._id), email: user.email, reason }));
+  for (const h of skipped) warnings.push(`Skipped ${h.email}: ${h.reason}`);
   const idsOf = async (model: any, filter: any): Promise<Id[]> =>
     ((await model.find(filter, { _id: 1 }).lean()) as any[]).map((d) => d._id);
 
-  // ---- cascade plan (ids per collection)
-  const plan = new Map<string, { model: any; ids: Id[] }>();
-  const rideIds = matchedIds.length ? await idsOf(Ride, { driverId: { $in: matchedIds } }) : [];
-  plan.set(nameOf(Ride), { model: Ride, ids: rideIds });
-  for (const spec of CASCADE) {
-    const or: any[] = [];
-    if (spec.rideField && rideIds.length) or.push({ [spec.rideField]: { $in: rideIds } });
-    for (const f of spec.userFields || []) if (matchedIds.length) or.push({ [f]: { $in: matchedIds } });
-    plan.set(nameOf(spec.model), { model: spec.model, ids: or.length ? await idsOf(spec.model, { $or: or }) : [] });
-  }
-  plan.set(nameOf(User), { model: User, ids: matchedIds });
-  const pullCount = async (model: any, field: string) => (matchedIds.length ? model.countDocuments({ [field]: { $in: matchedIds } }) : 0);
-  const communityCount = await pullCount(Community, 'members');
-  const achievementCount = await pullCount(Achievement, 'unlockedUsers');
-
   const counts: Record<string, number> = {};
   for (const [name, p] of plan) counts[name] = p.ids.length;
-  counts[`${nameOf(Community)}(members pulled)`] = communityCount;
-  counts[`${nameOf(Achievement)}(unlockedUsers pulled)`] = achievementCount;
+  counts[`${nameOf(Community)}(members pulled)`] = removal.communityMembers;
+  counts[`${nameOf(Achievement)}(unlockedUsers pulled)`] = removal.achievementUnlocks;
 
   // ---- orphans: records pointing at users/rides that no longer exist
   const orphanPlan = new Map<string, { model: any; ids: Id[] }>();
@@ -322,12 +215,12 @@ async function execute(opts: CleanupOptions, dbName: string): Promise<CleanupRep
     orphanPlan.set(name, { model, ids: [...merged.values()] });
   };
   const missingUserSpecs: Array<[any, string]> = [[Ride, 'driverId']];
-  for (const s of CASCADE) for (const f of s.userFields || []) missingUserSpecs.push([s.model, f]);
+  for (const s of ACCOUNT_CASCADE) for (const f of s.userFields || []) missingUserSpecs.push([s.model, f]);
   for (const [model, field] of missingUserSpecs) {
     const missing = await missingOf(model, field, User);
     if (missing.length) addOrphans(model, await idsOf(model, { [field]: { $in: missing } }));
   }
-  for (const s of CASCADE) {
+  for (const s of ACCOUNT_CASCADE) {
     if (!s.rideField) continue;
     const missing = await missingOf(s.model, s.rideField, Ride);
     if (missing.length) addOrphans(s.model, await idsOf(s.model, { [s.rideField]: { $in: missing } }));
@@ -336,7 +229,7 @@ async function execute(opts: CleanupOptions, dbName: string): Promise<CleanupRep
   for (const [name, p] of orphanPlan) if (p.ids.length) orphans[name] = p.ids.length;
 
   const mode: 'dry-run' | 'apply' = opts.apply ? 'apply' : 'dry-run';
-  const matchedUsers = [...matched.values()].map((u) => ({ id: String(u._id), email: u.email, role: u.role }));
+  const matchedUsers = removal.matched.map((u) => ({ id: String(u._id), email: u.email, role: u.role }));
   const report: CleanupReport = {
     timestamp: new Date().toISOString(),
     dbName,
@@ -354,17 +247,8 @@ async function execute(opts: CleanupOptions, dbName: string): Promise<CleanupRep
 
   // ---- apply (dependents first, users last). AuditLog is intentionally never touched.
   if (opts.apply) {
-    const del = async (p: { model: any; ids: Id[] }) => {
-      if (p.ids.length) await p.model.deleteMany({ _id: { $in: p.ids } });
-    };
-    if (matchedIds.length) {
-      await Community.updateMany({ members: { $in: matchedIds } }, { $pull: { members: { $in: matchedIds } } } as any);
-      await Achievement.updateMany({ unlockedUsers: { $in: matchedIds } }, { $pull: { unlockedUsers: { $in: matchedIds } } } as any);
-    }
-    const userName = nameOf(User);
-    for (const [name, p] of plan) if (name !== userName) await del(p);
-    if (opts.includeOrphans) for (const p of orphanPlan.values()) await del(p);
-    await del(plan.get(userName)!);
+    if (opts.includeOrphans) for (const p of orphanPlan.values()) await deleteRecords(p);
+    await applyAccountRemoval(removal);
   }
 
   const dir = opts.reportDir || defaultReportDir();

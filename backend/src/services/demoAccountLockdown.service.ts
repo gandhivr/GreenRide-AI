@@ -11,7 +11,7 @@ import { logger } from '../config/logger.js';
  * replacing it with a random password and signing out all its sessions. Accounts, rides
  * and history are kept. Accounts whose password was already changed are left alone.
  */
-const DEMO_ACCOUNT_EMAILS = [
+export const DEMO_ACCOUNT_EMAILS = [
   'admin@greenride.ai',
   'admin@campus.edu',
   'student@greenride.ai',
