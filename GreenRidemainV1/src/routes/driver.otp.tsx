@@ -7,6 +7,7 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { ArrowRight, Mail, Loader2 } from "lucide-react";
 import { StatusFeedback, type FeedbackKind } from "@/components/student/StatusFeedback";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { RESEND_WAIT_SECONDS } from "@/lib/otp";
 
 const STEPS = ["Create account", "OTP verification", "Vehicle", "License & Approval", "Dashboard"];
 
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/driver/otp")({
 function DriverOtpPage() {
   const navigate = useNavigate();
   const [otp, setOtp] = useState("");
-  const [seconds, setSeconds] = useState(30);
+  const [seconds, setSeconds] = useState(RESEND_WAIT_SECONDS);
   const [feedback, setFeedback] = useState<FeedbackKind>(null);
   const [msg, setMsg] = useState("");
   const [resendStatus, setResendStatus] = useState("");
@@ -39,6 +40,7 @@ function DriverOtpPage() {
 
   async function verifyCode(codeToVerify: string) {
     if (!codeToVerify || codeToVerify.length !== 6) return;
+    if (submitted.current) return; // a check is running or has succeeded
     submitted.current = true;
     setFeedback("loading");
     setMsg("Verifying driver contact code…");
@@ -77,12 +79,6 @@ function DriverOtpPage() {
     }
   }
 
-  useEffect(() => {
-    if (otp.length === 6 && !submitted.current) {
-      void verifyCode(otp);
-    }
-  }, [otp, email, navigate]);
-
   return (
     <StepShell
       role="Driver"
@@ -99,8 +95,8 @@ function DriverOtpPage() {
               type="button"
               disabled={seconds > 0}
               onClick={async () => {
-                if (seconds > 0) return;
-                setSeconds(30);
+                if (seconds > 0 || submitted.current) return;
+                setSeconds(RESEND_WAIT_SECONDS);
                 setResendStatus("Sending a fresh verification code…");
                 try {
                   const res = await fetch(`${API_BASE_URL}/auth/resend-otp`, {
@@ -139,12 +135,19 @@ function DriverOtpPage() {
         animate={{ opacity: 1, y: 0 }}
         className="mt-4 flex justify-center"
       >
-        <InputOTP maxLength={6} value={otp} onChange={setOtp}>
+        <InputOTP
+          maxLength={6}
+          value={otp}
+          onChange={setOtp}
+          onComplete={(code: string) => {
+            if (!submitted.current) void verifyCode(code);
+          }}
+        >
           <InputOTPGroup>
             {[0, 1, 2, 3, 4].map((i) => (
-              <InputOTPSlot key={i} index={i} className="h-12 w-11 text-xl font-bold" />
+              <InputOTPSlot key={i} index={i} className="h-12 w-10 sm:w-11 text-xl font-bold" />
             ))}
-            <InputOTPSlot index={5} className="h-12 w-11 text-xl font-bold" />
+            <InputOTPSlot index={5} className="h-12 w-10 sm:w-11 text-xl font-bold" />
           </InputOTPGroup>
         </InputOTP>
       </motion.div>

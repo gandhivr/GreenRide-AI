@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useHydrated, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { StepShell } from "@/components/auth/StepShell";
@@ -9,6 +9,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Mail, Lock, ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { StatusFeedback, type FeedbackKind } from "@/components/student/StatusFeedback";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { SlowServerNote } from "@/components/auth/SlowServerNote";
 
 const STEPS = ["Sign in", "OTP verification", "Dashboard"];
 
@@ -18,6 +19,7 @@ export const Route = createFileRoute("/student/login")({
 
 function StudentLogin() {
   const navigate = useNavigate();
+  const hydrated = useHydrated();
   const [email, setEmail] = useState(() =>
     typeof window !== "undefined" ? localStorage.getItem("rememberedEmail:student") || "" : "",
   );
@@ -42,6 +44,11 @@ function StudentLogin() {
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.message || "Invalid email or password");
+      }
+
+      if (data.data?.mfaRequired || data.data?.mfaEnrollmentRequired) {
+        navigate({ to: "/admin/login" });
+        return;
       }
 
       const user = data.data?.user;
@@ -140,13 +147,14 @@ function StudentLogin() {
           </div>
         </div>
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          <Checkbox checked={remember} onCheckedChange={(v) => setRemember(!!v)} /> Remember me on
-          this device
+          <Checkbox checked={remember} onCheckedChange={(v) => setRemember(!!v)} /> Remember my
+          email on this device
         </label>
+        <SlowServerNote active={feedback === "loading"} />
         <motion.div whileTap={{ scale: 0.98 }}>
           <Button
             type="submit"
-            disabled={feedback === "loading"}
+            disabled={feedback === "loading" || !hydrated}
             className="mt-1 h-11 w-full rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow"
           >
             {feedback === "loading" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}

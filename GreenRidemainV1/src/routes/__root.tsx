@@ -13,7 +13,11 @@ import { App as CapApp } from "@capacitor/app";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { createServerWaker } from "../lib/wake-server";
+import { API_BASE_URL } from "../lib/ride-api";
 import { Toaster } from "@/components/ui/sonner";
+
+const wakeServer = createServerWaker(() => fetch(`${API_BASE_URL}/health`));
 
 function NotFoundComponent() {
   return (
@@ -144,6 +148,17 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+
+  // Start waking the API as soon as the app opens (or comes back to the front), so it is usually
+  // ready by the time someone has typed their details. See lib/wake-server.ts.
+  useEffect(() => {
+    const wakeIfVisible = () => {
+      if (document.visibilityState === "visible") void wakeServer();
+    };
+    wakeIfVisible();
+    document.addEventListener("visibilitychange", wakeIfVisible);
+    return () => document.removeEventListener("visibilitychange", wakeIfVisible);
+  }, []);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;

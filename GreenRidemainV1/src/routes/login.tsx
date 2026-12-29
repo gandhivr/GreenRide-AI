@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useHydrated, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import {
   Mail,
@@ -16,8 +16,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { SlowServerNote } from "@/components/auth/SlowServerNote";
 import { FormAlert, LiveStatus } from "@/components/a11y/LiveRegion";
 
 export const Route = createFileRoute("/login")({
@@ -26,9 +26,9 @@ export const Route = createFileRoute("/login")({
 
 function LoginPage() {
   const navigate = useNavigate();
+  const hydrated = useHydrated();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [remember, setRemember] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -264,19 +264,10 @@ function LoginPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between">
-              <label className="flex min-h-11 items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
-                <Checkbox
-                  checked={remember}
-                  onCheckedChange={(checked) => setRemember(Boolean(checked))}
-                />
-                <span>Remember me on this device</span>
-              </label>
-            </div>
-
+            <SlowServerNote active={loading} />
             <Button
               type="submit"
-              disabled={loading}
+              disabled={loading || !hydrated}
               className="h-12 w-full rounded-2xl bg-brand-gradient text-brand-foreground font-semibold shadow-glow transition-all hover:opacity-95"
             >
               {loading ? (

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Leaf,
   Sparkles,
@@ -31,6 +31,9 @@ import {
 } from "@/components/ui/accordion";
 
 export function Landing() {
+  const navigate = useNavigate();
+  // Signed-in users go straight to their dashboard. In-app navigation: a full page load here made
+  // the app download and start everything twice on every launch.
   useEffect(() => {
     try {
       const token = localStorage.getItem("accessToken");
@@ -39,17 +42,17 @@ export function Landing() {
         const user = rawUser ? JSON.parse(rawUser) : null;
         const role = user?.role?.toLowerCase();
         if (role === "admin") {
-          window.location.replace("/admin/dashboard");
+          void navigate({ to: "/admin/dashboard", replace: true });
         } else if (role === "driver") {
-          window.location.replace("/driver/dashboard");
+          void navigate({ to: "/driver/dashboard", replace: true });
         } else if (role === "student") {
-          window.location.replace("/student/dashboard");
+          void navigate({ to: "/student/dashboard", replace: true });
         }
       }
     } catch {
       // Stay on landing if invalid
     }
-  }, []);
+  }, [navigate]);
 
   return (
     <div className="min-h-screen bg-background text-foreground pb-[var(--sab)]">

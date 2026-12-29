@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useHydrated, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { StepShell } from "@/components/auth/StepShell";
 import { FormAlert } from "@/components/a11y/LiveRegion";
@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Mail, Lock, ArrowRight, AlertCircle, Loader2 } from "lucide-react";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { SlowServerNote } from "@/components/auth/SlowServerNote";
 
 const STEPS = ["Sign in", "Vehicle", "License", "Await approval", "Dashboard"];
 
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/driver/login")({
 
 function DriverLoginPage() {
   const navigate = useNavigate();
+  const hydrated = useHydrated();
   const [email, setEmail] = useState(() =>
     typeof window !== "undefined" ? localStorage.getItem("rememberedEmail:driver") || "" : "",
   );
@@ -145,9 +147,10 @@ function DriverLoginPage() {
             />
           </div>
         </div>
+        <SlowServerNote active={loading} />
         <Button
           type="submit"
-          disabled={loading}
+          disabled={loading || !hydrated}
           className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow"
         >
           {loading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
