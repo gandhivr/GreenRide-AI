@@ -96,6 +96,15 @@ function StudentLogin() {
           <Link to="/register" className="font-semibold text-primary hover:underline">
             Create an account
           </Link>
+          <span className="mt-1 block">
+            Campus admin?{" "}
+            <Link
+              to="/admin/login"
+              className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
+            >
+              Admin sign in
+            </Link>
+          </span>
         </>
       }
     >

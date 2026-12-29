@@ -296,16 +296,12 @@ function LoginPage() {
             </p>
           </div>
 
-          {/* Campus Admin Portal Link */}
-          <div className="mt-6 text-center text-xs text-muted-foreground">
-            GreenRide staff (admin)?{" "}
-            <Link
-              to="/admin/login"
-              className="inline-block whitespace-nowrap py-2 font-semibold text-foreground hover:underline"
-            >
-              Access Admin Portal
+          {/* Campus admins sign in on their own page (two-factor) */}
+          <Button asChild variant="outline" className="mt-4 h-12 w-full rounded-2xl font-semibold">
+            <Link to="/admin/login">
+              <ShieldCheck className="mr-2 h-4 w-4 text-primary" /> Admin Sign In
             </Link>
-          </div>
+          </Button>
         </div>
       </div>
     </div>

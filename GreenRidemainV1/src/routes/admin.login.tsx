@@ -257,7 +257,7 @@ function AdminLoginPage() {
               <Input
                 type="email"
                 className="pl-9"
-                placeholder="admin@greenride.ai"
+                placeholder="you@ljku.edu.in"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required

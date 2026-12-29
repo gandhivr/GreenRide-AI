@@ -181,6 +181,15 @@ function Navbar() {
                   </Button>
                 </Link>
               </div>
+              <Link to="/admin/login" onClick={() => setMobileMenuOpen(false)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full text-xs justify-center font-medium"
+                >
+                  <ShieldCheck className="mr-1.5 h-3.5 w-3.5 inline text-primary" /> Admin Sign In
+                </Button>
+              </Link>
               <Link to="/register" onClick={() => setMobileMenuOpen(false)}>
                 <Button
                   size="sm"
