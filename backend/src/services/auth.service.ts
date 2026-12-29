@@ -104,6 +104,7 @@ interface RegisterDto {
   fullName: string;
   email: string;
   password?: string;
+  phone?: string;
 }
 
 interface AuthTokens {
@@ -159,6 +160,9 @@ export class AuthService {
   static async registerStudent(dto: RegisterDto): Promise<{ user: Partial<IUser> }> {
     const cleanEmail = dto.email.trim().toLowerCase();
     assertAllowedEmailDomain(cleanEmail);
+    // Checked before the account lookup, so the answer is the same for new and pending emails.
+    const phone = normalisePhone(dto.phone || '');
+    assertPhone(phone);
     const existingUser = await User.findOne({ email: cleanEmail }).select('+otpLastSentAt +otpLockoutUntil');
 
     if (existingUser) {
@@ -184,6 +188,7 @@ export class AuthService {
       fullName: dto.fullName.trim(),
       email: cleanEmail,
       password: dto.password,
+      phone,
       role: UserRole.STUDENT,
       isVerified: false,
       studentIdUploaded: false,

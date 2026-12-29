@@ -7,6 +7,7 @@ import { OcrService } from '../services/ocr.service.js';
 import { DriverVerificationService } from '../services/driverVerification.service.js';
 import { N8nWebhookService } from '../services/n8nWebhook.service.js';
 import { DriverProfile, VerificationLifecycleStatus } from '../models/driverProfile.model.js';
+import { RatingReview } from '../models/ratingReview.model.js';
 import { Vehicle, VehicleVerificationStatus, VehicleType, FuelType } from '../models/vehicle.model.js';
 import { User } from '../models/user.model.js';
 import { logger } from '../config/logger.js';
@@ -78,6 +79,16 @@ function assertVehicleEditable(vehicle: { verificationStatus?: VehicleVerificati
   }
 }
 
+/** A verified driver is told that the details are locked, never to upload a photo: that ends the verification. */
+function assertNotVerified(profile: { verificationStatus?: VerificationLifecycleStatus } | null): void {
+  if (profile?.verificationStatus === VerificationLifecycleStatus.VERIFIED) {
+    throw new ApiError(409, 'You are already a verified driver, so these details are locked.');
+  }
+}
+
+/** The LJ roster's name is for reviewers: no answer to the driver carries it (roster lookup, review #35). */
+const WITHOUT_LJ_NAME = '-studentMasterMatchedName';
+
 export class DriverVerificationController {
   /**
    * POST /api/driver/verification/student-id
@@ -128,7 +139,10 @@ export class DriverVerificationController {
       for (const ref of created) await DocumentStore.discard(ref);
       throw err;
     }
-    const fields: Record<string, unknown> = { verificationStatus: VerificationLifecycleStatus.OCR_PROCESSING };
+    const fields: Record<string, unknown> = {
+      verificationStatus: VerificationLifecycleStatus.OCR_PROCESSING,
+      studentIdReading: { number: ocrResult.enrollmentNumber, name: ocrResult.studentName },
+    };
     if (ocrResult.enrollmentNumber) fields.studentId = ocrResult.enrollmentNumber;
     if (ocrResult.studentName) fields.studentName = ocrResult.studentName;
     if (ocrResult.universityName) fields.college = ocrResult.universityName;
@@ -152,15 +166,16 @@ export class DriverVerificationController {
     await assertMayUpload(req.user._id);
     const { studentId, studentName, college, course, academicYear } = req.body;
 
-    let driverProfile = await DriverProfile.findOne({ userId: req.user._id });
-    if (!driverProfile) throw new ApiError(404, 'Driver profile not found');
+    const driverProfile = await DriverProfile.findOne({ userId: req.user._id }).select(WITHOUT_LJ_NAME);
+    assertNotVerified(driverProfile);
+    if (!driverProfile?.studentIdCardFront) throw new ApiError(400, 'Please upload a photo of your student ID card first.');
     const editableStates = [
       VerificationLifecycleStatus.PENDING_DOCUMENTS,
       VerificationLifecycleStatus.OCR_PROCESSING,
       VerificationLifecycleStatus.DETAILS_CONFIRMATION,
     ];
     if (!editableStates.includes(driverProfile.verificationStatus)) {
-      throw new ApiError(409, 'Driver details cannot be modified in the current verification state.');
+      throw new ApiError(409, 'To change these details, first upload the photo of your student ID card again on this page.');
     }
 
     if (typeof studentId === 'string' && studentId.trim()) driverProfile.studentId = studentId.trim().slice(0, 64);
@@ -205,7 +220,7 @@ export class DriverVerificationController {
     if (!driverProfile) {
       driverProfile = await DriverProfile.create({
         userId: req.user._id,
-        drivingLicenseNumber: ocrResult.licenseNumber || `DL${Date.now()}`,
+        drivingLicenseNumber: ocrResult.licenseNumber || `DL_${Date.now()}`,
         licenseExpiry: ocrResult.validUntil || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
       });
     }
@@ -223,7 +238,10 @@ export class DriverVerificationController {
       for (const ref of created) await DocumentStore.discard(ref);
       throw err;
     }
-    const fields: Record<string, unknown> = { verificationStatus: VerificationLifecycleStatus.OCR_PROCESSING };
+    const fields: Record<string, unknown> = {
+      verificationStatus: VerificationLifecycleStatus.OCR_PROCESSING,
+      licenseReading: { number: ocrResult.licenseNumber, name: ocrResult.licenseName, validUntil: ocrResult.validUntil },
+    };
     if (ocrResult.licenseNumber) fields.drivingLicenseNumber = ocrResult.licenseNumber;
     if (ocrResult.licenseName) fields.licenseName = ocrResult.licenseName;
     if (ocrResult.validFrom) fields.validFrom = ocrResult.validFrom;
@@ -252,15 +270,16 @@ export class DriverVerificationController {
     await assertMayUpload(req.user._id);
     const { licenseName, drivingLicenseNumber, validFrom, validUntil, vehicleClass } = req.body;
 
-    let driverProfile = await DriverProfile.findOne({ userId: req.user._id });
-    if (!driverProfile) throw new ApiError(404, 'Driver profile not found');
+    const driverProfile = await DriverProfile.findOne({ userId: req.user._id }).select(WITHOUT_LJ_NAME);
+    assertNotVerified(driverProfile);
+    if (!driverProfile?.licensePhotoFront) throw new ApiError(400, 'Please upload a photo of your driving licence first.');
     const editableStates = [
       VerificationLifecycleStatus.PENDING_DOCUMENTS,
       VerificationLifecycleStatus.OCR_PROCESSING,
       VerificationLifecycleStatus.DETAILS_CONFIRMATION,
     ];
     if (!editableStates.includes(driverProfile.verificationStatus)) {
-      throw new ApiError(409, 'License details cannot be modified in the current verification state.');
+      throw new ApiError(409, 'To change these details, first upload the photo of your driving licence again on this page.');
     }
 
     if (typeof licenseName === 'string' && licenseName.trim()) driverProfile.licenseName = licenseName.trim().slice(0, 120);
@@ -368,6 +387,12 @@ export class DriverVerificationController {
     if (ocrResult.vehicleModel) fields.model = ocrResult.vehicleModel;
     // Conditional swap: overlapping uploads leave no unreferenced file; replaced files are deleted.
     await attachDriverDocuments(req.user._id, Vehicle, vehicle._id, refs, fields);
+    // Like the other two uploads, a new photo opens the details for confirmation again. Without this, a
+    // driver whose check failed could upload a new RC but never confirm it (409).
+    await DriverProfile.updateOne(
+      { _id: driverProfile._id, ...MAY_UPLOAD, verificationStatus: { $ne: VerificationLifecycleStatus.VERIFIED } },
+      { $set: { verificationStatus: VerificationLifecycleStatus.OCR_PROCESSING } }
+    );
 
     sendResponse(res, 200, 'Vehicle RC uploaded and parsed successfully', {
       extracted: ocrResult,
@@ -384,20 +409,23 @@ export class DriverVerificationController {
     await assertMayUpload(req.user._id);
     const { ownerName, registrationNumber, company, model, vehicleType, fuelType, color, seatCapacity } = req.body;
 
+    const RC_PHOTO_FIRST = 'Please upload a photo of your vehicle RC first.';
     const driverProfile = await DriverProfile.findOne({ userId: req.user._id });
-    if (!driverProfile) throw new ApiError(404, 'Driver profile not found');
+    const vehicle = driverProfile ? await Vehicle.findOne({ driverProfileId: driverProfile._id }) : null;
+    if (!driverProfile || !vehicle) throw new ApiError(400, RC_PHOTO_FIRST);
+    // N51: an approved vehicle's details are locked pending re-review. Checked before the general state
+    // below, which would otherwise hide the specific VEHICLE_APPROVED_LOCKED reason.
+    assertVehicleEditable(vehicle);
+    assertNotVerified(driverProfile);
     const editableStates = [
       VerificationLifecycleStatus.PENDING_DOCUMENTS,
       VerificationLifecycleStatus.OCR_PROCESSING,
       VerificationLifecycleStatus.DETAILS_CONFIRMATION,
     ];
     if (!editableStates.includes(driverProfile.verificationStatus)) {
-      throw new ApiError(409, 'Vehicle details cannot be modified in the current verification state.');
+      throw new ApiError(409, 'To change these details, first upload the photo of your vehicle RC again on this page.');
     }
-
-    let vehicle = await Vehicle.findOne({ driverProfileId: driverProfile._id });
-    if (!vehicle) throw new ApiError(404, 'Vehicle profile not found');
-    assertVehicleEditable(vehicle); // N51: an approved vehicle's details are locked pending re-review
+    if (!vehicle.rcDocumentFront) throw new ApiError(400, RC_PHOTO_FIRST);
 
     if (typeof ownerName === 'string' && ownerName.trim()) vehicle.ownerName = ownerName.trim().slice(0, 120);
     if (typeof registrationNumber === 'string' && registrationNumber.trim()) {
@@ -465,6 +493,8 @@ export class DriverVerificationController {
       licenseVerificationStatus: driverProfile?.licenseVerificationStatus,
       vehicleVerified: driverProfile?.vehicleVerified || false,
       rejectionReason: driverProfile?.rejectionReason || '',
+      // False while a reviewer's rejection or a revocation stands (assertMayResubmit).
+      mayResubmit: !(driverProfile?.revokedAt || driverProfile?.adminRejectedAt),
     });
   });
 
@@ -475,13 +505,16 @@ export class DriverVerificationController {
   static getDetails = catchAsync(async (req: Request, res: Response): Promise<void> => {
     if (!req.user) throw new ApiError(401, 'Unauthorized');
 
-    const driverProfile = await DriverProfile.findOne({ userId: req.user._id });
+    const driverProfile = await DriverProfile.findOne({ userId: req.user._id }).select(WITHOUT_LJ_NAME);
     const vehicle = driverProfile ? await Vehicle.findOne({ driverProfileId: driverProfile._id }) : null;
+    // averageRating starts at 5.0 for everyone; the app needs to know if anyone actually rated.
+    const reviewCount = driverProfile ? await RatingReview.countDocuments({ driverProfileId: driverProfile._id }) : 0;
 
     sendResponse(res, 200, 'Driver verification details fetched successfully', {
       user: req.user,
       driverProfile,
       vehicle,
+      reviewCount,
     });
   });
 
@@ -496,11 +529,12 @@ export class DriverVerificationController {
 
   /**
    * POST /api/driver/verification/admin/review
-   * Admin: Approve, Reject, or Request Correction for a driver
+   * Admin: Approve, Reject, or Request Correction for a driver. Optional `seenAt`: the driverProfile.updatedAt
+   * the reviewer had on screen; 409 when the driver changed something since then.
    */
   static reviewDriverVerification = catchAsync(async (req: Request, res: Response): Promise<void> => {
     if (!req.user) throw new ApiError(401, 'Unauthorized');
-    const { driverProfileId, action, reason } = req.body;
+    const { driverProfileId, action, reason, seenAt } = req.body;
 
     if (!driverProfileId || !action) throw new ApiError(400, 'driverProfileId and action are required');
     if (typeof driverProfileId !== 'string' || !['approve', 'reject', 'request_correction'].includes(action)) {
@@ -515,7 +549,8 @@ export class DriverVerificationController {
       req.user._id.toString(),
       action,
       typeof reason === 'string' ? reason.trim() : undefined,
-      req.ip
+      req.ip,
+      seenAt ? String(seenAt) : undefined
     );
 
     sendResponse(res, 200, `Driver verification ${action} completed successfully`, result);

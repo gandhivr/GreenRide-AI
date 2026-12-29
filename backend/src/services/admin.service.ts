@@ -13,6 +13,7 @@ import { effectiveAdminRole } from '../utils/adminRole.util.js';
 import { getIO } from '../socket.js';
 import { sanitizeNotificationText } from './notification.service.js';
 import { audiencesForRole } from './announcementFanout.service.js';
+import { closeWaitingRequests } from './rideExecution.service.js';
 
 export interface AuditLogOptions {
   adminId: string | mongoose.Types.ObjectId;
@@ -304,12 +305,14 @@ export class AdminService {
     await this.endLiveCommute(driverUserId, 'driver_revoked');
 
     // Cancel unbooked upcoming rides hosted by this driver
+    const unbooked = {
+      driverId: driverUserId,
+      rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
+      bookedSeats: 0,
+    };
+    const unbookedRides = await Ride.find(unbooked).select('departureTime');
     const updateResult = await Ride.updateMany(
-      {
-        driverId: driverUserId,
-        rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
-        bookedSeats: 0,
-      },
+      unbooked,
       {
         $set: {
           rideStatus: RideStatus.CANCELLED,
@@ -317,6 +320,7 @@ export class AdminService {
         },
       }
     );
+    for (const ride of unbookedRides) await closeWaitingRequests(ride);
 
     await this.logAction({
       adminId,
