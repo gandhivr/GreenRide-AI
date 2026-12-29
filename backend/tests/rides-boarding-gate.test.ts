@@ -57,6 +57,13 @@ async function bookedRide(departure: Date, requestBody: Record<string, unknown> 
   return { ride, requestId, bookingId: acc.json.data.booking._id as string };
 }
 
+/** The booking as the passenger's own list shows it. */
+async function myBooking(bookingId: string) {
+  const r = await server.api('/bookings/my?limit=100', { token: studentToken });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  return r.json.data.bookings.find((b: any) => String(b._id) === String(bookingId));
+}
+
 async function boardingCode(bookingId: string): Promise<string> {
   const r = await server.api(`/bookings/${bookingId}/boarding-credential`, { method: 'POST', token: studentToken, body: {} });
   assert.equal(r.status, 200, JSON.stringify(r.json));
@@ -82,6 +89,34 @@ test('starting a ride boards nobody; completing marks the un-boarded passenger N
     await M.Notification.exists({ userId: student._id, title: 'Trip closed: you were not marked on board' }),
     'passenger is told why no points were recorded',
   );
+
+  // The bookings page must say the same: it used to list this booking as completed, with points.
+  const mine = await myBooking(bookingId);
+  assert.equal(mine.bookingStatus, 'no_show');
+  const rate = await server.api(`/bookings/${bookingId}/rating`, { method: 'POST', token: studentToken, body: { rating: 5 } });
+  assert.equal(rate.status, 400, 'someone who was not on board cannot rate the driver');
+});
+
+test('a ride can be rated once, and the bookings list says when it has been', async () => {
+  const { ride, bookingId } = await bookedRide(minutesFromNow(10));
+  const otp = await boardingCode(bookingId);
+  const ok = async (path: string, method: string, body: unknown = {}) => {
+    const r = await server.api(path, { method, token: driverToken, body });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+  };
+  await ok(`/bookings/${bookingId}/verify-boarding`, 'POST', { otp });
+  await ok(`/rides/${ride._id}/start`, 'PATCH');
+  await ok(`/rides/${ride._id}/complete`, 'PATCH');
+
+  const before = await myBooking(bookingId);
+  assert.equal(before.bookingStatus, 'completed');
+  assert.equal(before.rated, false);
+
+  const rate = (rating: number) =>
+    server.api(`/bookings/${bookingId}/rating`, { method: 'POST', token: studentToken, body: { rating } });
+  assert.equal((await rate(4)).status, 200);
+  assert.equal((await myBooking(bookingId)).rated, true);
+  assert.equal((await rate(1)).status, 400, 'a second rating is refused');
 });
 
 test('a passenger who boards with the code completes and earns points exactly once', async () => {

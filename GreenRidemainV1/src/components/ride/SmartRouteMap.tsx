@@ -28,12 +28,6 @@ export function SmartRouteMap({
   showRadius = true,
   showCorridor = true,
 }: Props) {
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setTick((v) => v + 1), 3000);
-    return () => clearInterval(t);
-  }, []);
-
   // Cubic curve waypoints
   const path = "M 40 260 C 120 220, 160 300, 240 240 S 380 140, 460 90";
   // approximate car position along the path

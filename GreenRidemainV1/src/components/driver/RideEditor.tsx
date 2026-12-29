@@ -56,7 +56,7 @@ export function RideEditor({
     helmet: ride?.helmetAvailable ?? false,
   });
 
-  const applyRoutePreset = (presetSourceId: string, presetDestId: string, defaultPrice = 10) => {
+  const applyRoutePreset = (presetSourceId: string, presetDestId: string, defaultPrice = 0) => {
     const matchS = LOCATION_PRESETS.find((p) => p.id === presetSourceId);
     const matchD = LOCATION_PRESETS.find((p) => p.id === presetDestId);
     if (!matchS || !matchD) return;

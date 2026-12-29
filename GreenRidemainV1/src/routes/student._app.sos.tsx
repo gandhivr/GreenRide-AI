@@ -251,7 +251,7 @@ function SOSPage() {
         currentBooking ? "On a GreenRide trip" : "Not on a ride"
       }`,
     );
-    window.open(`https://wa.me/?text=${text}`, "_blank");
+    window.open(`https://wa.me/?text=${text}`, "_blank", "noopener,noreferrer");
   };
 
   const handleCopyLocation = async () => {

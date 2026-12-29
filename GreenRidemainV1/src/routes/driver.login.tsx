@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useHydrated, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { StepShell } from "@/components/auth/StepShell";
 import { FormAlert } from "@/components/a11y/LiveRegion";
@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Mail, Lock, ArrowRight, AlertCircle, Loader2 } from "lucide-react";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { SlowServerNote } from "@/components/auth/SlowServerNote";
 
 const STEPS = ["Sign in", "Vehicle", "License", "Await approval", "Dashboard"];
 
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/driver/login")({
 
 function DriverLoginPage() {
   const navigate = useNavigate();
+  const hydrated = useHydrated();
   const [email, setEmail] = useState(() =>
     typeof window !== "undefined" ? localStorage.getItem("rememberedEmail:driver") || "" : "",
   );
@@ -31,6 +33,7 @@ function DriverLoginPage() {
     try {
       const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
@@ -38,6 +41,11 @@ function DriverLoginPage() {
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.message || "Invalid email or password");
+      }
+
+      if (data.data?.mfaRequired || data.data?.mfaEnrollmentRequired) {
+        navigate({ to: "/admin/login" });
+        return;
       }
 
       const user = data.data?.user;
@@ -58,8 +66,13 @@ function DriverLoginPage() {
         navigate({ to: "/driver/otp" });
       } else {
         const statusRes = await fetch(`${API_BASE_URL}/driver/verification/status`, {
+          credentials: "include",
           headers: { Authorization: `Bearer ${accessToken}` },
         });
+        if (!statusRes.ok) {
+          navigate({ to: "/driver/pending" });
+          return;
+        }
         const statusData = await statusRes.json();
         const driverStatus = statusData.data?.verificationStatus;
         if (driverStatus === "VERIFIED") navigate({ to: "/driver/dashboard" });
@@ -80,13 +93,22 @@ function DriverLoginPage() {
       steps={STEPS}
       currentStep={0}
       title="Driver sign in"
-      subtitle="Access your ride offerings, requests, and earnings."
+      subtitle="Access your ride offerings, requests, and active trips."
       footer={
         <>
           New driver?{" "}
           <Link to="/driver/register" className="font-semibold text-primary hover:underline">
             Create an account
           </Link>
+          <span className="mt-1 block">
+            Campus admin?{" "}
+            <Link
+              to="/admin/login"
+              className="inline-flex min-h-11 items-center font-semibold text-primary hover:underline"
+            >
+              Admin sign in
+            </Link>
+          </span>
         </>
       }
     >
@@ -134,9 +156,10 @@ function DriverLoginPage() {
             />
           </div>
         </div>
+        <SlowServerNote active={loading} />
         <Button
           type="submit"
-          disabled={loading}
+          disabled={loading || !hydrated}
           className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow"
         >
           {loading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}

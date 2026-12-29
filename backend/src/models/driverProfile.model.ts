@@ -67,6 +67,13 @@ export interface IDriverProfile extends Document {
   vehicleClass?: string;
   licenseVerificationStatus: LicenseVerificationStatus;
 
+  /**
+   * What OCR read from the current photos, never what the driver typed. Automatic approval compares the
+   * confirmed details with these. Not selected by default, so no response carries them.
+   */
+  studentIdReading?: { number?: string; name?: string };
+  licenseReading?: { number?: string; name?: string; validUntil?: Date };
+
   // Verification Lifecycle & Risk Scoring Fields
   verificationStatus: VerificationLifecycleStatus;
   verificationScore: number;
@@ -146,6 +153,14 @@ const driverProfileSchema: Schema<IDriverProfile> = new Schema(
       type: String,
       enum: Object.values(LicenseVerificationStatus),
       default: LicenseVerificationStatus.PENDING,
+    },
+    studentIdReading: {
+      type: new Schema({ number: String, name: String }, { _id: false }),
+      select: false,
+    },
+    licenseReading: {
+      type: new Schema({ number: String, name: String, validUntil: Date }, { _id: false }),
+      select: false,
     },
 
     // Overall Verification State & Risk Scoring

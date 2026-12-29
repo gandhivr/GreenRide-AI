@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Mail, User, GraduationCap, ArrowRight, Lock, Eye, EyeOff, Phone } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { SlowServerNote } from "@/components/auth/SlowServerNote";
 
 const STEPS = ["Create account", "OTP verification", "Dashboard"];
 
@@ -61,6 +62,7 @@ function RegisterStudent() {
           fullName: `${firstName} ${lastName}`.trim(),
           email: email.trim(),
           password: pw,
+          phone: phone.trim() || undefined,
         }),
       });
 
@@ -147,6 +149,8 @@ function RegisterStudent() {
           <div className="relative mt-1.5">
             <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
+              type="email"
+              autoComplete="email"
               className="h-11 pl-9 rounded-2xl"
               placeholder="you@ljku.edu.in"
               value={email}
@@ -161,6 +165,8 @@ function RegisterStudent() {
             <div className="relative mt-1.5">
               <Phone className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
+                type="tel"
+                autoComplete="tel"
                 className="h-11 pl-9 rounded-2xl"
                 placeholder="+91 98••• 21"
                 value={phone}
@@ -193,6 +199,8 @@ function RegisterStudent() {
               className="h-11 pl-9 pr-10 rounded-2xl"
               type={show ? "text" : "password"}
               placeholder="Create a strong password"
+              autoComplete="new-password"
+              minLength={6}
               required
             />
             <button
@@ -227,6 +235,7 @@ function RegisterStudent() {
             currently-enrolled student.
           </span>
         </label>
+        <SlowServerNote active={loading} />
         <Button
           type="submit"
           disabled={!agree || loading}

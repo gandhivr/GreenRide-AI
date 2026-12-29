@@ -35,10 +35,23 @@ export interface RideTrackingStatus {
   route?: {source:{address:string;location:{coordinates:[number,number]}};destination:{address:string;location:{coordinates:[number,number]}};departureTime:string};
   rideId: string;
   rideStatus: string;
+  /** The student's own booking on this ride. An older server does not send it. */
+  bookingStatus?: string;
+  /** Set only while the student's request is still waiting for an answer. */
+  status?: 'awaiting_driver';
   trackingActive: boolean;
   location: TrackingLocationData | null;
   isStale: boolean;
   secondsSinceUpdate?: number;
+  message?: string;
+}
+
+/** What the server answers while the student's request is still waiting: no live data. */
+export interface AwaitingDriverPayload {
+  status: 'awaiting_driver';
+  trackingActive: false;
+  ride: NonNullable<RideTrackingStatus['route']>;
+  driver: { firstName: string };
   message?: string;
 }
 

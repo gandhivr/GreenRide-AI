@@ -95,8 +95,19 @@ export class OcrService {
   /**
    * Scan image across 0°, 90°, 270°, 180° and mirrored variations to find highest quality OCR text
    */
-  private static async scanMultiOrientation(worker: any, input: string | Buffer): Promise<CandidateResult> {
-    const baseSharp = typeof input === 'string' ? sharp(input).rotate() : sharp(input).rotate();
+  private static async scanMultiOrientation(
+    worker: any,
+    input: string | Buffer,
+    /** True when this text already has everything wanted from the document, so other angles are skipped. */
+    isRead: (text: string) => boolean = () => false
+  ): Promise<CandidateResult> {
+    const baseSharp = (
+      typeof input === 'string'
+        ? sharp(input, { limitInputPixels: 40_000_000, sequentialRead: true })
+        : sharp(input, { limitInputPixels: 40_000_000, sequentialRead: true })
+    )
+      .rotate()
+      .resize({ width: 1400, height: 1400, fit: 'inside', withoutEnlargement: true });
 
     const transformConfigs = [
       { name: '0° Normal', fn: (s: any) => s.png() },
@@ -117,6 +128,7 @@ export class OcrService {
 
         const enrollment = this.parseEnrollmentNumber(text);
         const name = this.parseStudentName(text);
+        if (isRead(text)) return { text, enrollment, name, score: 200 };
 
         let qualityScore = 0;
         // Prioritize exact 14-digit enrollment number (e.g. 24004500210087, 24004500210254, 24004500210066)
@@ -128,7 +140,7 @@ export class OcrService {
 
         if (qualityScore > bestCandidate.score) {
           bestCandidate = { text, enrollment, name, score: qualityScore };
-          logger.info(`[OCR Transform Winner] Found better candidate at ${cfg.name}: Enrollment="${enrollment}", Name="${name}", Score=${qualityScore}`);
+          logger.info(`[OCR Transform Winner] Better candidate at ${cfg.name}: hasEnrollment=${Boolean(enrollment)}, len=${enrollment.length}, hasName=${Boolean(name)}, Score=${qualityScore}`);
         }
 
         // If we found a 14-digit enrollment and a valid name (not header words), we have the ideal transform!
@@ -267,6 +279,14 @@ export class OcrService {
     return match ? match[0].replace(/\D/g, '') : '';
   }
 
+  /** A licence or RC has no enrolment number, so without these every angle was scanned (5x slower). */
+  private static licenceIsRead(text: string): boolean {
+    return Boolean(OcrService.parseLicenseNumber(text) && OcrService.parseStudentName(text) && OcrService.parseLicenseDates(text).validUntil);
+  }
+  private static rcIsRead(text: string): boolean {
+    return Boolean(OcrService.parseVehicleRegNumber(text) && OcrService.parseStudentName(text));
+  }
+
   /**
    * Process Driving License Front and Back image files with Multi-Orientation OCR
    */
@@ -280,7 +300,7 @@ export class OcrService {
 
     try {
       worker = await createWorker('eng');
-      const bestFront = await this.scanMultiOrientation(worker, frontImagePath);
+      const bestFront = await this.scanMultiOrientation(worker, frontImagePath, this.licenceIsRead);
       rawTextFront = bestFront.text;
 
       if (backImagePath) {
@@ -326,7 +346,7 @@ export class OcrService {
 
     try {
       worker = await createWorker('eng');
-      const bestFront = await this.scanMultiOrientation(worker, frontImagePath);
+      const bestFront = await this.scanMultiOrientation(worker, frontImagePath, this.rcIsRead);
       rawTextFront = bestFront.text;
 
       if (backImagePath) {

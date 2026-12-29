@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useHydrated, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import {
   Mail,
@@ -16,8 +16,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { SlowServerNote } from "@/components/auth/SlowServerNote";
 import { FormAlert, LiveStatus } from "@/components/a11y/LiveRegion";
 
 export const Route = createFileRoute("/login")({
@@ -26,9 +26,9 @@ export const Route = createFileRoute("/login")({
 
 function LoginPage() {
   const navigate = useNavigate();
+  const hydrated = useHydrated();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [remember, setRemember] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -51,6 +51,7 @@ function LoginPage() {
     try {
       const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: cleanEmail, password }),
       });
@@ -67,6 +68,11 @@ function LoginPage() {
         } else {
           throw new Error(data.message || "Sign in failed. Please try again.");
         }
+      }
+
+      if (data.data?.mfaRequired || data.data?.mfaEnrollmentRequired) {
+        navigate({ to: "/admin/login" });
+        return;
       }
 
       const user = data.data?.user;
@@ -258,19 +264,10 @@ function LoginPage() {
               </div>
             </div>
 
-            <div className="flex items-center justify-between">
-              <label className="flex min-h-11 items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
-                <Checkbox
-                  checked={remember}
-                  onCheckedChange={(checked) => setRemember(Boolean(checked))}
-                />
-                <span>Remember me on this device</span>
-              </label>
-            </div>
-
+            <SlowServerNote active={loading} />
             <Button
               type="submit"
-              disabled={loading}
+              disabled={loading || !hydrated}
               className="h-12 w-full rounded-2xl bg-brand-gradient text-brand-foreground font-semibold shadow-glow transition-all hover:opacity-95"
             >
               {loading ? (
@@ -299,16 +296,12 @@ function LoginPage() {
             </p>
           </div>
 
-          {/* Campus Admin Portal Link */}
-          <div className="mt-6 text-center text-xs text-muted-foreground">
-            GreenRide staff (admin)?{" "}
-            <Link
-              to="/admin/login"
-              className="inline-block whitespace-nowrap py-2 font-semibold text-foreground hover:underline"
-            >
-              Access Admin Portal
+          {/* Campus admins sign in on their own page (two-factor) */}
+          <Button asChild variant="outline" className="mt-4 h-12 w-full rounded-2xl font-semibold">
+            <Link to="/admin/login">
+              <ShieldCheck className="mr-2 h-4 w-4 text-primary" /> Admin Sign In
             </Link>
-          </div>
+          </Button>
         </div>
       </div>
     </div>

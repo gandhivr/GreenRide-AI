@@ -6,7 +6,7 @@ import {
   LicenseVerificationStatus,
   VerificationLifecycleStatus,
 } from '../models/driverProfile.model.js';
-import { Vehicle, VehicleVerificationStatus } from '../models/vehicle.model.js';
+import { Vehicle, VehicleVerificationStatus, type IVehicle } from '../models/vehicle.model.js';
 import { User, IUser, UserRole } from '../models/user.model.js';
 import { StudentMaster } from '../models/studentMaster.model.js';
 import { logger } from '../config/logger.js';
@@ -94,6 +94,48 @@ export class DriverVerificationService {
   }
 
   /**
+   * True when `name` has every word of `wanted`, and those are at least two. Relatives share a surname and
+   * often the father's name, so half of the words (calculateNameSimilarity) does not show it is one person.
+   */
+  static hasEveryWord(name?: string, wanted?: string): boolean {
+    // "Kumar" is a word here (normalizeName drops it), or "Amit Kumar" would have only one.
+    const words = (n?: string) => new Set(String(n || '').toUpperCase().replace(/[^A-Z0-9\s]/g, '').split(/\s+/).filter((t) => t.length > 1));
+    const has = words(name);
+    const needed = [...words(wanted)];
+    return needed.length >= 2 && needed.every((t) => has.has(t));
+  }
+
+  /**
+   * R1: approving without a reviewer needs evidence read from the uploaded photos. Returns the confirmed
+   * details that do not match what OCR read (typed in, corrected, or not readable), and the names that do
+   * not show one person (`accountName`, the LJ record, the licence): a reviewer has to compare those with
+   * the photos. `rosterNumber` is the enrolment number of the matched roster record.
+   */
+  static detailsNotReadFromPhotos(profile: IDriverProfile, vehicle: IVehicle | null, rosterNumber: string, accountName: string): string[] {
+    const plain = (value?: string) => String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const sameNumber = (a?: string, b?: string) => plain(a) !== '' && plain(a) === plain(b);
+    const sameName = (a?: string, b?: string) => this.calculateNameSimilarity(a || '', b || '') >= 0.5;
+    const samePerson = (a?: string, b?: string) => this.hasEveryWord(a, b) || this.hasEveryWord(b, a);
+    const day = (value?: Date) => (value ? new Date(value).toISOString().slice(0, 10) : '');
+    const licence = profile.licenseReading;
+    const ljName = profile.studentMasterMatchedName;
+    const rc = vehicle?.ocrData;
+    const matches: Array<[string, boolean]> = [
+      ['student ID number', sameNumber(profile.studentIdReading?.number, rosterNumber)],
+      ['driving licence number', sameNumber(licence?.number, profile.drivingLicenseNumber)],
+      ['name on the driving licence', sameName(licence?.name, profile.licenseName)],
+      ['licence expiry date', day(licence?.validUntil) !== '' && day(licence?.validUntil) === day(profile.validUntil)],
+      ['vehicle number', sameNumber(rc?.registrationNumber, vehicle?.registrationNumber)],
+      ['owner name on the RC', sameName(rc?.ownerName, vehicle?.ownerName)],
+      ['account name against the LJ record', samePerson(accountName, ljName)],
+      // The name read from the photo, as the confirmed one can be corrected by hand. A shorter name than the
+      // LJ record's is not enough: "Ramesh Patel" is the father of "Amit Ramesh Patel".
+      ['name on the licence against the account and the LJ record', samePerson(accountName, licence?.name) && this.hasEveryWord(licence?.name, ljName)],
+    ];
+    return matches.filter(([, same]) => !same).map(([what]) => what);
+  }
+
+  /**
    * Evaluate full Driver Identity & Vehicle Verification across Student ID, DL, and RC
    */
   static async evaluateDriverVerification(
@@ -102,10 +144,12 @@ export class DriverVerificationService {
     const user = await User.findById(driverUserId);
     if (!user) throw new ApiError(404, 'Driver User record not found');
 
-    const driverProfile = await DriverProfile.findOne({ userId: driverUserId });
-    if (!driverProfile) throw new ApiError(404, 'DriverProfile record not found');
+    const driverProfile = await DriverProfile.findOne({ userId: driverUserId }).select('+studentIdReading +licenseReading');
+    if (!driverProfile) throw new ApiError(404, 'Please upload your student ID, driving licence and vehicle RC first.');
 
     this.assertMayResubmit(driverProfile);
+    // Details cannot change while VERIFIED (any new upload ends it), so that approval's evidence stands.
+    const alreadyVerified = driverProfile.verificationStatus === VerificationLifecycleStatus.VERIFIED;
 
     const vehicle = await Vehicle.findOne({ driverProfileId: driverProfile._id });
     const userFullName = user.fullName || '';
@@ -128,6 +172,7 @@ export class DriverVerificationService {
     // 1. LJ STUDENT ID VERIFICATION (30 PTS MAX)
     // ----------------------------------------------------
     let studentStatus = DriverStudentVerificationStatus.STUDENT_PENDING;
+    let rosterNumber = '';
     const studentId = driverProfile.studentId || user.enrollmentNumber || '';
     const studentName = driverProfile.studentName || user.fullName || '';
 
@@ -160,16 +205,16 @@ export class DriverVerificationService {
         if (simUserMaster >= 0.5) {
           checks.studentMasterVerified = true;
           studentStatus = DriverStudentVerificationStatus.STUDENT_VERIFIED;
+          rosterNumber = masterRecord.enrollmentNumber;
           score += 30; // Full 30 pts for master DB match & identity binding
           driverProfile.studentMasterMatchedName = masterRecord.studentName;
           driverProfile.studentMasterRecordId = masterRecord._id as mongoose.Types.ObjectId;
         } else {
           // SECURITY FAILURE: Account User Name (e.g. Amit Shah) does NOT match StudentMaster Record Name (e.g. Rahul Patel)
+          // The driver reads this text: never put the roster's name in it (roster lookup, review #35).
           checks.studentMasterVerified = false;
           studentStatus = DriverStudentVerificationStatus.STUDENT_MANUAL_REVIEW;
-          mismatchReasons.push(
-            `SECURITY ALERT: User Account Name ("${userFullName}") does not match LJ StudentMaster Record Name ("${masterRecord.studentName}") for Enrollment "${studentId}". Flagged for Admin Manual Review.`
-          );
+          mismatchReasons.push(`The account name "${userFullName}" does not match the LJ record for enrolment number "${studentId}".`);
         }
       } else {
         // Multi-course extensibility: If enrollment/ID is present and from LJ University,
@@ -192,17 +237,19 @@ export class DriverVerificationService {
     // 2. DRIVING LICENSE VERIFICATION (40 PTS MAX)
     // ----------------------------------------------------
     let licenseStatus = LicenseVerificationStatus.PENDING;
-    // Upload handlers store placeholders (PENDING_<ts>, DL_<ts>, DL<ts>) when no licence was read;
-    // those are not licence numbers and earn nothing.
+    // Upload handlers store placeholders (PENDING_<ts>, DL_<ts>, in older records DL<ts>) when no licence was
+    // read; those are not licence numbers and earn nothing. DL + office + year + 7 digits is a real Delhi
+    // number (no older DL<ts> has 19 or 20 in the place of the year).
     const rawDl = driverProfile.drivingLicenseNumber || '';
-    const dlNumber = /^(PENDING_|DL_)/i.test(rawDl) || /^DL\d{12,}$/i.test(rawDl) ? '' : rawDl;
+    const isPlaceholder = /^(PENDING_|DL_)/i.test(rawDl) || (/^DL\d{12,}$/i.test(rawDl) && !/^DL\d{2}(?:19|20)\d{9}$/i.test(rawDl));
+    const dlNumber = isPlaceholder ? '' : rawDl;
     // Only an expiry date read from / confirmed for the licence counts (no default expiry).
     const validUntil = driverProfile.validUntil;
 
     if (dlNumber) {
       checks.licensePresent = true;
-      // Indian DL format (e.g. GJ01 2020 0012345); any other string earns nothing.
-      const dlFormatValid = /^[A-Z]{2}[-\s]?\d{2}[-\s]?(?:19|20)?\d{7,11}$/i.test(dlNumber);
+      // Indian DL format (e.g. GJ01 2020 0012345, spaces and hyphens anywhere); any other string earns nothing.
+      const dlFormatValid = /^[A-Z]{2}\d{2}(?:19|20)?\d{7,11}$/i.test(dlNumber.replace(/[-\s]/g, ''));
 
       if (dlFormatValid) {
         checks.licenseFormatValid = true;
@@ -219,7 +266,8 @@ export class DriverVerificationService {
         score += 15; // 15 pts for active unexpired license
       } else if (validUntil) {
         licenseStatus = LicenseVerificationStatus.EXPIRED;
-        mismatchReasons.push(`CRITICAL: Driving License expired on ${new Date(validUntil).toLocaleDateString()}.`);
+        const expiredOn = new Date(validUntil).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+        mismatchReasons.push(`CRITICAL: Driving License expired on ${expiredOn}.`);
       } else {
         // No expiry date read or confirmed: a reviewer must check it (no points by default).
         mismatchReasons.push('Driving License expiry date was not read or confirmed.');
@@ -296,7 +344,13 @@ export class DriverVerificationService {
     }
     // Score Threshold Outcomes:
     else if (score >= 90 && studentStatus === DriverStudentVerificationStatus.STUDENT_VERIFIED && checks.identityConsistent) {
-      overallStatus = VerificationLifecycleStatus.VERIFIED;
+      const toCompare = alreadyVerified ? [] : this.detailsNotReadFromPhotos(driverProfile, vehicle, rosterNumber, userFullName);
+      if (toCompare.length) {
+        overallStatus = VerificationLifecycleStatus.MANUAL_REVIEW;
+        mismatchReasons.push(`A reviewer needs to compare these with the photos: ${toCompare.join(', ')}.`);
+      } else {
+        overallStatus = VerificationLifecycleStatus.VERIFIED;
+      }
     } else if (score >= 70 || studentStatus === DriverStudentVerificationStatus.STUDENT_MANUAL_REVIEW) {
       overallStatus = VerificationLifecycleStatus.MANUAL_REVIEW;
     } else {
@@ -387,18 +441,24 @@ export class DriverVerificationService {
   }
 
   /**
-   * Admin: Approve, Reject, or Request Correction for a Driver Verification
+   * Admin: Approve, Reject, or Request Correction for a Driver Verification.
+   * `seenAt` is driverProfile.updatedAt as the reviewer had it on screen. A driver can change a case in review
+   * only by uploading a photo, and every upload moves updatedAt: a decision on an old page is refused.
    */
   static async reviewDriverVerification(
     driverProfileId: string,
     adminUserId: string,
     action: 'approve' | 'reject' | 'request_correction',
     reason?: string,
-    ipAddress?: string
+    ipAddress?: string,
+    seenAt?: string
   ) {
     if (!mongoose.isValidObjectId(driverProfileId)) throw new ApiError(404, 'DriverProfile not found');
     const dp = await DriverProfile.findById(driverProfileId);
     if (!dp) throw new ApiError(404, 'DriverProfile not found');
+    if (seenAt && new Date(seenAt).getTime() !== dp.updatedAt.getTime()) {
+      throw new ApiError(409, 'This driver changed something after you opened the page. Check the documents again before you decide.');
+    }
 
     const user = await User.findById(dp.userId);
     if (!user) throw new ApiError(404, 'Associated User not found');

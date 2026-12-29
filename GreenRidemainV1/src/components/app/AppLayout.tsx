@@ -1,6 +1,6 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
-import * as Icons from "lucide-react";
-import { Leaf, Search, Bell, Sun, Moon, ChevronDown, LogOut } from "lucide-react";
+import { Leaf, Search, Bell, Sun, Moon, ChevronDown, LogOut, Sparkles } from "lucide-react";
+import { NamedIcon } from "@/components/ui/named-icon";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,8 +9,7 @@ import { SIDEBAR_MAIN, SIDEBAR_INSIGHTS, SIDEBAR_ACCOUNT, type NavItem } from "@
 import { cn } from "@/lib/utils";
 
 function Icon({ name, className }: { name: string; className?: string }) {
-  const C = (Icons as unknown as Record<string, React.ComponentType<{ className?: string }>>)[name];
-  return C ? <C className={className} /> : null;
+  return <NamedIcon name={name} className={className} />;
 }
 
 export function AppLayout() {
@@ -72,7 +71,7 @@ export function AppLayout() {
             </div>
             <div className="ml-auto flex items-center gap-2">
               <Button variant="outline" size="sm" className="hidden gap-2 md:inline-flex">
-                <Icons.Sparkles className="h-4 w-4 text-primary" /> Upgrade
+                <Sparkles className="h-4 w-4 text-primary" /> Upgrade
               </Button>
               <Button size="icon" variant="ghost" onClick={() => setDark(!dark)}>
                 {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}

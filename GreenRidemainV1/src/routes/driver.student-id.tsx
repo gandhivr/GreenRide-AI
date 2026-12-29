@@ -13,10 +13,23 @@ import {
   AlertTriangle,
   Sparkles,
 } from "lucide-react";
-import { API_BASE_URL } from "@/lib/ride-api";
+import { NotSaved } from "@/components/driver/NotSaved";
+import { authFetch } from "@/lib/auth-fetch";
+import { stepAfter } from "@/lib/driver-verification";
+import { API_BASE_URL, apiRequest } from "@/lib/ride-api";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 import { readUploadResponse, extractedText, UPLOAD_NOT_SENT } from "@/lib/upload-response";
+import { useDocumentForm } from "@/lib/useDocumentForm";
 
 const STEPS = ["Create account", "OTP", "Student ID", "License", "Vehicle RC", "Review", "Status"];
+
+const START = {
+  studentId: "",
+  studentName: "",
+  college: "LJ University",
+  course: "MSc(IT)",
+  academicYear: "2024-2026",
+};
 
 export const Route = createFileRoute("/driver/student-id")({
   component: DriverStudentIdPage,
@@ -29,14 +42,9 @@ function DriverStudentIdPage() {
   const [ocrFailed, setOcrFailed] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
-  const [form, setForm] = useState({
-    studentId: "",
-    studentName: "",
-    college: "LJ University",
-    course: "MSc(IT)",
-    academicYear: "2024-2026",
-  });
+  const { form, setForm, details } = useDocumentForm("studentId", START);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
@@ -51,12 +59,11 @@ function DriverStudentIdPage() {
     try {
       const token = localStorage.getItem("accessToken");
       const formData = new FormData();
-      formData.append("front", file);
+      formData.append("front", await shrinkPhoto(file));
 
       if (token) {
-        const res = await fetch(`${API_BASE_URL}/driver/verification/student-id`, {
+        const res = await authFetch(`${API_BASE_URL}/driver/verification/student-id`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
           body: formData,
         });
         const outcome = await readUploadResponse(res);
@@ -91,22 +98,14 @@ function DriverStudentIdPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+    setSaveError("");
     try {
-      const token = localStorage.getItem("accessToken");
-      if (token) {
-        await fetch(`${API_BASE_URL}/driver/verification/student-id/confirm`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(form),
-        });
-      }
+      await apiRequest("/driver/verification/student-id/confirm", "POST", form);
       localStorage.setItem("driver_student_id", JSON.stringify(form));
-      navigate({ to: "/driver/license" });
-    } catch (_err) {
-      navigate({ to: "/driver/license" });
+      navigate({ to: stepAfter("/driver/student-id", details) });
+    } catch (err) {
+      // Stay on this step: moving on would hide that nothing was saved.
+      setSaveError(err instanceof Error ? err.message : "Your details were not saved. Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -149,17 +148,26 @@ function DriverStudentIdPage() {
               {fileUploaded ? "Student ID Card Uploaded" : "Upload LJ Student ID Card"}
             </div>
             <div className="text-xs text-muted-foreground">
-              {fileUploaded ? "AI scanning completed" : "Front side · JPG, PNG or WebP · Max 10MB"}
+              {ocrLoading
+                ? "Reading your photo…"
+                : fileUploaded
+                  ? "Check the details below"
+                  : "Front side · JPG, PNG or WebP · Max 10MB"}
             </div>
           </div>
-          <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+          <input
+            type="file"
+            accept="image/*"
+            disabled={ocrLoading}
+            onChange={handleFileUpload}
+            className="hidden"
+          />
         </label>
 
         {/* OCR Status Messages */}
         {ocrLoading ? (
           <div className="flex items-center gap-2.5 rounded-2xl bg-primary/10 p-3.5 text-xs text-primary font-medium animate-pulse">
-            <Sparkles className="h-4 w-4" /> AI OCR engine scanning multi-orientation text &
-            enrollment digits...
+            <Sparkles className="h-4 w-4 shrink-0" /> Reading your photo. This can take a minute. Please keep this screen open.
           </div>
         ) : null}
 
@@ -243,9 +251,10 @@ function DriverStudentIdPage() {
             </div>
           </div>
 
+          <NotSaved message={saveError} />
           <Button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || ocrLoading}
             className="mt-4 w-full bg-brand-gradient text-brand-foreground shadow-glow"
           >
             {submitting ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}

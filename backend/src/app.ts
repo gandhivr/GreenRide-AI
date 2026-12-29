@@ -2,6 +2,7 @@ import express, { Application } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import compression from 'compression';
 import { env } from './config/env.js';
 import { isAllowedOrigin } from './config/origins.js';
 import { errorHandler } from './middleware/error.middleware.js';
@@ -34,6 +35,7 @@ const app: Application = express();
 app.set('trust proxy', 1);
 
 // Security Middlewares
+app.use(compression());
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
@@ -60,8 +62,8 @@ app.use(cors(corsOptions));
 app.options('*', cors(corsOptions));
 
 // Standard Body Parsers & Cookie Parser
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ extended: true, limit: '100kb' }));
 app.use(cookieParser());
 
 // Operational Health & Readiness Endpoints

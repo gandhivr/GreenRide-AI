@@ -133,7 +133,12 @@ router.get(
   authenticate,
   requireAdminRole(AdminRole.SYSTEM_ADMIN, AdminRole.VERIFICATION_REVIEWER),
   catchAsync(async (req, res) => {
-    const status = (req.query.status as string) || VerificationLifecycleStatus.MANUAL_REVIEW;
+    const rawStatus = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const allowedStatuses = Object.values(VerificationLifecycleStatus) as string[];
+    const status =
+      rawStatus && allowedStatuses.includes(rawStatus)
+        ? rawStatus
+        : VerificationLifecycleStatus.MANUAL_REVIEW;
     const profiles = await DriverProfile.find({ verificationStatus: status })
       .select('userId drivingLicenseNumber licenseExpiry verificationStatus verificationChecks mismatchReasons createdAt')
       .populate('userId', 'fullName email universityName enrollmentNumber')
@@ -153,6 +158,10 @@ router.delete('/admin/users/:id/affiliation', authenticate, requireAdminRole(...
 const USER_DIRECTORY_ROLES = [AdminRole.SYSTEM_ADMIN, AdminRole.SUPPORT_OPERATOR, AdminRole.VERIFICATION_REVIEWER, AdminRole.SAFETY_OPERATOR] as const;
 router.get('/admin/users', authenticate, requireAdminRole(...USER_DIRECTORY_ROLES), AdminUsersController.list);
 router.get('/admin/users/:id', authenticate, requireAdminRole(...USER_DIRECTORY_ROLES), AdminUsersController.detail);
+
+// Demo and test accounts left by older builds: list first, then remove exactly what was confirmed.
+router.get('/admin/demo-accounts', authenticate, requireAdminRole(AdminRole.SYSTEM_ADMIN), AdminUsersController.demoAccounts);
+router.post('/admin/demo-accounts/remove', authenticate, requireAdminRole(AdminRole.SYSTEM_ADMIN), AdminUsersController.removeDemoAccounts);
 
 // C7: ride starting points are often homes. Safety/System only, rounded to ~1 km cells, and a cell
 // with fewer than 3 rides is not shown at all.
@@ -185,6 +194,6 @@ router.get(
   })
 );
 
-router.get('/admin/analytics', authenticate, authorize(UserRole.ADMIN), getAdminAnalytics);
+router.get('/admin/analytics', authenticate, requireAdminRole(...ADMIN_CAPABILITIES.dashboardRead), getAdminAnalytics);
 
 export default router;

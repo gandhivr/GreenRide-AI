@@ -8,6 +8,7 @@ export type Capability =
   | "users.reactivate"
   | "users.mfaReset"
   | "users.correctName"
+  | "users.removeDemo"
   | "drivers.read"
   | "drivers.review"
   | "drivers.revoke"
@@ -38,6 +39,7 @@ export const CAPABILITY_ROLES: Record<Capability, AdminRoleKey[]> = {
   "users.reactivate": ["system_admin"],
   "users.mfaReset": ["system_admin"], // another admin lost their authenticator
   "users.correctName": ["system_admin", "verification_reviewer"], // audited (N4)
+  "users.removeDemo": ["system_admin"], // demo and test accounts, listed first (audited)
   "drivers.read": ["system_admin", "verification_reviewer", "safety_operator"],
   "drivers.review": ["system_admin", "verification_reviewer"],
   "drivers.revoke": ["system_admin", "verification_reviewer", "safety_operator"],

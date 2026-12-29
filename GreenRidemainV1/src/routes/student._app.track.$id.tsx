@@ -32,14 +32,33 @@ import {
   Zap,
 } from "lucide-react";
 import { toast } from "sonner";
-import { getRideTracking, type RideTrackingStatus } from "@/lib/api/tracking";
+import {
+  getRideTracking,
+  type AwaitingDriverPayload,
+  type RideTrackingStatus,
+} from "@/lib/api/tracking";
 import { getBoardingCredential, cancelBooking, submitRideRating } from "@/lib/api/boarding";
 import { triggerEmergencySOS, type SOSIncident } from "@/lib/api/sos";
 import { SOS_ENABLED } from "@/lib/features";
 import { EmergencyCallButton } from "@/components/safety/EmergencyCallButton";
 import { sosLocationLine, sosStaffLine } from "@/lib/sos-status";
 import { getRoadRoute } from "@/lib/api/geo";
+import { currentToken, retryWhenRefused } from "@/lib/live/live-socket";
 import { API_BASE_URL, apiRequest } from "@/lib/ride-api";
+import { useRidesUpdated } from "@/lib/ride-events";
+import {
+  canBoard,
+  isEnded,
+  isLive,
+  pinRanOut,
+  positionTime,
+  rideStatusOf,
+  rodeAlong,
+  savedPin,
+  stateCopy,
+  trackState,
+  type BoardingPin,
+} from "@/lib/track-state";
 import {
   AlertDialog,
   AlertDialogContent,
@@ -51,13 +70,58 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 
-interface AwaitingDriverPayload {
-  status: "awaiting_driver";
-  trackingActive: false;
-  ride: { source: unknown; destination: unknown; departureTime: string };
-  driver: { firstName: string };
-  message?: string;
+type ListedRide = NonNullable<RideTrackingStatus["route"]> & {
+  _id: string;
+  rideStatus: string;
+  driverId?: { fullName?: string } | null;
+};
+/** One entry of GET /bookings/my. */
+interface ListedBooking {
+  _id: string;
+  bookingStatus: string;
+  /** Not sent by an older server. */
+  cancellationReason?: string;
+  otpVerified?: boolean;
+  rated?: boolean;
+  driverId?: { fullName?: string } | null;
+  rideId: ListedRide | null;
 }
+/** One entry of GET /ride-requests/my. */
+interface ListedRequest {
+  _id: string;
+  requestStatus: string;
+  effectiveStatus?: string;
+  rideId: ListedRide | null;
+}
+
+/** This ride's entry (the newest one), or what was known before when the list could not be loaded. */
+function pickRide<T extends { rideId: ListedRide | null }>(
+  list: T[] | undefined,
+  rideId: string,
+  before: T | null,
+): T | null {
+  if (!list) return before;
+  return list.find((x) => x.rideId?._id === rideId) ?? null;
+}
+
+/** Everything the page knows about this ride. All parts of the page read the same state from it. */
+interface TrackData {
+  loaded: boolean;
+  tracking: RideTrackingStatus | null;
+  booking: ListedBooking | null;
+  request: ListedRequest | null;
+  /** The last refresh did not get through; what is shown can be out of date. */
+  offline: boolean;
+}
+
+const NO_DATA: TrackData = {
+  loaded: false,
+  tracking: null,
+  booking: null,
+  request: null,
+  offline: false,
+};
+const NO_ROUTE: [number, number][] = [];
 
 export const Route = createFileRoute("/student/_app/track/$id")({
   component: TrackPage,
@@ -81,12 +145,24 @@ function haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number)
 
 function TrackPage() {
   const { id } = useParams({ from: "/student/_app/track/$id" });
+  // Another ride starts with an empty page, never with the last ride's PIN or driver.
+  return <TrackRide key={id} id={id} />;
+}
+
+function TrackRide({ id }: { id: string }) {
   const navigate = useNavigate();
 
-  const [loaded, setLoaded] = useState(false);
-  const [tracking, setTracking] = useState<RideTrackingStatus | null>(null);
-  const [trackingError, setTrackingError] = useState<string | null>(null);
-  const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const [data, setData] = useState<TrackData>(NO_DATA);
+  // The newest data for refreshes that started before the last render.
+  const dataRef = useRef<TrackData>(NO_DATA);
+  const mountedRef = useRef(false);
+  const refreshRunRef = useRef<Promise<void> | null>(null);
+  const refreshAgainRef = useRef(false);
+  const { tracking, booking: passengerBooking, request: passengerRequest } = data;
+  const associatedBookingId: string | null = passengerBooking?._id ?? null;
+  const state = trackState(data);
+  const live = isLive(state);
+  const ended = isEnded(state);
 
   // Real-time WebSocket Live Telemetry
   const [liveDriverLocation, setLiveDriverLocation] = useState<{
@@ -106,6 +182,8 @@ function TrackPage() {
   const [etaMinutes, setEtaMinutes] = useState<number | null>(null);
   const [routeCalculating, setRouteCalculating] = useState(false);
   const lastRouteCalcRef = useRef<{ time: number; lat: number; lng: number } | null>(null);
+  /** When the position on the map was taken, whether it came live or with a refresh. */
+  const lastPositionAtRef = useRef(0);
 
   // Passenger's own location (permission-gated)
   const [passengerGps, setPassengerGps] = useState<{
@@ -115,17 +193,15 @@ function TrackPage() {
   } | null>(null);
 
   // Boarding OTP & Passenger Reservation State
-  const [boardingOtp, setBoardingOtp] = useState<string | null>(null);
+  const [boardingPin, setBoardingPin] = useState<BoardingPin | null>(null);
+  const boardingOtp = boardingPin?.otp ?? null;
   const [otpLoading, setOtpLoading] = useState(false);
-  const [associatedBookingId, setAssociatedBookingId] = useState<string | null>(null);
-  const [passengerBooking, setPassengerBooking] = useState<any | null>(null);
-  const [passengerRequest, setPassengerRequest] = useState<any | null>(null);
 
   // Bottom Sheet 3-Snap Point State: 'mini' | 'half' | 'full'
   const [sheetSnap, setSheetSnap] = useState<"mini" | "half" | "full">("half");
 
   // Cancellation modal
-  const [showCancelModal, setShowCancelModal] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<"booking" | "request" | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
 
   // SOS state
@@ -141,6 +217,7 @@ function TrackPage() {
   // 1. Passenger GPS (continuous watch). If location is denied or unavailable we show no
   //    passenger marker at all — never a made-up position.
   useEffect(() => {
+    if (!live) return;
     let watchId: number | null = null;
 
     if (typeof navigator !== "undefined" && "geolocation" in navigator) {
@@ -164,17 +241,130 @@ function TrackPage() {
         navigator.geolocation.clearWatch(watchId);
       }
     };
+  }, [live]);
+
+  const updateData = useCallback((patch: Partial<TrackData>) => {
+    dataRef.current = { ...dataRef.current, ...patch };
+    setData(dataRef.current);
   }, []);
+
+  /**
+   * Asks for the live position, and for the student's booking and request when `withLists` is set,
+   * when they are not settled, or when the ride or booking changed. All answers are applied together,
+   * so the page never shows a mix of old and new.
+   */
+  const load = useCallback(
+    async (withLists: boolean) => {
+      const before = dataRef.current;
+      const known = trackState(before);
+      const fetchLists = () =>
+        Promise.all([
+          apiRequest<{ bookings: ListedBooking[] }>("/bookings/my?limit=100").catch(() => null),
+          apiRequest<{ requests: ListedRequest[] }>("/ride-requests/my?limit=100").catch(
+            () => null,
+          ),
+        ]);
+      const settled = Boolean(before.booking) && (known === "confirmed" || known === "ongoing");
+      let listsRun = withLists || !settled ? fetchLists() : null;
+
+      let tracking = before.tracking;
+      let refused = false;
+      let failed = false;
+      try {
+        const raw = (await getRideTracking(id)) as RideTrackingStatus | AwaitingDriverPayload;
+        tracking =
+          "ride" in raw
+            ? {
+                // Request not accepted yet: calm "waiting" state, no live data.
+                rideId: id,
+                rideStatus: "scheduled",
+                status: "awaiting_driver",
+                trackingActive: false,
+                location: null,
+                isStale: true,
+                route: raw.ride,
+                driver: { _id: "", fullName: raw.driver.firstName },
+                message: raw.message,
+              }
+            : raw;
+      } catch (err: any) {
+        // Refused (403/404): no running booking here. The student's own lists say what happened.
+        refused = err?.status === 403 || err?.status === 404;
+        failed = !refused;
+        if (refused) tracking = null;
+      }
+
+      const changed =
+        tracking?.status !== before.tracking?.status ||
+        tracking?.rideStatus !== before.tracking?.rideStatus ||
+        tracking?.bookingStatus !== before.tracking?.bookingStatus;
+      if (!listsRun && (changed || refused)) listsRun = fetchLists();
+      const [bookingsRes, requestsRes] = listsRun ? await listsRun : [undefined, undefined];
+      if (!mountedRef.current) return;
+
+      updateData({
+        loaded: true,
+        tracking,
+        booking: pickRide(bookingsRes?.bookings, id, dataRef.current.booking),
+        request: pickRide(requestsRes?.requests, id, dataRef.current.request),
+        offline: failed || bookingsRes === null || requestsRes === null,
+      });
+
+      const now = trackState(dataRef.current);
+      if (now !== "confirmed" && now !== "ongoing") return;
+      // Accepted trip but not yet in the live room (e.g. the accept event was missed): join now.
+      // Not while the connection is down: every emit would wait and be sent at once later.
+      const socket = socketRef.current;
+      if (socket?.connected && !joinedRoomRef.current) socket.emit("join_room", { rideId: id });
+      // The live connection can be down, the driver's too: then this answer has the newer position.
+      const position = failed ? null : tracking?.location;
+      const at = positionTime(position?.updatedAt, tracking?.secondsSinceUpdate, Date.now());
+      if (position && at >= lastPositionAtRef.current) {
+        lastPositionAtRef.current = at;
+        setLiveDriverLocation({
+          latitude: position.latitude,
+          longitude: position.longitude,
+          heading: position.heading,
+          speed: position.speed,
+        });
+        setSecondsSinceUpdate(tracking?.secondsSinceUpdate ?? 0);
+      }
+    },
+    [id, updateData],
+  );
+
+  /** One refresh at a time: a call during a refresh runs one more full refresh after it. */
+  const refresh = useCallback(
+    (withLists = true): Promise<void> => {
+      if (refreshRunRef.current) {
+        refreshAgainRef.current = true;
+        return refreshRunRef.current;
+      }
+      const run = (async () => {
+        let lists = withLists;
+        do {
+          refreshAgainRef.current = false;
+          await load(lists);
+          lists = true;
+        } while (refreshAgainRef.current && mountedRef.current);
+      })().finally(() => {
+        refreshRunRef.current = null;
+      });
+      refreshRunRef.current = run;
+      return run;
+    },
+    [load],
+  );
+  useRidesUpdated(() => void refresh());
 
   // 2. Real-time WebSocket Telemetry Pipeline (0ms latency direct room stream)
   useEffect(() => {
     const token = localStorage.getItem("accessToken") || localStorage.getItem("token");
-    if (!token || !id) return;
+    // Closed when the ride is over: the refreshes that renew the token have stopped by then.
+    if (ended || !token || !id) return;
 
-    const socket = io(SOCKET_URL, {
-      auth: { token },
-      reconnectionAttempts: 8,
-    });
+    const socket = io(SOCKET_URL, { auth: currentToken });
+    const stopRetry = retryWhenRefused(socket);
     socketRef.current = socket;
 
     // Riders usually open this page while their request is still pending, when the server refuses
@@ -190,11 +380,18 @@ function TrackPage() {
     socket.on("joined_room", (data: any) => {
       if (String(data?.rideId) === String(id)) joinedRoomRef.current = true;
     });
-    socket.on("ride_accepted", joinRide);
-    socket.on("ride_status_updated", joinRide);
+    // The ride moved on (accepted, started, completed): join the room and show the new state.
+    const onRideChanged = (data: any) => {
+      if (data?.rideId && String(data.rideId) !== String(id)) return;
+      joinRide();
+      void refresh();
+    };
+    socket.on("ride_accepted", onRideChanged);
+    socket.on("ride_status_updated", onRideChanged);
 
     socket.on("driver_location_broadcast", (data: any) => {
       if (data && typeof data.latitude === "number" && typeof data.longitude === "number") {
+        lastPositionAtRef.current = positionTime(data.updatedAt, 0, Date.now());
         setLiveDriverLocation({
           latitude: data.latitude,
           longitude: data.longitude,
@@ -211,186 +408,127 @@ function TrackPage() {
     });
 
     return () => {
+      stopRetry();
       socket.off("driver_location_broadcast");
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [id]);
+  }, [id, refresh, ended]);
 
   // 3. 1-Second GPS Freshness Ticker
   useEffect(() => {
+    if (!live) return;
     const ticker = setInterval(() => {
       setSecondsSinceUpdate((prev) => prev + 1);
     }, 1000);
     return () => clearInterval(ticker);
+  }, [live]);
+
+  // 4. First load, then the only refresh loop: every 5s while the request waits (so an accepted ride
+  //    shows at once), otherwise every 12s. It stops when the ride is over for this student.
+  useEffect(() => {
+    mountedRef.current = true;
+    void refresh();
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [refresh]);
+
+  const pollMs = ended ? 0 : state === "waiting" ? 5000 : 12000;
+  useEffect(() => {
+    if (!pollMs) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const next = () => {
+      timer = setTimeout(async () => {
+        await refresh(false);
+        if (!stopped) next();
+      }, pollMs);
+    };
+    next();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [refresh, pollMs]);
+
+  const driverName: string | undefined =
+    tracking?.driver?.fullName ||
+    passengerBooking?.driverId?.fullName ||
+    passengerRequest?.rideId?.driverId?.fullName ||
+    undefined;
+
+  // 5. Boarding PIN: only while the driver can still check this student in
+  const rideStatus = rideStatusOf(data);
+  const trip: RideTrackingStatus["route"] | undefined =
+    tracking?.route ?? passengerBooking?.rideId ?? passengerRequest?.rideId ?? undefined;
+  const showPin = canBoard(state, rideStatus, trip?.departureTime, Date.now());
+  const pinOver = boardingPin !== null && pinRanOut(boardingPin, Date.now());
+
+  const loadBoardingPin = useCallback(async (bookingId: string) => {
+    setOtpLoading(true);
+    try {
+      const cred = await getBoardingCredential(bookingId);
+      if (!cred?.otp || !mountedRef.current) return;
+      const pin = { otp: cred.otp, expiresAt: cred.expiresAt };
+      setBoardingPin(pin);
+      localStorage.setItem(`boarding_otp_${bookingId}`, JSON.stringify(pin));
+      return pin;
+    } finally {
+      if (mountedRef.current) setOtpLoading(false);
+    }
   }, []);
 
-  // 4. Fetch Live Tracking Data (REST fallback heartbeat every 12s)
-  const fetchTracking = useCallback(async () => {
-    const token = localStorage.getItem("accessToken") || localStorage.getItem("token");
-    if (!token) {
-      setLoaded(true);
+  useEffect(() => {
+    if (!associatedBookingId) return;
+    const key = `boarding_otp_${associatedBookingId}`;
+    if (!showPin) {
+      setBoardingPin(null);
+      localStorage.removeItem(key);
       return;
     }
-    try {
-      const raw = (await getRideTracking(id)) as RideTrackingStatus | AwaitingDriverPayload;
-      setTrackingError(null);
-      // Accepted trip but not yet in the live room (e.g. the accept event was missed): join now.
-      if (!("status" in raw && raw.status === "awaiting_driver") && !joinedRoomRef.current) {
-        socketRef.current?.emit("join_room", { rideId: id });
-      }
-      if ("status" in raw && raw.status === "awaiting_driver") {
-        // Request not accepted yet: calm "waiting" state (no live data, no error banner); polling continues.
-        setTracking({
-          rideId: id,
-          rideStatus: "scheduled",
-          trackingActive: false,
-          location: null,
-          isStale: true,
-          route: raw.ride as RideTrackingStatus["route"],
-          driver: { _id: "", fullName: raw.driver.firstName },
-          message: raw.message,
-        });
-        return;
-      }
-      const data = raw as RideTrackingStatus;
-      setTracking(data);
-
-      // If live socket hasn't sent data yet, seed from REST
-      if (!liveDriverLocation && data.location) {
-        setLiveDriverLocation({
-          latitude: data.location.latitude,
-          longitude: data.location.longitude,
-          heading: data.location.heading,
-          speed: data.location.speed,
-        });
-        setSecondsSinceUpdate(data.secondsSinceUpdate ?? 0);
-      }
-
-      // If ride is terminal, stop polling
-      if (!data.trackingActive && ["completed", "cancelled", "expired"].includes(data.rideStatus)) {
-        if (pollTimerRef.current) {
-          clearInterval(pollTimerRef.current);
-          pollTimerRef.current = null;
-        }
-      }
-    } catch (err: any) {
-      setTrackingError(err?.message || "Unable to fetch live tracking telemetry");
-      if (err?.statusCode === 401 || err?.statusCode === 403) {
-        if (pollTimerRef.current) {
-          clearInterval(pollTimerRef.current);
-          pollTimerRef.current = null;
-        }
-      }
-    } finally {
-      setLoaded(true);
-    }
-  }, [id, liveDriverLocation]);
-
-  useEffect(() => {
-    fetchTracking();
-    pollTimerRef.current = setInterval(fetchTracking, 12000);
-
-    return () => {
-      if (pollTimerRef.current) {
-        clearInterval(pollTimerRef.current);
-        pollTimerRef.current = null;
-      }
-    };
-  }, [fetchTracking]);
-
-  // 5. Find booking & request for Boarding OTP
-  useEffect(() => {
-    let cancelled = false;
-    let pollTimer: any = null;
-
-    async function loadBooking() {
+    // Fast restore from localStorage if available
+    const saved = savedPin(localStorage.getItem(key), Date.now());
+    if (saved) setBoardingPin(saved);
+    // The server keeps a PIN for 15 minutes and gives a new one when asked after that. Ask as soon as
+    // it runs out (`pinOver`), and every minute as well because this phone's clock can be wrong.
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const renew = async () => {
+      let pin: BoardingPin | undefined;
       try {
-        const [bookingsRes, requestsRes] = await Promise.all([
-          apiRequest<any>("/bookings/my").catch(() => null),
-          apiRequest<any>("/ride-requests/my").catch(() => null),
-        ]);
-        if (cancelled) return;
-
-        const bList = Array.isArray(bookingsRes) ? bookingsRes : bookingsRes?.bookings || [];
-        const rList = Array.isArray(requestsRes) ? requestsRes : requestsRes?.requests || [];
-
-        const bMatch = bList.find((b: any) => {
-          const rId = b.rideId?._id || b.rideId;
-          return (
-            rId === id && ["pending", "confirmed", "ongoing", "completed"].includes(b.bookingStatus)
-          );
-        });
-
-        const rMatch = rList.find((r: any) => {
-          const rId = r.rideId?._id || r.rideId;
-          return rId === id;
-        });
-
-        if (bMatch) {
-          setPassengerBooking(bMatch);
-          setAssociatedBookingId(bMatch._id);
-
-          // Fast restore from localStorage if available
-          const cached = localStorage.getItem(`boarding_otp_${bMatch._id}`);
-          if (cached) setBoardingOtp(cached);
-
-          // If confirmed and not yet verified, fetch OTP credential
-          if (["confirmed", "ongoing"].includes(bMatch.bookingStatus) && !bMatch.otpVerified) {
-            setOtpLoading(true);
-            try {
-              const cred = await getBoardingCredential(bMatch._id);
-              if (cred?.otp && !cancelled) {
-                setBoardingOtp(cred.otp);
-                localStorage.setItem(`boarding_otp_${bMatch._id}`, cred.otp);
-              }
-            } catch {
-              // OTP endpoint might already be verified
-            } finally {
-              if (!cancelled) setOtpLoading(false);
-            }
-          }
-        } else if (rMatch) {
-          setPassengerRequest(rMatch);
-          // If request is still pending driver acceptance, poll every 5s so we transition immediately upon acceptance!
-          if (rMatch.requestStatus === "pending") {
-            pollTimer = setTimeout(loadBooking, 5000);
-          }
-        }
+        pin = await loadBoardingPin(associatedBookingId);
       } catch {
-        // Safe
+        // No PIN is better than one that ran out: the card then has its "Show Boarding PIN" button.
+        setBoardingPin((old) => (old && pinRanOut(old, Date.now()) ? null : old));
       }
-    }
-
-    void loadBooking();
-
-    return () => {
-      cancelled = true;
-      if (pollTimer) clearTimeout(pollTimer);
+      // Sooner after a failure, or when the server still gave the PIN that is over by this clock.
+      const wait = pin && !pinRanOut(pin, Date.now()) ? 60_000 : 10_000;
+      if (!stopped) timer = setTimeout(renew, wait);
     };
-  }, [id, tracking?.rideStatus]);
+    void renew();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [associatedBookingId, showPin, pinOver, rideStatus, loadBoardingPin]);
 
   // 6. Periodic Quota-Protected Road Routing (every 30s or >200m movement)
-  const currentDriverLat = liveDriverLocation?.latitude ?? tracking?.location?.latitude;
-  const currentDriverLng = liveDriverLocation?.longitude ?? tracking?.location?.longitude;
+  const currentDriverLat = live
+    ? (liveDriverLocation?.latitude ?? tracking?.location?.latitude)
+    : undefined;
+  const currentDriverLng = live
+    ? (liveDriverLocation?.longitude ?? tracking?.location?.longitude)
+    : undefined;
 
   useEffect(() => {
-    if (
-      tracking?.rideStatus &&
-      ["completed", "cancelled", "expired"].includes(tracking.rideStatus)
-    ) {
-      if (tracking.rideStatus === "completed") {
-        setRemainingDistanceKm(0);
-        setEtaMinutes(0);
-      }
-      return;
-    }
+    if (!live) return;
 
     // Only real coordinates: never route from or to a made-up point while data is still loading.
-    const dLat = tracking?.route?.destination?.location?.coordinates?.[1];
-    const dLng = tracking?.route?.destination?.location?.coordinates?.[0];
-    const curLat = currentDriverLat || tracking?.route?.source?.location?.coordinates?.[1];
-    const curLng = currentDriverLng || tracking?.route?.source?.location?.coordinates?.[0];
+    const dLat = trip?.destination?.location?.coordinates?.[1];
+    const dLng = trip?.destination?.location?.coordinates?.[0];
+    const curLat = currentDriverLat || trip?.source?.location?.coordinates?.[1];
+    const curLng = currentDriverLng || trip?.source?.location?.coordinates?.[0];
     if (!dLat || !dLng || !curLat || !curLng) return;
 
     const now = Date.now();
@@ -419,7 +557,7 @@ function TrackPage() {
           setRouteCalculating(false);
         });
     }
-  }, [currentDriverLat, currentDriverLng, tracking?.rideStatus]);
+  }, [currentDriverLat, currentDriverLng, tracking?.rideStatus, live]);
 
   // Handlers
   const handleCopyLink = () => {
@@ -446,6 +584,10 @@ function TrackPage() {
     if (phone) {
       window.location.href = `tel:${phone}`;
     } else {
+      if (state === "waiting") {
+        toast("You can call after the driver accepts your request.");
+        return;
+      }
       toast("Phone number not shared", {
         description:
           "This driver hasn't shared a phone number. Use the in-ride chat to reach them.",
@@ -499,14 +641,45 @@ function TrackPage() {
       toast.success("Booking cancelled successfully", {
         description: "Seats restored to campus pool.",
       });
-      setShowCancelModal(false);
-      fetchTracking();
+      await refresh();
+      // Shown at once, also when the refresh did not get through.
+      if (dataRef.current.booking) {
+        updateData({ booking: { ...dataRef.current.booking, bookingStatus: "cancelled" } });
+      }
+      setCancelTarget(null);
     } catch (err: any) {
       toast.error("Cancellation failed", {
         description: err?.message || "Unable to cancel booking.",
       });
     } finally {
       setIsCancelling(false);
+    }
+  };
+
+  const handleCancelRequest = async () => {
+    const requestId = passengerRequest?._id;
+    if (!requestId || isCancelling) return;
+    setIsCancelling(true);
+    try {
+      await apiRequest(`/ride-requests/${requestId}/cancel`, "PATCH");
+      toast.success("Request cancelled");
+      await refresh();
+      if (dataRef.current.request?._id === requestId) {
+        updateData({
+          request: {
+            ...dataRef.current.request,
+            requestStatus: "cancelled",
+            effectiveStatus: "cancelled",
+          },
+        });
+      }
+    } catch (err: any) {
+      // For example: the driver accepted in the same moment. Show what is true now.
+      toast.error("Your request was not cancelled", { description: err?.message });
+      void refresh();
+    } finally {
+      setIsCancelling(false);
+      setCancelTarget(null);
     }
   };
 
@@ -528,22 +701,22 @@ function TrackPage() {
     }
   };
 
-  // Coordinates formatting
-  const sourceCoords = tracking?.route?.source?.location?.coordinates
+  // Coordinates formatting — never invent fallback coordinates when the route isn't loaded (U9).
+  const sourceCoords = trip?.source?.location?.coordinates
     ? {
-        lat: tracking.route.source.location.coordinates[1],
-        lng: tracking.route.source.location.coordinates[0],
-        label: tracking.route.source.address,
+        lat: trip.source.location.coordinates[1],
+        lng: trip.source.location.coordinates[0],
+        label: trip.source.address,
       }
-    : { lat: 23.0373, lng: 72.5074, label: "Pickup Point" };
+    : undefined;
 
-  const destCoords = tracking?.route?.destination?.location?.coordinates
+  const destCoords = trip?.destination?.location?.coordinates
     ? {
-        lat: tracking.route.destination.location.coordinates[1],
-        lng: tracking.route.destination.location.coordinates[0],
-        label: tracking.route.destination.address,
+        lat: trip.destination.location.coordinates[1],
+        lng: trip.destination.location.coordinates[0],
+        label: trip.destination.address,
       }
-    : { lat: 22.9961, lng: 72.4862, label: "Destination" };
+    : undefined;
 
   const driverCoords =
     currentDriverLat && currentDriverLng
@@ -552,36 +725,22 @@ function TrackPage() {
           longitude: currentDriverLng,
           speed: liveDriverLocation?.speed ?? tracking?.location?.speed,
           heading: liveDriverLocation?.heading ?? tracking?.location?.heading,
-          label: tracking?.driver?.fullName || "Campus Captain",
+          label: driverName || "Your driver",
         }
       : null;
 
-  const currentStatus = tracking?.rideStatus || "scheduled";
-  const isRideCompleted = currentStatus === "completed";
-  const isRideCancelled = currentStatus === "cancelled";
-  const isRideOngoing = currentStatus === "ongoing" || currentStatus === "in_progress";
-
-  const isPassengerBoarded = Boolean(passengerBooking?.otpVerified || passengerBooking?.boardedAt);
-  const isConfirmed = Boolean(
-    (passengerBooking &&
-      ["confirmed", "scheduled", "upcoming"].includes(passengerBooking.bookingStatus) &&
-      !isPassengerBoarded &&
-      !isRideCompleted) ||
-    (associatedBookingId &&
-      !isPassengerBoarded &&
-      !isRideCompleted &&
-      !isRideCancelled &&
-      !isRideOngoing) ||
-    currentStatus === "confirmed" ||
-    currentStatus === "accepted",
-  );
-  const isPending = Boolean(
-    (!passengerBooking && passengerRequest?.requestStatus === "pending") ||
-    (!passengerBooking && !associatedBookingId),
-  );
-  const isOngoing = isRideOngoing || isPassengerBoarded;
-  const isCompleted = isRideCompleted || passengerBooking?.bookingStatus === "completed";
-  const isCancelled = isRideCancelled;
+  const rode = rodeAlong(data);
+  // A later pickup: the ride is moving while this student still waits to board.
+  const rideMoving = rideStatus === "ongoing" || rideStatus === "in_progress";
+  const copy =
+    state === "none" && data.offline
+      ? { title: "This ride could not be loaded", text: "Please check your internet connection." }
+      : stateCopy(state, {
+          driverName,
+          hasBooking: Boolean(passengerBooking || tracking?.bookingStatus),
+          rideStatus,
+          rodeAlong: rode,
+        });
 
   // Dynamic bottom sheet camera offset calculation
   const bottomOffsetPx = useMemo(() => {
@@ -609,11 +768,14 @@ function TrackPage() {
           source={sourceCoords}
           destination={destCoords}
           driverLocation={driverCoords}
-          passengerLocation={passengerGps}
-          routeCoordinates={routePolyline}
+          passengerLocation={live ? passengerGps : null}
+          routeCoordinates={live ? routePolyline : NO_ROUTE}
           isStale={secondsSinceUpdate > 8}
           secondsSinceUpdate={secondsSinceUpdate}
-          trackingActive={tracking?.trackingActive ?? true}
+          trackingActive={live && (tracking?.trackingActive ?? true)}
+          statusHeadline={copy.title}
+          statusText={copy.text}
+          ended={ended || state === "none"}
           bottomOffsetPx={bottomOffsetPx}
           vehicleType={tracking?.vehicle?.type === "car" ? "car" : "bike"}
           vehicleModel={
@@ -621,14 +783,14 @@ function TrackPage() {
               ? `${tracking.vehicle.company || ""} ${tracking.vehicle.model || ""}`.trim()
               : "Campus EV"
           }
-          driverName={tracking?.driver?.fullName || "Campus Captain"}
-          rideStatus={currentStatus}
+          driverName={driverName}
+          rideStatus={rideStatus}
           onCallDriver={handleCallDriver}
           onSOS={handleSOS}
           onBack={() => navigate({ to: "/student/bookings" })}
           onShare={handleCopyLink}
-          onRefresh={() => fetchTracking()}
-          boardingPin={boardingOtp || undefined}
+          onRefresh={() => void refresh()}
+          boardingPin={(showPin && boardingOtp) || undefined}
           roadEstimate={
             remainingDistanceKm !== null && etaMinutes !== null
               ? { distanceKm: remainingDistanceKm, minutes: etaMinutes }
@@ -657,7 +819,9 @@ function TrackPage() {
             {/* Snap point toggle tabs */}
             <div className="flex items-center justify-between w-full text-xs">
               <span className="font-bold text-foreground uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span
+                  className={`w-2 h-2 rounded-full ${live ? "bg-emerald-500 animate-pulse" : "bg-muted-foreground/40"}`}
+                ></span>
                 RIDE #{id.slice(-6).toUpperCase()}
               </span>
 
@@ -714,9 +878,7 @@ function TrackPage() {
               <div className="flex items-center gap-3">
                 <div className="relative">
                   <div className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-600 text-sm font-black text-white shadow-md">
-                    {tracking?.driver?.fullName
-                      ? tracking.driver.fullName.slice(0, 2).toUpperCase()
-                      : "DR"}
+                    {driverName ? driverName.slice(0, 2).toUpperCase() : "DR"}
                   </div>
                   <div className="absolute -bottom-1 -right-1 bg-slate-900 text-white rounded-full p-0.5 border border-white">
                     <Zap className="h-3 w-3 text-emerald-400 fill-emerald-400" />
@@ -724,22 +886,24 @@ function TrackPage() {
                 </div>
                 <div>
                   <div className="font-extrabold text-sm text-foreground flex items-center gap-1.5">
-                    {tracking?.driver?.fullName || "Campus Captain"}
-                    <Badge
-                      variant="outline"
-                      className="text-[10px] py-0 px-1.5 h-4 bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
-                    >
-                      Verified
-                    </Badge>
+                    {driverName || "Your driver"}
+                    {driverName && (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] py-0 px-1.5 h-4 bg-emerald-500/10 text-emerald-600 border-emerald-500/30"
+                      >
+                        Verified
+                      </Badge>
+                    )}
                   </div>
                   <div className="text-xs text-muted-foreground truncate max-w-[170px] sm:max-w-[240px]">
-                    {tracking?.route?.destination?.address || "Destination"}
+                    {trip?.destination?.address || "Destination"}
                   </div>
                 </div>
               </div>
 
               {/* Boarding OTP Quick Pill (Tap to copy) */}
-              {isConfirmed && boardingOtp && (
+              {showPin && boardingOtp && (
                 <button
                   type="button"
                   onClick={handleCopyOtp}
@@ -754,7 +918,7 @@ function TrackPage() {
                   </span>
                 </button>
               )}
-              {isConfirmed && !boardingOtp && otpLoading && (
+              {showPin && !boardingOtp && otpLoading && (
                 <div className="flex flex-col items-center justify-center bg-emerald-500/10 border border-emerald-500/25 px-3 py-1.5 rounded-2xl animate-pulse">
                   <span className="text-[9px] uppercase font-bold text-emerald-600 tracking-wider">
                     PIN
@@ -764,11 +928,13 @@ function TrackPage() {
               )}
             </div>
 
-            {/* Error banner if any */}
-            {trackingError && (
+            {/* Refresh problem: plain words, never the server's own text */}
+            {data.offline && !ended && (
               <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs text-amber-800 dark:text-amber-300 flex items-center gap-2">
                 <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" />
-                <span>{trackingError}</span>
+                <span>
+                  We can't get the latest update right now. This page keeps trying by itself.
+                </span>
               </div>
             )}
 
@@ -776,34 +942,62 @@ function TrackPage() {
             {sheetSnap !== "mini" && (
               <>
                 {/* Ride Status Timeline */}
-                <RideStatusTimeline currentStatus={currentStatus} />
+                {(live || state === "completed") && (
+                  <RideStatusTimeline currentStatus={state === "waiting" ? "pending" : state} />
+                )}
+
+                {state === "loading" && (
+                  <p className="py-4 text-center text-xs text-muted-foreground animate-pulse">
+                    Loading your ride…
+                  </p>
+                )}
+
+                {/* States: declined, expired, cancelled, not on board, or nothing to track */}
+                {((ended && state !== "completed") || (state === "none" && !data.offline)) && (
+                  <div className="rounded-2xl border border-border/70 bg-muted/40 p-4 text-center space-y-2.5">
+                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-secondary text-muted-foreground">
+                      <XCircle className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-sm text-foreground">{copy.title}</h4>
+                      <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
+                        {copy.text}
+                      </p>
+                    </div>
+                    <Button
+                      asChild
+                      className="w-full h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                    >
+                      <Link to="/student/find">Find another ride</Link>
+                    </Button>
+                  </div>
+                )}
 
                 {/* State: Pending Confirmation */}
-                {isPending && (
+                {state === "waiting" && (
                   <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-4 text-center space-y-2.5">
                     <div className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/15 text-amber-600">
                       <Clock className="h-5 w-5 animate-pulse" />
                     </div>
                     <div>
                       <h4 className="font-bold text-sm text-foreground">
-                        Waiting for {tracking?.driver?.fullName || "the captain"} to accept your
-                        request
+                        Waiting for {driverName || "the driver"} to accept your request
                       </h4>
                       <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-                        Your request was notified to {tracking?.driver?.fullName || "Captain"}. Once
-                        accepted, your 6-digit Boarding Code will appear instantly on this screen!
+                        Your request was sent to {driverName || "the driver"}. Once it is accepted,
+                        your 6-digit boarding code appears on this screen.
                       </p>
                     </div>
                     <div className="inline-block text-[11px] font-semibold text-amber-600 bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/20">
                       Auto-refreshing status...
                     </div>
-                    {associatedBookingId && (
+                    {passengerRequest?._id && (
                       <div className="pt-1">
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => setShowCancelModal(true)}
-                          className="text-[11px] h-8 text-destructive hover:bg-destructive/10 border-destructive/30"
+                          onClick={() => setCancelTarget("request")}
+                          className="text-[11px] h-9 text-destructive hover:bg-destructive/10 border-destructive/30"
                         >
                           Cancel Request
                         </Button>
@@ -813,7 +1007,12 @@ function TrackPage() {
                 )}
 
                 {/* State: Confirmed & Ready to Board */}
-                {isConfirmed && (
+                {state === "confirmed" && !showPin && (
+                  <div className="rounded-2xl border border-border/70 bg-muted/40 p-4 text-center text-xs text-muted-foreground">
+                    The time to board this ride has passed.
+                  </div>
+                )}
+                {showPin && (
                   <div className="rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/10 p-4 space-y-3 text-center shadow-md">
                     <div className="flex items-center justify-between text-xs">
                       <Badge className="bg-emerald-600 text-white font-extrabold text-[10px] tracking-wider px-2 py-0.5">
@@ -849,8 +1048,10 @@ function TrackPage() {
                           size="sm"
                           onClick={() =>
                             associatedBookingId &&
-                            void getBoardingCredential(associatedBookingId).then((c) =>
-                              setBoardingOtp(c.otp),
+                            void loadBoardingPin(associatedBookingId).catch((err: any) =>
+                              toast.error("Your boarding PIN could not be loaded", {
+                                description: err?.message,
+                              }),
                             )
                           }
                           className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
@@ -860,14 +1061,14 @@ function TrackPage() {
                       )}
                     </div>
                     <p className="text-[11px] text-muted-foreground">
-                      Give this 6-digit code to {tracking?.driver?.fullName || "the captain"} to
-                      verify pickup and start the ride.
+                      Give this 6-digit code to {driverName || "the driver"} to verify pickup and
+                      start the ride.
                     </p>
                   </div>
                 )}
 
                 {/* State: Ongoing Commute Telemetry Card */}
-                {isOngoing && (
+                {(state === "ongoing" || (state === "confirmed" && rideMoving)) && (
                   <div className="flex items-center justify-between rounded-2xl bg-secondary/40 border border-border/60 p-3.5">
                     <div className="space-y-0.5">
                       <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
@@ -892,16 +1093,20 @@ function TrackPage() {
                 )}
 
                 {/* State: Completed Commute & Rating */}
-                {isCompleted && (
+                {state === "completed" && (
                   <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-3">
                     <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-bold text-sm">
-                      <CheckCircle2 className="h-5 w-5" /> Ride Completed Successfully!
+                      <CheckCircle2 className="h-5 w-5" /> {copy.title}
                     </div>
-                    <p className="text-xs text-muted-foreground">
-                      Green Points and carbon offsets have been credited to your campus account.
-                    </p>
+                    {rode && (
+                      <p className="text-xs text-muted-foreground">
+                        Green Points and estimated CO2 savings have been updated on your campus
+                        account.
+                      </p>
+                    )}
 
-                    {!ratingDone ? (
+                    {!rode || !associatedBookingId ? null : !ratingDone &&
+                      !passengerBooking?.rated ? (
                       <div className="pt-2 border-t border-emerald-500/20 space-y-2.5">
                         <div className="text-xs font-semibold">Rate your driver:</div>
                         <div className="flex items-center gap-2">
@@ -944,40 +1149,44 @@ function TrackPage() {
                 )}
 
                 {/* Action Buttons: Call Captain, Ride Chat, and Call 112 (SOS is off by college decision, 9 Dec 2026) */}
-                <div className="grid grid-cols-3 gap-2 pt-1">
-                  <Button
-                    variant="outline"
-                    onClick={handleCallDriver}
-                    className="h-11 rounded-2xl font-semibold text-xs border-border/80 flex items-center justify-center gap-1.5"
-                  >
-                    <Phone className="h-3.5 w-3.5 text-primary" />
-                    Call
-                  </Button>
+                {(live || state === "completed") && (
+                  <div className={`grid gap-2 pt-1 ${live ? "grid-cols-3" : "grid-cols-2"}`}>
+                    {live && (
+                      <Button
+                        variant="outline"
+                        onClick={handleCallDriver}
+                        className="h-11 rounded-2xl font-semibold text-xs border-border/80 flex items-center justify-center gap-1.5"
+                      >
+                        <Phone className="h-3.5 w-3.5 text-primary" />
+                        Call
+                      </Button>
+                    )}
 
-                  <Link to="/student/messages" className="w-full">
-                    <Button
-                      variant="outline"
-                      className="w-full h-11 rounded-2xl font-semibold text-xs border-border/80 flex items-center justify-center gap-1.5"
-                    >
-                      <MessageSquare className="h-3.5 w-3.5 text-primary" />
-                      Chat
-                    </Button>
-                  </Link>
+                    <Link to="/student/messages" search={{ ride: id }} className="w-full">
+                      <Button
+                        variant="outline"
+                        className="w-full h-11 rounded-2xl font-semibold text-xs border-border/80 flex items-center justify-center gap-1.5"
+                      >
+                        <MessageSquare className="h-3.5 w-3.5 text-primary" />
+                        Chat
+                      </Button>
+                    </Link>
 
-                  {SOS_ENABLED ? (
-                    <Button
-                      variant="destructive"
-                      onClick={handleSOS}
-                      disabled={isSubmittingSOS}
-                      className="h-11 rounded-2xl font-bold text-xs bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center gap-1.5 shadow-xs"
-                    >
-                      <ShieldAlert className="h-3.5 w-3.5" />
-                      {isSubmittingSOS ? "Sending…" : "SOS"}
-                    </Button>
-                  ) : (
-                    <EmergencyCallButton className="h-11 rounded-2xl" />
-                  )}
-                </div>
+                    {SOS_ENABLED ? (
+                      <Button
+                        variant="destructive"
+                        onClick={handleSOS}
+                        disabled={isSubmittingSOS}
+                        className="h-11 rounded-2xl font-bold text-xs bg-rose-600 hover:bg-rose-700 text-white flex items-center justify-center gap-1.5 shadow-xs"
+                      >
+                        <ShieldAlert className="h-3.5 w-3.5" />
+                        {isSubmittingSOS ? "Sending…" : "SOS"}
+                      </Button>
+                    ) : (
+                      <EmergencyCallButton className="h-11 rounded-2xl" />
+                    )}
+                  </div>
+                )}
               </>
             )}
 
@@ -991,7 +1200,7 @@ function TrackPage() {
                     <div>
                       <div className="font-bold text-foreground text-xs">Pickup Location</div>
                       <div className="text-[11px] text-muted-foreground">
-                        {sourceCoords.label || "Pickup Point"}
+                        {sourceCoords?.label || "Pickup Point"}
                       </div>
                       {walkingMeters !== null && walkingMeters > 15 && (
                         <div className="text-[10px] text-blue-500 font-semibold flex items-center gap-1 mt-0.5">
@@ -1013,7 +1222,7 @@ function TrackPage() {
                     <div>
                       <div className="font-bold text-foreground text-xs">Destination</div>
                       <div className="text-[11px] text-muted-foreground">
-                        {destCoords.label || "Campus Dropoff"}
+                        {destCoords?.label || "Campus Dropoff"}
                       </div>
                     </div>
                   </div>
@@ -1035,19 +1244,21 @@ function TrackPage() {
                 )}
 
                 {/* Campus Safety Notice */}
-                <div className="rounded-2xl bg-primary/5 border border-primary/20 p-2.5 text-[11px] flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
-                  <span>
-                    Active trips are visible to GreenRide safety staff. In an emergency, call 112.
-                  </span>
-                </div>
+                {live && (
+                  <div className="rounded-2xl bg-primary/5 border border-primary/20 p-2.5 text-[11px] flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+                    <span>
+                      Active trips are visible to GreenRide safety staff. In an emergency, call 112.
+                    </span>
+                  </div>
+                )}
 
                 {/* Cancellation button */}
-                {isConfirmed && associatedBookingId && (
+                {state === "confirmed" && associatedBookingId && (
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => setShowCancelModal(true)}
+                    onClick={() => setCancelTarget("booking")}
                     className="w-full text-xs text-destructive hover:bg-destructive/10 h-8"
                   >
                     Cancel Booking
@@ -1060,7 +1271,10 @@ function TrackPage() {
       </div>
 
       {/* Cancellation Confirmation Dialog */}
-      <AlertDialog open={showCancelModal} onOpenChange={setShowCancelModal}>
+      <AlertDialog
+        open={cancelTarget === "booking" && state === "confirmed"}
+        onOpenChange={(open) => !open && setCancelTarget(null)}
+      >
         <AlertDialogContent className="rounded-3xl">
           <AlertDialogHeader>
             <AlertDialogTitle>Cancel this ride booking?</AlertDialogTitle>
@@ -1080,6 +1294,34 @@ function TrackPage() {
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {isCancelling ? "Cancelling…" : "Yes, Cancel Booking"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* Closes by itself when the driver answers first */}
+      <AlertDialog
+        open={cancelTarget === "request" && state === "waiting"}
+        onOpenChange={(open) => !open && setCancelTarget(null)}
+      >
+        <AlertDialogContent className="rounded-3xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Cancel this request?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {driverName || "The driver"} will no longer be able to accept it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isCancelling}>Keep Request</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                void handleCancelRequest();
+              }}
+              disabled={isCancelling}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isCancelling ? "Cancelling…" : "Yes, Cancel Request"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

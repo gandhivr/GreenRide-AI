@@ -3,6 +3,9 @@ import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 
 type OutgoingMail = { from: string; to: string; subject: string; html: string };
+
+const escapeHtml = (v: unknown): string =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 interface Mailer {
   sendMail(mail: OutgoingMail): Promise<unknown>;
 }
@@ -160,8 +163,8 @@ export class EmailService {
           </div>
           <h2 style="margin-top: 0; color: #111827; font-size: 22px; font-weight: 700;">Account Approved!</h2>
           <p style="color: #374151; font-size: 15px; line-height: 1.6; margin-bottom: 24px;">
-            Hello <strong>${studentName}</strong>,<br/>
-            Great news! Your student ID card and registration details have been <strong>verified and approved</strong> by the <strong>${universityName}</strong> campus administrator.
+            Hello <strong>${escapeHtml(studentName)}</strong>,<br/>
+            Great news! Your student ID card and registration details have been <strong>verified and approved</strong> by the <strong>${escapeHtml(universityName)}</strong> campus administrator.
           </p>
 
           <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 20px; text-align: left; margin-bottom: 28px;">
@@ -178,7 +181,7 @@ export class EmailService {
           </a>
         </div>
         <div style="background-color: #f9fafb; padding: 16px; text-align: center; border-top: 1px solid #f3f4f6; color: #9ca3af; font-size: 12px;">
-          &copy; ${new Date().getFullYear()} GreenRide AI • ${universityName} Campus Mobility
+          &copy; ${new Date().getFullYear()} GreenRide AI • ${escapeHtml(universityName)} Campus Mobility
         </div>
       </div>
     `;
@@ -224,13 +227,13 @@ export class EmailService {
         <div style="padding: 32px 24px; text-align: center;">
           <h2 style="margin-top: 0; color: #111827; font-size: 20px;">Verification Action Required</h2>
           <p style="color: #4b5563; font-size: 14px; line-height: 1.5;">
-            Hello <strong>${studentName}</strong>,<br/>
+            Hello <strong>${escapeHtml(studentName)}</strong>,<br/>
             Your student ID card verification request was reviewed by the campus administrator. Unfortunately, it could not be approved at this time.
           </p>
 
           <div style="margin: 20px 0; background-color: #fef2f2; border: 1px solid #fca5a5; border-radius: 12px; padding: 16px; text-align: left;">
             <strong style="color: #991b1b; font-size: 13px;">Reason for Rejection:</strong>
-            <p style="margin: 4px 0 0 0; color: #b91c1c; font-size: 14px;">${reason}</p>
+            <p style="margin: 4px 0 0 0; color: #b91c1c; font-size: 14px;">${escapeHtml(reason)}</p>
           </div>
 
           <a href="${appBaseUrl()}/student/id-upload" style="display: inline-block; background-color: #ef4444; color: white; padding: 12px 28px; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 14px;">
@@ -344,9 +347,14 @@ export class EmailService {
     const transporter = this.getTransporter();
 
     const appUrl = appBaseUrl();
-    const resolvedActionUrl = actionUrl
-      ? (actionUrl.startsWith('http') ? actionUrl : `${appUrl}${actionUrl.startsWith('/') ? actionUrl : '/' + actionUrl}`)
-      : appUrl;
+    let resolvedActionUrl = appUrl;
+    if (actionUrl && typeof actionUrl === 'string') {
+      if (actionUrl.startsWith('/') && !actionUrl.startsWith('//')) {
+        resolvedActionUrl = `${appUrl}${actionUrl}`;
+      } else if (actionUrl.startsWith(`${appUrl}/`) || actionUrl === appUrl) {
+        resolvedActionUrl = actionUrl;
+      }
+    }
 
     const htmlContent = `
       <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 500px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 16px; overflow: hidden; background-color: #ffffff;">
@@ -355,10 +363,10 @@ export class EmailService {
           <p style="margin: 4px 0 0 0; font-size: 13px; opacity: 0.9;">Campus Notification</p>
         </div>
         <div style="padding: 24px;">
-          <h2 style="margin-top: 0; color: #111827; font-size: 18px;">${title}</h2>
-          <p style="color: #4b5563; font-size: 14px; line-height: 1.5;">${message}</p>
+          <h2 style="margin-top: 0; color: #111827; font-size: 18px;">${escapeHtml(title)}</h2>
+          <p style="color: #4b5563; font-size: 14px; line-height: 1.5;">${escapeHtml(message)}</p>
           <div style="margin: 24px 0; text-align: center;">
-            <a href="${resolvedActionUrl}" style="background-color: #10b981; color: white; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; display: inline-block;">View in GreenRide</a>
+            <a href="${escapeHtml(resolvedActionUrl)}" style="background-color: #10b981; color: white; padding: 10px 20px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; display: inline-block;">View in GreenRide</a>
           </div>
         </div>
         <div style="background-color: #f9fafb; padding: 12px; text-align: center; border-top: 1px solid #f3f4f6; color: #9ca3af; font-size: 11px;">

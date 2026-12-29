@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { apiRequest, getDriverRides, type DriverRide } from "@/lib/ride-api";
+import { apiRequest, campusDateTime, getDriverRides, type DriverRide } from "@/lib/ride-api";
 import { SectionPage } from "@/components/role/SectionPage";
 import { Button } from "@/components/ui/button";
 import { GeoMap } from "@/components/map/GeoMap";
@@ -36,9 +36,11 @@ export function LiveVehicles() {
       ) : (
         <p>No vehicle submitted.</p>
       )}
-      <Link to="/driver/vehicle" className="underline">
-        Continue vehicle verification
-      </Link>
+      {data && data.vehicle?.verificationStatus !== "approved" && (
+        <Link to="/driver/vehicle" className="underline">
+          Continue vehicle verification
+        </Link>
+      )}
     </SectionPage>
   );
 }
@@ -65,7 +67,7 @@ export function LiveDriverHistory() {
               {r.source.address} → {r.destination.address}
             </h2>
             <p>
-              {new Date(r.departureTime).toLocaleString()} · {r.rideStatus} · {r.bookedSeats} booked
+              {campusDateTime(r.departureTime)} · {r.rideStatus} · {r.bookedSeats} booked
             </p>
           </article>
         ))

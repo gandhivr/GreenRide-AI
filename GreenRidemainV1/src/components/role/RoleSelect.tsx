@@ -81,7 +81,7 @@ export function RoleSelect({ mode }: { mode: "login" | "register" }) {
         <div className="mt-14 flex flex-wrap items-center justify-center gap-6 text-xs text-muted-foreground">
           <span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-primary" /> Verified student network</span>
           <span>·</span>
-          <span>End-to-end encrypted</span>
+          <span>Secure connection</span>
           <span>·</span>
           <span>LJ University Community</span>
         </div>

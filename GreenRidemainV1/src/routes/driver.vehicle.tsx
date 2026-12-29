@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StepShell } from "@/components/auth/StepShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,10 +22,25 @@ import {
   Car,
   Zap,
 } from "lucide-react";
-import { API_BASE_URL } from "@/lib/ride-api";
+import { NotSaved } from "@/components/driver/NotSaved";
+import { authFetch } from "@/lib/auth-fetch";
+import { API_BASE_URL, apiRequest, ApiRequestError } from "@/lib/ride-api";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 import { readUploadResponse, extractedText, UPLOAD_NOT_SENT } from "@/lib/upload-response";
+import { useDocumentForm } from "@/lib/useDocumentForm";
 
 const STEPS = ["Create account", "OTP", "Student ID", "License", "Vehicle RC", "Review", "Status"];
+
+const START = {
+  ownerName: "",
+  registrationNumber: "",
+  company: "",
+  model: "",
+  vehicleType: "ev_car",
+  fuelType: "electric",
+  color: "",
+  seatCapacity: "4",
+};
 
 export const Route = createFileRoute("/driver/vehicle")({
   component: DriverVehiclePage,
@@ -38,17 +53,15 @@ function DriverVehiclePage() {
   const [ocrFailed, setOcrFailed] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
-  const [form, setForm] = useState({
-    ownerName: "",
-    registrationNumber: "",
-    company: "",
-    model: "",
-    vehicleType: "ev_car",
-    fuelType: "electric",
-    color: "",
-    seatCapacity: "4",
-  });
+  const { form, setForm, details } = useDocumentForm("vehicle", START);
+
+  // An approved vehicle is locked on the server, so this step has nothing to save: go on to the review.
+  const locked = details?.vehicle?.verificationStatus === "approved";
+  useEffect(() => {
+    if (locked) navigate({ to: "/driver/review", replace: true });
+  }, [locked, navigate]);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.currentTarget;
@@ -63,12 +76,11 @@ function DriverVehiclePage() {
     try {
       const token = localStorage.getItem("accessToken");
       const formData = new FormData();
-      formData.append("front", file);
+      formData.append("front", await shrinkPhoto(file));
 
       if (token) {
-        const res = await fetch(`${API_BASE_URL}/driver/verification/rc`, {
+        const res = await authFetch(`${API_BASE_URL}/driver/verification/rc`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
           body: formData,
         });
         const outcome = await readUploadResponse(res);
@@ -105,22 +117,18 @@ function DriverVehiclePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+    setSaveError("");
     try {
-      const token = localStorage.getItem("accessToken");
-      if (token) {
-        await fetch(`${API_BASE_URL}/driver/verification/rc/confirm`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(form),
-        });
-      }
+      await apiRequest("/driver/verification/rc/confirm", "POST", form);
       localStorage.setItem("driver_vehicle", JSON.stringify(form));
       navigate({ to: "/driver/review" });
-    } catch (_err) {
-      navigate({ to: "/driver/review" });
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.code === "VEHICLE_APPROVED_LOCKED") {
+        navigate({ to: "/driver/review", replace: true });
+        return;
+      }
+      // Stay on this step: moving on would hide that nothing was saved.
+      setSaveError(err instanceof Error ? err.message : "Your details were not saved. Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -163,17 +171,26 @@ function DriverVehiclePage() {
               {fileUploaded ? "Vehicle RC Uploaded" : "Upload Vehicle RC Certificate"}
             </div>
             <div className="text-xs text-muted-foreground">
-              {fileUploaded ? "OCR extraction complete" : "JPG, PNG or PDF · Max 10MB"}
+              {ocrLoading
+                ? "Reading your photo…"
+                : fileUploaded
+                  ? "Check the details below"
+                  : "JPG, PNG or WebP · Max 10MB"}
             </div>
           </div>
-          <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+          <input
+            type="file"
+            accept="image/*"
+            disabled={ocrLoading}
+            onChange={handleFileUpload}
+            className="hidden"
+          />
         </label>
 
         {/* OCR Status Messages */}
         {ocrLoading ? (
           <div className="flex items-center gap-2.5 rounded-2xl bg-primary/10 p-3.5 text-xs text-primary font-medium animate-pulse">
-            <Sparkles className="h-4 w-4" /> AI OCR engine parsing RC registration number, owner
-            name & vehicle model...
+            <Sparkles className="h-4 w-4 shrink-0" /> Reading your photo. This can take a minute. Please keep this screen open.
           </div>
         ) : null}
 
@@ -329,9 +346,10 @@ function DriverVehiclePage() {
             </div>
           </div>
 
+          <NotSaved message={saveError} />
           <Button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || ocrLoading}
             className="mt-4 w-full bg-brand-gradient text-brand-foreground shadow-glow"
           >
             {submitting ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}

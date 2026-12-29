@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from "react";
+import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import {
   Navigation,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { OWN_MOVE } from "@/lib/map-moves";
 
 export interface LiveRideMapProps {
   source?: { lat: number; lng: number; label?: string };
@@ -62,6 +64,11 @@ export interface LiveRideMapProps {
   onRefreshRoute?: () => void;
   /** Road-route distance/ETA to the drop that the page also shows (N48: one set of numbers per screen). */
   roadEstimate?: { distanceKm: number; minutes: number } | null;
+  /** Header texts while there is no live driver position to show. */
+  statusHeadline?: string;
+  statusText?: string;
+  /** The ride is over for this student: no live controls. */
+  ended?: boolean;
 }
 
 /**
@@ -224,7 +231,7 @@ function interpolateAlongWaypoints(
     if (accumulated + dists[i] >= targetDist || i === dists.length - 1) {
       const segRatio = dists[i] === 0 ? 0 : (targetDist - accumulated) / dists[i];
       const lat = waypoints[i][0] + (waypoints[i + 1][0] - waypoints[i][0]) * segRatio;
-      const lng = waypoints[i][1] + (waypoints[i + 1][1] - waypoints[i + 1][1]) * segRatio;
+      const lng = waypoints[i][1] + (waypoints[i + 1][1] - waypoints[i][1]) * segRatio;
       const heading = calculateBearing(
         waypoints[i][0],
         waypoints[i][1],
@@ -499,10 +506,69 @@ export function createDropoffIcon(L: any) {
  * Camera Offset Math: Shift center downward in Leaflet pixel space
  * This pushes the vehicle upward so it stays dead-center in the visible top portion of mobile screen.
  */
-function offsetCenter(map: any, latLng: [number, number], bottomSheetHeightPx: number = 300) {
-  const targetPoint = map.project(latLng, map.getZoom());
+function offsetCenter(
+  map: any,
+  latLng: [number, number],
+  bottomSheetHeightPx: number = 300,
+  zoom: number = map.getZoom(),
+) {
+  const targetPoint = map.project(latLng, zoom);
   const offsetPoint = targetPoint.add([0, bottomSheetHeightPx / 2.2]);
-  return map.unproject(offsetPoint, map.getZoom());
+  return map.unproject(offsetPoint, zoom);
+}
+
+/**
+ * Frames the map once for each stage of what is known, and only until the person moves it.
+ * Not declared inside LiveRideMap: it would then start again, and reset the view, on every render.
+ */
+function MapController({
+  useMap,
+  mapRef,
+  stage,
+  frame,
+  following,
+  onPersonMove,
+  bottomOffsetPx,
+}: {
+  useMap: () => LeafletMap;
+  mapRef: { current: LeafletMap | null };
+  stage: number;
+  frame: () => void;
+  following: boolean;
+  onPersonMove: () => void;
+  bottomOffsetPx: number;
+}) {
+  const map = useMap();
+  const framedStageRef = useRef(0);
+
+  useEffect(() => {
+    mapRef.current = map;
+    map.on("movestart", onPersonMove);
+    const timer = setTimeout(() => {
+      map.invalidateSize();
+    }, 250);
+
+    return () => {
+      clearTimeout(timer);
+      map.off("movestart", onPersonMove);
+    };
+  }, [map, mapRef, onPersonMove]);
+
+  useEffect(() => {
+    const framed = framedStageRef.current;
+    if (stage <= framed) return;
+    framedStageRef.current = stage;
+    // The first points always show, also when the person moved the still empty map.
+    if (following || framed === 0) frame();
+  }, [stage, frame, following]);
+
+  // Re-invalidate size whenever mobile bottom sheet height changes
+  useEffect(() => {
+    const timer = setTimeout(() => map.invalidateSize(), 150);
+    return () => clearTimeout(timer);
+  }, [map, bottomOffsetPx]);
+
+  return null;
 }
 
 export function LiveRideMap({
@@ -529,6 +595,9 @@ export function LiveRideMap({
   className = "h-full w-full",
   onRefreshRoute,
   roadEstimate = null,
+  statusHeadline = "Waiting for driver location",
+  statusText = "The driver hasn't shared a live location yet.",
+  ended = false,
 }: LiveRideMapProps) {
   const [mounted, setMounted] = useState(false);
   const [LInstance, setLInstance] = useState<any>(null);
@@ -618,24 +687,14 @@ export function LiveRideMap({
 
   // Uber-Grade Dynamic Live ETA & Progress Telemetry
   const etaInfo = useMemo(() => {
-    if (rideStatus === "completed") {
-      return {
-        headline: "Arrived at Destination",
-        distanceText: "0 m",
-        subtext: "Trip completed · Thanks for riding green",
-        progressPercent: 100,
-        isArrived: true,
-      };
-    }
-
     const target = isTripOngoing ? destination : source || destination;
 
     if (!animDriverCoords) {
       return {
-        headline: "Waiting for driver location",
-        distanceText: "--",
-        subtext: "The driver hasn't shared a live location yet.",
-        progressPercent: 10,
+        headline: statusHeadline,
+        distanceText: null,
+        subtext: statusText,
+        progressPercent: 0,
         isArrived: false,
       };
     }
@@ -697,7 +756,8 @@ export function LiveRideMap({
       isArrived: remMeters < 75,
     };
   }, [
-    rideStatus,
+    statusHeadline,
+    statusText,
     isTripOngoing,
     destination,
     source,
@@ -728,35 +788,56 @@ export function LiveRideMap({
     return dist;
   }, [passengerLocation, source]);
 
+  // What there is to frame: 1 = pickup and drop, 2 = the road route, 3 = the student and the driver
+  const frameStage =
+    passengerLocation && animDriverCoords
+      ? 3
+      : routeCoordinates.length > 1
+        ? 2
+        : source && destination
+          ? 1
+          : 0;
+
+  const frameTrip = useCallback(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    const view = { ...OWN_MOVE, paddingBottomRight: [40, bottomOffsetPx + 40] };
+    try {
+      if (passengerLocation && animDriverCoords) {
+        // Frame both passenger and driver before pickup
+        map.fitBounds(
+          [[passengerLocation.latitude, passengerLocation.longitude], animDriverCoords],
+          { ...view, paddingTopLeft: [70, 40], maxZoom: 16 },
+        );
+      } else if (routeCoordinates.length > 1) {
+        map.fitBounds(routeCoordinates, { ...view, paddingTopLeft: [60, 40], maxZoom: 16 });
+      } else if (source && destination) {
+        map.fitBounds(
+          [
+            [source.lat, source.lng],
+            [destination.lat, destination.lng],
+          ],
+          { ...view, paddingTopLeft: [60, 40], maxZoom: 15 },
+        );
+      }
+    } catch {
+      // Safe
+    }
+  }, [animDriverCoords, bottomOffsetPx, destination, passengerLocation, routeCoordinates, source]);
+
+  const pauseFollowing = useCallback(() => setIsFollowingDriver(false), []);
+
   // Recenter handler
   const handleRecenter = useCallback(() => {
     setIsFollowingDriver(true);
-    if (!mapInstanceRef.current) return;
     const map = mapInstanceRef.current;
-
-    if (animDriverCoords) {
-      const target = offsetCenter(map, animDriverCoords, bottomOffsetPx);
-      map.flyTo(target, Math.max(map.getZoom(), 16), { animate: true, duration: 0.8 });
-    } else if (remainingRoute.length > 1) {
-      map.fitBounds(remainingRoute, {
-        paddingTopLeft: [60, 40],
-        paddingBottomRight: [40, bottomOffsetPx + 40],
-        maxZoom: 16,
-      });
-    } else if (source && destination) {
-      map.fitBounds(
-        [
-          [source.lat, source.lng],
-          [destination.lat, destination.lng],
-        ],
-        {
-          paddingTopLeft: [60, 40],
-          paddingBottomRight: [40, bottomOffsetPx + 40],
-          maxZoom: 15,
-        },
-      );
+    if (map && animDriverCoords) {
+      const zoom = Math.max(map.getZoom(), 16);
+      map.setView(offsetCenter(map, animDriverCoords, bottomOffsetPx, zoom), zoom, { ...OWN_MOVE });
+    } else {
+      frameTrip();
     }
-  }, [animDriverCoords, bottomOffsetPx, remainingRoute, source, destination]);
+  }, [animDriverCoords, bottomOffsetPx, frameTrip]);
 
   // Auto-follow driver smoothly
   useEffect(() => {
@@ -764,7 +845,7 @@ export function LiveRideMap({
     const map = mapInstanceRef.current;
     try {
       const target = offsetCenter(map, animDriverCoords, bottomOffsetPx);
-      map.panTo(target, { animate: true, duration: 0.6 });
+      map.panTo(target, { animate: true, duration: 0.6, ...OWN_MOVE.pan });
     } catch {
       // Safe pan
     }
@@ -803,80 +884,6 @@ export function LiveRideMap({
       ? [source.lat, source.lng]
       : [22.9975, 72.4888];
 
-  function MapController() {
-    const map = useMap();
-    useEffect(() => {
-      mapInstanceRef.current = map;
-
-      // Handle user manual gesture to pause auto-follow
-      const onUserInteraction = () => {
-        setIsFollowingDriver(false);
-      };
-
-      map.on("dragstart", onUserInteraction);
-      map.on("movestart", (e: any) => {
-        if (e.originalEvent) onUserInteraction();
-      });
-
-      // Initial Framing
-      try {
-        if (passengerLocation && animDriverCoords) {
-          // Frame both passenger and driver before pickup
-          map.fitBounds(
-            [
-              [passengerLocation.latitude, passengerLocation.longitude],
-              [animDriverCoords[0], animDriverCoords[1]],
-            ],
-            {
-              paddingTopLeft: [70, 40],
-              paddingBottomRight: [40, bottomOffsetPx + 40],
-              maxZoom: 16,
-            },
-          );
-        } else if (routeCoordinates && routeCoordinates.length > 1) {
-          map.fitBounds(routeCoordinates, {
-            paddingTopLeft: [60, 40],
-            paddingBottomRight: [40, bottomOffsetPx + 40],
-            maxZoom: 16,
-          });
-        } else if (source && destination) {
-          map.fitBounds(
-            [
-              [source.lat, source.lng],
-              [destination.lat, destination.lng],
-            ],
-            {
-              paddingTopLeft: [60, 40],
-              paddingBottomRight: [40, bottomOffsetPx + 40],
-              maxZoom: 15,
-            },
-          );
-        }
-      } catch {
-        // Safe
-      }
-
-      const timer = setTimeout(() => {
-        map.invalidateSize();
-      }, 250);
-
-      return () => {
-        clearTimeout(timer);
-        map.off("dragstart", onUserInteraction);
-      };
-    }, [map]);
-
-    // Re-invalidate size whenever mobile bottom sheet height changes
-    useEffect(() => {
-      if (map) {
-        const timer = setTimeout(() => map.invalidateSize(), 150);
-        return () => clearTimeout(timer);
-      }
-    }, [map, bottomOffsetPx]);
-
-    return null;
-  }
-
   // High-visibility OpenStreetMap Humanitarian tile layer (100% Free, Zero Key, No Watermark)
   const tileUrl = "https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png";
 
@@ -884,27 +891,29 @@ export function LiveRideMap({
     <div className={`${className} relative overflow-hidden bg-slate-950 select-none`}>
       {/* Flagship Uber-Grade Floating Live ETA Pill & Telemetry HUD */}
       <div className="absolute top-[calc(var(--sat,0px)+0.75rem)] left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-md z-[400] pointer-events-auto transition-all duration-300">
-        <div className="rounded-2xl border border-white/20 bg-slate-950/92 backdrop-blur-xl shadow-2xl p-3 text-white ring-1 ring-black/50">
+        <div className="rounded-2xl border border-white/20 bg-slate-950/95 shadow-2xl p-3 text-white ring-1 ring-black/50">
           <div className="flex items-center justify-between gap-2">
             {/* Left: Back button (if onBack) + Animated Status Pulse & ETA Headline */}
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex flex-1 items-center gap-2 min-w-0">
               {onBack && (
                 <Button
                   size="icon"
                   variant="ghost"
                   onClick={onBack}
-                  className="h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 text-white shrink-0 -ml-1 active:scale-95"
+                  className="h-11 w-11 min-h-[44px] min-w-[44px] rounded-full bg-white/10 hover:bg-white/20 text-white shrink-0 -ml-1 active:scale-95 touch-manipulation"
                   aria-label="Back"
                 >
                   <ArrowLeft className="h-4 w-4" />
                 </Button>
               )}
               <div className="relative flex h-3 w-3 shrink-0">
-                {trackingActive && !isStale ? (
+                {trackingActive && !isStale && animDriverCoords ? (
                   <>
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 border border-white/60"></span>
                   </>
+                ) : ended ? (
+                  <span className="h-3 w-3 rounded-full bg-slate-500 border border-white/40"></span>
                 ) : (
                   <span className="h-3 w-3 rounded-full bg-amber-500 animate-pulse border border-white/40"></span>
                 )}
@@ -912,12 +921,14 @@ export function LiveRideMap({
 
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline gap-1.5 flex-nowrap">
-                  <span className="text-sm font-black tracking-tight text-white leading-none whitespace-nowrap">
+                  <span className="min-w-0 truncate text-sm font-black tracking-tight text-white leading-tight">
                     {etaInfo.headline}
                   </span>
-                  <span className="text-xs font-bold text-emerald-400 shrink-0">
-                    ({etaInfo.distanceText})
-                  </span>
+                  {etaInfo.distanceText && (
+                    <span className="text-xs font-bold text-emerald-400 shrink-0">
+                      ({etaInfo.distanceText})
+                    </span>
+                  )}
                 </div>
                 <p className="text-[11px] text-slate-300 truncate mt-1 font-medium">
                   {etaInfo.subtext}
@@ -927,7 +938,7 @@ export function LiveRideMap({
 
             {/* Right: Actions & Recenter / Quick Action */}
             <div className="flex items-center gap-1.5 shrink-0">
-              {!isFollowingDriver ? (
+              {ended ? null : !isFollowingDriver ? (
                 <Button
                   size="sm"
                   onClick={handleRecenter}
@@ -965,27 +976,31 @@ export function LiveRideMap({
             </div>
           </div>
 
-          {/* Real-Time Traffic & Speed Telemetry Bar */}
-          <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
-            <span className="flex items-center gap-1.5">
-              <Gauge className="h-3 w-3 text-emerald-400" />
-              <span className="text-slate-300 font-semibold">{trafficText}</span>
-              {currentSpeed > 0 && <span>· {Math.round(currentSpeed)} km/h</span>}
-            </span>
+          {/* Speed and trip progress: only while a driver position is shown */}
+          {animDriverCoords && (
+            <>
+              <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[10px] text-slate-400">
+                <span className="flex items-center gap-1.5">
+                  <Gauge className="h-3 w-3 text-emerald-400" />
+                  <span className="text-slate-300 font-semibold">{trafficText}</span>
+                  {currentSpeed > 0 && <span>· {Math.round(currentSpeed)} km/h</span>}
+                </span>
 
-            <span className="flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-              {isStale ? "Location not updated recently" : "Live location"}
-            </span>
-          </div>
+                <span className="flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  {isStale ? "Location not updated recently" : "Live location"}
+                </span>
+              </div>
 
-          {/* Uber-Style Hairline Gradient Trip Progress Bar */}
-          <div className="mt-2 w-full bg-slate-800/80 rounded-full h-1 overflow-hidden">
-            <div
-              className="bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-300 h-full rounded-full transition-all duration-700 ease-out"
-              style={{ width: `${Math.min(100, Math.max(5, etaInfo.progressPercent))}%` }}
-            />
-          </div>
+              {/* Uber-Style Hairline Gradient Trip Progress Bar */}
+              <div className="mt-2 w-full bg-slate-800/80 rounded-full h-1 overflow-hidden">
+                <div
+                  className="bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-300 h-full rounded-full transition-all duration-700 ease-out"
+                  style={{ width: `${Math.min(100, Math.max(5, etaInfo.progressPercent))}%` }}
+                />
+              </div>
+            </>
+          )}
         </div>
       </div>
 
@@ -1147,7 +1162,15 @@ export function LiveRideMap({
           </Marker>
         )}
 
-        <MapController />
+        <MapController
+          useMap={useMap}
+          mapRef={mapInstanceRef}
+          stage={frameStage}
+          frame={frameTrip}
+          following={isFollowingDriver}
+          onPersonMove={pauseFollowing}
+          bottomOffsetPx={bottomOffsetPx}
+        />
       </MapContainer>
     </div>
   );

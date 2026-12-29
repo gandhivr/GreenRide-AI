@@ -3,6 +3,7 @@ import { MapPin, Navigation, Check, X, Loader2, Compass } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { reverseGeocode } from '@/lib/api/geo';
 import { getBrowserLocation } from '@/lib/location-presets';
+import { toast } from 'sonner';
 import 'leaflet/dist/leaflet.css';
 
 export interface LocationMapPickerProps {
@@ -36,6 +37,7 @@ export function LocationMapPicker({
   const [loadingAddress, setLoadingAddress] = useState(false);
   const [gpsLocating, setGpsLocating] = useState(false);
   const markerRef = useRef<any>(null);
+  const lookup = useRef(0);
 
   // Lazy load leaflet in browser
   useEffect(() => {
@@ -70,16 +72,17 @@ export function LocationMapPicker({
   }, [isOpen, initialLat, initialLng]);
 
   const fetchAddress = async (lat: number, lng: number) => {
+    // The address shown always belongs to the pin: the last place's address goes at once, and a late
+    // answer for an earlier place is ignored.
+    const id = ++lookup.current;
+    setAddress('');
+    setArea('');
     setLoadingAddress(true);
-    try {
-      const res = await reverseGeocode(lat, lng);
-      setAddress(res.formattedAddress);
-      setArea(res.area || res.city || 'Ahmedabad');
-    } catch {
-      setAddress(`Selected Location (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
-    } finally {
-      setLoadingAddress(false);
-    }
+    const res = await reverseGeocode(lat, lng); // has a fallback, never fails
+    if (id !== lookup.current) return;
+    setAddress(res.formattedAddress);
+    setArea(res.area || res.city || 'Ahmedabad');
+    setLoadingAddress(false);
   };
 
   const handleUseGps = async () => {
@@ -90,7 +93,7 @@ export function LocationMapPicker({
       setPosition(newPos);
       await fetchAddress(browserPos.lat, browserPos.lng);
     } catch (err) {
-      console.warn('GPS location acquisition error:', err);
+      toast.error(err instanceof Error ? err.message : 'Your location could not be found.');
     } finally {
       setGpsLocating(false);
     }

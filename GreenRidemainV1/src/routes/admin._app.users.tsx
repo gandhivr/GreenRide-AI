@@ -7,8 +7,10 @@ import { Input } from "@/components/ui/input";
 import { apiRequest, ApiRequestError } from "@/lib/ride-api";
 import { ForbiddenState } from "@/components/admin/ForbiddenState";
 import { UserDetailSheet } from "@/components/admin/UserDetailSheet";
+import { DemoAccountsDialog } from "@/components/admin/DemoAccountsDialog";
+import { can } from "@/lib/admin-permissions";
 import { useMember } from "@/components/role/RoleLayout";
-import { Search, RefreshCw, UserCheck, GraduationCap, Car } from "lucide-react";
+import { Search, RefreshCw, UserCheck, GraduationCap, Car, Trash2 } from "lucide-react";
 
 interface AdminUserRecord {
   _id: string;
@@ -48,6 +50,7 @@ function AdminUsersPage() {
   const [roleFilter, setRoleFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [demoOpen, setDemoOpen] = useState(false);
   const requestSeq = useRef(0);
   const appliedQuery = useRef("");
 
@@ -106,15 +109,27 @@ function AdminUsersPage() {
       title="User Management"
       subtitle="Search, verify, and monitor accounts across campus passenger, driver, and staff roles."
       action={
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={loading}
-          onClick={() => void loadUsers()}
-          className="rounded-xl text-xs gap-1.5"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={loading}
+            onClick={() => void loadUsers()}
+            className="rounded-xl text-xs gap-1.5"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
+          </Button>
+          {can(member?.effectiveAdminRole, "users.removeDemo") && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setDemoOpen(true)}
+              className="rounded-xl text-xs gap-1.5"
+            >
+              <Trash2 className="h-3.5 w-3.5 text-destructive" /> Remove demo users
+            </Button>
+          )}
+        </div>
       }
     >
       <div className="space-y-4">
@@ -291,6 +306,14 @@ function AdminUsersPage() {
         userId={selectedId}
         onClose={() => setSelectedId(null)}
         onChanged={() => void loadUsers()}
+      />
+      <DemoAccountsDialog
+        open={demoOpen}
+        onClose={() => setDemoOpen(false)}
+        onRemoved={() => {
+          if (page === 1) void loadUsers();
+          else setPage(1); // the page that was open may no longer exist
+        }}
       />
     </SectionPage>
   );

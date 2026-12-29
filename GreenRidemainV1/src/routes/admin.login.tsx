@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, useHydrated, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { StepShell } from "@/components/auth/StepShell";
 import { FormAlert } from "@/components/a11y/LiveRegion";
@@ -23,6 +23,7 @@ export const Route = createFileRoute("/admin/login")({
 
 function AdminLoginPage() {
   const navigate = useNavigate();
+  const hydrated = useHydrated();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mfaCode, setMfaCode] = useState("");
@@ -256,7 +257,7 @@ function AdminLoginPage() {
               <Input
                 type="email"
                 className="pl-9"
-                placeholder="admin@greenride.ai"
+                placeholder="you@ljku.edu.in"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -290,7 +291,7 @@ function AdminLoginPage() {
           </div>
           <Button
             type="submit"
-            disabled={loading}
+            disabled={loading || !hydrated}
             className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow"
           >
             {loading ? "Authenticating..." : "Continue"} <ArrowRight className="ml-1 h-4 w-4" />

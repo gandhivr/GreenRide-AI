@@ -2,6 +2,7 @@ import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
+import { ApiError } from '../utils/ApiError.util.js';
 
 // Temporary only: every upload is read (OCR), re-encoded into private database storage and deleted
 // (DocumentStore). Older files directly in private_uploads/ are legacy and read-only.
@@ -22,6 +23,8 @@ const storage = multer.diskStorage({
   },
 });
 
+const BAD_FILE_NAME = 'This file name cannot be used. Please rename the photo and choose it again.';
+
 export const upload = multer({
   storage,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB limit per file
@@ -30,7 +33,7 @@ export const upload = multer({
 
     // Path traversal check
     if (originalName.includes('..') || originalName.includes('/') || originalName.includes('\\')) {
-      return cb(new Error('Invalid filename. Path traversal characters are forbidden.'));
+      return cb(new ApiError(400, BAD_FILE_NAME));
     }
 
     // Double extension check (e.g. payload.php.jpg)
@@ -39,7 +42,7 @@ export const upload = multer({
       const forbiddenExts = ['php', 'exe', 'bat', 'cmd', 'sh', 'js', 'py', 'pl', 'cgi', 'html', 'htm', 'asp', 'aspx', 'jsp'];
       const hasForbiddenInter = parts.slice(1, -1).some((p) => forbiddenExts.includes(p.toLowerCase()));
       if (hasForbiddenInter) {
-        return cb(new Error('Suspicious multi-extension file name rejected.'));
+        return cb(new ApiError(400, BAD_FILE_NAME));
       }
     }
 
@@ -50,7 +53,8 @@ export const upload = multer({
     if (allowedMimeTypes.includes(file.mimetype) && allowedExts.includes(ext)) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid file type. Only JPG, PNG, WEBP images and PDF files are allowed.'));
+      // PDFs get past this filter; the controllers refuse them with their own message.
+      cb(new ApiError(400, 'Please choose a JPG, PNG or WEBP photo.'));
     }
   },
 });

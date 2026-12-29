@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useHydrated, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { StepShell } from "@/components/auth/StepShell";
 import { FormAlert } from "@/components/a11y/LiveRegion";
@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Mail, User, GraduationCap, Lock, ArrowRight, Loader2 } from "lucide-react";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { SlowServerNote } from "@/components/auth/SlowServerNote";
 
 const STEPS = ["Create account", "OTP verification", "Vehicle", "License", "Await approval", "Dashboard"];
 
@@ -16,6 +17,7 @@ export const Route = createFileRoute("/driver/register")({
 
 function DriverRegisterPage() {
   const navigate = useNavigate();
+  const hydrated = useHydrated();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -105,6 +107,8 @@ function DriverRegisterPage() {
           <div className="relative mt-1.5">
             <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
+              type="email"
+              autoComplete="email"
               className="pl-9"
               placeholder="you@ljku.edu.in"
               value={email}
@@ -133,13 +137,16 @@ function DriverRegisterPage() {
               className="pl-9"
               type="password"
               placeholder="Strong password"
+              autoComplete="new-password"
+              minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
           </div>
         </div>
-        <Button type="submit" disabled={loading} className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow">
+        <SlowServerNote active={loading} />
+        <Button type="submit" disabled={loading || !hydrated} className="mt-2 w-full bg-brand-gradient text-brand-foreground shadow-glow">
           {loading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
           Register & Send OTP <ArrowRight className="ml-1 h-4 w-4" />
         </Button>

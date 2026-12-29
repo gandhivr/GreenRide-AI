@@ -19,9 +19,12 @@ import {
   UserCheck,
   CreditCard,
   Building2,
+  AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { authFetch } from "@/lib/auth-fetch";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 
 const STEPS = ["Sign in", "OTP verification", "Student ID", "Await approval", "Dashboard"];
 
@@ -39,6 +42,7 @@ function IdUpload() {
   const [back, setBack] = useState<SideState>({ file: null, name: null, progress: 0 });
   const [submitting, setSubmitting] = useState(false);
   const [ocrStatus, setOcrStatus] = useState<string>("");
+  const [failed, setFailed] = useState(false);
   // Only the server's decision: no score or roster record is sent back (review #35).
   const [verificationResult, setVerificationResult] = useState<{ verifiedByAI: boolean } | null>(
     null,
@@ -61,24 +65,22 @@ function IdUpload() {
   const handleSubmit = async () => {
     if (!canSubmit) return;
     setSubmitting(true);
-    setOcrStatus("Reading your card…");
+    setFailed(false);
+    setOcrStatus("Reading your card. This can take a minute. Please keep this screen open.");
 
     try {
       const token = localStorage.getItem("accessToken");
       const formData = new FormData();
       formData.append("fullName", fullName.trim());
       formData.append("enrollmentNumber", enrollmentNumber.trim());
-      if (front.file) formData.append("front", front.file);
-      if (back.file) formData.append("back", back.file);
+      if (front.file) formData.append("front", await shrinkPhoto(front.file));
+      if (back.file) formData.append("back", await shrinkPhoto(back.file));
 
       if (!token || !front.file) {
         throw new Error("Please sign in and choose a photo of the front of your student ID.");
       }
-      const res = await fetch(`${API_BASE_URL}/verification/upload-id`, {
+      const res = await authFetch(`${API_BASE_URL}/verification/upload-id`, {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
         body: formData,
       });
 
@@ -103,6 +105,7 @@ function IdUpload() {
       setTimeout(() => navigate({ to: "/student/pending" }), 1500);
     } catch (e) {
       setVerificationResult(null);
+      setFailed(true);
       setOcrStatus(e instanceof Error ? e.message : "Upload failed. Please try again.");
       setSubmitting(false);
     }
@@ -174,13 +177,28 @@ function IdUpload() {
       </div>
 
       {ocrStatus && (
-        <div className="mt-4 rounded-2xl border border-primary/30 bg-emerald-soft p-3.5 text-xs">
+        <div
+          role={failed ? "alert" : "status"}
+          className={cn(
+            "mt-4 rounded-2xl border p-3.5 text-xs",
+            failed
+              ? "border-destructive/30 bg-destructive/10"
+              : "border-primary/30 bg-emerald-soft",
+          )}
+        >
           <div className="flex items-center justify-between">
-            <span className="flex items-center gap-2 font-semibold text-primary">
-              {submitting ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+            <span
+              className={cn(
+                "flex items-center gap-2 font-semibold",
+                failed ? "text-destructive" : "text-primary",
+              )}
+            >
+              {failed ? (
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+              ) : submitting && !verificationResult ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
               ) : (
-                <CheckCircle2 className="h-4 w-4" />
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
               )}
               {ocrStatus}
             </span>
@@ -248,6 +266,7 @@ function DropZone({
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) handleFile(f);
+          e.target.value = ""; // the same photo can be chosen again
         }}
       />
       <AnimatePresence mode="wait">
@@ -288,7 +307,7 @@ function DropZone({
               )}
             </div>
             <div className="mt-2 flex items-center justify-center gap-2 text-sm font-semibold">
-              {label} {done && <span className="text-primary">· uploaded</span>}
+              {label} {done && <span className="text-primary">· selected</span>}
               <button
                 type="button"
                 onClick={(e) => {

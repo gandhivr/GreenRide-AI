@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Leaf,
   Sparkles,
@@ -31,6 +31,9 @@ import {
 } from "@/components/ui/accordion";
 
 export function Landing() {
+  const navigate = useNavigate();
+  // Signed-in users go straight to their dashboard. In-app navigation: a full page load here made
+  // the app download and start everything twice on every launch.
   useEffect(() => {
     try {
       const token = localStorage.getItem("accessToken");
@@ -39,17 +42,17 @@ export function Landing() {
         const user = rawUser ? JSON.parse(rawUser) : null;
         const role = user?.role?.toLowerCase();
         if (role === "admin") {
-          window.location.replace("/admin/dashboard");
+          void navigate({ to: "/admin/dashboard", replace: true });
         } else if (role === "driver") {
-          window.location.replace("/driver/dashboard");
+          void navigate({ to: "/driver/dashboard", replace: true });
         } else if (role === "student") {
-          window.location.replace("/student/dashboard");
+          void navigate({ to: "/student/dashboard", replace: true });
         }
       }
     } catch {
       // Stay on landing if invalid
     }
-  }, []);
+  }, [navigate]);
 
   return (
     <div className="min-h-screen bg-background text-foreground pb-[var(--sab)]">
@@ -178,6 +181,15 @@ function Navbar() {
                   </Button>
                 </Link>
               </div>
+              <Link to="/admin/login" onClick={() => setMobileMenuOpen(false)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full text-xs justify-center font-medium"
+                >
+                  <ShieldCheck className="mr-1.5 h-3.5 w-3.5 inline text-primary" /> Admin Sign In
+                </Button>
+              </Link>
               <Link to="/register" onClick={() => setMobileMenuOpen(false)}>
                 <Button
                   size="sm"
@@ -210,8 +222,9 @@ function Hero() {
             Campus rides, <span className="text-gradient">simplified</span> together.
           </h1>
           <p className="mt-4 sm:mt-6 max-w-lg text-sm sm:text-lg text-muted-foreground leading-relaxed">
-            GreenRide connects verified LJ students and faculty for safer, low-cost daily carpooling
-            across campus corridors. Share empty seats, save fuel expenses, and cut traffic.
+            GreenRide connects verified LJ students and faculty for safer, free daily carpooling
+            across campus corridors. Share empty seats, cut campus traffic, and track estimated CO2
+            savings.
           </p>
           <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row gap-3">
             <Link to="/register" className="w-full sm:w-auto">

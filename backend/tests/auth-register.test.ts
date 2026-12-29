@@ -69,3 +69,25 @@ for (const role of ['student', 'driver'] as const) {
     assert.equal(bad.status, 401);
   });
 }
+
+test('the optional phone number is saved on a new student account, and a bad one is refused', async () => {
+  const { User } = await import('../src/models/user.model.js');
+  const register = (email: string, phone?: string) =>
+    server.api('/auth/register/student', { method: 'POST', body: { fullName: 'Phone Person', email, password: 'PhonePass123!', phone } });
+
+  assert.equal((await register('phone.good@example.com', '+91 98765 43210')).status, 201);
+  assert.equal((await User.findOne({ email: 'phone.good@example.com' }))!.phone, '+919876543210');
+
+  assert.equal((await register('phone.none@example.com')).status, 201);
+  assert.equal((await User.findOne({ email: 'phone.none@example.com' }))!.phone, '');
+
+  const bad = await register('phone.bad@example.com', '12');
+  assert.equal(bad.status, 400);
+  assert.equal(bad.json.code, 'INVALID_PHONE');
+  assert.equal(await User.countDocuments({ email: 'phone.bad@example.com' }), 0);
+
+  // Re-registering a pending email must not change the stored number either.
+  await User.updateOne({ email: 'phone.good@example.com' }, { otpLastSentAt: new Date(Date.now() - 120_000) });
+  assert.equal((await register('phone.good@example.com', '+91 11111 11111')).status, 201);
+  assert.equal((await User.findOne({ email: 'phone.good@example.com' }))!.phone, '+919876543210');
+});

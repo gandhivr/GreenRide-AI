@@ -13,6 +13,7 @@ import { effectiveAdminRole } from '../utils/adminRole.util.js';
 import { getIO } from '../socket.js';
 import { sanitizeNotificationText } from './notification.service.js';
 import { audiencesForRole } from './announcementFanout.service.js';
+import { closeWaitingRequests } from './rideExecution.service.js';
 
 export interface AuditLogOptions {
   adminId: string | mongoose.Types.ObjectId;
@@ -304,12 +305,14 @@ export class AdminService {
     await this.endLiveCommute(driverUserId, 'driver_revoked');
 
     // Cancel unbooked upcoming rides hosted by this driver
+    const unbooked = {
+      driverId: driverUserId,
+      rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
+      bookedSeats: 0,
+    };
+    const unbookedRides = await Ride.find(unbooked).select('departureTime');
     const updateResult = await Ride.updateMany(
-      {
-        driverId: driverUserId,
-        rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
-        bookedSeats: 0,
-      },
+      unbooked,
       {
         $set: {
           rideStatus: RideStatus.CANCELLED,
@@ -317,6 +320,7 @@ export class AdminService {
         },
       }
     );
+    for (const ride of unbookedRides) await closeWaitingRequests(ride);
 
     await this.logAction({
       adminId,
@@ -399,9 +403,9 @@ export class AdminService {
     ipAddress?: string
   ): Promise<{ logs: IAuditLog[]; total: number; page: number; pages: number }> {
     const filter: Record<string, any> = {};
-    if (query.action) filter.action = query.action;
-    if (query.targetType) filter.targetType = query.targetType;
-    if (query.targetId) filter.targetId = query.targetId;
+    if (typeof query.action === 'string' && query.action.trim()) filter.action = query.action.trim();
+    if (typeof query.targetType === 'string' && query.targetType.trim()) filter.targetType = query.targetType.trim();
+    if (typeof query.targetId === 'string' && mongoose.isValidObjectId(query.targetId)) filter.targetId = query.targetId;
 
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.max(1, Math.min(100, Number(query.limit) || 20));
@@ -483,9 +487,15 @@ export class AdminService {
     }
   ): Promise<{ cases: ISupportCase[]; total: number; page: number; pages: number }> {
     const filter: Record<string, any> = {};
-    if (query.status) filter.status = query.status;
-    if (query.category) filter.category = query.category;
-    if (query.priority) filter.priority = query.priority;
+    if (typeof query.status === 'string' && (Object.values(CaseStatus) as string[]).includes(query.status)) {
+      filter.status = query.status;
+    }
+    if (typeof query.category === 'string' && (Object.values(CaseCategory) as string[]).includes(query.category)) {
+      filter.category = query.category;
+    }
+    if (typeof query.priority === 'string' && (Object.values(CasePriority) as string[]).includes(query.priority)) {
+      filter.priority = query.priority;
+    }
 
     const page = Math.max(1, Number(query.page) || 1);
     const limit = Math.max(1, Math.min(100, Number(query.limit) || 20));
