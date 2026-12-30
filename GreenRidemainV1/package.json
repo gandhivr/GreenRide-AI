@@ -15,6 +15,7 @@
     "mobile:sync": "cap sync android",
     "mobile:open": "cap open android",
     "android:debug": "node scripts/android-debug.mjs",
+    "android:icon": "node scripts/app-icon.mjs",
     "demo:build": "node scripts/demo-build.mjs",
     "demo:serve": "node scripts/demo-serve.mjs"
   },
