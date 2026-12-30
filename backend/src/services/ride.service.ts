@@ -2,6 +2,7 @@ import { MATCHING, distanceExpression } from './rideMatching.js';
 import mongoose from 'mongoose';
 import { Ride, IRide, RideStatus } from '../models/ride.model.js';
 import { DriverProfile } from '../models/driverProfile.model.js';
+import { RatingReview } from '../models/ratingReview.model.js';
 import { Vehicle, VehicleVerificationStatus } from '../models/vehicle.model.js';
 import { CreateRideInput, UpdateRideInput, SearchRideQuery } from '../validations/ride.validation.js';
 import { ApiError } from '../utils/ApiError.util.js';
@@ -15,6 +16,7 @@ import { Booking, BookingStatus } from '../models/booking.model.js';
 import { RideRequest, RequestStatus } from '../models/rideRequest.model.js';
 import { AffiliationService, checkGates } from './affiliation.service.js';
 import { RideAlertService } from './rideAlert.service.js';
+import { closeWaitingRequests } from './rideExecution.service.js';
 import { getCampusConfig, type EndpointClass } from '../config/campus.js';
 const vehicleFields = 'company model color vehicleType fuelType seatCapacity vehiclePhoto';
 const publicFields = 'source destination intermediateStops departureTime arrivalTime availableSeats bookedSeats pricePerSeat rideStatus rideType rideVisibility allowWomenOnly allowLuggage helmetAvailable musicPreference driverId vehicleId';
@@ -99,17 +101,40 @@ export class RideService {
   static async getMyRide(rideId: string, driverId: string) {
     return (await this.ownedRide(rideId, driverId)).populate('vehicleId', vehicleFields);
   }
+  private static eligiblePairsCache: {
+    pairs: Array<{ vehicleId: any; driverId: any; driverProfileId: any }>;
+    expiresAt: number;
+  } | null = null;
+  private static readonly ELIGIBLE_PAIRS_TTL_MS = 30_000;
+
   private static async publicFilter(): Promise<Record<string, any>> {
-    const users = await User.find({ isVerified: true, accountStatus: AccountStatus.ACTIVE, role: UserRole.DRIVER }).distinct('_id');
-    const profiles = await DriverProfile.find({ userId: { $in: users }, verificationStatus: VerificationLifecycleStatus.VERIFIED }).select('_id userId');
-    const vehicles = await Vehicle.find({ verificationStatus: VehicleVerificationStatus.APPROVED,
-      rcVerificationStatus: VehicleVerificationStatus.APPROVED, driverProfileId: { $in: profiles.map(p => p._id) } }).select('_id userId driverProfileId');
-    const pairs = vehicles.filter(v => profiles.some(p => p._id.equals(v.driverProfileId) && p.userId.equals(v.userId)));
+    const nowMs = Date.now();
+    let pairFilters: Array<{ vehicleId: any; driverId: any; driverProfileId: any }>;
+    if (this.eligiblePairsCache && this.eligiblePairsCache.expiresAt > nowMs) {
+      pairFilters = this.eligiblePairsCache.pairs;
+    } else {
+      const users = await User.find({ isVerified: true, accountStatus: AccountStatus.ACTIVE, role: UserRole.DRIVER }).distinct('_id');
+      const profiles = await DriverProfile.find({ userId: { $in: users }, verificationStatus: VerificationLifecycleStatus.VERIFIED })
+        .select('_id userId')
+        .lean();
+      const profileOwnerById = new Map(profiles.map((p) => [p._id.toString(), p.userId.toString()]));
+      const vehicles = await Vehicle.find({
+        verificationStatus: VehicleVerificationStatus.APPROVED,
+        rcVerificationStatus: VehicleVerificationStatus.APPROVED,
+        driverProfileId: { $in: profiles.map((p) => p._id) },
+      })
+        .select('_id userId driverProfileId')
+        .lean();
+      pairFilters = vehicles
+        .filter((v) => profileOwnerById.get(v.driverProfileId.toString()) === v.userId.toString())
+        .map((v) => ({ vehicleId: v._id, driverId: v.userId, driverProfileId: v.driverProfileId }));
+      this.eligiblePairsCache = { pairs: pairFilters, expiresAt: nowMs + this.ELIGIBLE_PAIRS_TTL_MS };
+    }
     return { isDeleted: false, rideStatus: { $in: [RideStatus.UPCOMING, RideStatus.SCHEDULED] },
       departureTime: { $gt: new Date() }, rideVisibility: 'public', allowWomenOnly: { $ne: true },
       $expr: { $gt: [{ $subtract: ['$availableSeats', '$bookedSeats'] }, 0] },
       $and: [
-        pairs.length ? { $or: pairs.map(v => ({ vehicleId: v._id, driverId: v.userId, driverProfileId: v.driverProfileId })) } : { _id: new mongoose.Types.ObjectId() }
+        pairFilters.length ? { $or: pairFilters } : { _id: new mongoose.Types.ObjectId() }
       ] };
   }
 
@@ -326,6 +351,7 @@ export class RideService {
     ride.rideStatus = RideStatus.CANCELLED;
 
     await ride.save();
+    await closeWaitingRequests(ride);
 
     logger.info(`[Ride Cancelled] ID: ${ride._id} by Driver User ID: ${driverId}`);
 
@@ -803,11 +829,15 @@ export class RideService {
 
     const driverIds = rides.map((r) => r.driverId?._id).filter(Boolean);
     const profiles = await DriverProfile.find({ userId: { $in: driverIds } }).select('userId averageRating');
+    // averageRating defaults to 5.0, so only profiles with a real review may show a score.
+    const reviewed = new Set(
+      (await RatingReview.distinct('driverProfileId', { driverProfileId: { $in: profiles.map((p) => p._id) } })).map(String),
+    );
     const profileMap = new Map<string, { rating: number | null }>();
     profiles.forEach((p) => {
       profileMap.set(p.userId.toString(), {
         // No ratings yet → null (the UI shows "New"); never invent a score.
-        rating: p.averageRating ? p.averageRating : null,
+        rating: p.averageRating && reviewed.has(String(p._id)) ? p.averageRating : null,
       });
     });
 

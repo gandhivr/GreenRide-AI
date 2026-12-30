@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { apiRequest, API_BASE_URL } from "./ride-api";
 import { io, Socket } from "socket.io-client";
+import { currentToken, retryWhenRefused } from "./live/live-socket";
 import type { AvailableDriverMarker } from "@/components/map/GeoMap";
 
 export interface UseLiveCorridorRadarOptions {
@@ -63,13 +64,14 @@ export function useLiveCorridorRadar({
     if (!token) return;
 
     let socket: Socket | null = null;
+    let stopRetry = () => {};
     try {
       const socketUrl = API_BASE_URL.replace(/\/api\/?$/, "");
       socket = io(socketUrl, {
-        auth: { token },
+        auth: currentToken,
         transports: ["websocket", "polling"],
-        reconnectionAttempts: 5,
       });
+      stopRetry = retryWhenRefused(socket);
       socketRef.current = socket;
 
       socket.on("connect", () => {
@@ -121,6 +123,7 @@ export function useLiveCorridorRadar({
     }
 
     return () => {
+      stopRetry();
       if (socket) {
         socket.emit("leave_corridor_radar");
         socket.disconnect();

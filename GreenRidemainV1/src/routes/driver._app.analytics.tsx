@@ -39,7 +39,8 @@ function DriverAnalyticsPage() {
       }
       if (statusRes.status === "fulfilled") {
         const avg = Number(statusRes.value?.driverProfile?.averageRating);
-        setRating(avg > 0 ? avg : null);
+        // Every new driver profile starts at 5.0, so show it only once someone has really rated them.
+        setRating(Number(statusRes.value?.reviewCount) > 0 && avg > 0 ? avg : null);
       }
       if (gpRes.status === "fulfilled") {
         setGreenPoints(gpRes.value?.currentBalance ?? gpRes.value?.totalPoints ?? 0);

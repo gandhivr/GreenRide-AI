@@ -3,6 +3,9 @@ import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 
 type OutgoingMail = { from: string; to: string; subject: string; html: string };
+
+const escapeHtml = (v: unknown): string =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 interface Mailer {
   sendMail(mail: OutgoingMail): Promise<unknown>;
 }
@@ -50,14 +53,6 @@ export function appBaseUrl(): string {
   const configured = (process.env.CLIENT_URL || '').trim().replace(/\/+$/, '');
   if (configured) return configured;
   return process.env.NODE_ENV === 'production' ? 'https://greenride-ai.vercel.app' : 'http://localhost:8080';
-}
-
-/** Text from users or admins (names, reasons, messages) goes into email HTML escaped, never as markup (U6). */
-export function escapeHtml(value: unknown): string {
-  return String(value ?? '').replace(
-    /[&<>"']/g,
-    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!
-  );
 }
 
 /** SOS_EMAIL_SINK sandbox capture (tests and demos read it; nothing here is ever sent). */
@@ -351,9 +346,14 @@ export class EmailService {
     const transporter = this.getTransporter();
 
     const appUrl = appBaseUrl();
-    const resolvedActionUrl = actionUrl
-      ? (actionUrl.startsWith('http') ? actionUrl : `${appUrl}${actionUrl.startsWith('/') ? actionUrl : '/' + actionUrl}`)
-      : appUrl;
+    let resolvedActionUrl = appUrl;
+    if (actionUrl && typeof actionUrl === 'string') {
+      if (actionUrl.startsWith('/') && !actionUrl.startsWith('//')) {
+        resolvedActionUrl = `${appUrl}${actionUrl}`;
+      } else if (actionUrl.startsWith(`${appUrl}/`) || actionUrl === appUrl) {
+        resolvedActionUrl = actionUrl;
+      }
+    }
 
     const htmlContent = `
       <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 500px; margin: 0 auto; border: 1px solid #e5e7eb; border-radius: 16px; overflow: hidden; background-color: #ffffff;">

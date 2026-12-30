@@ -64,6 +64,12 @@ async function driversOnline(n: number, opts: { seats?: number } = {}): Promise<
 }
 const preview = (token: string, body = rideNowBody()) =>
   server.api('/ride-requests/live/preview', { method: 'POST', token, body: { pickup: body.pickup, destination: body.destination, seats: body.seats } });
+const connect = (token: string) =>
+  new Promise<any>((resolve, reject) => {
+    const s = ioClient(server.baseUrl, { auth: { token }, transports: ['websocket'], forceNew: true });
+    s.on('connect', () => resolve(s));
+    s.on('connect_error', reject);
+  });
 
 before(async () => {
   await setupTestDb();
@@ -72,6 +78,7 @@ before(async () => {
   M.Booking = (await import('../src/models/booking.model.js')).Booking;
   M.RideRequest = (await import('../src/models/rideRequest.model.js')).RideRequest;
   M.User = (await import('../src/models/user.model.js')).User;
+  M.Notification = (await import('../src/models/notification.model.js')).Notification;
   for (const m of Object.values(mongoose.models)) {
     await m.createCollection().catch(() => undefined);
     await m.init();
@@ -145,6 +152,29 @@ test('Ride now: eligibleCount equals preview eligibleForRoute; round 1 contacts 
   const again = await rideNow(server, rider.token);
   assert.equal(again.status, 409, JSON.stringify(again.json));
   assert.equal(again.json.code, 'ACTIVE_REQUEST_EXISTS');
+});
+
+test('an ordinary broadcast blocks Ride now only until it runs out', async () => {
+  await driversOnline(1);
+  const rider = await makePassenger(server);
+  const at = (address: string, p: { lat: number; lng: number }) => ({ address, location: { type: 'Point', coordinates: [p.lng, p.lat] } });
+  const broadcast = await M.RideRequest.create({
+    passengerId: rider.user._id,
+    pickupPoint: at('Pickup', P),
+    dropPoint: at('Gate', P2),
+    seatsRequested: 1,
+    requestStatus: 'broadcasting',
+    expiresAt: new Date(Date.now() + 10 * 60_000),
+  });
+  const blocked = await rideNow(server, rider.token);
+  assert.equal(blocked.status, 409, JSON.stringify(blocked.json));
+  assert.equal(blocked.json.code, 'ACTIVE_REQUEST_EXISTS');
+  assert.equal((await M.RideRequest.findById(broadcast._id)).requestStatus, 'broadcasting', 'a running request is left alone');
+
+  await M.RideRequest.updateOne({ _id: broadcast._id }, { $set: { expiresAt: new Date(Date.now() - 1000) } });
+  const r = await rideNow(server, rider.token);
+  assert.equal(r.status, 201, JSON.stringify(r.json));
+  assert.equal((await M.RideRequest.findById(broadcast._id)).requestStatus, 'expired');
 });
 
 test('the same clientRequestId is idempotent (a retried tap does not create a second request)', async () => {
@@ -323,6 +353,7 @@ test('simultaneous accepts: exactly one booking every time (20 rounds)', { timeo
     assert.equal(ok.length, 1, `round ${i}: ${results.map((r) => `${r.status}:${r.json?.code}`).join(',')}`);
     for (const r of results.filter((x) => x.status !== 200)) assert.equal(r.json.code, 'OFFER_TAKEN');
     assert.equal(await M.Booking.countDocuments({ rideRequestId: req.id }), 1);
+    assert.equal(await M.Notification.countDocuments({ userId: rider.user._id }), 1, 'the passenger is told once');
   }
 });
 
@@ -403,12 +434,6 @@ test('a live booking can be cancelled before boarding (no 15-minute cutoff) and 
 test('socket: only contacted drivers get live_offer, its payload has no ids or exact pickup; the passenger hears live_request_updated', async () => {
   const drivers = await driversOnline(4);
   const rider = await makePassenger(server);
-  const connect = (token: string) =>
-    new Promise<any>((resolve, reject) => {
-      const s = ioClient(server.baseUrl, { auth: { token }, transports: ['websocket'], forceNew: true });
-      s.on('connect', () => resolve(s));
-      s.on('connect_error', reject);
-    });
   const sockets = await Promise.all([...drivers.map((d) => connect(d.token)), connect(rider.token)]);
   const got: Record<number, any[]> = {};
   sockets.forEach((s, i) => {
@@ -427,5 +452,50 @@ test('socket: only contacted drivers get live_offer, its payload has no ids or e
     assert.deepEqual(objectIdsIn({ ...got[4][0].passenger, id: undefined, requestId: undefined }), []);
   } finally {
     sockets.forEach((s) => s.close());
+  }
+});
+
+test('an accept tells the passenger once: one stored notification and one new_notification, sent after the commit', async () => {
+  const drivers = await driversOnline(2);
+  const rider = await makePassenger(server);
+  const stored = () => M.Notification.find({ userId: rider.user._id }).lean();
+  const socket = await connect(rider.token);
+  const got: any[] = [];
+  const storedAtThatMoment: Promise<any[]>[] = [];
+  let rideAccepted = 0;
+  socket.on('new_notification', (n: any) => {
+    got.push(n);
+    storedAtThatMoment.push(stored());
+  });
+  socket.on('ride_accepted', () => rideAccepted++);
+  try {
+    const req = (await rideNow(server, rider.token)).json.data.request;
+    const [o1] = await offersFor(server, drivers[0].token);
+    const [o2] = await offersFor(server, drivers[1].token);
+    assert.equal((await stored()).length, 0, 'asking for a ride sends the passenger nothing');
+    const first = await accept(server, drivers[0].token, req.id, o1.offerId);
+    assert.equal(first.status, 200, JSON.stringify(first.json));
+    assert.equal((await accept(server, drivers[0].token, req.id, o1.offerId)).status, 200, 'a second tap');
+    assert.equal((await accept(server, drivers[1].token, req.id, o2.offerId)).status, 409, 'too late');
+    await new Promise((r) => setTimeout(r, 400));
+
+    assert.equal(got.length, 1, 'one pop-up');
+    const { createdAt, ...event } = got[0];
+    assert.ok(Date.parse(createdAt), 'has a time');
+    assert.deepEqual(event, {
+      type: 'RIDE_REQUEST_ACCEPTED',
+      title: 'Booking confirmed',
+      message: '1 seat(s) confirmed for your ride.',
+      actionUrl: '/student/bookings',
+      isRead: false,
+    });
+    assert.equal((await storedAtThatMoment[0]).length, 1, 'already saved when the pop-up arrives');
+    const rows = await stored();
+    assert.equal(rows.length, 1, 'one entry in the list');
+    for (const [key, value] of Object.entries(event)) assert.equal(rows[0][key], value, key);
+    assert.equal(String(rows[0].metadata.requestId), req.id);
+    assert.equal(rideAccepted, 1);
+  } finally {
+    socket.close();
   }
 });

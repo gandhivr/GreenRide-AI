@@ -16,6 +16,7 @@ import { CommuteSession, type ICommuteSession } from '../models/commuteSession.m
 import { RideRequest, RequestStatus, type IRideRequest, type ILiveOffer } from '../models/rideRequest.model.js';
 import { Ride, type IRide } from '../models/ride.model.js';
 import { Booking, BookingStatus } from '../models/booking.model.js';
+import { Notification } from '../models/notification.model.js';
 import { User, UserRole } from '../models/user.model.js';
 import { DriverProfile } from '../models/driverProfile.model.js';
 import { Vehicle } from '../models/vehicle.model.js';
@@ -522,6 +523,12 @@ export class LiveDispatchService {
         }
         const dup = await RideRequest.findOne({ passengerId, clientRequestId: trip.clientRequestId }).session(s).select('_id');
         if (dup) return { id: String(dup._id), created: false };
+        // An ordinary broadcast nobody answered in time is over: close it, or it would block "Ride now".
+        await RideRequest.updateMany(
+          { passengerId, requestStatus: RequestStatus.BROADCASTING, mode: { $ne: 'live' }, expiresAt: { $lte: now } },
+          { $set: { requestStatus: RequestStatus.EXPIRED } },
+          { session: s },
+        );
         const active = await RideRequest.findOne({ passengerId, requestStatus: RequestStatus.BROADCASTING }).session(s).select('_id');
         if (active) {
           throw ApiError.withCode(409, 'You already have a ride request open. Cancel it or wait for it to finish.', 'ACTIVE_REQUEST_EXISTS').withDetails({
@@ -798,6 +805,16 @@ export class LiveDispatchService {
 
         const summary = await this.bookingSummary(String(req._id), s);
         const view = requestView(claimed.toObject(), summary ? { ...summary, pickupEtaMin: offer.metrics?.pickupEtaMin } : null);
+        // The same notification as for a scheduled ride (RideBookingService.notify). In the app this is
+        // the one that shows a pop-up; the two events below only refresh what is on screen.
+        const notice = {
+          type: 'RIDE_REQUEST_ACCEPTED',
+          title: 'Booking confirmed',
+          message: `${req.seatsRequested} seat(s) confirmed for your ride.`,
+          actionUrl: '/student/bookings',
+        };
+        await Notification.create([{ userId: req.passengerId, ...notice, metadata: { requestId: req._id } }], { session: s });
+        after.push(() => emitToUser(req.passengerId, 'new_notification', { ...notice, isRead: false, createdAt: new Date() }));
         after.push(() => {
           emitToUser(req.passengerId, 'live_request_updated', view);
           emitToUser(req.passengerId, 'ride_accepted', {

@@ -11,7 +11,7 @@ import {
   Sparkles, Lock, BarChart3
 } from "lucide-react";
 import { fadeUp, stagger } from "@/components/student/motion";
-import { apiRequest, serverLogout } from "@/lib/ride-api";
+import { apiRequest, clearSessionAndNotify, serverLogout } from "@/lib/ride-api";
 import { useNotifications } from "@/lib/useNotifications";
 
 export const Route = createFileRoute("/student/_app/profile")({
@@ -64,7 +64,7 @@ function Profile() {
         if (bookingsRes.status === "fulfilled") {
           const raw = bookingsRes.value;
           const list = Array.isArray(raw) ? raw : Array.isArray(raw?.bookings) ? raw.bookings : [];
-          totalBookings = list.length;
+          totalBookings = raw?.total ?? list.length;
         }
 
         setProfile({
@@ -286,9 +286,7 @@ function Profile() {
                   try {
                     await serverLogout();
                   } catch {}
-                  ["accessToken", "refreshToken", "token", "authToken", "user", "userRole"].forEach((k) =>
-                    localStorage.removeItem(k)
-                  );
+                  clearSessionAndNotify();
                   window.location.assign("/login");
                 }}
               >

@@ -5,8 +5,16 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyMessages } from "@/components/realtime/EmptyStates";
-import { API_BASE_URL, apiRequest } from "@/lib/ride-api";
+import {
+  driverThreads,
+  passengerThreads,
+  type ChatBooking,
+  type RideThread,
+} from "@/lib/chat-threads";
+import { API_BASE_URL, apiRequest, type DriverRide } from "@/lib/ride-api";
+import { currentToken, retryWhenRefused } from "@/lib/live/live-socket";
 import { Send, Search, Lock, AlertCircle } from "lucide-react";
+import { toast } from "sonner";
 
 export interface ChatMessage {
   _id: string;
@@ -23,16 +31,9 @@ export interface ChatMessage {
   createdAt: string;
 }
 
-export interface RideThread {
-  id: string;
-  title: string;
-  subtitle: string;
-  status: string;
-  role: "driver" | "passenger";
-}
-
 export interface RideChatProps {
   roleFilter?: "driver" | "passenger" | "admin";
+  /** Opens the chat of this ride instead of the list. */
   initialRideId?: string;
   readOnlyOverride?: boolean;
 }
@@ -44,6 +45,7 @@ export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideCh
   const [activeThread, setActiveThread] = useState<RideThread | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
+  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [isReadOnly, setIsReadOnly] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -53,6 +55,7 @@ export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideCh
   const socketRef = useRef<Socket | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const currentUserId = useRef<string | null>(null);
+  const lastSent = useRef("");
 
   // Load User Info and Threads (Rides & Bookings)
   useEffect(() => {
@@ -68,88 +71,29 @@ export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideCh
           currentUserId.current = userRes.user._id;
         }
 
-        const loadedThreads: RideThread[] = [];
+        const listOf = async <T,>(path: string, key: string): Promise<T[]> => {
+          const data = await apiRequest<T[] | Record<string, T[]>>(path).catch((err) => {
+            if (roleFilter) throw err;
+            return []; // both lists were asked for, and a student has no hosted rides
+          });
+          return Array.isArray(data) ? data : (data?.[key] ?? []);
+        };
+        const [rides, bookings] = await Promise.all([
+          roleFilter === "passenger" ? [] : listOf<DriverRide>("/rides/my", "rides"),
+          roleFilter === "driver" ? [] : listOf<ChatBooking>("/bookings/my?limit=100", "bookings"),
+        ]);
+        const list = driverThreads(rides, initialRideId);
+        for (const t of passengerThreads(bookings))
+          if (!list.some((own) => own.id === t.id)) list.push(t);
 
-        // If specific ride requested directly (e.g. from live tracking or SOS audit)
-        if (initialRideId) {
-          try {
-            const rideRes = await apiRequest<{ ride: any }>(`/rides/${initialRideId}`);
-            const r = rideRes?.ride;
-            if (r) {
-              const directThread: RideThread = {
-                id: r._id,
-                title: `${r.source?.address || "Pickup"} → ${r.destination?.address || "Drop"}`,
-                subtitle: `Ride #${r._id.slice(-6).toUpperCase()} · ${r.rideStatus}`,
-                status: r.rideStatus,
-                role: roleFilter === "driver" ? "driver" : "passenger",
-              };
-              loadedThreads.push(directThread);
-              setActiveThread(directThread);
-              setMobileShowThread(true);
-            }
-          } catch (e) {
-            // direct ride fetch fallback
-          }
-        }
-
-        // 1. Fetch hosted rides (for driver role or general)
-        if (!roleFilter || roleFilter === "driver") {
-          try {
-            const ridesRes = await apiRequest<any>("/rides/my");
-            const ridesList = Array.isArray(ridesRes)
-              ? ridesRes
-              : Array.isArray(ridesRes?.rides)
-              ? ridesRes.rides
-              : [];
-
-            ridesList.forEach((r: any) => {
-              if (!loadedThreads.some((t) => t.id === r._id)) {
-                loadedThreads.push({
-                  id: r._id,
-                  title: `${r.source?.address || "Pickup"} → ${r.destination?.address || "Drop"}`,
-                  subtitle: `Driver Ride · ${new Date(r.departureTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`,
-                  status: r.rideStatus,
-                  role: "driver",
-                });
-              }
-            });
-          } catch (e) {
-            // ignore if not a driver
-          }
-        }
-
-        // 2. Fetch bookings (for passenger role or general)
-        if (!roleFilter || roleFilter === "passenger") {
-          try {
-            const bookingsData = await apiRequest<any>("/bookings/my");
-            const bookingsList = Array.isArray(bookingsData)
-              ? bookingsData
-              : Array.isArray(bookingsData?.bookings)
-              ? bookingsData.bookings
-              : [];
-
-            bookingsList.forEach((b: any) => {
-              const ride = b.rideId || {};
-              const rideId = typeof ride === "string" ? ride : ride._id || b.rideId;
-              if (rideId && !loadedThreads.some((t) => t.id === rideId)) {
-                loadedThreads.push({
-                  id: rideId,
-                  title: ride.source?.address ? `${ride.source.address} → ${ride.destination?.address || "Campus"}` : `Booked Ride #${b.seatNumber || 1}`,
-                  subtitle: `Passenger · Booking ${b.bookingStatus}`,
-                  status: b.bookingStatus,
-                  role: "passenger",
-                });
-              }
-            });
-          } catch (e) {
-            // ignore passenger load failure
-          }
-        }
-
-        setThreads(loadedThreads);
-        if (loadedThreads.length > 0 && !activeThread) {
-          setActiveThread(loadedThreads[0]);
-        }
+        const wanted = list.find((t) => t.id === initialRideId);
+        if (initialRideId && !wanted)
+          toast.info("This chat is not open yet", {
+            description: "You can write to each other as soon as the driver has accepted your request.",
+          });
+        setThreads(list);
+        setActiveThread(wanted ?? list[0] ?? null);
+        setMobileShowThread(Boolean(wanted));
       } catch (err: any) {
         setErrorMsg(err.message || "Failed to load chat threads");
       } finally {
@@ -169,34 +113,65 @@ export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideCh
 
     setErrorMsg(null);
     setMessages([]);
+    setIsReadOnly(activeThread.closed);
 
     // 1. Fetch REST chat history
-    apiRequest<{ messages: ChatMessage[]; isReadOnly: boolean }>(`/rides/${activeThread.id}/messages`)
-      .then((data) => {
-        setMessages(data.messages || []);
-        setIsReadOnly(readOnlyOverride || data.isReadOnly || false);
-      })
-      .catch((err) => {
-        setErrorMsg(err.message || "Could not load messages for this ride.");
-      });
+    let open = true;
+    const loadHistory = () =>
+      apiRequest<{ messages: ChatMessage[]; isReadOnly: boolean }>(`/rides/${activeThread.id}/messages`)
+        .then((data) => {
+          if (!open) return; // another chat was opened in the meantime
+          const history = data.messages || [];
+          // Keep what arrived over the live connection while the history was on its way.
+          setMessages((shown) => [
+            ...history,
+            ...shown.filter((m) => !history.some((h) => h._id === m._id)),
+          ]);
+          setIsReadOnly(activeThread.closed || readOnlyOverride || data.isReadOnly || false);
+        })
+        .catch((err) => {
+          // Who cancelled may no longer read the messages. "Closed" already says so.
+          if (open && !(activeThread.closed && err.status === 403))
+            setErrorMsg(err.message || "Could not load messages for this ride.");
+        });
+    void loadHistory();
+    if (activeThread.closed)
+      return () => {
+        open = false; // the server lets nobody into the room of a ride that is over
+      };
 
     // 2. Connect Socket.io
-    const socket = io(SOCKET_URL, {
-      auth: { token },
-      reconnectionAttempts: 5,
-    });
+    const socket = io(SOCKET_URL, { auth: currentToken });
+    const stopRetry = retryWhenRefused(socket);
     socketRef.current = socket;
 
+    // Messages sent while this phone had no connection are not repeated: read the history again.
+    let missed = false;
+    const onLost = () => {
+      missed = true;
+    };
+    socket.on("disconnect", onLost);
+    socket.on("connect_error", onLost);
     socket.on("connect", () => {
       socket.emit("join_room", { rideId: activeThread.id });
+      if (missed) {
+        setErrorMsg(null);
+        void loadHistory();
+      }
+      missed = false;
     });
 
     socket.on("chat_error", (err: { message: string }) => {
       setErrorMsg(err.message);
+      // Refused: put the text back so it is not lost (unless something new is being typed).
+      const refused = lastSent.current;
+      lastSent.current = "";
+      if (refused) setDraft((current) => current || refused);
     });
 
     socket.on("new_message", (msg: ChatMessage) => {
-      setMessages((prev) => [...prev, msg]);
+      if (msg.sender?._id === currentUserId.current) lastSent.current = "";
+      setMessages((prev) => (prev.some((m) => m._id === msg._id) ? prev : [...prev, msg]));
     });
 
     socket.on("user_typing", ({ userName, isTyping }: { userName: string; isTyping: boolean }) => {
@@ -204,6 +179,8 @@ export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideCh
     });
 
     return () => {
+      open = false;
+      stopRetry();
       socket.disconnect();
     };
   }, [activeThread, readOnlyOverride]);
@@ -220,13 +197,25 @@ export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideCh
       return;
     }
 
+    if (!socketRef.current.connected) {
+      setErrorMsg("Not connected, so your message was not sent. Please try again in a moment.");
+      return;
+    }
+
+    setErrorMsg(null);
+    lastSent.current = draft.trim();
     socketRef.current.emit("send_message", {
       rideId: activeThread.id,
-      message: draft.trim(),
+      message: lastSent.current,
     });
 
     setDraft("");
   };
+
+  const search = query.trim().toLowerCase();
+  const shownThreads = threads.filter((t) =>
+    `${t.title} ${t.subtitle}`.toLowerCase().includes(search),
+  );
 
   if (loading) {
     return (
@@ -240,14 +229,19 @@ export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideCh
     return (
       <div className="rounded-3xl border border-border/60 bg-card p-12 text-center">
         <EmptyMessages />
-        <h4 className="mt-4 text-base font-semibold text-foreground">No Active Ride Chats</h4>
+        <h4 className="mt-4 text-base font-semibold text-foreground">
+          {errorMsg ? "Could not load your chats" : "No Active Ride Chats"}
+        </h4>
         <p className="mt-1 text-xs text-muted-foreground max-w-sm mx-auto">
-          Private in-ride chat activates when you book a seat or offer a ride on campus. Messages are end-to-end isolated for ride participants.
+          {errorMsg ??
+            (roleFilter === "driver"
+              ? "The chat of a ride opens when a student has booked a seat. Only the people on that ride can read the messages."
+              : "The chat of a ride opens when your seat is booked. Only the people on that ride can read the messages.")}
         </p>
         <div className="mt-6 flex justify-center gap-3">
-          <a href="/student/find">
+          <a href={roleFilter === "driver" ? "/driver/offer" : "/student/find"}>
             <Button size="sm" className="bg-brand-gradient text-brand-foreground rounded-xl">
-              Find a Ride
+              {roleFilter === "driver" ? "Offer a Ride" : "Find a Ride"}
             </Button>
           </a>
         </div>
@@ -262,11 +256,22 @@ export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideCh
         <div className="p-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input placeholder="Search active rides…" className="pl-9 text-xs rounded-xl" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search your chats…"
+              aria-label="Search your chats"
+              className="pl-9 text-xs rounded-xl"
+            />
           </div>
         </div>
         <div className="max-h-[520px] divide-y divide-border overflow-y-auto">
-          {threads.map((t) => (
+          {shownThreads.length === 0 && (
+            <p className="p-4 text-center text-xs text-muted-foreground">
+              No chat matches your search.
+            </p>
+          )}
+          {shownThreads.map((t) => (
             <button
               key={t.id}
               onClick={() => {
@@ -295,23 +300,23 @@ export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideCh
       {/* Main Chat Panel (Shown on mobile if thread active) */}
       <div className={`flex min-h-[500px] flex-col ${!mobileShowThread ? "hidden md:flex" : "flex"}`}>
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-border/60 p-3 sm:p-4 bg-muted/20">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between gap-2 border-b border-border/60 p-3 sm:p-4 bg-muted/20">
+          <div className="flex min-w-0 items-center gap-2">
             <Button
               size="sm"
               variant="ghost"
               onClick={() => setMobileShowThread(false)}
-              className="md:hidden h-8 px-2 text-xs"
+              className="md:hidden h-8 shrink-0 px-2 text-xs"
             >
               ← All Chats
             </Button>
-            <div>
-              <div className="text-sm font-semibold truncate max-w-[200px] sm:max-w-md">{activeThread?.title}</div>
-              <div className="text-[11px] text-muted-foreground">{activeThread?.subtitle}</div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold truncate">{activeThread?.title}</div>
+              <div className="truncate text-[11px] text-muted-foreground">{activeThread?.subtitle}</div>
             </div>
           </div>
           {isReadOnly && (
-            <Badge variant="secondary" className="gap-1 text-xs">
+            <Badge variant="secondary" className="shrink-0 gap-1 whitespace-nowrap text-xs">
               <Lock className="h-3 w-3" /> Read-Only
             </Badge>
           )}
@@ -333,7 +338,7 @@ export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideCh
         >
           {messages.length === 0 ? (
             <div className="py-12 text-center text-xs text-muted-foreground">
-              No messages yet in this ride chat. Say hello!
+              {isReadOnly ? "This chat is closed." : "No messages yet in this ride chat. Say hello!"}
             </div>
           ) : (
             <AnimatePresence initial={false}>
@@ -380,16 +385,17 @@ export function RideChat({ roleFilter, initialRideId, readOnlyOverride }: RideCh
           <div className="flex items-center gap-2">
             <Input
               value={draft}
-              disabled={isReadOnly}
+              disabled={isReadOnly || readOnlyOverride}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-              placeholder={isReadOnly ? "Chat closed for completed/cancelled ride" : "Type a message…"}
+              placeholder={isReadOnly || readOnlyOverride ? "Chat closed" : "Type a message…"}
               className="rounded-2xl flex-1"
             />
             <Button
-              disabled={isReadOnly || !draft.trim()}
+              disabled={isReadOnly || readOnlyOverride || !draft.trim()}
               onClick={sendMessage}
               size="icon"
+              aria-label="Send message"
               className="rounded-2xl bg-brand-gradient text-brand-foreground"
             >
               <Send className="h-4 w-4" />

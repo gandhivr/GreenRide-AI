@@ -35,6 +35,8 @@ export interface IRideRequest extends Document {
   acceptedAt?: Date;
   expiresAt?: Date;
   requestTime: Date;
+  /** Broadcast: when the student wants to travel. Missing on older documents. */
+  departureTime?: Date;
   // ---- M6 live commute (all optional: older documents are unchanged) ----
   /** direct = on one ride; broadcast = legacy; live = Ride now. Missing on old documents. */
   mode?: 'direct' | 'broadcast' | 'live';
@@ -181,6 +183,9 @@ const rideRequestSchema: Schema<IRideRequest> = new Schema(
     requestTime: {
       type: Date,
       default: Date.now,
+    },
+    departureTime: {
+      type: Date,
     },
     // ---- M6 live commute ----
     mode: { type: String, enum: ['direct', 'broadcast', 'live'] },

@@ -13,6 +13,7 @@ import { BOARDING_CONFIG, validateBoardingConfig } from '../config/boarding.js';
 import { SUSTAINABILITY_CONFIG } from '../config/sustainability.js';
 import { canOfferRides } from './accessPolicy.service.js';
 import { ApiError } from '../utils/ApiError.util.js';
+import { formatIndiaDateTime } from '../utils/time.util.js';
 import { logger } from '../config/logger.js';
 import { checkTransactionSupport } from '../config/db.js';
 import { env } from '../config/env.js';
@@ -23,6 +24,52 @@ import { CommuteSession } from '../models/commuteSession.model.js';
 async function endLiveSessionForRide(rideId: string, reason: 'ride_completed' | 'ride_cancelled'): Promise<void> {
   const { CommuteSessionService } = await import('./commuteSession.service.js');
   await CommuteSessionService.endForRide(rideId, reason);
+}
+
+/** A message for one person: stored inside the transaction, sent to their open app after the commit. */
+interface PersonalNotice {
+  userId: mongoose.Types.ObjectId;
+  type: string;
+  title: string;
+  message: string;
+  actionUrl: string;
+}
+
+/** The change is already saved when this runs, so a failing socket is logged and never thrown. */
+function emitSafely(send: (io: NonNullable<ReturnType<typeof getIO>>) => void): void {
+  try {
+    const io = getIO();
+    if (io) send(io);
+  } catch (err: any) {
+    logger.warn(`[RideExecutionService] live update not sent: ${err?.message || err}`);
+  }
+}
+
+function sendNotice({ userId, ...notice }: PersonalNotice): void {
+  emitSafely((io) => {
+    io.to(`user:${userId.toString()}`).emit('new_notification', { ...notice, isRead: false, createdAt: new Date() });
+  });
+}
+
+/** For a ride cancelled without `cancelDriverRide`: close the requests still waiting on it and tell those students. */
+export async function closeWaitingRequests(ride: Pick<IRide, '_id' | 'departureTime'>): Promise<void> {
+  const waiting = await RideRequest.find({ rideId: ride._id, requestStatus: RequestStatus.PENDING }).select('passengerId');
+  for (const request of waiting) {
+    const closed = await RideRequest.updateOne(
+      { _id: request._id, requestStatus: RequestStatus.PENDING },
+      { $set: { requestStatus: RequestStatus.CANCELLED } }
+    );
+    if (!closed.modifiedCount) continue;
+    const notice: PersonalNotice = {
+      userId: request.passengerId,
+      type: 'RIDE_REQUEST_CANCELLED',
+      title: 'Ride cancelled',
+      message: `The ride you asked to join (${formatIndiaDateTime(ride.departureTime)}) was cancelled. You can search for another ride.`,
+      actionUrl: '/student/bookings',
+    };
+    await Notification.create([{ ...notice, isRead: false }]);
+    sendNotice(notice);
+  }
 }
 
 function encryptOtp(otp: string, secret: string): string {
@@ -272,11 +319,19 @@ export class RideExecutionService {
     const secret = BOARDING_CONFIG.BOARDING_OTP_SECRET;
     const computedHash = crypto.createHmac('sha256', secret).update(`${booking._id}:${inputOtp.trim()}`).digest('hex');
 
-    const match = crypto.timingSafeEqual(Buffer.from(computedHash, 'hex'), Buffer.from(booking.rideOTPHash, 'hex'));
+    const computedBuf = Buffer.from(computedHash, 'hex');
+    const storedBuf = Buffer.from(booking.rideOTPHash, 'hex');
+    const match = computedBuf.length === storedBuf.length && crypto.timingSafeEqual(computedBuf, storedBuf);
 
     if (!match) {
-      booking.otpFailedAttempts = (booking.otpFailedAttempts || 0) + 1;
-      await booking.save();
+      const updated = await Booking.findByIdAndUpdate(
+        booking._id,
+        { $inc: { otpFailedAttempts: 1 } },
+        { new: true },
+      );
+      if ((updated?.otpFailedAttempts || 0) >= BOARDING_CONFIG.MAX_FAILED_OTP_ATTEMPTS) {
+        throw new ApiError(429, 'Maximum failed boarding attempts reached. Ask passenger to generate a new code.');
+      }
       throw new ApiError(400, 'Invalid boarding code. Please check and try again.');
     }
 
@@ -724,7 +779,7 @@ export class RideExecutionService {
       throw new ApiError(400, `Cancellation cutoff period of ${BOARDING_CONFIG.PASSENGER_CANCELLATION_CUTOFF_MINUTES} minutes before departure has passed.`);
     }
 
-    return this.withTransaction(async (session) => {
+    const result = await this.withTransaction(async (session) => {
       // 1. Atomic conditional status update from CONFIRMED -> CANCELLED inside session
       const updatedBooking = await Booking.findOneAndUpdate(
         { _id: bookingId, passengerId, bookingStatus: BookingStatus.CONFIRMED },
@@ -762,22 +817,25 @@ export class RideExecutionService {
       }
 
       // 4. Dispatch Notifications inside session
-      await Notification.create(
-        [
-          {
-            userId: updatedBooking.driverId,
-            title: 'Booking Cancelled',
-            message: `A passenger has cancelled their booking for your ride on ${ride.departureTime.toLocaleString()}.`,
-            type: 'BOOKING_UPDATE',
-            isRead: false,
-          },
-        ],
-        session ? { session } : {}
-      );
+      const notice: PersonalNotice = {
+        userId: updatedBooking.driverId,
+        type: 'BOOKING_UPDATE',
+        title: 'Booking Cancelled',
+        message: `A passenger has cancelled their booking for your ride on ${formatIndiaDateTime(ride.departureTime)}.`,
+        actionUrl: '/driver/manage',
+      };
+      await Notification.create([{ ...notice, isRead: false }], session ? { session } : {});
 
       logger.info(`[RideExecutionService] Passenger cancelled booking ${bookingId}, restored ${updatedBooking.seatsBooked} seats.`);
-      return updatedBooking;
+      return { booking: updatedBooking, notice };
     });
+
+    // Side effects run only after a successful commit (the work callback may be retried).
+    // The passenger is no longer on this ride, so their open apps stop receiving the driver's position.
+    emitSafely((io) => io.in(`user:${passengerId.toString()}`).socketsLeave(`ride:${ride._id.toString()}`));
+    sendNotice(result.notice);
+
+    return result.booking;
   }
 
   /**
@@ -796,12 +854,13 @@ export class RideExecutionService {
     while (attempts < maxAttempts) {
       attempts++;
       try {
-        const cancelledRide = await this.withTransaction(async (session) => {
+        // `notices` is null when the ride was already cancelled: then nobody is told again.
+        const result = await this.withTransaction(async (session): Promise<{ ride: IRide; notices: PersonalNotice[] | null }> => {
           const ride = await Ride.findOne({ _id: rideId, driverId, isDeleted: false }).session(session || null);
           if (!ride) {
             const check = await Ride.findOne({ _id: rideId, driverId }).session(session || null);
             if (check && check.rideStatus === RideStatus.CANCELLED) {
-              return check;
+              return { ride: check, notices: null };
             }
             throw new ApiError(404, 'Ride not found');
           }
@@ -810,7 +869,7 @@ export class RideExecutionService {
             throw new ApiError(400, 'Cannot cancel a completed ride');
           }
           if (ride.rideStatus === RideStatus.CANCELLED) {
-            return ride;
+            return { ride, notices: null };
           }
 
           ride.rideStatus = RideStatus.CANCELLED;
@@ -821,6 +880,9 @@ export class RideExecutionService {
             rideId: ride._id,
             bookingStatus: { $in: [BookingStatus.CONFIRMED, BookingStatus.ONGOING] },
           }).session(session || null);
+
+          const when = formatIndiaDateTime(ride.departureTime);
+          const notices = new Map<string, PersonalNotice>(); // one per person
 
           for (const b of activeBookings) {
             b.bookingStatus = BookingStatus.CANCELLED;
@@ -835,20 +897,57 @@ export class RideExecutionService {
               );
             }
 
-            await Notification.create([{
+            notices.set(b.passengerId.toString(), {
               userId: b.passengerId,
-              title: 'Ride Cancelled by Driver ⚠️',
-              message: `Your ride scheduled for ${ride.departureTime.toLocaleString()} was cancelled by the driver.`,
               type: 'RIDE_UPDATE',
-              isRead: false,
-            }], session ? { session } : {});
+              title: 'Ride Cancelled by Driver ⚠️',
+              message: `Your ride scheduled for ${when} was cancelled by the driver.`,
+              actionUrl: '/student/bookings',
+            });
+          }
+
+          // Students still waiting for this driver's answer will not get one: close their requests too.
+          const waiting = await RideRequest.find({ rideId: ride._id, requestStatus: RequestStatus.PENDING })
+            .select('passengerId')
+            .session(session || null);
+          await RideRequest.updateMany(
+            { _id: { $in: waiting.map((r) => r._id) }, requestStatus: RequestStatus.PENDING },
+            { $set: { requestStatus: RequestStatus.CANCELLED } },
+            session ? { session } : {}
+          );
+          for (const r of waiting) {
+            if (notices.has(r.passengerId.toString())) continue;
+            notices.set(r.passengerId.toString(), {
+              userId: r.passengerId,
+              type: 'RIDE_REQUEST_CANCELLED',
+              title: 'Ride cancelled by the driver',
+              message: `The driver cancelled the ride you asked to join (${when}). You can search for another ride.`,
+              actionUrl: '/student/bookings',
+            });
+          }
+
+          for (const notice of notices.values()) {
+            await Notification.create([{ ...notice, isRead: false }], session ? { session } : {});
           }
 
           logger.info(`[RideExecutionService] Driver cancelled ride ${rideId}`);
-          return ride;
+          return { ride, notices: [...notices.values()] };
         });
+
+        // Side effects run only after a successful commit (the work callback may be retried).
+        if (result.notices) {
+          // The ride room only: the people told below would otherwise see two pop-ups.
+          emitSafely((io) => {
+            io.to(`ride:${rideId}`).emit('ride_status_updated', {
+              rideId,
+              status: RideStatus.CANCELLED,
+              message: 'The driver cancelled this ride.',
+            });
+          });
+          result.notices.forEach(sendNotice);
+        }
         await endLiveSessionForRide(rideId, 'ride_cancelled');
-        return cancelledRide;
+        return result.ride;
       } catch (error: any) {
         if (error instanceof ApiError && error.statusCode === 503) {
           throw error;

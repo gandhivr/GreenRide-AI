@@ -7,6 +7,7 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { ArrowRight, Mail, Loader2, CheckCircle2, AlertCircle } from "lucide-react";
 import { StatusFeedback, type FeedbackKind } from "@/components/student/StatusFeedback";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { RESEND_WAIT_SECONDS } from "@/lib/otp";
 
 const STEPS = ["Create account", "Verify Email OTP", "Dashboard Ready"];
 
@@ -17,13 +18,11 @@ export const Route = createFileRoute("/student/otp")({
 function OtpPage() {
   const navigate = useNavigate();
   const [otp, setOtp] = useState("");
-  const [seconds, setSeconds] = useState(30);
+  const [seconds, setSeconds] = useState(RESEND_WAIT_SECONDS);
   const [feedback, setFeedback] = useState<FeedbackKind>(null);
   const [msg, setMsg] = useState("");
   const [resendStatus, setResendStatus] = useState("");
-  const [email, setEmail] = useState(() => {
-    return localStorage.getItem("student_email") || localStorage.getItem("userEmail") || "";
-  });
+  const [email, setEmail] = useState("");
   const submitted = useRef(false);
 
   useEffect(() => {
@@ -40,8 +39,8 @@ function OtpPage() {
   }, [seconds]);
 
   async function handleResend() {
-    if (seconds > 0) return;
-    setSeconds(30);
+    if (seconds > 0 || submitted.current) return;
+    setSeconds(RESEND_WAIT_SECONDS);
     setResendStatus("Sending fresh verification code…");
 
     try {
@@ -63,6 +62,7 @@ function OtpPage() {
 
   async function verifyCode(codeToVerify: string) {
     if (!codeToVerify || codeToVerify.length !== 6) return;
+    if (submitted.current) return; // a check is running or has succeeded
     submitted.current = true;
     setFeedback("loading");
     setMsg("Verifying 6-digit confirmation code…");
@@ -147,7 +147,9 @@ function OtpPage() {
           <Mail className="h-4 w-4 text-primary" /> Confirmation Code Sent
         </div>
         <div className="mt-1">
-          Check your inbox at <span className="font-mono font-medium text-foreground">{email}</span> and enter the 6-digit code below.
+          Check your inbox at{" "}
+          <span className="font-mono font-medium text-foreground">{email || "your email"}</span> and
+          enter the 6-digit code below.
         </div>
         <div className="mt-2">
           If you started signing up before, use the password from your first attempt — or use Forgot password after verifying.
@@ -160,12 +162,12 @@ function OtpPage() {
         className="mt-6 flex justify-center"
       >
         <InputOTP maxLength={6} value={otp} onChange={setOtp} autoFocus>
-          <InputOTPGroup className="gap-2 sm:gap-3">
+          <InputOTPGroup className="gap-1.5 sm:gap-3">
             {[0, 1, 2, 3, 4, 5].map((i) => (
               <InputOTPSlot
                 key={i}
                 index={i}
-                className="h-13 w-11 sm:h-14 sm:w-12 text-2xl font-bold rounded-2xl border border-border/80 shadow-sm"
+                className="h-12 w-9 min-[380px]:w-10 sm:h-14 sm:w-12 text-2xl font-bold rounded-2xl border border-border/80 shadow-sm"
               />
             ))}
           </InputOTPGroup>

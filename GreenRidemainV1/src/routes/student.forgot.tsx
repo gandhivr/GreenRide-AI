@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useHydrated } from "@tanstack/react-router";
 import { useState } from "react";
 import { StepShell } from "@/components/auth/StepShell";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,7 @@ async function postAuth(path: string, body: Record<string, string>): Promise<str
  * new password with it. The first step answers the same way whether or not the account exists.
  */
 function ForgotPassword() {
+  const hydrated = useHydrated();
   const [step, setStep] = useState<"email" | "code" | "done">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -114,7 +115,7 @@ function ForgotPassword() {
               />
             </div>
           </div>
-          <Button type="submit" disabled={busy} className="h-11 w-full rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow">
+          <Button type="submit" disabled={busy || !hydrated} className="h-11 w-full rounded-2xl bg-brand-gradient text-brand-foreground shadow-glow">
             {busy ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}
             Send code <ArrowRight className="ml-1 h-4 w-4" />
           </Button>

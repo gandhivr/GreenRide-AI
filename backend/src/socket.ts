@@ -21,6 +21,15 @@ export interface AuthenticatedSocket extends Socket {
 
 const socketMessageRateLimit = new Map<string, number[]>();
 const lastDbSyncMap = new Map<string, number>();
+const driverVerifiedCache = new Map<string, { ok: boolean; expiresAt: number }>();
+const rideMetaCache = new Map<string, { data: any; expiresAt: number }>();
+const SOCKET_META_TTL_MS = 15_000;
+
+function pruneMapIfLarge<K, V>(map: Map<K, V>, maxSize = 2000) {
+  if (map.size <= maxSize) return;
+  const firstKey = map.keys().next().value;
+  if (firstKey !== undefined) map.delete(firstKey);
+}
 
 let ioInstance: Server | null = null;
 
@@ -218,19 +227,51 @@ export function initializeSocket(httpServer: HttpServer): Server {
           return;
         }
 
-        const driverProfile = await DriverProfile.findOne({ userId: socket.user._id });
-        if (!driverProfile || driverProfile.verificationStatus !== VerificationLifecycleStatus.VERIFIED) {
+        const nowMs = Date.now();
+        const driverCacheKey = socket.user._id.toString();
+        let driverEntry = driverVerifiedCache.get(driverCacheKey);
+        if (!driverEntry || driverEntry.expiresAt < nowMs) {
+          const driverProfile = await DriverProfile.findOne({ userId: socket.user._id })
+            .select('verificationStatus')
+            .lean();
+          driverEntry = {
+            ok: Boolean(driverProfile && driverProfile.verificationStatus === VerificationLifecycleStatus.VERIFIED),
+            expiresAt: nowMs + SOCKET_META_TTL_MS,
+          };
+          driverVerifiedCache.set(driverCacheKey, driverEntry);
+          pruneMapIfLarge(driverVerifiedCache);
+        }
+        if (!driverEntry.ok) {
           socket.emit('location_error', { message: 'Only approved, verified drivers can emit location.' });
           return;
         }
 
         const { rideId, latitude, longitude, heading, speed, accuracyMeters } = payload;
-        if (typeof latitude !== 'number' || typeof longitude !== 'number') return;
+        if (
+          typeof latitude !== 'number' ||
+          typeof longitude !== 'number' ||
+          !Number.isFinite(latitude) ||
+          !Number.isFinite(longitude) ||
+          latitude < -90 ||
+          latitude > 90 ||
+          longitude < -180 ||
+          longitude > 180
+        ) {
+          return;
+        }
 
-        // Verify driver assignment and terminal ride privacy
-        const ride = await Ride.findById(rideId)
-          .select('driverId rideStatus isDeleted vehicleId availableSeats bookedSeats pricePerSeat source destination rideVisibility allowWomenOnly')
-          .populate('vehicleId', 'vehicleType model');
+        // Verify driver assignment and terminal ride privacy (short TTL cache avoids 2 DB queries every 1.5s)
+        let rideEntry = rideMetaCache.get(rideId);
+        if (!rideEntry || rideEntry.expiresAt < nowMs) {
+          const rideDoc = await Ride.findById(rideId)
+            .select('driverId rideStatus isDeleted vehicleId availableSeats bookedSeats pricePerSeat rideVisibility allowWomenOnly')
+            .populate('vehicleId', 'vehicleType model')
+            .lean();
+          rideEntry = { data: rideDoc, expiresAt: nowMs + SOCKET_META_TTL_MS };
+          rideMetaCache.set(rideId, rideEntry);
+          pruneMapIfLarge(rideMetaCache);
+        }
+        const ride = rideEntry.data;
         if (!ride || ride.driverId.toString() !== socket.user._id.toString() || ride.isDeleted) {
           socket.emit('location_error', { message: 'Unauthorized: You are not the assigned driver for this ride.' });
           return;
@@ -246,6 +287,8 @@ export function initializeSocket(httpServer: HttpServer): Server {
         ];
 
         if (!activeStatuses.includes(ride.rideStatus)) {
+          lastDbSyncMap.delete(rideId);
+          rideMetaCache.delete(rideId);
           if (ride.rideStatus === RideStatus.COMPLETED || ride.rideStatus === RideStatus.CANCELLED) {
             socket.emit('location_error', { message: 'Ride has concluded. Location broadcasting is terminated.' });
           } else {
@@ -385,7 +428,7 @@ export function initializeSocket(httpServer: HttpServer): Server {
           seen: false,
         });
 
-        const populatedChat = await Chat.findById(chatDoc._id).populate('sender', 'fullName role email');
+        const populatedChat = await Chat.findById(chatDoc._id).populate('sender', 'fullName role').lean();
 
         // Broadcast to room
         const roomName = `ride:${rideId}`;

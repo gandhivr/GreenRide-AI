@@ -56,7 +56,8 @@ const PENDING_COPY = {
   reject: {
     title: "Reject driver",
     confirm: "Reject driver",
-    description: "The driver is told why and can resubmit.",
+    description:
+      "The driver is told why and cannot send documents again unless you request a correction.",
     destructive: true,
   },
   request_correction: {
@@ -136,6 +137,12 @@ export function DriverDetailSheet({
     } catch (e) {
       if (currentId.current === startedFor) {
         setActionError(e instanceof Error ? e.message : "Action failed");
+        // 409: the driver is not as shown any more. Close the dialog and show the new state first.
+        if ((e as { status?: number }).status === 409) {
+          setPending(null);
+          onChanged();
+          await load();
+        }
       }
     } finally {
       setBusy(false);
@@ -151,6 +158,8 @@ export function DriverDetailSheet({
       apiRequest("/driver/verification/admin/review", "POST", {
         driverProfileId: displayed.driverProfile._id,
         action,
+        // The version on screen: the server refuses a decision about documents nobody saw.
+        seenAt: displayed.driverProfile.updatedAt,
         ...(reason ? { reason } : {}),
       }),
     );
@@ -216,6 +225,7 @@ export function DriverDetailSheet({
             <section className="grid grid-cols-2 gap-3 rounded-xl border border-border/60 p-3">
               <Field label="Name on student ID" value={profile.studentName} />
               <Field label="Student ID" value={profile.studentId} mono />
+              <Field label="Name in the LJ record" value={profile.studentMasterMatchedName} />
               <Field label="College" value={profile.college} />
               <Field label="Course" value={profile.course} />
               <Field label="Licence number" value={profile.drivingLicenseNumber} mono />
@@ -293,16 +303,18 @@ export function DriverDetailSheet({
             ) : null}
 
             <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+              {canReview && (inReview || (status === "REJECTED" && !revoked)) ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => setPending({ kind: "request_correction" })}
+                >
+                  Request correction
+                </Button>
+              ) : null}
               {canReview && inReview ? (
                 <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => setPending({ kind: "request_correction" })}
-                  >
-                    Request correction
-                  </Button>
                   <Button
                     size="sm"
                     variant="outline"
@@ -327,7 +339,7 @@ export function DriverDetailSheet({
                   size="sm"
                   disabled={busy}
                   onClick={() => void review("approve")}
-                  title={vehicle ? "The vehicle is reviewed separately" : undefined}
+                  title={vehicle && revoked ? "The vehicle is reviewed separately" : undefined}
                 >
                   <RotateCcw className="mr-1 h-4 w-4" /> Reinstate driver
                 </Button>

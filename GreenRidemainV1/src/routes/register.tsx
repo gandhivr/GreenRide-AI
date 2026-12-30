@@ -24,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { API_BASE_URL } from "@/lib/ride-api";
+import { SlowServerNote } from "@/components/auth/SlowServerNote";
 import { cn } from "@/lib/utils";
 import { FormAlert, LiveStatus } from "@/components/a11y/LiveRegion";
 
@@ -110,6 +111,7 @@ function RegisterPage() {
           fullName,
           email: cleanEmail,
           password,
+          phone: phone.trim() || undefined,
         }),
       });
 
@@ -401,6 +403,8 @@ function RegisterPage() {
                 </span>
               </label>
             </div>
+
+            <SlowServerNote active={loading} />
 
             {/* Submit Button */}
             <Button

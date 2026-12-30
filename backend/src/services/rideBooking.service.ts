@@ -1,12 +1,13 @@
 import mongoose, { ClientSession } from "mongoose";
 import { z } from "zod";
 import { Ride, IRide, RideStatus } from "../models/ride.model.js";
-import { RideRequest, RequestStatus } from "../models/rideRequest.model.js";
+import { RideRequest, IRideRequest, RequestStatus } from "../models/rideRequest.model.js";
 import { Booking, BookingStatus } from "../models/booking.model.js";
 import { User, UserRole } from "../models/user.model.js";
 import { DriverProfile } from "../models/driverProfile.model.js";
 import { Vehicle } from "../models/vehicle.model.js";
 import { Notification } from "../models/notification.model.js";
+import { RatingReview } from "../models/ratingReview.model.js";
 import { isAccountActive, canOfferRides } from "./accessPolicy.service.js";
 import { ApiError } from "../utils/ApiError.util.js";
 import { logger } from "../config/logger.js";
@@ -16,6 +17,7 @@ import { getIO } from "../socket.js";
 import { RideService } from "./ride.service.js";
 import { RecurringTemplate, TemplateStatus } from "../models/recurringTemplate.model.js";
 import { projectOntoRoute, rideRoute } from "./routeGeometry.js";
+import { formatIndiaDateTime } from "../utils/time.util.js";
 
 const seatsSchema = z.object({
   seatsRequested: z.number().int().min(1).max(8),
@@ -32,11 +34,16 @@ const directRequestSchema = seatsSchema.extend({
 });
 /** Same as the maximum search radius: a request can't be further from the route than search allows. */
 const MAX_REQUEST_POINT_OFFSET_M = 10_000;
+/** Drivers are asked about a broadcast when their route is this near to the pickup and the drop. */
+const BROADCAST_RADIUS_M = 3_000;
 const published = [RideStatus.UPCOMING, RideStatus.SCHEDULED];
+/** A broadcast may be answered with a ride (or a regular trip) up to this long before or after the wanted time. */
+const BROADCAST_WINDOW_MIN = 90;
+const nearInTime = (a: Date, b: Date) => Math.abs(a.getTime() - b.getTime()) <= BROADCAST_WINDOW_MIN * 60_000;
 const requestFields =
-  "rideId driverId passengerId requestStatus pickupPoint dropPoint seatsRequested requestTime acceptedAt expiresAt aiMatchScore eligibleDrivers";
+  "rideId driverId passengerId requestStatus pickupPoint dropPoint seatsRequested requestTime departureTime acceptedAt expiresAt aiMatchScore";
 const bookingFields =
-  "rideId passengerId driverId rideRequestId bookingStatus seatsBooked bookingTime otpVerified boardedAt";
+  "rideId passengerId driverId rideRequestId bookingStatus cancellationReason seatsBooked bookingTime otpVerified boardedAt";
 const rideFields =
   "source destination departureTime rideStatus availableSeats bookedSeats driverId vehicleId";
 /** Side effects (socket emits) queued inside a transaction and run only after it commits. */
@@ -52,6 +59,13 @@ const notificationTypes = [
 
 /** What a driver may see about a passenger: the name and whether the student ID was checked (status only). */
 const PASSENGER_PUBLIC = "fullName studentVerification.status";
+/**
+ * What an asked driver may see of a broadcast's pickup or drop before accepting it: the place name.
+ * The app's GPS button and map write the exact position into the address, so that part is cut out.
+ */
+const placeOnly = (point?: { address?: string }) => ({
+  address: (point?.address ?? "").replace(/\s*\(\s*-?\d+\.\d+\s*,\s*-?\d+\.\d+\s*\)/g, "").trim() || "nearby",
+});
 
 export class RideBookingService {
   static async manifest(userId:string,rideId:string) {
@@ -325,12 +339,12 @@ export class RideBookingService {
    * The passenger's own pickup/drop on this ride. Clients that send nothing keep the legacy
    * behaviour (whole ride). Sent points must lie near the route, pickup before drop.
    */
-  private static passengerSegment(ride: IRide, pickup?: RequestPoint, drop?: RequestPoint) {
+  private static passengerSegment(ride: IRide, pickup?: RequestPoint, drop?: RequestPoint, maxOffsetM = MAX_REQUEST_POINT_OFFSET_M) {
     const route = rideRoute(ride as any);
     const place = (p: RequestPoint | undefined, fallback: any, label: string) => {
       if (!p) return { point: fallback, along: null as number | null };
       const proj = projectOntoRoute(route, [p.longitude, p.latitude]);
-      if (!proj || proj.offsetM > MAX_REQUEST_POINT_OFFSET_M)
+      if (!proj || proj.offsetM > maxOffsetM)
         throw new ApiError(400, `Your ${label} is too far from this ride's route. Search again from a nearer point.`);
       return { point: this.toGeoPoint(p), along: proj.alongM };
     };
@@ -367,7 +381,7 @@ export class RideBookingService {
     drop: [number, number],
     departure: Date,
     passengerId: string,
-    radiusMeters = 3000,
+    radiusMeters = BROADCAST_RADIUS_M,
   ): Promise<string[]> {
     const radius = radiusMeters / 6378100;
     const near = (field: string, c: [number, number]) => ({
@@ -387,7 +401,6 @@ export class RideBookingService {
     }).select("driverId vehicleId departureTime returnDepartureTime");
 
     // Time-of-day window (IST): the outbound or the return time must be within +-90 minutes.
-    const WINDOW_MIN = 90;
     const toMinutes = (hhmm?: string) => {
       const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm ?? "");
       return m ? Number(m[1]) * 60 + Number(m[2]) : null;
@@ -398,7 +411,7 @@ export class RideBookingService {
       const mins = toMinutes(hhmm);
       if (mins === null) return false;
       const diff = Math.abs(mins - requestMinutes);
-      return Math.min(diff, 1440 - diff) <= WINDOW_MIN;
+      return Math.min(diff, 1440 - diff) <= BROADCAST_WINDOW_MIN;
     };
     const timeMatched = templates.filter((t) => withinWindow(t.departureTime) || withinWindow(t.returnDepartureTime));
     const driverIds = [...new Set(timeMatched.map((t) => t.driverId.toString()))];
@@ -448,10 +461,21 @@ export class RideBookingService {
       throw new ApiError(403, "An active verified student account is required");
     }
 
-    const activeExisting = await RideRequest.findOne({
-      passengerId,
-      requestStatus: { $in: [RequestStatus.PENDING, RequestStatus.BROADCASTING] },
-    });
+    // Nobody answered in time: close it, or it would block this student for good.
+    await RideRequest.updateMany(
+      { passengerId, requestStatus: RequestStatus.BROADCASTING, mode: { $ne: "live" }, expiresAt: { $lte: new Date() } },
+      { $set: { requestStatus: RequestStatus.EXPIRED } },
+    );
+    // A request still waiting on a cancelled or departed ride can never be answered, so it is not active.
+    const waitingRideIds = await RideRequest.find({ passengerId, requestStatus: RequestStatus.PENDING }).distinct("rideId");
+    const activeExisting =
+      (await RideRequest.exists({ passengerId, requestStatus: RequestStatus.BROADCASTING })) ||
+      (await Ride.exists({
+        _id: { $in: waitingRideIds },
+        isDeleted: false,
+        rideStatus: { $in: published },
+        departureTime: { $gt: new Date() },
+      }));
     if (activeExisting) {
       throw new ApiError(409, "You already have an active ride request in progress");
     }
@@ -459,6 +483,8 @@ export class RideBookingService {
     // Ride search interprets dates as campus (IST) days, so "today" must be the IST date too
     // (a UTC date is "yesterday" between 00:00 and 05:30 IST).
     const departureDate = input.departureDate || RideBookingService.istDate(new Date());
+    const travelTime = input.departureTime ? new Date(input.departureTime) : undefined;
+    const wanted = travelTime && !isNaN(travelTime.getTime()) ? travelTime : undefined;
     const searchResult = await RideService.searchRides({
       sourceLng: String(pCoords[0]),
       sourceLat: String(pCoords[1]),
@@ -466,11 +492,18 @@ export class RideBookingService {
       destinationLat: String(dCoords[1]),
       departureDate,
       availableSeats: String(seats),
-      pickupRadius: String(input.pickupRadius || "3000"),
-      destinationRadius: String(input.destinationRadius || "3000"),
+      pickupRadius: String(input.pickupRadius || BROADCAST_RADIUS_M),
+      destinationRadius: String(input.destinationRadius || BROADCAST_RADIUS_M),
+      limit: "50",
     });
 
-    const foundRides: any[] = searchResult.rides || [];
+    // The search covers the whole day. Ask only drivers who leave around the wanted time, and not for a
+    // ride this student has already booked once (even a cancelled booking cannot be made again).
+    const inTime: any[] = (searchResult.rides || []).filter(
+      (r: any) => !wanted || nearInTime(new Date(r.departureTime), wanted),
+    );
+    const bookedBefore = await this.ridesBookedBefore(passengerId, inTime.map((r) => r._id));
+    const foundRides = inTime.filter((r) => !bookedBefore.has(String(r._id))).slice(0, 10);
     let candidateRides: any[] = foundRides.map((r: any) => r._id);
     let eligibleDrivers: string[] = [...new Set(foundRides.map((r: any) => ((r.driverId as any)?._id || r.driverId).toString()))];
     const matchScore: number = foundRides.length ? (foundRides[0] as any).matchScore || 85 : 70;
@@ -478,11 +511,10 @@ export class RideBookingService {
     if (foundRides.length === 0) {
       // No published ride yet: fall back to verified drivers who regularly travel this corridor
       // (active recurring commute template). They can publish a ride and then accept the request.
-      const departure = input.departureTime ? new Date(input.departureTime) : new Date();
       eligibleDrivers = await RideBookingService.findCorridorDrivers(
         pCoords as [number, number],
         dCoords as [number, number],
-        isNaN(departure.getTime()) ? new Date() : departure,
+        wanted ?? new Date(),
         passengerId,
       );
       candidateRides = [];
@@ -494,6 +526,7 @@ export class RideBookingService {
     const [request] = await RideRequest.create([
       {
         passengerId,
+        ...(wanted ? { departureTime: wanted } : {}),
         pickupPoint: input.pickupPoint,
         dropPoint: input.dropPoint,
         seatsRequested: seats,
@@ -507,22 +540,24 @@ export class RideBookingService {
 
     const io = getIO();
     for (const dId of eligibleDrivers) {
-      await Notification.create([
-        {
-          userId: new mongoose.Types.ObjectId(dId),
-          type: "RIDE_REQUEST_RECEIVED",
-          title: "New Ride Request Nearby! 🚗",
-          message: `${seats} passenger(s) requesting pickup at ${input.pickupPoint.address || "nearby"}.`,
-          actionUrl: "/driver/requests",
-          metadata: { requestId: request._id },
-        },
-      ]);
+      const emits: AfterCommit = [];
+      await this.notify(
+        undefined,
+        emits,
+        new mongoose.Types.ObjectId(dId),
+        "RIDE_REQUEST_RECEIVED",
+        "New Ride Request Nearby! 🚗",
+        `${seats} passenger(s) requesting pickup at ${placeOnly(input.pickupPoint).address}.`,
+        request._id,
+        true,
+      );
+      for (const emit of emits) emit();
 
       if (io) {
         io.to(`user:${dId}`).emit("new_ride_request", {
           requestId: request._id,
-          pickupPoint: input.pickupPoint,
-          dropPoint: input.dropPoint,
+          pickupLocation: placeOnly(input.pickupPoint).address,
+          dropLocation: placeOnly(input.dropPoint).address,
           seatsRequested: seats,
           requestTime: request.createdAt,
           matchScore,
@@ -545,6 +580,99 @@ export class RideBookingService {
         ],
       });
   }
+  /** Rides on which this student has a booking, also a cancelled one: a ride can be booked only once. */
+  private static async ridesBookedBefore(
+    passengerId: string | mongoose.Types.ObjectId,
+    rideIds: unknown[],
+    session?: ClientSession,
+  ): Promise<Set<string>> {
+    const ids = await Booking.distinct("rideId", { passengerId, rideId: { $in: rideIds } }).session(session || null);
+    return new Set(ids.map(String));
+  }
+
+  /**
+   * The driver's ride that fits a broadcast request: open, enough free seats, pickup before drop on
+   * its route and near to it, not booked by this student before and, when the travel time is known,
+   * around that time (the closest one). Without a travel time, rides found for the student come first. A ride the
+   * driver names is the only one considered.
+   */
+  private static async rideForBroadcast(
+    request: IRideRequest,
+    driverId: string,
+    chosenRideId: string | undefined,
+    session?: ClientSession,
+  ): Promise<IRide | null> {
+    const rides = await Ride.find({
+      ...(chosenRideId ? { _id: this.id(chosenRideId) } : {}),
+      driverId,
+      isDeleted: false,
+      rideStatus: { $in: published },
+      departureTime: { $gt: new Date() },
+      rideVisibility: "public",
+      allowWomenOnly: { $ne: true },
+    })
+      .sort({ departureTime: 1 })
+      .session(session || null);
+    const wanted = request.departureTime;
+    const point = ({ location }: { location: { coordinates: number[] } }): RequestPoint => ({
+      longitude: location.coordinates[0],
+      latitude: location.coordinates[1],
+    });
+    const bookedBefore = await this.ridesBookedBefore(request.passengerId, rides.map((r) => r._id), session);
+    const found = new Set((request.candidateRides || []).map(String));
+    const fits = rides.filter((ride) => {
+      if (ride.availableSeats - ride.bookedSeats < request.seatsRequested) return false;
+      if (bookedBefore.has(String(ride._id))) return false;
+      if (wanted && !nearInTime(ride.departureTime, wanted)) return false;
+      // The student's search, or the driver, already chose this one.
+      const chosen = chosenRideId || found.has(String(ride._id));
+      try {
+        this.passengerSegment(ride, point(request.pickupPoint), point(request.dropPoint), chosen ? undefined : BROADCAST_RADIUS_M);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    if (wanted) {
+      const gap = (ride: IRide) => Math.abs(ride.departureTime.getTime() - wanted.getTime());
+      return fits.sort((a, b) => gap(a) - gap(b))[0] ?? null;
+    }
+    return fits.find((ride) => found.has(String(ride._id))) ?? fits[0] ?? null;
+  }
+
+  /** One asked driver declines a broadcast. It stays open for the others; after the last one it is closed. */
+  private static async declineBroadcast(
+    request: IRideRequest,
+    driverId: string,
+    session: ClientSession | undefined,
+    after: AfterCommit,
+  ) {
+    if (!(request.eligibleDrivers || []).some((d) => d.toString() === driverId))
+      throw new ApiError(403, "You are not eligible to reject this broadcast request");
+    const options = session ? { session } : {};
+    // Pull this driver from eligibleDrivers rather than globally cancelling the broadcast for all drivers.
+    await RideRequest.updateOne(
+      { _id: request._id, requestStatus: RequestStatus.BROADCASTING },
+      { $pull: { eligibleDrivers: new mongoose.Types.ObjectId(driverId) } },
+      options,
+    );
+    const closed = await RideRequest.updateOne(
+      { _id: request._id, requestStatus: RequestStatus.BROADCASTING, eligibleDrivers: { $size: 0 } },
+      { $set: { requestStatus: RequestStatus.REJECTED } },
+      options,
+    );
+    if (closed.modifiedCount)
+      await this.notify(
+        session,
+        after,
+        request.passengerId,
+        "RIDE_REQUEST_REJECTED",
+        "No driver available",
+        "None of the drivers we asked can take this trip. You can search again.",
+        request._id as mongoose.Types.ObjectId,
+      );
+  }
+
   static async decide(
     id: string,
     driverId: string,
@@ -629,11 +757,25 @@ export class RideBookingService {
         // Fall through to the atomic claim block below to cleanly accept from BROADCASTING without failing!
       }
 
-      // Resolve ride: if direct request, use request.rideId; if broadcast or custom, use optionalRideId or driver's upcoming ride
-      const targetRideId = request.rideId || optionalRideId;
-      const ride = targetRideId
-        ? await Ride.findOne({ _id: targetRideId, driverId, isDeleted: false }).session(session || null)
-        : await Ride.findOne({ driverId, isDeleted: false, rideStatus: { $in: published }, departureTime: { $gt: new Date() } }).session(session || null);
+      const isBroadcast = request.requestStatus === RequestStatus.BROADCASTING;
+      if (isBroadcast && action === "reject") {
+        await this.declineBroadcast(request, driverId, session, after);
+        return null;
+      }
+      if (isBroadcast) {
+        if (request.expiresAt && request.expiresAt.getTime() <= Date.now())
+          throw new ApiError(409, "This request has expired. The student can send a new one.");
+        if (!(request.eligibleDrivers || []).some((d) => d.toString() === driverId))
+          throw new ApiError(409, "This request has already been accepted by another driver or is no longer open");
+      } else if (!request.rideId) {
+        // Only an open broadcast has no ride: this one was closed before a driver took it.
+        throw new ApiError(409, "This request is no longer open");
+      }
+
+      // Resolve ride: a direct request has its own; for a broadcast take the driver's fitting ride
+      const ride = request.rideId
+        ? await Ride.findOne({ _id: request.rideId, driverId, isDeleted: false }).session(session || null)
+        : await this.rideForBroadcast(request, driverId, optionalRideId, session);
 
       if (!ride)
         throw new ApiError(
@@ -644,7 +786,7 @@ export class RideBookingService {
         );
 
       if (action === "reject") {
-        if (request.requestStatus !== RequestStatus.PENDING && request.requestStatus !== RequestStatus.BROADCASTING)
+        if (request.requestStatus !== RequestStatus.PENDING)
           throw new ApiError(409, "This request has already been resolved");
 
         await Ride.updateOne(
@@ -667,14 +809,20 @@ export class RideBookingService {
       }
 
       // CRITICAL CONCURRENCY: First valid driver acceptance wins atomically!
-      // We atomically transition status from PENDING or BROADCASTING to ACCEPTED.
-      // If multiple drivers accept at the same millisecond, MongoDB guarantees exactly ONE
-      // winner; all subsequent attempts return null and safely throw 409 Conflict.
+      // For BROADCASTING requests, enforce that the accepting driver is in eligibleDrivers (H1).
+      const claimFilter: Record<string, unknown> = {
+        _id: id,
+        $or: [
+          { requestStatus: RequestStatus.PENDING, rideId: ride._id },
+          {
+            requestStatus: RequestStatus.BROADCASTING,
+            eligibleDrivers: new mongoose.Types.ObjectId(driverId),
+            expiresAt: { $not: { $lte: new Date() } },
+          },
+        ],
+      };
       const claimed = await RideRequest.findOneAndUpdate(
-        {
-          _id: id,
-          requestStatus: { $in: [RequestStatus.PENDING, RequestStatus.BROADCASTING] },
-        },
+        claimFilter,
         {
           $set: {
             requestStatus: RequestStatus.ACCEPTED,
@@ -747,7 +895,7 @@ export class RideBookingService {
         claimed.passengerId,
         "RIDE_REQUEST_ACCEPTED",
         "Booking confirmed",
-        `${claimed.seatsRequested} seat(s) confirmed for your ride.`,
+        `${claimed.seatsRequested} seat(s) confirmed for your ride on ${formatIndiaDateTime(ride.departureTime)}.`,
         claimed._id,
       );
 
@@ -782,8 +930,13 @@ export class RideBookingService {
 
       return booking._id.toString();
     });
+    const result = await this.requestResult(id);
     return {
-      request: await this.requestResult(id),
+      // No ride: the driver declined a broadcast, so its exact points are not theirs to see.
+      request:
+        result && !result.rideId
+          ? { ...result.toObject(), pickupPoint: placeOnly(result.pickupPoint), dropPoint: placeOnly(result.dropPoint) }
+          : result,
       booking: bookingId
         ? await Booking.findById(bookingId).select(bookingFields)
         : null,
@@ -960,14 +1113,23 @@ export class RideBookingService {
         !(await Ride.exists({ _id: this.id(rideId), driverId: userId }))
       )
         throw new ApiError(404, "Ride not found");
-      filter = {
-        rideId: rideId || {
-          $in: await Ride.find({ driverId: userId }).distinct("_id"),
-        },
-      };
+      filter = rideId
+        ? { rideId }
+        : {
+            $or: [
+              { rideId: { $in: await Ride.find({ driverId: userId }).distinct("_id") } },
+              // Open broadcasts this driver was asked about: they have no ride yet.
+              {
+                requestStatus: RequestStatus.BROADCASTING,
+                eligibleDrivers: userId,
+                mode: { $ne: "live" },
+                expiresAt: { $gt: new Date() },
+              },
+            ],
+          };
     }
     const requests = await RideRequest.find(filter)
-      .select(requestFields)
+      .select(`${requestFields} mode`)
       .populate("passengerId", PASSENGER_PUBLIC)
       .populate({
         path: "rideId",
@@ -983,7 +1145,7 @@ export class RideBookingService {
       .lean();
     const total = await RideRequest.countDocuments(filter);
     return {
-      requests: requests.map((request) => {
+      requests: requests.map(({ mode, ...request }) => {
         const ride = request.rideId as any;
         const stale =
           request.requestStatus === RequestStatus.PENDING &&
@@ -997,6 +1159,13 @@ export class RideBookingService {
             ride?.rideStatus === RideStatus.CANCELLED
               ? RequestStatus.CANCELLED
               : RequestStatus.EXPIRED;
+        } else if (
+          request.requestStatus === RequestStatus.BROADCASTING &&
+          mode !== "live" &&
+          request.expiresAt &&
+          new Date(request.expiresAt).getTime() <= Date.now()
+        ) {
+          effectiveStatus = RequestStatus.EXPIRED;
         } else if (request.requestStatus === RequestStatus.ACCEPTED) {
           if (ride?.rideStatus === RideStatus.COMPLETED) {
             effectiveStatus = "completed";
@@ -1007,8 +1176,10 @@ export class RideBookingService {
           }
         }
 
+        const notAccepted = incoming && request.requestStatus === RequestStatus.BROADCASTING;
         return {
           ...request,
+          ...(notAccepted && { pickupPoint: placeOnly(request.pickupPoint), dropPoint: placeOnly(request.dropPoint) }),
           effectiveStatus,
         };
       }),
@@ -1033,16 +1204,26 @@ export class RideBookingService {
       .skip((page - 1) * limit)
       .limit(limit);
     const total = await Booking.countDocuments(filter);
+    const rideIds = bookings.map((b: any) => b.rideId?._id).filter(Boolean);
+    const rated = new Set(
+      (await RatingReview.distinct("rideId", { passengerId: userId, rideId: { $in: rideIds } })).map(String),
+    );
     const mappedBookings = bookings.map((b: any) => {
       const doc = b.toObject ? b.toObject() : b;
       const ride = doc.rideId;
       let bookingStatus = doc.bookingStatus;
-      if (ride?.rideStatus === RideStatus.COMPLETED && bookingStatus !== BookingStatus.CANCELLED) {
+      // A passenger who was not on board stays "no_show": they got no points and cannot rate the driver.
+      if (
+        ride?.rideStatus === RideStatus.COMPLETED &&
+        bookingStatus !== BookingStatus.CANCELLED &&
+        bookingStatus !== BookingStatus.NO_SHOW
+      ) {
         bookingStatus = BookingStatus.COMPLETED;
       }
       return {
         ...doc,
         bookingStatus,
+        rated: Boolean(ride) && rated.has(String(ride._id)),
       };
     });
     return { bookings: mappedBookings, total, page, pages: Math.ceil(total / limit) };

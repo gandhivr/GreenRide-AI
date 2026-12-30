@@ -22,10 +22,23 @@ import {
   Calendar,
   CheckCircle2,
 } from "lucide-react";
-import { API_BASE_URL } from "@/lib/ride-api";
+import { NotSaved } from "@/components/driver/NotSaved";
+import { authFetch } from "@/lib/auth-fetch";
+import { stepAfter } from "@/lib/driver-verification";
+import { API_BASE_URL, apiRequest } from "@/lib/ride-api";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 import { readUploadResponse, extractedText, UPLOAD_NOT_SENT } from "@/lib/upload-response";
+import { useDocumentForm } from "@/lib/useDocumentForm";
 
 const STEPS = ["Create account", "OTP", "Student ID", "License", "Vehicle RC", "Review", "Status"];
+
+const START = {
+  licenseName: "",
+  drivingLicenseNumber: "",
+  validFrom: "",
+  validUntil: "",
+  vehicleClass: "LMV",
+};
 
 export const Route = createFileRoute("/driver/license")({
   component: DriverLicensePage,
@@ -38,14 +51,9 @@ function DriverLicensePage() {
   const [ocrFailed, setOcrFailed] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState("");
 
-  const [form, setForm] = useState({
-    licenseName: "",
-    drivingLicenseNumber: "",
-    validFrom: "",
-    validUntil: "",
-    vehicleClass: "LMV",
-  });
+  const { form, setForm, details } = useDocumentForm("licence", START);
 
   const isExpired = form.validUntil ? new Date(form.validUntil) < new Date() : false;
 
@@ -62,12 +70,11 @@ function DriverLicensePage() {
     try {
       const token = localStorage.getItem("accessToken");
       const formData = new FormData();
-      formData.append("front", file);
+      formData.append("front", await shrinkPhoto(file));
 
       if (token) {
-        const res = await fetch(`${API_BASE_URL}/driver/verification/license`, {
+        const res = await authFetch(`${API_BASE_URL}/driver/verification/license`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
           body: formData,
         });
         const outcome = await readUploadResponse(res);
@@ -103,22 +110,14 @@ function DriverLicensePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
+    setSaveError("");
     try {
-      const token = localStorage.getItem("accessToken");
-      if (token) {
-        await fetch(`${API_BASE_URL}/driver/verification/license/confirm`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify(form),
-        });
-      }
+      await apiRequest("/driver/verification/license/confirm", "POST", form);
       localStorage.setItem("driver_license", JSON.stringify(form));
-      navigate({ to: "/driver/vehicle" });
-    } catch (_err) {
-      navigate({ to: "/driver/vehicle" });
+      navigate({ to: stepAfter("/driver/license", details) });
+    } catch (err) {
+      // Stay on this step: moving on would hide that nothing was saved.
+      setSaveError(err instanceof Error ? err.message : "Your details were not saved. Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -160,17 +159,26 @@ function DriverLicensePage() {
               {fileUploaded ? "Driving License Uploaded" : "Upload Driving License (Front/Back)"}
             </div>
             <div className="text-xs text-muted-foreground">
-              {fileUploaded ? "OCR extraction complete" : "JPG, PNG or PDF · Max 10MB"}
+              {ocrLoading
+                ? "Reading your photo…"
+                : fileUploaded
+                  ? "Check the details below"
+                  : "JPG, PNG or WebP · Max 10MB"}
             </div>
           </div>
-          <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+          <input
+            type="file"
+            accept="image/*"
+            disabled={ocrLoading}
+            onChange={handleFileUpload}
+            className="hidden"
+          />
         </label>
 
         {/* OCR Status Messages */}
         {ocrLoading ? (
           <div className="flex items-center gap-2.5 rounded-2xl bg-primary/10 p-3.5 text-xs text-primary font-medium animate-pulse">
-            <Sparkles className="h-4 w-4" /> AI OCR engine parsing license number, name, expiry date
-            & vehicle category...
+            <Sparkles className="h-4 w-4 shrink-0" /> Reading your photo. This can take a minute. Please keep this screen open.
           </div>
         ) : null}
 
@@ -296,9 +304,10 @@ function DriverLicensePage() {
             </div>
           </div>
 
+          <NotSaved message={saveError} />
           <Button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || ocrLoading}
             className="mt-4 w-full bg-brand-gradient text-brand-foreground shadow-glow"
           >
             {submitting ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}

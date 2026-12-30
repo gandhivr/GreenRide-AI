@@ -16,26 +16,17 @@ import { isAccountActive } from './accessPolicy.service.js';
 import { EmailService } from './email.service.js';
 import { applyConfiguredAdmin } from './demoAccountLockdown.service.js';
 import { mustEnrollMfa } from './mfa.service.js';
+import { collegeEmailDomains, configuredEmailDomains, emailHasDomain } from '../utils/collegeEmail.util.js';
 
 /**
- * Only college email addresses may register.
- * ALLOWED_EMAIL_DOMAINS="ljku.edu.in,other-college.ac.in" (subdomains such as mail.ljku.edu.in match).
+ * Only college email addresses may register (ALLOWED_EMAIL_DOMAINS, see collegeEmail.util.ts).
  * In production it defaults to ljku.edu.in; in development/test it is open unless configured,
  * so local demo/test accounts keep working.
  */
 function assertAllowedEmailDomain(email: string): void {
-  const configured = (process.env.ALLOWED_EMAIL_DOMAINS || '').trim();
-  const list = configured || (process.env.NODE_ENV === 'production' ? 'ljku.edu.in' : '');
-  if (!list) return;
-  const domain = email.split('@')[1] || '';
-  const allowed = list
-    .split(',')
-    .map((d) => d.trim().toLowerCase())
-    .filter(Boolean)
-    .some((d) => domain === d || domain.endsWith(`.${d}`));
-  if (!allowed) {
-    throw new ApiError(400, 'Please register with your official college email address.');
-  }
+  const open = !configuredEmailDomains().length && process.env.NODE_ENV !== 'production';
+  if (open || emailHasDomain(email, collegeEmailDomains())) return;
+  throw new ApiError(400, 'Please register with your official college email address.');
 }
 
 /** Constant-time OTP comparison so response timing can't leak how many digits matched. */
@@ -104,6 +95,7 @@ interface RegisterDto {
   fullName: string;
   email: string;
   password?: string;
+  phone?: string;
 }
 
 interface AuthTokens {
@@ -159,6 +151,9 @@ export class AuthService {
   static async registerStudent(dto: RegisterDto): Promise<{ user: Partial<IUser> }> {
     const cleanEmail = dto.email.trim().toLowerCase();
     assertAllowedEmailDomain(cleanEmail);
+    // Checked before the account lookup, so the answer is the same for new and pending emails.
+    const phone = normalisePhone(dto.phone || '');
+    assertPhone(phone);
     const existingUser = await User.findOne({ email: cleanEmail }).select('+otpLastSentAt +otpLockoutUntil');
 
     if (existingUser) {
@@ -184,6 +179,7 @@ export class AuthService {
       fullName: dto.fullName.trim(),
       email: cleanEmail,
       password: dto.password,
+      phone,
       role: UserRole.STUDENT,
       isVerified: false,
       studentIdUploaded: false,
@@ -476,18 +472,22 @@ export class AuthService {
 
     // Only a code issued by "forgot password" can reset a password (never a sign-up code).
     if (!otpMatches(user, 'reset', otp)) {
-      // Brute-force protection: 5 wrong guesses burns the code and locks resets for 15 min,
-      // so an attacker gets at most 5 guesses per emailed code (1-in-200,000 odds).
-      user.otpAttempts = (user.otpAttempts || 0) + 1;
-      if (user.otpAttempts >= 5) {
-        user.otp = undefined;
-        user.otpPurpose = undefined;
-        user.otpExpiresAt = undefined;
-        user.otpLockoutUntil = new Date(now.getTime() + 15 * 60 * 1000);
-        await user.save();
+      // Atomic increment prevents parallel brute-force bypass past the 5-attempt cap (H3).
+      const bumped = await User.findOneAndUpdate(
+        { _id: user._id, otpLockoutUntil: { $not: { $gt: now } } },
+        { $inc: { otpAttempts: 1 } },
+        { new: true },
+      ).select('+otpAttempts');
+      if (!bumped || (bumped.otpAttempts || 0) >= 5) {
+        await User.updateOne(
+          { _id: user._id },
+          {
+            $unset: { otp: 1, otpPurpose: 1, otpExpiresAt: 1 },
+            $set: { otpLockoutUntil: new Date(now.getTime() + 15 * 60 * 1000) },
+          },
+        );
         throw new ApiError(429, 'Too many incorrect attempts. Request a new code in 15 minutes.');
       }
-      await user.save();
       throw new ApiError(400, 'Invalid OTP or email');
     }
 
@@ -539,13 +539,22 @@ export class AuthService {
 
     // Check OTP Match (constant-time, sign-up codes only)
     if (!otpMatches(user, 'signup', otp)) {
-      user.otpAttempts = (user.otpAttempts || 0) + 1;
-      if (user.otpAttempts >= 5) {
-        user.otpLockoutUntil = new Date(now.getTime() + 15 * 60 * 1000); // 15 min cooldown lockout
-        await user.save();
+      // Atomic increment prevents parallel brute-force bypass past the 5-attempt cap (H3).
+      const bumped = await User.findOneAndUpdate(
+        { _id: user._id, otpLockoutUntil: { $not: { $gt: now } } },
+        { $inc: { otpAttempts: 1 } },
+        { new: true },
+      ).select('+otpAttempts');
+      if (!bumped || (bumped.otpAttempts || 0) >= 5) {
+        await User.updateOne(
+          { _id: user._id },
+          {
+            $unset: { otp: 1, otpPurpose: 1, otpExpiresAt: 1 },
+            $set: { otpLockoutUntil: new Date(now.getTime() + 15 * 60 * 1000) },
+          },
+        );
         throw new ApiError(429, 'Too many incorrect OTP attempts. Please wait before trying again or request a new code.');
       }
-      await user.save();
       throw new ApiError(400, 'The OTP you entered is incorrect. Please try again.');
     }
 

@@ -110,6 +110,31 @@ test('the radar REST payload has no permanent driver id or route endpoints', asy
   }
 });
 
+test('a driver shows a rating only after someone has really rated them', async () => {
+  const { RatingReview } = await import('../src/models/ratingReview.model.js');
+  const { DriverProfile } = await import('../src/models/driverProfile.model.js');
+  const driver = await M.User.findOne({ email: TEST_ACCOUNTS.driver.email });
+  const profile = (await DriverProfile.findOne({ userId: driver._id }))!;
+  await RatingReview.deleteMany({ driverProfileId: profile._id });
+  assert.ok(profile.averageRating > 0, 'the profile carries a default score');
+
+  const read = async () => {
+    const radar = await server.api(`/rides/live-available?pickupLat=${MAIN_GATE.latitude}&pickupLng=${MAIN_GATE.longitude}`, { token: studentToken });
+    const details = await server.api('/driver/verification/details', { token: driverToken });
+    return { ratings: radar.json.data.drivers.map((d: any) => d.driverRating ?? null), reviewCount: details.json.data.reviewCount };
+  };
+
+  const before = await read();
+  assert.ok(before.ratings.length >= 1);
+  assert.ok(before.ratings.every((r: unknown) => r === null), 'the default score is not shown as a rating');
+  assert.equal(before.reviewCount, 0);
+
+  await RatingReview.create({ rideId: new mongoose.Types.ObjectId(), driverId: driver._id, driverProfileId: profile._id, passengerId: student._id, rating: 4 });
+  const after = await read();
+  assert.ok(after.ratings.includes(profile.averageRating), 'a reviewed driver shows the score');
+  assert.equal(after.reviewCount, 1);
+});
+
 function connect(token: string): Promise<Socket> {
   return new Promise((resolve, reject) => {
     const s = ioClient(server.baseUrl, { auth: { token }, transports: ['websocket'], forceNew: true, reconnection: false });

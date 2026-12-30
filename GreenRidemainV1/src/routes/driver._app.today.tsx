@@ -189,10 +189,12 @@ function TodayPage() {
         },
         (err) => {
           console.warn("[DriverTracking] Geolocation error:", err.message);
-          toast.error("GPS Location Unavailable", {
-            description: err.message || "Location permission denied or device GPS offline.",
-          });
-          stopLocationSharing();
+          if (err.code === 1) {
+            toast.error("GPS Permission Denied", {
+              description: err.message || "Allow location access in device settings to share live tracking.",
+            });
+            stopLocationSharing();
+          }
         },
         {
           enableHighAccuracy: true,

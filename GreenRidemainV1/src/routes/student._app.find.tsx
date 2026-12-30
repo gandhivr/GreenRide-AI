@@ -10,7 +10,9 @@ import {
   type SearchSuggestion,
   type PassengerRide,
   apiRequest,
+  ApiRequestError,
 } from "@/lib/ride-api";
+import { broadcastWhen } from "@/lib/request-card";
 import { LOCATION_PRESETS, findExactPreset, getBrowserLocation } from "@/lib/location-presets";
 
 /** Today's date (YYYY-MM-DD) in India Standard Time — the day the backend searches on. */
@@ -292,6 +294,7 @@ function FindRide() {
   async function search(query: Record<string, string>, page = 1) {
     setBusy(true);
     setError("");
+    setBroadcastError(null);
     setResult(null);
     try {
       const data = await rideRequest<RideSearchResult>(
@@ -414,6 +417,11 @@ function FindRide() {
   };
 
   const [broadcastBusy, setBroadcastBusy] = useState(false);
+  // The server's reason, under the button. alreadyAsking: an earlier request is still open.
+  const [broadcastError, setBroadcastError] = useState<{
+    message: string;
+    alreadyAsking: boolean;
+  } | null>(null);
 
   const handleBroadcastRequest = async () => {
     let sLng = form.sourceLng;
@@ -443,7 +451,17 @@ function FindRide() {
       return;
     }
 
+    const departureTime = broadcastWhen(form.departureDate, form.time);
+    if (!departureTime) {
+      setBroadcastError({
+        message: "Choose a time above first, so drivers know when you want to travel.",
+        alreadyAsking: false,
+      });
+      return;
+    }
+
     setBroadcastBusy(true);
+    setBroadcastError(null);
     try {
       await apiRequest("/ride-requests/broadcast", "POST", {
         pickupPoint: {
@@ -457,22 +475,18 @@ function FindRide() {
           longitude: parseFloat(dLng),
         },
         seatsRequested: parseInt(form.availableSeats || "1", 10),
-        // A chosen time is Ahmedabad time (IST); with no time chosen the request is for now.
-        departureTime:
-          form.departureDate && form.time
-            ? new Date(`${form.departureDate}T${form.time}:00+05:30`)
-            : new Date(),
+        departureTime,
       });
       toast.success("Broadcast Sent to Nearby Drivers!", {
         description:
           "Drivers who travel this route have been notified. Your ride is confirmed when the first driver accepts.",
       });
-      setTimeout(() => {
-        void navigate({ to: "/student/bookings" });
-      }, 1000);
-    } catch (e: any) {
-      toast.error("Broadcast Failed", {
-        description: e?.message || "Unable to broadcast request.",
+      // The request and its cancel button are on the bookings page.
+      void navigate({ to: "/student/bookings" });
+    } catch (e) {
+      setBroadcastError({
+        message: e instanceof Error ? e.message : "Your request was not sent. Please try again.",
+        alreadyAsking: e instanceof ApiRequestError && e.status === 409,
       });
     } finally {
       setBroadcastBusy(false);
@@ -687,7 +701,7 @@ function FindRide() {
               variant="outline"
               className="text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30 font-bold px-2 py-0"
             >
-              {liveDrivers.length} {liveDrivers.length === 1 ? "Driver" : "Drivers"} En Route
+              {liveDrivers.length} {liveDrivers.length === 1 ? "Driver" : "Drivers"} Offering Rides
             </Badge>
           </div>
           <Button
@@ -839,6 +853,21 @@ function FindRide() {
                   Broadcast Request to Nearby Drivers
                 </Button>
               </div>
+              {broadcastError && (
+                <div
+                  role="alert"
+                  className="rounded-2xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive space-y-2"
+                >
+                  <p>{broadcastError.message}</p>
+                  {broadcastError.alreadyAsking && (
+                    <Link to="/student/bookings" className="inline-block">
+                      <Button variant="outline" size="sm" className="text-foreground">
+                        See my request
+                      </Button>
+                    </Link>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
