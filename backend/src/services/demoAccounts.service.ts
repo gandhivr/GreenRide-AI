@@ -1,4 +1,5 @@
 import { User, UserRole } from '../models/user.model.js';
+import { SOS } from '../models/sos.model.js';
 import { ApiError } from '../utils/ApiError.util.js';
 import { collegeEmailDomains, emailHasDomain } from '../utils/collegeEmail.util.js';
 import { DEMO_ACCOUNT_EMAILS, configuredAdminEmails } from './demoAccountLockdown.service.js';
@@ -6,12 +7,13 @@ import { applyAccountRemoval, planAccountRemoval, type RemovalPlan } from './acc
 import { AdminService } from './admin.service.js';
 
 /**
- * Removes the demo and test accounts that older builds and test scripts left behind, so that only
- * people who registered with a college email address remain. A System Admin sees the list first and
- * confirms exactly that list.
+ * Removes the demo and test accounts that older builds and test scripts left behind. A System Admin
+ * sees the list first and confirms exactly the accounts to remove. Another account without a college
+ * address may be a real person: it is listed with demo: false, and the admin has to pick it by hand.
  *
  * Kept, always: college addresses, the administrators named in ADMIN_EMAILS, the admin who is doing
- * this, and any account that a remaining person's ride history depends on (accountRemoval.service.ts).
+ * this, any account that a remaining person's ride history depends on (accountRemoval.service.ts) and,
+ * unless it is surely a demo account, an administrator and a person with an SOS record.
  */
 
 interface AccountRow {
@@ -25,13 +27,15 @@ interface AccountRow {
 /** Test scripts sign up as "<name>_<Date.now()>@…": 13 digits after an underscore, never a real student. */
 const SCRIPT_ACCOUNT = /_1[5-9]\d{11}$/;
 
+const NOT_COLLEGE = 'Not a college email address';
+
 /** Why an address is a demo/test account, or null for a real college address. */
 export function demoReason(email: string, domains: string[] = collegeEmailDomains()): string | null {
   const address = String(email || '').trim().toLowerCase();
   const local = address.split('@')[0] || '';
   if (DEMO_ACCOUNT_EMAILS.includes(address)) return 'Built-in demo account';
   if (SCRIPT_ACCOUNT.test(local)) return 'Created by a test script';
-  if (!emailHasDomain(address, domains)) return 'Not a college email address';
+  if (!emailHasDomain(address, domains)) return NOT_COLLEGE;
   return null;
 }
 
@@ -48,6 +52,16 @@ const LABELS: Record<string, string> = {
   notifications: 'notifications',
   announcements: 'announcements',
   supportcases: 'support cases',
+  sos: 'SOS records',
+  ratingreviews: 'ratings and reviews',
+  carbonsavings: 'carbon savings',
+  commutesessions: 'live commutes',
+  greenpoints: 'green points',
+  greenpointsbalances: 'green points balances',
+  studentprofiles: 'student profiles',
+  savedroutes: 'saved routes',
+  ridealerts: 'ride alerts',
+  recurringtemplates: 'regular commutes',
 };
 
 export class DemoAccountsService {
@@ -56,26 +70,35 @@ export class DemoAccountsService {
     const admins = configuredAdminEmails();
     const users = (await User.find({}, { email: 1, fullName: 1, role: 1 }).sort({ _id: 1 }).lean()) as unknown as AccountRow[];
     const demo: AccountRow[] = [];
-    const staff: AccountRow[] = [];
+    const kept: Array<{ user: AccountRow; reason: string }> = [];
+    const hasSos = new Set((await SOS.distinct('userId')).map(String));
     let college = 0;
     for (const u of users) {
-      if (!demoReason(u.email, domains)) college++;
-      else if (String(u._id) === adminId || admins.includes(String(u.email).toLowerCase())) staff.push(u);
+      const why = demoReason(u.email, domains);
+      const maybeReal = why === NOT_COLLEGE;
+      if (!why) college++;
+      else if (String(u._id) === adminId) kept.push({ user: u, reason: 'This is your own account' });
+      else if (admins.includes(String(u.email).toLowerCase())) kept.push({ user: u, reason: 'Administrator of the live app' });
+      else if (maybeReal && u.role === UserRole.ADMIN) kept.push({ user: u, reason: 'Administrator account' });
+      else if (maybeReal && hasSos.has(String(u._id))) kept.push({ user: u, reason: 'Has an SOS record' });
       else demo.push(u);
     }
-    return { domains, demo, staff, college };
+    return { domains, demo, kept, college };
   }
 
   /** What would be removed and what stays. Reads only. */
   static async preview(adminId: string) {
-    const { domains, demo, staff, college } = await this.candidates(adminId);
+    const { domains, demo, kept, college } = await this.candidates(adminId);
     const plan = await planAccountRemoval(demo);
     return {
       collegeDomains: domains,
       collegeAccounts: college,
-      remove: plan.matched.map((u) => view(u, demoReason(u.email, domains)!)),
+      remove: plan.matched.map((u) => {
+        const reason = demoReason(u.email, domains)!;
+        return { ...view(u, reason), demo: reason !== NOT_COLLEGE };
+      }),
       keep: [
-        ...staff.map((u) => view(u, String(u._id) === adminId ? 'This is your own account' : 'Administrator of the live app')),
+        ...kept.map((k) => view(k.user, k.reason)),
         ...plan.held.map((h) => view(h.user, 'Shares a ride with somebody who stays')),
       ],
       alsoDeleted: this.alsoDeleted(plan),
@@ -83,9 +106,10 @@ export class DemoAccountsService {
   }
 
   private static alsoDeleted(plan: RemovalPlan<any>): Array<{ label: string; count: number }> {
-    return Object.entries(LABELS)
-      .map(([name, label]) => ({ label, count: plan.collections.get(name)?.ids.length ?? 0 }))
-      .filter((x) => x.count > 0);
+    // Every collection in the plan is shown, so a record type can never be deleted without being named.
+    return [...plan.collections]
+      .filter(([name, entry]) => name !== User.collection.name && entry.ids.length > 0)
+      .map(([name, entry]) => ({ label: LABELS[name] ?? name, count: entry.ids.length }));
   }
 
   /** Removes the accounts in `ids`: only ones the admin saw in the preview and that may still go. */

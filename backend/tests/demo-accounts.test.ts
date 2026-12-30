@@ -21,7 +21,7 @@ describe('demoReason', () => {
   const demo: Array<[string, RegExp]> = [
     ['admin@greenride.ai', /built-in/i],
     ['student.test@ljuniversity.edu.in', /built-in/i],
-    ['driver@camous.edu', /not a college/i],
+    ['driver@camous.edu', /built-in/i],
     ['someone@gmail.com', /not a college/i],
     ['x@notljku.edu.in', /not a college/i],
     ['x@ljku.edu.in.evil.com', /not a college/i],
@@ -68,7 +68,11 @@ describe('removing demo accounts', () => {
     await user('student', '24000000000001@mail.ljku.edu.in');
     await user('driver', 'real.driver@ljku.edu.in', 'Driver');
     await user('boss', 'boss@outside.org', 'Admin');
-    await user('oldAdmin', 'old.admin@campus.edu', 'Admin');
+    await user('oldAdmin', `admin_${TS}@campus.edu`, 'Admin');
+    await user('outsideAdmin', 'helper@outside.org', 'Admin');
+    await user('guest', 'guest.lecturer@gmail.com');
+    await user('sosGuest', 'sos.guest@gmail.com');
+    await col('sos').insertOne({ userId: ids.sosGuest, emergencyStatus: 'resolved' });
     await user('demoDriver', 'demo.driver@campus.edu', 'Driver');
     await user('demoRider', 'demo.rider@campus.edu');
     await user('sharedDriver', 'shared.driver@campus.edu', 'Driver');
@@ -80,6 +84,7 @@ describe('removing demo accounts', () => {
     await col('bookings').insertOne({ rideId: ids.demoRide, passengerId: ids.demoRider, driverId: ids.demoDriver, bookingStatus: 'completed' });
     await col('vehicles').insertOne({ userId: ids.demoDriver, registrationNumber: 'DEMO-1' });
     await col('driverprofiles').insertOne({ userId: ids.demoDriver, drivingLicenseNumber: 'DEMO-1' });
+    await col('sos').insertOne({ userId: ids.oldAdmin, emergencyStatus: 'resolved' });
     await col('greenpointsbalances').insertMany([{ userId: ids.demoRider }, { userId: ids.student }]);
     // a real student on a demo driver's ride, and a demo rider on a real driver's ride: both stay
     await ride('sharedRide', ids.sharedDriver);
@@ -126,6 +131,15 @@ describe('removing demo accounts', () => {
     assert.match(String(why.get(String(ids.sharedRider))), /shares a ride/i);
     assert.match(String(why.get(String(sys.user._id))), /your own/i);
     assert.equal(collegeAccounts, 2);
+    // Only an account that is surely a demo one is marked so; a person with another address is not.
+    const isDemo = new Map(gone.map((x: any) => [x.id, x.demo]));
+    assert.equal(isDemo.get(String(ids.scripted)), true);
+    assert.equal(isDemo.get(String(ids.oldAdmin)), true);
+    assert.equal(isDemo.get(String(ids.guest)), false);
+    assert.match(String(why.get(String(ids.outsideAdmin))), /administrator/i);
+    assert.match(String(why.get(String(ids.sosGuest))), /SOS/);
+    // Everything that would be deleted is named, also the records an admin may want to keep.
+    for (const label of ['SOS records', 'green points balances']) assert.ok(alsoDeleted.some((x: any) => x.label === label), label);
     assert.ok(alsoDeleted.some((x: any) => x.label === 'rides' && x.count >= 1));
     assert.equal(await col('users').countDocuments(), before);
     assert.ok(!JSON.stringify(r.json).includes('password'));
@@ -139,7 +153,7 @@ describe('removing demo accounts', () => {
 
   test('real, configured and shared accounts stay even when their ids are sent', async () => {
     const before = await col('users').countDocuments();
-    const r = await remove({ ids: ['student', 'driver', 'boss', 'sharedDriver', 'sharedRider'].map((k) => String(ids[k])).concat(String(sys.user._id)) });
+    const r = await remove({ ids: ['student', 'driver', 'boss', 'outsideAdmin', 'sosGuest', 'sharedDriver', 'sharedRider'].map((k) => String(ids[k])).concat(String(sys.user._id)) });
     assert.equal(r.status, 200);
     assert.equal(r.json.data.removed, 0);
     assert.equal(await col('users').countDocuments(), before);
@@ -150,6 +164,13 @@ describe('removing demo accounts', () => {
     assert.equal(r.json.data.removed, 0);
     assert.ok(await has('demoDriver'));
     assert.ok(await has('demoRide', 'rides'));
+  });
+
+  test('an account that was not ticked stays when the others go', async () => {
+    const r = await remove({ ids: [String(ids.scripted)] });
+    assert.equal(r.json.data.removed, 1);
+    assert.ok(await has('guest'));
+    assert.ok(await has('demoRider'));
   });
 
   test('confirmed accounts go with their data; real people and their history stay; it is audited', async () => {
@@ -170,10 +191,19 @@ describe('removing demo accounts', () => {
     const request = await col('riderequests').findOne({ _id: ids.request });
     assert.deepEqual(request.eligibleDrivers.map(String), [String(ids.driver)]);
     assert.deepEqual(request.candidateRides.map(String), [String(ids.realRide)]);
-    const log = await col('auditlogs').findOne({ action: 'DEMO_ACCOUNTS_REMOVED' });
+    const log = await col('auditlogs').findOne({ action: 'DEMO_ACCOUNTS_REMOVED' }, { sort: { _id: -1 } });
     assert.equal(log.metadata.count, list.length);
     assert.ok(log.metadata.emails.includes('demo.driver@campus.edu'));
     assert.equal((await preview()).json.data.remove.length, 0, 'nothing left to remove');
     assert.equal((await server.api('/auth/me', { token: sys.token })).status, 200, 'the admin is still signed in');
+  });
+
+  test('every demo login that the seed scripts create is locked when it still has its public password', async () => {
+    const { lockPublicDemoAccounts } = await import('../src/services/demoAccountLockdown.service.js');
+    const { User } = await import('../src/models/user.model.js');
+    await User.create({ fullName: 'Demo Driver', email: 'driver@camous.edu', password: 'Password123!', role: 'Driver', isVerified: true });
+    await lockPublicDemoAccounts();
+    const locked = await User.findOne({ email: 'driver@camous.edu' }).select('+password');
+    assert.equal(await locked!.comparePassword('Password123!'), false);
   });
 });

@@ -148,10 +148,12 @@ export class DriverVerificationService {
     if (!driverProfile) throw new ApiError(404, 'Please upload your student ID, driving licence and vehicle RC first.');
 
     this.assertMayResubmit(driverProfile);
-    // Details cannot change while VERIFIED (any new upload ends it), so that approval's evidence stands.
-    const alreadyVerified = driverProfile.verificationStatus === VerificationLifecycleStatus.VERIFIED;
-
     const vehicle = await Vehicle.findOne({ driverProfileId: driverProfile._id });
+    // Details cannot change while the driver is VERIFIED and the vehicle approved, so that approval's
+    // evidence stands. A verified driver can still upload the RC of a vehicle that is not approved.
+    const alreadyApproved =
+      driverProfile.verificationStatus === VerificationLifecycleStatus.VERIFIED &&
+      vehicle?.verificationStatus === VehicleVerificationStatus.APPROVED;
     const userFullName = user.fullName || '';
 
     const checks: Record<string, boolean> = {
@@ -344,7 +346,7 @@ export class DriverVerificationService {
     }
     // Score Threshold Outcomes:
     else if (score >= 90 && studentStatus === DriverStudentVerificationStatus.STUDENT_VERIFIED && checks.identityConsistent) {
-      const toCompare = alreadyVerified ? [] : this.detailsNotReadFromPhotos(driverProfile, vehicle, rosterNumber, userFullName);
+      const toCompare = alreadyApproved ? [] : this.detailsNotReadFromPhotos(driverProfile, vehicle, rosterNumber, userFullName);
       if (toCompare.length) {
         overallStatus = VerificationLifecycleStatus.MANUAL_REVIEW;
         mismatchReasons.push(`A reviewer needs to compare these with the photos: ${toCompare.join(', ')}.`);

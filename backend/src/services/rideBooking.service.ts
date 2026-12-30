@@ -497,10 +497,13 @@ export class RideBookingService {
       limit: "50",
     });
 
-    // The search covers the whole day. Ask only drivers who leave around the wanted time, and not for a
-    // ride this student has already booked once (even a cancelled booking cannot be made again).
+    // The search covers the whole day. Ask only drivers who leave around the wanted time, never the
+    // student themselves, and not for a ride this student has already booked once (even a cancelled
+    // booking cannot be made again).
     const inTime: any[] = (searchResult.rides || []).filter(
-      (r: any) => !wanted || nearInTime(new Date(r.departureTime), wanted),
+      (r: any) =>
+        String(r.driverId?._id || r.driverId) !== String(passengerId) &&
+        (!wanted || nearInTime(new Date(r.departureTime), wanted)),
     );
     const bookedBefore = await this.ridesBookedBefore(passengerId, inTime.map((r) => r._id));
     const foundRides = inTime.filter((r) => !bookedBefore.has(String(r._id))).slice(0, 10);
@@ -694,6 +697,8 @@ export class RideBookingService {
       await this.driver(driverId, session);
       const request = await RideRequest.findById(id).session(session || null);
       if (!request) throw new ApiError(404, "Request not found");
+      if (action === "accept" && request.passengerId.toString() === driverId)
+        throw new ApiError(400, "You cannot accept your own request");
 
       // Fast check: If already accepted, reject conflicting driver immediately with 409
       if (action === "accept" && request.requestStatus === RequestStatus.ACCEPTED) {

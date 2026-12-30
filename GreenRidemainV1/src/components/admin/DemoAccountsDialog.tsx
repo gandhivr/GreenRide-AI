@@ -13,10 +13,12 @@ import {
 import { apiRequest } from "@/lib/ride-api";
 
 type Account = { id: string; email: string; fullName: string; role?: string; reason: string };
+/** demo: surely a demo or test account. Any other one may be a real person without a college email. */
+type Removable = Account & { demo: boolean };
 type Preview = {
   collegeDomains: string[];
   collegeAccounts: number;
-  remove: Account[];
+  remove: Removable[];
   keep: Account[];
   alsoDeleted: { label: string; count: number }[];
 };
@@ -38,9 +40,56 @@ function AccountList({ accounts }: { accounts: Account[] }) {
   );
 }
 
+function PickList({
+  title,
+  note,
+  accounts,
+  picked,
+  disabled,
+  onToggle,
+}: {
+  title: string;
+  note: string;
+  accounts: Removable[];
+  picked: Set<string>;
+  disabled: boolean;
+  onToggle: (id: string) => void;
+}) {
+  if (accounts.length === 0) return null;
+  return (
+    <fieldset className="space-y-2" disabled={disabled}>
+      <legend className="font-bold">
+        {title} ({accounts.length})
+      </legend>
+      <p className="text-xs text-muted-foreground">{note}</p>
+      <ul className="divide-y divide-border/60 rounded-xl border border-border/60">
+        {accounts.map((a) => (
+          <li key={a.id}>
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-xs">
+              <input
+                type="checkbox"
+                className="h-5 w-5 shrink-0"
+                checked={picked.has(a.id)}
+                onChange={() => onToggle(a.id)}
+              />
+              <span className="min-w-0">
+                <span className="block break-all font-semibold">{a.email}</span>
+                <span className="block text-muted-foreground">
+                  {[a.fullName, a.role, a.reason].filter(Boolean).join(" · ")}
+                </span>
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
+}
+
 /**
- * Removes demo and test accounts, so that only people with a college email address remain. The admin
- * sees the full list first; the server removes only accounts from that list.
+ * Removes demo and test accounts. Those are ticked from the start; an account that only lacks a
+ * college email may be a real person, so the admin ticks it by hand. The server removes only ticked
+ * accounts, and keeps any that somebody else's ride history depends on.
  */
 export function DemoAccountsDialog({
   open,
@@ -53,6 +102,7 @@ export function DemoAccountsDialog({
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState("");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -61,7 +111,9 @@ export function DemoAccountsDialog({
     setError("");
     setChecked(false);
     try {
-      setPreview(await apiRequest<Preview>("/admin/demo-accounts"));
+      const next = await apiRequest<Preview>("/admin/demo-accounts");
+      setPicked(new Set(next.remove.filter((a) => a.demo).map((a) => a.id)));
+      setPreview(next);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load the list");
     }
@@ -71,15 +123,30 @@ export function DemoAccountsDialog({
     if (open) void load();
   }, [open, load]);
 
+  const toggle = (id: string) => {
+    setChecked(false); // the list changed, so it has to be confirmed again
+    setPicked((now) => {
+      const next = new Set(now);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  };
+
   const remove = async () => {
     if (!preview) return;
     setBusy(true);
     setError("");
     try {
-      const res = await apiRequest<{ removed: number }>("/admin/demo-accounts/remove", "POST", {
-        ids: preview.remove.map((a) => a.id),
-      });
+      const res = await apiRequest<{ removed: number; kept: Account[] }>(
+        "/admin/demo-accounts/remove",
+        "POST",
+        { ids: [...picked] },
+      );
       toast.success(`${people(res.removed)} removed`);
+      if (res.kept.length > 0)
+        toast.info(
+          `${people(res.kept.length)} kept, because of a shared ride with someone who stays`,
+        );
       onRemoved();
       onClose();
     } catch (e) {
@@ -89,7 +156,8 @@ export function DemoAccountsDialog({
     }
   };
 
-  const count = preview?.remove.length ?? 0;
+  const listed = preview?.remove ?? [];
+  const count = picked.size;
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
@@ -97,8 +165,8 @@ export function DemoAccountsDialog({
         <DialogHeader>
           <DialogTitle>Remove demo users</DialogTitle>
           <DialogDescription>
-            Only accounts with a college email
-            {preview ? ` (@${preview.collegeDomains.join(", @")})` : ""} stay.
+            Only the accounts you tick are removed. Accounts with a college email
+            {preview ? ` (@${preview.collegeDomains.join(", @")})` : ""} always stay.
           </DialogDescription>
         </DialogHeader>
 
@@ -124,19 +192,30 @@ export function DemoAccountsDialog({
             <p className="rounded-xl bg-emerald-soft p-3 text-xs font-semibold text-primary">
               {people(preview.collegeAccounts)} with a college email will stay.
             </p>
-            {count === 0 ? (
+            {listed.length === 0 && (
               <p className="text-muted-foreground">There are no demo users to remove.</p>
-            ) : (
-              <section className="space-y-2">
-                <h3 className="font-bold">Will be removed ({count})</h3>
-                <AccountList accounts={preview.remove} />
-                {preview.alsoDeleted.length > 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    Deleted with them:{" "}
-                    {preview.alsoDeleted.map((d) => `${d.label} (${d.count})`).join(", ")}.
-                  </p>
-                )}
-              </section>
+            )}
+            <PickList
+              title="Demo and test accounts"
+              note="Made by the app or by its test scripts."
+              accounts={listed.filter((a) => a.demo)}
+              picked={picked}
+              disabled={busy}
+              onToggle={toggle}
+            />
+            <PickList
+              title="Other accounts without a college email"
+              note="These may be real people. Tick only the ones you know are not needed."
+              accounts={listed.filter((a) => !a.demo)}
+              picked={picked}
+              disabled={busy}
+              onToggle={toggle}
+            />
+            {preview.alsoDeleted.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                If you remove every account listed here, this goes too:{" "}
+                {preview.alsoDeleted.map((d) => `${d.label} (${d.count})`).join(", ")}.
+              </p>
             )}
             {preview.keep.length > 0 && (
               <section className="space-y-2">
@@ -153,7 +232,7 @@ export function DemoAccountsDialog({
                   disabled={busy}
                   onChange={(e) => setChecked(e.target.checked)}
                 />
-                I checked the list. These accounts cannot be brought back.
+                I checked the ticked accounts. They cannot be brought back.
               </label>
             )}
           </div>
@@ -161,7 +240,7 @@ export function DemoAccountsDialog({
 
         <DialogFooter className="gap-2">
           <Button variant="outline" disabled={busy} onClick={onClose}>
-            {count > 0 ? "Cancel" : "Close"}
+            {listed.length > 0 ? "Cancel" : "Close"}
           </Button>
           {count > 0 && (
             <Button variant="destructive" disabled={busy || !checked} onClick={() => void remove()}>
