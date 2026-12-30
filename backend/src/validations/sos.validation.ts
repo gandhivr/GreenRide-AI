@@ -51,7 +51,7 @@ export const triggerSOSSchema = z
  */
 export const resolveSOSSchema = z.object({
   resolutionNotes: z
-    .string({ required_error: 'Resolution notes are required to resolve an incident' })
+    .string('Resolution notes are required to resolve an incident')
     .trim()
     .min(3, 'Resolution notes must be at least 3 characters long')
     .max(500, 'Resolution notes cannot exceed 500 characters'),

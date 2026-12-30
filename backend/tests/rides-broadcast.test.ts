@@ -396,6 +396,21 @@ test('(n3) a ride this student has booked before is not offered again: it can be
   assert.equal(acc.json.data?.request.rideId._id, String(other._id), JSON.stringify(acc.json));
 });
 
+test('(n5) a driver who asks for a ride is never asked to drive it, and cannot accept the own request', async () => {
+  const depart = noon();
+  const ride = await publishRide(server, driverToken, vehicleId, depart);
+  const ask = () => server.api('/ride-requests/broadcast', { method: 'POST', token: driverToken, body: broadcastBody(depart) });
+  assert.equal((await ask()).status, 404, 'the only ride is their own');
+
+  // A request from before this rule, still open with the requester among the asked drivers.
+  const id = await openBroadcast(depart);
+  await RideRequest.updateOne({ _id: id }, { $set: { passengerId: driverUser._id } });
+  const own = await answer(id, 'accept');
+  assert.equal(own.status, 400, JSON.stringify(own.json));
+  assert.equal(await Booking.countDocuments({}), 0);
+  assert.equal((await Ride.findById(ride._id)).bookedSeats, 0);
+});
+
 test('(n4) before accepting, an asked driver never gets the exact pickup or drop', async () => {
   await addTemplate();
   const { getIO } = await import('../src/socket.js');

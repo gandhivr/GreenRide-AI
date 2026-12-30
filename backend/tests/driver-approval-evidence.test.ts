@@ -30,6 +30,7 @@ before(async () => {
   server = await startTestServer();
   ({ token: adminToken } = await server.login(TEST_ACCOUNTS.admin.email, TEST_ACCOUNTS.admin.password));
   M.User = (await import('../src/models/user.model.js')).User;
+  M.Vehicle = (await import('../src/models/vehicle.model.js')).Vehicle;
   M.DriverProfile = (await import('../src/models/driverProfile.model.js')).DriverProfile;
   M.StudentMaster = (await import('../src/models/studentMaster.model.js')).StudentMaster;
   const { OcrService } = await import('../src/services/ocr.service.js');
@@ -160,13 +161,28 @@ test('after a failed check, a new RC photo can be confirmed again', async () => 
 test('a verified driver who submits again stays verified; the status says who may resubmit', async () => {
   const a = await applicant();
   await complete(a);
-  await M.DriverProfile.updateOne({ userId: a.user._id }, { $set: { verificationStatus: 'VERIFIED' } }); // a reviewer approved
+  // a reviewer approved: that covers the driver and the vehicle
+  await M.DriverProfile.updateOne({ userId: a.user._id }, { $set: { verificationStatus: 'VERIFIED' } });
+  await M.Vehicle.updateOne({ userId: a.user._id }, { $set: { verificationStatus: 'approved', rcVerificationStatus: 'approved' } });
   assert.equal((await a.post('submit')).json.data.verificationStatus, 'VERIFIED');
 
   const status = () => server.api('/driver/verification/status', { token: a.token });
   assert.equal((await status()).json.data.mayResubmit, true);
   await M.DriverProfile.updateOne({ userId: a.user._id }, { $set: { verificationStatus: 'REJECTED', adminRejectedAt: new Date() } });
   assert.equal((await status()).json.data.mayResubmit, false);
+});
+
+test('a verified driver cannot get a new vehicle approved with an RC that nobody could read', async () => {
+  const a = await applicant();
+  read = readable(a);
+  assert.equal((await complete(a)).verificationStatus, 'VERIFIED');
+  // The vehicle needs a new check (for example after a reviewer sent it back), then an unreadable RC comes in.
+  await M.Vehicle.updateOne({ userId: a.user._id }, { $set: { verificationStatus: 'pending', rcVerificationStatus: 'pending' } });
+  read = {};
+  assert.equal((await a.upload('rc')).status, 200);
+  const r = await a.post('submit');
+  assert.equal(r.json.data.verificationStatus, 'MANUAL_REVIEW', JSON.stringify(r.json));
+  assert.equal((await M.Vehicle.findOne({ userId: a.user._id })).verificationStatus, 'pending');
 });
 
 test('what was read from the photos is never sent out with the profile', async () => {

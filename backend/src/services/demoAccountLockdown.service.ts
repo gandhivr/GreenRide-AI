@@ -18,6 +18,7 @@ export const DEMO_ACCOUNT_EMAILS = [
   'student@campus.edu',
   'driver@greenride.ai',
   'driver@campus.edu',
+  'driver@camous.edu', // misspelt in seed-demo-users.ts, so it exists with a public password too
   'student.test@ljuniversity.edu.in',
   'driver.test@ljuniversity.edu.in',
 ];

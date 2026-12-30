@@ -14,6 +14,7 @@ import { App as CapApp } from "@capacitor/app";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { createServerWaker } from "../lib/wake-server";
+import { backAction, OPEN_OVERLAY } from "../lib/back-button";
 import { API_BASE_URL } from "../lib/ride-api";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -164,25 +165,14 @@ function RootComponent() {
     if (!Capacitor.isNativePlatform()) return;
     let handle: { remove: () => Promise<void> } | null = null;
     void CapApp.addListener("backButton", ({ canGoBack }) => {
-      const openDialog = document.querySelector<HTMLElement>(
-        '[role="dialog"][data-state="open"], [data-radix-popper-content-wrapper]',
-      );
-      if (openDialog) {
+      if (document.querySelector(OPEN_OVERLAY)) {
         document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
         return;
       }
-      const path = window.location.pathname;
-      const isRootTab =
-        path === "/" ||
-        path === "/login" ||
-        path === "/student/dashboard" ||
-        path === "/driver/dashboard" ||
-        path === "/admin/dashboard";
-      if (canGoBack && !isRootTab) {
-        router.history.back();
-      } else {
-        void CapApp.exitApp();
-      }
+      const action = backAction(window.location.pathname, canGoBack);
+      if (action === "back") router.history.back();
+      else if (action === "start") void router.navigate({ to: "/", replace: true });
+      else void CapApp.minimizeApp();
     }).then((h) => {
       handle = h;
     });
