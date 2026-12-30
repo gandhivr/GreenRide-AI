@@ -6,7 +6,7 @@ _Branch `release/lj-demo-readiness` (local only; nothing pushed or deployed). Ch
 > as SOS email goes, N46) are closed as "feature removed"; the app offers only the phone's own call to 112.
 
 > **14 Dec 2026:** re-checked on `main` @ `c187f37` and branch `fix/pre-handover-batch`. Fixed on that branch: F7, N52, U6,
-> U11. Found already fixed in the code: D7, C9, N13, N55, U12. The summary below is recounted from the rows. What is left, in
+> U11 (30 Dec: PR 17 fixed N52 and U6 the same way in `main`; the merge kept PR 17's code and this branch's U6 test). Found already fixed in the code: D7, C9, N13, N55, U12. The summary below is recounted from the rows. What is left, in
 > order, is in [`START_HERE.md`](../../START_HERE.md) §6.
 
 ## What this is
@@ -189,7 +189,7 @@ backlog (reason given) · **not set** = no priority was recorded for the finding
 | ID | Issue | Pri | Status | Milestone | Fixing commit(s) or evidence | Notes |
 |---|---|---|---|---|---|---|
 | N51 | An approved vehicle's plate and seat capacity can be edited without re-review | P1 | **Fixed** | M7 | PR #12 `fbb7b0a` + `b54c4de`: an approved vehicle answers 409 `VEHICLE_APPROVED_LOCKED` (a reject/revoke during OCR still answers 403); `driver-vehicle-lock.test.ts`. M7 blueprint §1 (its N51): B `driverVerification.controller.ts:271-273,294-316` | Plan: 409 `VEHICLE_APPROVED_LOCKED`. |
-| N52 | Paused-commute badge reads the wrong field, so a paused routine can never be resumed from the UI | not set | **Fixed** | M8 | `fix/pre-handover-batch` `aea8880`: `isRoutinePaused()` reads `status`. Tests: web `commute-routine.test.ts`; backend `commute-routes.test.ts` (N52 case pins the profile's `status` through pause and resume) | The server half of N19 (paused routines never resume on their own) is still open (M8). |
+| N52 | Paused-commute badge reads the wrong field, so a paused routine can never be resumed from the UI | not set | **Fixed** | M8 | PR 17 (`672c9c2`, `97fa369`): the card reads `template.status === "PAUSED"`; test in `commute-routes.test.ts` ("the profile says whether the routine is paused…"). `fix/pre-handover-batch` had the same fix; the merge kept PR 17's | The server half of N19 (paused routines never resume on their own) is still open (M8). |
 | N53 | Phone or native app cannot reach the API (hard-coded `:5000`, or `localhost` on the phone) | P1 | In progress | M9 | M9 blueprint §1 (its N51) | `DEMO_SCRIPT.md` says a phone browser on the same Wi-Fi works; that is false today. Uncommitted `api-base.ts` and its test are in the tree: not verified. |
 | N54 | Geolocation is blocked on a plain-http LAN origin (not a secure context) | P1 | Open | M9 | M9 blueprint §1 (its N52) | Planned device path: USB with `adb reverse` to `http://localhost`. Wi-Fi mode has no GPS, and its evidence must say so. |
 | N55 | The test runner loaded the private roster file into throwaway test databases when `backend/private_data/ljStudents.json` exists | not set | **Fixed** | M9 | `233544c` (3 Dec): the runner pins `STUDENT_MASTER_SEED_FILE` to an empty synthetic roster; test `runner-roster-isolation.test.ts`. Re-checked 14 Dec | When the file was present on the machine, each test database loaded it. Nothing left the machine: the databases are local and deleted after each run. |
@@ -210,7 +210,7 @@ U labels are temporary references, not ledger IDs. Give each an N number when it
 | U3 | An SOS alert email left in `sending` (process died mid-send) is never retried | not set | Open | M8 | M8 blueprint §1 (no timestamp on `sending`; retry selects only `failed`) | SOS files are being changed by the re-review fixes; not re-checked. |
 | U4 | Ride expiry swallows its errors and returns 0 | not set | Open | M8 | M8 blueprint §1 | |
 | U5 | Readiness reports only the database and transactions, not jobs | not set | Open | M8 | M8 blueprint §1 | |
-| U6 | ID approve/reject emails insert the name and reason into HTML unescaped | not set | **Fixed** | M8 | `fix/pre-handover-batch` `67ea072`: one `escapeHtml()` for names, reasons and the notification title, message and link. Test in `email-brevo.test.ts`; failing-first in `evidence/pre-handover/` |  |
+| U6 | ID approve/reject emails insert the name and reason into HTML unescaped | not set | **Fixed** | M8 | PR 17 (`53d99d8`): `escapeHtml()` for names, reasons and the notification title, message and link. Test from `fix/pre-handover-batch` (`67ea072`) in `email-brevo.test.ts`; failing-first in `evidence/pre-handover/` |  |
 | U7 | Recurring generator does not check that the driver owns the vehicle | not set | Open | M8 | M8 blueprint §2.8 | |
 | U8 | An unmoved map pin starts at LJ and can be confirmed as the pickup | not set | Open | M6 | M6-frontend blueprint §1 (F `LocationMapPicker.tsx:30-31` and `:65-66` default the pin to LJ; `:99-106` confirms it unchecked) | Related to N20 and P6. |
 | U9 | Invented map markers when the route or passenger location is unknown | not set | Open | M5 | M5 blueprint §1b, step 20 (F `track.$id.tsx:538,546`; `LiveDriverToday.tsx:192-194`) | Related to N17. |
