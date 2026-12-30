@@ -64,6 +64,26 @@ node backend/e2e/m1-scheduled-trip.mjs --runs 1 --with-no-show
 ```
 It must end with `passed 1/1`. Then restart `demo:stack` so the audience sees a clean database.
 
+## 1a. The easy demo: one person, with a robot driver
+
+Double-click **`run-demo.bat`** in the project folder. It starts the demo API, the web app and the **demo driver**, and opens
+the student sign-in page. You only play the student:
+
+| # | You | What the audience sees |
+|---|---|---|
+| 1 | Sign in as `demo.rider1@greenride.test` (password in §2) | Student home |
+| 2 | **Find a Ride** → pickup chip *Iscon Cross Roads* → destination *LJ Campus Main Gate* → **Search Available Rides** → **1-Click Request** on Demo Driver B | "Waiting for the driver to accept" |
+| 3 | Wait about 5 seconds | The robot accepts, the 6-digit **boarding code** appears and the driver comes to the pickup |
+| 4 | Type a **wrong** code in the *DEMO DRIVER* window first, then the real one | The wrong code is refused; the real one boards the student |
+| 5 | Watch the map (about 2½ minutes) | The car drives the real road route to LJ, with distance and arrival time |
+| 6 | — | "Ride completed", Green Points. The robot then publishes the next ride for the next demo |
+
+Say: *"The driver is a robot and its GPS is simulated and sped up; every check (accepting, the boarding code, the points) is
+the app's real one."* It only works on this laptop and only with the synthetic accounts.
+
+**On a phone, by USB cable:** `npm --prefix GreenRidemainV1 run android:debug -- --server http://localhost:8085` builds an app
+that opens this demo instead of the live site, and prints the `adb` commands to install and connect it.
+
 ## 2. Synthetic accounts (password for all: `GreenRideDemo#2026`, demo stack only)
 
 | Role | Email |
