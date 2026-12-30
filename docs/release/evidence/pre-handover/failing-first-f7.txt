@@ -1,0 +1,39 @@
+✅ Created Demo Passenger: student@campus.edu
+✅ Created Demo Driver User: driver@campus.edu
+✅ Created Demo Driver Profile for driver@campus.edu
+✅ Created Demo Driver Vehicle for driver@campus.edu
+✅ Created Demo Driver User: driver@camous.edu
+✅ Created Demo Driver Profile for driver@camous.edu
+✅ Created Demo Driver Vehicle for driver@camous.edu
+✅ Created Demo Admin: admin@campus.edu
+🎉 Demo users seeding complete!
+✖ F7: a manually published ride that matches a saved alert notifies the student once (6565.1188ms)
+✔ F7: a manual ride to a different destination does not trigger the alert (1643.6331ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9547.1727
+
+✖ failing tests:
+
+test at tests\ride-alerts-manual.test.ts:1:1250
+✖ F7: a manually published ride that matches a saved alert notifies the student once (6565.1188ms)
+  AssertionError [ERR_ASSERTION]: exactly one alert notification for the manual ride
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (D:\College\Sem-5\GreenRide-AI_mobile_Improved_Map_version\backend\tests\ride-alerts-manual.test.ts:50:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1313:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:385:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

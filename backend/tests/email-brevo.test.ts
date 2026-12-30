@@ -155,3 +155,27 @@ test('approval email links to the live app, not localhost', async () => {
   assert.match(html, /https:\/\/greenride-ai\.vercel\.app\/student\/dashboard/);
   assert.doesNotMatch(html, /localhost/);
 });
+
+// U6: names, reasons and notification text come from users or admins; they must not become HTML.
+test('ID decision and notification emails escape names, reasons and messages', async () => {
+  process.env.NODE_ENV = 'production';
+  process.env.BREVO_API_KEY = 'live-key';
+  const name = 'Eve <img src=x onerror=alert(1)>';
+  const reason = 'Blurry photo <script>steal()</script> & "retake"';
+  const f = stubFetch(201);
+  try {
+    assert.equal(await EmailService.sendApprovalEmail('student@mail.ljku.edu.in', name, 'LJ <b>University</b>'), true);
+    assert.equal(await EmailService.sendRejectionEmail('student@mail.ljku.edu.in', name, reason), true);
+    assert.equal(await EmailService.sendNotificationEmail('student@mail.ljku.edu.in', 'Hi <i>all</i>', reason, '/student/dashboard'), true);
+  } finally {
+    f.restore();
+  }
+  assert.equal(f.calls.length, 3);
+  for (const call of f.calls) {
+    const html: string = JSON.parse(String(call.init.body)).htmlContent;
+    assert.doesNotMatch(html, /<img|<script|<b>|<i>/, 'user text is not markup');
+  }
+  const rejection: string = JSON.parse(String(f.calls[1].init.body)).htmlContent;
+  assert.match(rejection, /Eve &lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.match(rejection, /&lt;script&gt;steal\(\)&lt;\/script&gt; &amp; &quot;retake&quot;/);
+});

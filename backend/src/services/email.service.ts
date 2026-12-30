@@ -279,8 +279,7 @@ export class EmailService {
     rideId: string | null,
     emergencyType: string
   ): Promise<{ status: 'simulated' | 'accepted' | 'failed'; messageId?: string; error?: string }> {
-    const esc = (v: unknown) =>
-      String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+    const esc = escapeHtml;
     actorName = esc(actorName);
     actorRole = esc(actorRole);
     emergencyType = esc(emergencyType);

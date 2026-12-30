@@ -166,10 +166,8 @@ export class RideAlertService {
           type: 'RIDE_ALERT',
           title: '🚗 Commute Ride Available!',
           message: `A matching ride towards your destination is scheduled for ${departureIST} IST with ${remainingSeats} seat(s) available.`,
-          data: {
-            rideId: ride._id.toString(),
-            alertId: alert._id.toString(),
-          },
+          // The schema has no `data` field (it was silently dropped); the app links through actionUrl.
+          actionUrl: `/student/ride/${ride._id.toString()}`,
         });
 
         matchedCount++;
